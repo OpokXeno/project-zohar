@@ -20,6 +20,7 @@
 #include "common.h"
 #include "main/xgl_studio.h"
 #include "main/xgl_camera.h"
+#include "main/xgl_render.h"
 #include "shared.h"
 #include "main/srs.h"
 #include "sv_get_image_item.h"
@@ -1276,6 +1277,8 @@ static Zr2dVertex svPacketVertices[SGS_VERTEX_CAPACITY];
 static SGsPrimitive svPacketPrimitives[SGS_PRIMITIVE_CAPACITY];
 static ZrState svEnvironment;
 static int svEnvironmentSet;
+static int svScissorEnable;
+static int16_t svScissor[4];
 /* The points of the world primitives, at the places of their vertices, the placements of the
  * world quads, at the places of their primitives, and the camera the collected world primitives
  * are drawn with (svPacketViewUsed: one of them is collected). */
@@ -1469,11 +1472,69 @@ static void svPacketWrite(SGsPacket *packet, const unsigned int words[4]) {
     }
 }
 
+/* Matches the original's SCISSOR_1 from the camera's window (+0x60) so sub-window and
+ * letterbox cameras clip effect primitives. Full-frame windows leave scissor off so
+ * wide-picture effects are not clipped. The camera's window is in picture coordinates
+ * (0..frameWidth), whereas effect states draw with ZR_ANCHOR_CENTRE, so the horizontal
+ * origin is shifted by x1_frame_picture_extend(). */
+static void svSetCameraScissor(const StudioCamera *camera) {
+    Vector4 window;
+    int sx0;
+    int sy0;
+    int sx1;
+    int sy1;
+    int frameWidth;
+    int frameHeight;
+    int fullWidth;
+    int fullHeight;
+
+    svScissorEnable = 0;
+    svScissor[0] = svScissor[1] = svScissor[2] = svScissor[3] = 0;
+    if (camera == 0) {
+        return;
+    }
+    x1_xglCameraWindow(camera, &window);
+    sx0 = (int)window.x;
+    sy0 = (int)window.y;
+    sx1 = (int)window.z;
+    sy1 = (int)window.w;
+    frameWidth = x1_sRender.reso.frame_width > 0 ? x1_sRender.reso.frame_width : x1_frame_picture_width();
+    frameHeight = x1_sRender.reso.frame_height > 0 ? x1_sRender.reso.frame_height : ZR_GAME_HEIGHT;
+    fullWidth = sx0 <= 0 && sx1 >= frameWidth - 1;
+    fullHeight = sy0 <= 0 && sy1 >= frameHeight - 1;
+    if (sx1 > sx0 && sy1 > sy0 && !(fullWidth && fullHeight)) {
+        int extend = x1_frame_picture_extend();
+
+        if (fullWidth) {
+            sx0 = 0;
+            sx1 = frameWidth;
+        }
+        if (fullHeight) {
+            sy0 = 0;
+            sy1 = frameHeight;
+        }
+        svScissorEnable = 1;
+        svScissor[0] = (int16_t)(sx0 - extend);
+        svScissor[1] = (int16_t)sy0;
+        svScissor[2] = (int16_t)(sx1 - sx0);
+        svScissor[3] = (int16_t)(sy1 - sy0);
+    }
+}
+
 /* The state of a primitive opened now. */
 static void svPacketState(const SGsPacket *packet, int prim, ZrState *state) {
     if (!svEnvironmentSet)
         x1_SGsInitEnv();
     *state = svEnvironment;
+    if (svScissorEnable) {
+        state->scissor_enable = 1;
+        state->scissor[0] = svScissor[0];
+        state->scissor[1] = svScissor[1];
+        state->scissor[2] = svScissor[2];
+        state->scissor[3] = svScissor[3];
+    } else {
+        state->scissor_enable = 0;
+    }
     if ((prim & SGS_PRIM_TEXTURED) && packet->image != 0) {
         state->texture.kind = ZR_TEXTURE_IMAGE;
         state->texture.image = packet->image;
@@ -2097,6 +2158,7 @@ void x1_SGsInitEnv(void) {
     svEnvironment.texture_function = ZR_TFX_MODULATE;
     svEnvironment.texture_alpha = 1;
     svEnvironmentSet = 1;
+    svSetCameraScissor(x1_xglStudioGetActiveCamera());
     x1_SGsInitGifPacket(packet);
     packet->image = 0;
     packet->imageWidth = 0;
@@ -2220,6 +2282,7 @@ void x1_SGsSetWorldCamera(SGsPacket *packet, const StudioCamera *camera, const M
         svPacketMakeRoom(packet);
     }
     svPacketView = view;
+    svSetCameraScissor(camera);
 }
 
 void x1_SGsOpenWorldPacket(SGsPacket *packet, int prim, unsigned int effectFlags, const Matrix4 *place) {
@@ -2342,6 +2405,7 @@ static void svDrawerSetCamera(SvParticleDrawer *drawer, const StudioCamera *came
     zgs_vec_copy_matrix(drawer->view, camera->viewMatrix);
     drawer->screenScale = camera->screenScale;
     drawer->screenOffset = camera->screenOffset;
+    svSetCameraScissor(camera);
 }
 
 /* The inverse view and the rotation of the particles of one list. */

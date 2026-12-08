@@ -9,6 +9,7 @@
 #include "x1_window.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
+#include "x1_buttons.h"
 #include "x1_debug_text.h"
 #include "x1_pick.h"
 #include "x1_release.h"
@@ -132,6 +133,12 @@ typedef enum FontOpcode {
 /* The low two attribute bits are the glyph sheet. In the original bit 1 chose the upload
  * block and bit 0 the palette that showed the low or the high two bits of its pixels. */
 #define FONT_DRAW_SHEET_MASK 3
+/* PORT: a glyph of the Xbox button set (x1_buttons.h), drawn from its own image, which the
+ * font module treats as one more sheet. */
+#define FONT_DRAW_BUTTONS 0x100
+#define FONT_BUTTON_SHEET 4
+/* The longest text whose button names x1_buttons_text rewrites. A longer one is printed as it is. */
+#define FONT_BUTTON_TEXT_BYTES 2048
 /* Hex digit table: glyphs 0..15 are digits, then the minus sign and decimal point. 32 is blank. */
 #define FONT_HEX_MINUS 16
 #define FONT_HEX_POINT 17
@@ -590,7 +597,10 @@ static void queue_number(unsigned int radix, unsigned int digits_minus_one, unsi
  * entries hold its arguments.
  */
 static void xglFontPrintSub(const FontPrintArgument *list) {
-    const char *text = x1_debug_text(list[0].text);
+    /* PORT: the texts as the button set shown now names the buttons (x1_buttons.h). */
+    char button_text[FONT_BUTTON_TEXT_BYTES];
+    char button_argument[FONT_BUTTON_TEXT_BYTES];
+    const char *text = x1_buttons_text(x1_debug_text(list[0].text), button_text, sizeof(button_text));
 
     list++;
     for (;;) {
@@ -647,7 +657,8 @@ static void xglFontPrintSub(const FontPrintArgument *list) {
                     queue_number(FONT_NUMERIC_FLOAT, 0xff, bits);
                 } break;
                 case 's': {
-                    const unsigned char *string = (const unsigned char *)x1_debug_text(list[0].text);
+                    const unsigned char *string = (const unsigned char *)x1_buttons_text(
+                        x1_debug_text(list[0].text), button_argument, sizeof(button_argument));
 
                     list++;
                     while (string != 0 && *string != 0) {
@@ -680,7 +691,9 @@ static void xglFontPrintSub(const FontPrintArgument *list) {
  * zero byte.
  */
 static void xglFontPrintDirectCore(const char *text) {
-    text = x1_debug_text(text);
+    char button_text[FONT_BUTTON_TEXT_BYTES];
+
+    text = x1_buttons_text(x1_debug_text(text), button_text, sizeof(button_text));
     while (*text != 0) {
         unsigned char code = *text;
 
@@ -1064,7 +1077,7 @@ void x1_font_clip(struct FontDrawCursor *x1_cursor, int x, int y, int width, int
 /* Makes the frame's state the font's, with the image of `sheet` as the texture. Returns 0
  * when the font has no such sheet: without a twin nothing is drawn. */
 static int state_apply(struct FontDrawCursor *x1_cursor, int sheet) {
-    ZrImage *image = x1_font_twin_image(sheet);
+    ZrImage *image = sheet == FONT_BUTTON_SHEET ? x1_buttons_glyph_image(0, 0) : x1_font_twin_image(sheet);
 
     if (image == 0 || x1_cursor->frame == 0) {
         return 0;
@@ -1247,7 +1260,8 @@ static unsigned int pack_color(unsigned int red, unsigned int green, unsigned in
  * Draws one glyph from the font's sheets: texture_u and texture_v are sheet coordinates in
  * 1/16 units, size packs the glyph width (high byte) and height (low byte), and flags'
  * low nibble selects the draw attributes, of which the low two bits are the sheet. Bit 4
- * doubles the drawn size outside debug mode. Advances the cursor by the drawn width.
+ * doubles the drawn size outside debug mode. FONT_DRAW_BUTTONS takes the glyph from the image of
+ * the Xbox button glyphs in place of a sheet. Advances the cursor by the drawn width.
  */
 static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     struct FontDrawCursor *x1_cursor = &fontCursor;
@@ -1270,6 +1284,7 @@ static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     unsigned int top = ((offset_y + cursor_y) * 16) - (japanese ? 0 : 9);
 
     int attributes = flags & FONT_DRAW_ATTRIBUTE_MASK;
+    const int sheet = (flags & FONT_DRAW_BUTTONS) ? FONT_BUTTON_SHEET : attributes & FONT_DRAW_SHEET_MASK;
     texture_width = glyph_width * 16;
     texture_height = glyph_height * 16;
     x1_cursor->attributes = attributes;
@@ -1290,10 +1305,13 @@ static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     if ((FS.flags & FONT_STATE_CLIP) && (left > FONT_CLIP_LIMIT || top > FONT_CLIP_LIMIT)) {
         return;
     }
-    if (!state_apply(x1_cursor, attributes & FONT_DRAW_SHEET_MASK)) {
+    if (!state_apply(x1_cursor, sheet)) {
         return;
     }
-    x1_font_twin_sheets(&sprite.sheet_width, &sprite.sheet_height);
+    if (sheet == FONT_BUTTON_SHEET)
+        x1_buttons_glyph_image(&sprite.sheet_width, &sprite.sheet_height);
+    else
+        x1_font_twin_sheets(&sprite.sheet_width, &sprite.sheet_height);
     sprite.rgba = pack_color(x1_cursor->red, x1_cursor->green, x1_cursor->blue, x1_cursor->alpha);
     sprite.depth = x1_cursor->depth;
     sprite.u0 = texture_u;
@@ -1822,7 +1840,11 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
                             return;
                         character = ((high << 8) + low) & 0xffff;
                     }
-                    if ((x1_cursor->flags & FONT_CURSOR_COMPACT) &&
+                    if (x1_buttons_glyph_cell(character) >= 0) {
+                        /* PORT: a glyph of the Xbox button set, the size of a full-width glyph. */
+                        xglFontFlushSub(x1_buttons_glyph_cell(character) * X1_BUTTONS_GLYPH_WIDTH * 16, 0, 0x1418,
+                                        FONT_DRAW_KANJI | FONT_DRAW_BUTTONS);
+                    } else if ((x1_cursor->flags & FONT_CURSOR_COMPACT) &&
                         ((unsigned char)(high + 0x5d) < 3 || character == EUC_MIDDLE_DOT ||
                          character == EUC_PROLONGED_SOUND || character == EUC_MINUS)) {
                         if (character == EUC_MIDDLE_DOT || character == EUC_PROLONGED_SOUND || character == EUC_MINUS) {
@@ -2372,7 +2394,39 @@ int x1_xglFontGetStringWidth2(const char *text, int delimiter) {
 }
 
 int x1_xglFontGetStringWidth(const char *text) {
-    return x1_xglFontGetStringWidth2(x1_debug_text(text), 0);
+    char button_text[FONT_BUTTON_TEXT_BYTES];
+
+    return x1_xglFontGetStringWidth2(x1_buttons_text(x1_debug_text(text), button_text, sizeof(button_text)), 0);
+}
+
+/* PORT: how much wider the line of a message window is shown than the game measured it, below 0
+ * when narrower: the shown text against the text itself, both measured as the window measures
+ * its characters (proportional, from English letters). 0 with the console's set, and when the
+ * text names no button. The measures leave the font's width state as it was, so the game's own
+ * measures are the same with either set. */
+int x1_xglFontButtonsWidthChange(const char *text) {
+    char button_text[FONT_BUTTON_TEXT_BYTES];
+    const char *shown;
+    unsigned char style, default_width, proportional_mode;
+    int written, now;
+
+    if (!text || !x1_buttons_xbox())
+        return 0;
+    text = x1_debug_text(text);
+    shown = x1_buttons_text(text, button_text, sizeof(button_text));
+    if (shown == text)
+        return 0;
+    style = FS.measure_style;
+    default_width = FS.default_width;
+    proportional_mode = FS.proportional_mode;
+    FS.measure_style = 3;
+    written = x1_xglFontGetStringWidth2(text, 0);
+    FS.measure_style = 3;
+    now = x1_xglFontGetStringWidth2(shown, 0);
+    FS.measure_style = style;
+    FS.default_width = default_width;
+    FS.proportional_mode = proportional_mode;
+    return now - written;
 }
 
 /* The buffer the font file is loaded into. */

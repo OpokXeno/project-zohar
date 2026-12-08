@@ -97,6 +97,12 @@ void x2_cfeActorEvaluate(CfeActor *entry, int time) {
     if (entry->track[CFE_ACTOR_TRACK_ROTATION + 2] != 0) {
         entry->actor->rotation.z = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_ROTATION + 2], time);
     }
+    /* On frame 0 of a CFE cutscene, actors snap from the origin to their starting marks: snapshot
+     * previousPosition/angle so XenoActorUpdateTree does not inject a teleport impulse into hair/cloth
+     * dynamics (which becomes visible immediately in widescreen). */
+    if (time == 0) {
+        x2_XenoActorWrapRotation(entry->actor);
+    }
     if (entry->track[CFE_ACTOR_TRACK_SCALE + 0] != 0) {
         entry->actor->scale.x = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_SCALE + 0], time);
     }
@@ -226,6 +232,11 @@ void x2_cfeActorEvaluate(CfeActor *entry, int time) {
     if (entry->track[CFE_ACTOR_TRACK_FIRST_WORD] != 0) {
         entry->firstWord = x2_cfeTrackSampleStep(entry->track[CFE_ACTOR_TRACK_FIRST_WORD], time);
         x2_XenoActorSetSolverPasses(entry->actor, entry->firstWord);
+    }
+    /* Settle hair/cloth dynamics on frame 0 of a CFE cutscene (TiMRPackageUpdate resets
+     * solverPasses back to 1 automatically), preventing bind-pose hair bounce visible in widescreen. */
+    if (time == 0 && entry->firstWord < 20) {
+        x2_XenoActorSetSolverPasses(entry->actor, 20);
     }
     x2_cfeRecordListSample(time, entry->actor, entry->records);
     if (entry->headTrack[CFE_ACTOR_HEAD_LOOK_ENABLED] != 0) {

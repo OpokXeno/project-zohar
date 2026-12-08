@@ -179,6 +179,7 @@ enum {
     kLightPointColor = 44,
     kLightPointCount = 56,
     kLightProgram = 57, /* ZR_LIGHT_PROGRAM_ */
+    kLightFlags = 58,   /* ZrLightParams.flags (ZR_LIGHT_ bits) */
     /* The program of six lights and the split ambient (ZR_LIGHT_PROGRAM_SIX_SPLIT): the lights 3 to
      * 5 (3 directions, then 3 colors, of 4 words), the lower ambient and the split axis. */
     kLightDirectionMore = 60,
@@ -197,6 +198,9 @@ enum {
     kMatReflectionColor = 19,
     /* The light record of the run's material (ZrDrawItem.material_lights), or kNone for the item's. */
     kMatLight = 20,
+    /* Added to the offset of the screen depth: the map program's move of a material toward the
+     * camera (StageInput.depth_offset). */
+    kMatDepthOffset = 21,
     kMatMultiply = 24, /* the run's multiply color (ZrDrawItem.material_multiply or multiply_color) */
     /* The routine of the material in the six-light program (ZR_MATERIAL_PROGRAM_, ZrMaterialProgram):
      * the program, 1 when the strip highlight takes the vertex's fade factor, and the second strip's
@@ -241,10 +245,12 @@ enum {
     kRunMaterial = 5,
     kRunModes = 6, /* bits 0 and 1 the face mode (0 none, 1 stored face normals, 2 from the
                     * positions), bits 2 and 3 the second strip (1 the highlight strip, 2 the
-                    * reflection strip, 3 the second strip of a routine of the six-light program) */
+                    * reflection strip, 3 the second strip of a routine of the six-light program),
+                    * bit 4 keeps triangles beyond the original clip volume (kRunKeepBeyond) */
     kRunSecond = 7 /* where the second strip's vertices start among the second vertices (the run's first
                     * vertex), or kNone */
 };
+const uint32_t kRunKeepBeyond = 1u << 4;
 
 enum Variant { kInteger = 0, kNative = 1, kVariants = 2 };
 
@@ -406,13 +412,14 @@ zr_vstage::Context *zr_frame_vstage_context(ZrContext *c);
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f);
 /* The state of a scene draw: like zr_2d_set_state, and marks the state as the scene's. */
 void zr_frame_scene_state(ZrFrame *f, const ZrState *state);
-/* A scene draw on the processor: zr_2d_indexed with the scene's state. xy, when not null, gives
- * each vertex's x and y in pixels of the drawing space with their whole fraction, in place of the
- * sixteenths of the vertices (zr_frame_unsnapped). surface, when not null, gives what the extra
- * outputs know of each vertex (ZrGpuSurface): its position in the frame before, which the draw
- * writes to the motion output, and its place in the world. Without it the vertices have none. */
+/* A scene draw on the processor: zr_2d_indexed with the scene's state. xyz, when not null, gives
+ * each vertex's final device x, y and z (3 floats per vertex: snapped or unsnapped screen
+ * coordinates and exact float depth, or direct homogeneous clip-space coordinates when q == 0).
+ * surface, when not null, gives what the extra outputs know of each vertex (ZrGpuSurface): its
+ * position in the frame before, which the draw writes to the motion output, and its place in the
+ * world. Without it the vertices have none. */
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy = nullptr, const ZrGpuSurface *surface = nullptr,
+                            int index_count, const float *xyz = nullptr, const ZrGpuSurface *surface = nullptr,
                             const Zr2dVertex *second = nullptr);
 /* The second layer of the scene draws from now on, set after their state and their lighting record:
  * a second strip of the state second over the same triangles, with the lighting record lighting (0

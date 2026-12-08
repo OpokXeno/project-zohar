@@ -22,6 +22,7 @@
 #include "x2_text.h"
 #include "main/step_loop.h"
 #include "main/xgl_thread.h"
+#include "x2_symbols.h"
 
 #include <math.h>
 #include <string.h>
@@ -4761,6 +4762,62 @@ static MsgRangeShown *msgRangeShownFor(const MsgRange *range) {
     return shown;
 }
 
+/* The longest text msgRangeDrawRevealed shows with the Xbox names of the buttons. */
+#define MSG_RANGE_SHOWN_BYTES 1024
+
+/* The bytes of text that its first count tokens take, the tokens msgRangeDrawRevealed draws one by one. */
+static int msgRangeTokenBytes(const unsigned char *text, int count) {
+    const unsigned char *p = text;
+
+    while (count > 0 && *p != 0) {
+        if ((signed char)*p < 0) {
+            p += p[1] != 0 ? 2 : 1;
+        } else if (*p == 7) {
+            p++;
+            continue;
+        } else if (*p == '$') {
+            while (*p != 0 && *p != ';') {
+                p += (signed char)*p < 0 && p[1] != 0 ? 2 : 1;
+            }
+            if (*p == ';') {
+                p++;
+            }
+        } else if (*p == '&' && (unsigned char)(p[1] - '0') < 10 && p[2] >= '0' && p[2] <= '9') {
+            p += 3;
+        } else {
+            p++;
+        }
+        count--;
+    }
+    return (int)(p - text);
+}
+
+/* The number of whole tokens in the first bytes of text. */
+static int msgRangeTokenCount(const unsigned char *text, int bytes) {
+    int count = 0;
+    int end = msgRangeTokenBytes(text, 1);
+
+    while (end <= bytes && end > msgRangeTokenBytes(text, count)) {
+        count++;
+        end = msgRangeTokenBytes(text, count + 1);
+    }
+    return count;
+}
+
+/* The count of tokens of the text with the Xbox names of the buttons (x2_symbols.h) that shows as
+ * much as count tokens of the original. */
+static int msgRangeShownTokens(const unsigned char *text, const unsigned char *shown_text, int count) {
+    char unused[MSG_RANGE_SHOWN_BYTES];
+    size_t shown_bytes = 0;
+
+    if (count <= 0) {
+        return count;
+    }
+    x2_symbols_words_shown((const char *)text, strlen((const char *)text), (size_t)msgRangeTokenBytes(text, count),
+                           unused, sizeof(unused), &shown_bytes);
+    return msgRangeTokenCount(shown_text, (int)shown_bytes);
+}
+
 void x2_msgRangeDrawRevealed(MsgRange *range, int x, int y) {
     unsigned char glyph[3];
     unsigned char *escape;
@@ -4796,10 +4853,27 @@ void x2_msgRangeDrawRevealed(MsgRange *range, int x, int y) {
             drawnCount = (int)ceilf((float)shown->drawn[0] + (float)(shown->drawn[1] - shown->drawn[0]) * x2_StepShown);
         }
     }
+    if (x2_symbols_xbox() && strlen((const char *)range->text) < MSG_RANGE_SHOWN_BYTES) {
+        /* The Xbox names of the buttons, drawn from a copy: the counts of the reveal stay those of the
+         * original text and are carried over to the copy. */
+        static unsigned char shownText[MSG_RANGE_SHOWN_BYTES];
+
+        x2_symbols_words((const char *)range->text, strlen((const char *)range->text), (char *)shownText,
+                         sizeof(shownText));
+        if (between) {
+            int whole = (int)floorf(revealShown);
+
+            revealShown = (float)msgRangeShownTokens(range->text, shownText, whole) + (revealShown - (float)whole);
+        }
+        drawnCount = msgRangeShownTokens(range->text, shownText, drawnCount);
+        revealPos = msgRangeShownTokens(range->text, shownText, revealPos);
+        p = shownText;
+    } else {
+        p = range->text;
+    }
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     penX = x;
     x2_textDrawSegment(0, 0, x2_msgRangeStyleTag, 0);
-    p = range->text;
     advance = 0;
     escape = 0;
     icon = 0;

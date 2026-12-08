@@ -46,21 +46,33 @@ static unsigned int get_u32(const unsigned char *p) {
 }
 
 static void destroy_images(void) {
+    const ZGameRunArgs *session = x1_frame_session();
+    int same_context = session != 0 && session->render != 0 && twin.context == session->render;
     int i;
+
     for (i = 0; i < TWIN_MAX_SHEETS; i++) {
-        zr_image_destroy(twin.images[i]);
+        if (twin.images[i] && same_context)
+            zr_image_destroy(twin.images[i]);
         twin.images[i] = 0;
     }
     twin.context = 0;
+    twin.image_width = 0;
+    twin.image_height = 0;
+    memset(twin.uploaded, 0, sizeof(twin.uploaded));
 }
 
 void x1_font_twin_drop(void) {
+    destroy_images();
     if (twin.data)
         zfs_twin_release(twin.files, twin.data);
     twin.data = 0;
+    twin.size = 0;
+    twin.files = 0;
+    twin.path[0] = 0;
     twin.sheets = 0;
     twin.sheet_count = 0;
-    memset(twin.uploaded, 0, sizeof(twin.uploaded));
+    twin.sheet_width = 0;
+    twin.sheet_height = 0;
 }
 
 int x1_font_twin_select(const char *game_path) {
@@ -123,6 +135,10 @@ int x1_font_twin_ready(void) {
     return twin.data != 0;
 }
 
+const char *x1_font_twin_path(void) {
+    return twin.data ? twin.path : 0;
+}
+
 int x1_font_twin_sheets(int *width, int *height) {
     if (width)
         *width = twin.data ? twin.sheet_width : 0;
@@ -149,7 +165,6 @@ ZrImage *x1_font_twin_image(int sheet) {
     if (twin.context != session->render || twin.image_width != twin.sheet_width ||
         twin.image_height != twin.sheet_height) {
         destroy_images();
-        memset(twin.uploaded, 0, sizeof(twin.uploaded));
         twin.context = session->render;
         twin.image_width = twin.sheet_width;
         twin.image_height = twin.sheet_height;

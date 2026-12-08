@@ -2,6 +2,7 @@
 #include "x1_nml.h"
 #include "x1_effect_image.h"
 
+#include "x1_buttons.h"
 #include "x1_files.h"
 #include "engine/zgs_loaded.h"
 #include "x1_frame.h"
@@ -58,8 +59,11 @@ void *x1_nml_frame_copy(const void *data, size_t size) {
 
 static void close_released(void);
 
+static void buttons_sync(void);
+
 void x1_nml_frame_flip(void) {
     close_released();
+    buttons_sync();
     sCurrent ^= 1;
     if (sFrame[sCurrent])
         zmem_linear_reset(sFrame[sCurrent], 0);
@@ -179,6 +183,14 @@ typedef struct FileTwin {
     int kind;
     int resident;   /* data of the whole session (x1_nml_twin_register_resident) */
     char path[288]; /* the pack path the twin was opened from, without "twin:" */
+    /* The Xbox buttons of a texture set's pictures (buttons_sync): looked for once
+     * (buttons_checked), the indices of the pictures that show buttons with their painted
+     * pixels, and whether the set's images show those now. */
+    int buttons_checked;
+    int buttons_shown;
+    int buttons_count;
+    uint32_t *buttons_index;
+    unsigned char **buttons_rgba;
 } FileTwin;
 
 static FileTwin *sFileTwins;
@@ -218,10 +230,16 @@ static int grow(FileTwin **list, int *capacity, int needed) {
 }
 
 static void close_twin(const FileTwin *entry) {
+    int i;
+
     if (entry->kind == TWIN_MODEL)
         zr_model_close(entry->twin);
     else
         zr_texture_set_close(entry->twin);
+    for (i = 0; i < entry->buttons_count; i++)
+        free(entry->buttons_rgba[i]);
+    free(entry->buttons_rgba);
+    free(entry->buttons_index);
 }
 
 static void close_released(void) {
@@ -230,6 +248,148 @@ static void close_released(void) {
     for (i = 0; i < sReleasedCount; i++)
         close_twin(&sReleased[i]);
     sReleasedCount = 0;
+}
+
+/* ---- The Xbox buttons in the pictures of the texture sets (x1_buttons.h) ----
+ * PORT: the models draw the pictures of their sets themselves, so the pictures that show the
+ * console's buttons (the card game's button pictures) are painted once and the set's own images
+ * show the painted pixels while the Xbox set is chosen, and the twin's pixels again when the
+ * console's set is chosen. The painted images are the twins "<path>#xbox" for mods. */
+
+#define TWIN_RECORD_HEADER 32
+#define TWIN_RECORD_SIZE 48
+
+static unsigned int twin_u16(const unsigned char *p) {
+    return (unsigned int)p[0] | (unsigned int)p[1] << 8;
+}
+
+static unsigned int twin_u32(const unsigned char *p) {
+    return twin_u16(p) | twin_u16(p + 2) << 16;
+}
+
+/* Calls back for each picture of the set's twin: index, window values, pixels. */
+typedef void (*TwinPicture)(FileTwin *entry, uint32_t index, const unsigned char *record, const unsigned char *rgba);
+
+static int twin_pictures(FileTwin *entry, TwinPicture picture) {
+    const ZGameRunArgs *session = x1_frame_session();
+    ZfsSystem *files = session && session->files ? session->files : x1_files_system();
+    unsigned char key[16];
+    const void *twin = 0;
+    const unsigned char *bytes;
+    size_t size = 0;
+    uint32_t count, i;
+
+    if (!files)
+        return -1;
+    zr_texture_set_key(entry->twin, key);
+    if (zfs_twin_open(files, key, &twin, &size) != 0)
+        return -1;
+    bytes = twin;
+    count = size >= TWIN_RECORD_HEADER ? twin_u32(bytes + 28) : 0;
+    if (count > (size - TWIN_RECORD_HEADER) / TWIN_RECORD_SIZE)
+        count = 0;
+    for (i = 0; i < count; i++) {
+        const unsigned char *record = bytes + TWIN_RECORD_HEADER + (size_t)i * TWIN_RECORD_SIZE;
+        const size_t offset = twin_u32(record + 16);
+        const size_t pixel_bytes = (size_t)twin_u16(record) * twin_u16(record + 2) * 4;
+
+        if (twin_u32(record + 4) == 3u && pixel_bytes > 0 && offset <= size && size - offset >= pixel_bytes)
+            picture(entry, i, record, bytes + offset);
+    }
+    zfs_twin_release(files, twin);
+    return 0;
+}
+
+static void paint_picture(FileTwin *entry, uint32_t index, const unsigned char *record, const unsigned char *rgba) {
+    const int width = (int)twin_u16(record), height = (int)twin_u16(record + 2);
+    const int left = (int)twin_u16(record + 40), top = (int)twin_u16(record + 42);
+    const unsigned int base = twin_u32(record + 32), palette = twin_u32(record + 44);
+    const size_t bytes = (size_t)width * height * 4;
+    unsigned char *copy;
+    uint32_t *indices;
+    unsigned char **pixels;
+
+    if (!x1_buttons_picture_part(entry->path, base, palette, left, top, left + width, top + height))
+        return;
+    copy = malloc(bytes);
+    if (!copy)
+        return;
+    memcpy(copy, rgba, bytes);
+    if (x1_buttons_paint(entry->path, base, palette, left, top, width, height, copy) == 0) {
+        free(copy);
+        return;
+    }
+    indices = realloc(entry->buttons_index, (size_t)(entry->buttons_count + 1) * sizeof(*indices));
+    if (indices)
+        entry->buttons_index = indices;
+    pixels = realloc(entry->buttons_rgba, (size_t)(entry->buttons_count + 1) * sizeof(*pixels));
+    if (pixels)
+        entry->buttons_rgba = pixels;
+    if (!indices || !pixels) {
+        free(copy);
+        return;
+    }
+    entry->buttons_index[entry->buttons_count] = index;
+    entry->buttons_rgba[entry->buttons_count++] = copy;
+}
+
+static void show_picture(FileTwin *entry, uint32_t index, const unsigned char *record, const unsigned char *rgba) {
+    char window[96];
+    char path[300];
+    ZrTwinImage twin;
+    int i;
+
+    for (i = 0; i < entry->buttons_count; i++) {
+        ZrImage *image;
+        const char *own = zr_texture_set_path(entry->twin);
+
+        if (entry->buttons_index[i] != index)
+            continue;
+        image = zr_texture_set_image(entry->twin, index);
+        if (!image)
+            return;
+        snprintf(window, sizeof(window), "base 0x%X width %u format 0x%02X x %u y %u palette 0x%X",
+                 twin_u32(record + 32), twin_u16(record + 36), twin_u16(record + 38), twin_u16(record + 40),
+                 twin_u16(record + 42), twin_u32(record + 44));
+        twin.index = (int)index;
+        twin.window = window;
+        if (entry->buttons_shown) {
+            snprintf(path, sizeof(path), "%s#xbox", own && own[0] ? own : entry->path);
+            twin.path = path;
+            zr_image_update_twin(image, entry->buttons_rgba[i], &twin);
+        } else {
+            twin.path = own && own[0] ? own : 0;
+            zr_image_update_twin(image, rgba, &twin);
+        }
+        return;
+    }
+}
+
+static void buttons_sync(void) {
+    const int xbox = x1_buttons_xbox();
+    static int shown;
+    int i;
+
+    if (!xbox && !shown)
+        return;
+    shown = 0;
+    for (i = 0; i < sFileTwinCount; i++) {
+        FileTwin *entry = &sFileTwins[i];
+
+        if (entry->kind != TWIN_SET)
+            continue;
+        if (!entry->buttons_checked) {
+            if (!xbox)
+                continue;
+            entry->buttons_checked = 1;
+            twin_pictures(entry, paint_picture);
+        }
+        if (entry->buttons_count > 0 && entry->buttons_shown != xbox) {
+            entry->buttons_shown = xbox;
+            twin_pictures(entry, show_picture);
+        }
+        shown |= entry->buttons_shown;
+    }
 }
 
 static void release(int index) {
@@ -261,6 +421,7 @@ static void add(const void *data, void *twin, int kind, const char *path) {
         close_twin(&lost);
         return;
     }
+    memset(&sFileTwins[sFileTwinCount], 0, sizeof(sFileTwins[sFileTwinCount]));
     sFileTwins[sFileTwinCount].data = data;
     sFileTwins[sFileTwinCount].block = zmem_block_base(data);
     sFileTwins[sFileTwinCount].twin = twin;

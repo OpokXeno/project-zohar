@@ -207,6 +207,14 @@ void draw_pads(InputRuntime *rt, const std::vector<std::string> &ids) {
         input_set_keyboard_pad(rt, choice < ZI_PORTS ? choice : -1);
     for (int port = 0; port < ZI_PORTS; port++)
         draw_pad_rule(rt, port, ids);
+    const char *const symbols[INPUT_SYMBOLS_COUNT] = {ui_text("settings.input.button_symbols.choice.auto"),
+                                                      ui_text("settings.input.button_symbols.choice.original"),
+                                                      ui_text("settings.input.button_symbols.choice.xbox")};
+    int symbol_choice = input_button_symbols(rt);
+    if (ImGui::Combo(ui_label("input.button_symbols", "button_symbols").c_str(), &symbol_choice, symbols,
+                     INPUT_SYMBOLS_COUNT))
+        input_set_button_symbols(rt, symbol_choice);
+    ImGui::SetItemTooltip("%s", ui_text("input.button_symbols.help"));
     ZiDeviceInfo pads[16];
     int count = std::min(zi_gamepad_list(pads, 16), 16);
     if (count == 0)

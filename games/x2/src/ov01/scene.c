@@ -41,6 +41,7 @@
 #include "main/xgl_studio.h"
 #include "main/game_data.h"
 #include "x2_battle_tools.h"
+#include "x2_frame.h"
 
 /* Cleared when the scene loop starts; no code of the overlay reads it. */
 static int sceneLoopState;
@@ -147,7 +148,16 @@ void x2_ov01SceneLoop(void) {
             x2_cameraApplyView();
             x2_tiWindAdvanceAll();
             x2_XenoActorDoit();
+            /* PORT: keep and apply the picture camera before XenoActorDisp so model/map culling
+             * matches the camera pxyFlush draws with, then restore the logic camera before
+             * x2_sefExecEffect and the scene-done check. */
+            x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+            if (x2_xglStudioStepCut(0)) {
+                x2_frame_camera_cut();
+            }
+            x2_xglStudioStepShow(x2_StepReached);
             x2_XenoActorDisp();
+            x2_xglStudioStepRestore();
             x2_ov01EffectPauseSet(0);
             x2_sefExecEffect();
             x2_textUpdate();
@@ -166,6 +176,7 @@ void x2_ov01SceneLoop(void) {
         x2_xglStudioStepShow(x2_StepReached);
         x2_xglSleepFrame();
     }
+    x2_StepShown = 1.0f;
     x2_xglRenderClearSkipOff();
 }
 

@@ -1909,32 +1909,86 @@ void x2_gifStateSetMode(int mode) {
  */
 static GifStatusBlock gifModeKeptStatus;
 static unsigned long long gifModeKeptRandom;
+static f32 gifModeKeptBlurMinScale;
 static GifEffectDraw gifModeKeptHook;
+static f32 gifModeKeptFromRatio;
+static uint64_t gifModeKeptLogic = ~(uint64_t)0;
 
 void x2_gifStateModeDraw(XglPacket *packet) {
     const GifEffectDraw hook = (GifEffectDraw)gifStateModeHook;
     GifStatusBlock status;
     unsigned long long random;
+    f32 blurMinScale;
 
     if (!x2_StepDrawRun) {
-        gifModeKeptStatus = x2_gifStatus;
-        gifModeKeptRandom = x2_xglRandStateGet();
-        gifModeKeptHook = hook;
-        if (hook != 0) {
-            hook(packet);
+        if (!zstep_active()) {
+            if (hook != 0) {
+                hook(packet);
+            }
+            return;
         }
-        return;
+        {
+            const uint64_t logic = x2_xglStepPictureLogicFrame();
+            f32 fromRatio = x2_gifStatus.ratio;
+
+            if (gifModeKeptLogic != ~(uint64_t)0 && gifModeKeptLogic + 1 == logic && gifModeKeptHook == hook &&
+                x2_gifStatus.ratio <= gifModeKeptStatus.ratio) {
+                fromRatio = gifModeKeptStatus.ratio;
+            }
+            gifModeKeptStatus = x2_gifStatus;
+            gifModeKeptRandom = x2_xglRandStateGet();
+            gifModeKeptBlurMinScale = x2_gifBlurMinScale;
+            gifModeKeptHook = hook;
+            gifModeKeptFromRatio = fromRatio;
+            gifModeKeptLogic = logic;
+
+            if (hook == 0) {
+                return;
+            }
+            if (x2_StepShown >= 1.0f || fromRatio == x2_gifStatus.ratio) {
+                hook(packet);
+                return;
+            }
+            /* Advance live state and RNG identically to 30 fps without emitting draws, then draw at the
+             * interpolated ratio from the snapshot and restore live post-step state. */
+            x2_frame_mute(1);
+            hook(packet);
+            x2_frame_mute(0);
+
+            status = x2_gifStatus;
+            random = x2_xglRandStateGet();
+            blurMinScale = x2_gifBlurMinScale;
+
+            x2_gifStatus = gifModeKeptStatus;
+            x2_gifStatus.ratio = fromRatio + (gifModeKeptStatus.ratio - fromRatio) * x2_StepShown;
+            x2_xglRandStateSet(gifModeKeptRandom);
+            x2_gifBlurMinScale = gifModeKeptBlurMinScale;
+            hook(packet);
+
+            x2_gifStatus = status;
+            x2_xglRandStateSet(random);
+            x2_gifBlurMinScale = blurMinScale;
+            return;
+        }
     }
     if (hook == 0 || hook != gifModeKeptHook) {
         return;
     }
     status = x2_gifStatus;
     random = x2_xglRandStateGet();
+    blurMinScale = x2_gifBlurMinScale;
+
     x2_gifStatus = gifModeKeptStatus;
+    if (zstep_active() && x2_StepShown < 1.0f && gifModeKeptFromRatio != gifModeKeptStatus.ratio) {
+        x2_gifStatus.ratio = gifModeKeptFromRatio + (gifModeKeptStatus.ratio - gifModeKeptFromRatio) * x2_StepShown;
+    }
     x2_xglRandStateSet(gifModeKeptRandom);
+    x2_gifBlurMinScale = gifModeKeptBlurMinScale;
     hook(packet);
+
     x2_gifStatus = status;
     x2_xglRandStateSet(random);
+    x2_gifBlurMinScale = blurMinScale;
 }
 
 void x2_gifStateClearModeHook(void) {
@@ -2019,6 +2073,9 @@ void x2_gifStateSuppressDrawHook(void) {
 #define gifStateDrawHook (x2_sRender.final_packet_callback[1])
 
 void x2_gifStateUpdateDrawHook(void) {
+    if (x2_StepDrawRun) {
+        return;
+    }
     if (x2_pxyGlowPendingGet() != 0 && x2_gifStateDrawHookSuppressed == 0) {
         gifStateDrawHook = x2_gifStateDrawBlurFrame;
         return;

@@ -13,7 +13,10 @@ int x1_step_audit_mode(void) {
     if (mode < 0) {
         const char *value = getenv("X1_STEP_AUDIT");
 
-        mode = value == 0 ? 0 : value[0] == '2' ? 2 : value[0] == '3' ? 3 : 1;
+        mode = (value == 0 || value[0] == '\0' || value[0] == '0') ? 0
+             : value[0] == '2'                                     ? 2
+             : value[0] == '3'                                     ? 3
+                                                                   : 1;
     }
     return mode;
 }
@@ -21,8 +24,11 @@ int x1_step_audit_mode(void) {
 int x1_step_freeze(void) {
     static int freeze = -1;
 
-    if (freeze < 0)
-        freeze = getenv("X1_STEP_FREEZE") != 0;
+    if (freeze < 0) {
+        const char *value = getenv("X1_STEP_FREEZE");
+
+        freeze = value != 0 && value[0] != '\0' && value[0] != '0';
+    }
     return freeze;
 }
 
@@ -78,7 +84,10 @@ void x1_step_test_delay(void) {
 int x1_step_player_whole(void) {
     static int whole = -1;
 
-    if (whole < 0)
-        whole = getenv("X1_STEP_PLAYER_WHOLE") != 0;
+    if (whole < 0) {
+        const char *value = getenv("X1_STEP_PLAYER_WHOLE");
+
+        whole = value != 0 && value[0] != '\0' && value[0] != '0';
+    }
     return whole;
 }

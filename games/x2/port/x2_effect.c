@@ -40,6 +40,7 @@ typedef struct Images {
 typedef struct Mapper {
     const void *file;
     unsigned int area_block;
+    uint64_t file_key;
     Images *images;
     int tried;
 } Mapper;
@@ -49,6 +50,8 @@ static struct {
     float scale[4], offset[4];
     float origin[2];
     int anchor;
+    int scissor_enable;
+    int16_t scissor[4];
     unsigned int clamp;
     Mapper mappers[EFFECT_MAPPERS];
     int uploaded;
@@ -74,6 +77,14 @@ void x2_effect_view_set_screen(const float scale[4], const float offset[4], floa
     effect.origin[0] = origin_x;
     effect.origin[1] = origin_y;
     effect.anchor = anchor;
+}
+
+void x2_effect_view_set_scissor(int enable, int x, int y, int width, int height) {
+    effect.scissor_enable = enable != 0 && width > 0 && height > 0;
+    effect.scissor[0] = (int16_t)x;
+    effect.scissor[1] = (int16_t)y;
+    effect.scissor[2] = (int16_t)width;
+    effect.scissor[3] = (int16_t)height;
 }
 
 const float *x2_effect_view_clip(void) {
@@ -111,12 +122,24 @@ static int32_t fixed4(float value) {
 }
 
 void x2_effect_vertex(Zr2dVertex *out, const float point[3], float s, float t, float q, uint32_t rgba) {
-    int64_t x = fixed4(point[0] * effect.scale[0] + effect.offset[0]);
-    int64_t y = fixed4(point[1] * effect.scale[1] + effect.offset[1]);
+    float sx = point[0] * effect.scale[0] + effect.offset[0];
+    float sy = point[1] * effect.scale[1] + effect.offset[1];
+    int64_t x;
+    int64_t y;
     int32_t z = fixed4(point[2] * effect.scale[2] + effect.offset[2]);
 
-    x -= (int64_t)(effect.origin[0] * 16.0f);
-    y -= (int64_t)(effect.origin[1] * 16.0f);
+    /* Clamp screen coordinates before fixed-point conversion so vertices very close to w = 0
+     * cannot overflow int32_t (matching stage_positions in zr_scene.cpp). */
+    if (!(sx > -1.0e6f))
+        sx = -1.0e6f;
+    if (sx > 1.0e6f)
+        sx = 1.0e6f;
+    if (!(sy > -1.0e6f))
+        sy = -1.0e6f;
+    if (sy > 1.0e6f)
+        sy = 1.0e6f;
+    x = (int64_t)fixed4(sx) - (int64_t)(effect.origin[0] * 16.0f);
+    y = (int64_t)fixed4(sy) - (int64_t)(effect.origin[1] * 16.0f);
     out->x = (int32_t)(x < INT32_MIN ? INT32_MIN : x > INT32_MAX ? INT32_MAX : x);
     out->y = (int32_t)(y < INT32_MIN ? INT32_MIN : y > INT32_MAX ? INT32_MAX : y);
     out->z = z < 0 ? 0u : z > 0xFFFFFF ? 0xFFFFFFu : (uint32_t)z;
@@ -176,7 +199,7 @@ uint64_t x2_effect_file_key(const void *file) {
     return fnv_add(hash, bytes + at, bytes + at + CHUNK_HEADER_BYTES);
 }
 
-static Images *images_open(const void *file) {
+static Images *images_open(const void *file, uint64_t file_key) {
     const ZGameRunArgs *session = x2_frame_session();
     Images *images = 0;
     char name[48];
@@ -187,7 +210,8 @@ static Images *images_open(const void *file) {
     int ok;
 
     if (!file || !session || !session->render || !session->files)
-        return 0;    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)x2_effect_file_key(file));
+        return 0;
+    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)file_key);
     entry = zfs_open(session->files, name);
     if (!entry) {
         zlog_write(effect_log(), ZLOG_INFO, "no pictures for the effect file %s", name);
@@ -256,17 +280,20 @@ static void images_close(Images *images) {
 
 void x2_effect_mapper_set(int mapper, const void *file, unsigned int area_block) {
     Mapper *m;
+    uint64_t file_key;
 
     if (mapper < 0 || mapper >= EFFECT_MAPPERS)
         return;
     m = &effect.mappers[mapper];
-    if (m->file == file && m->area_block == area_block)
+    file_key = file ? x2_effect_file_key(file) : 0;
+    if (m->file == file && m->area_block == area_block && m->file_key == file_key)
         return;
     images_close(m->images);
     m->images = 0;
     m->tried = 0;
     m->file = file;
     m->area_block = area_block;
+    m->file_key = file_key;
 }
 
 void x2_effect_mapper_uploaded(int mapper) {
@@ -276,15 +303,22 @@ void x2_effect_mapper_uploaded(int mapper) {
 
 static ZrImage *mapper_find(Mapper *m, unsigned int base_block, unsigned int palette_block, int *width,
                             int *height) {
+    const ZGameRunArgs *session = x2_frame_session();
+    ZrContext *context = session ? session->render : 0;
     unsigned int image_block = base_block - m->area_block;
     unsigned int clut_block = palette_block - m->area_block;
     int i;
 
-    if (!m->file)
+    if (!m->file || !context)
         return 0;
+    if (m->images && m->images->context != context) {
+        images_close(m->images);
+        m->images = 0;
+        m->tried = 0;
+    }
     if (!m->tried) {
         m->tried = 1;
-        m->images = images_open(m->file);
+        m->images = images_open(m->file, m->file_key);
     }
     if (!m->images)
         return 0;
@@ -339,6 +373,13 @@ int x2_effect_state(ZrState *state, uint64_t tex0, uint64_t test, uint64_t alpha
     state->clamp_u = (clamp & 3) == 1;
     state->clamp_v = ((clamp >> 2) & 3) == 1;
     state->anchor = (uint8_t)effect.anchor;
+    if (effect.scissor_enable) {
+        state->scissor_enable = 1;
+        state->scissor[0] = effect.scissor[0];
+        state->scissor[1] = effect.scissor[1];
+        state->scissor[2] = effect.scissor[2];
+        state->scissor[3] = effect.scissor[3];
+    }
     st_scale[0] = st_scale[1] = 1.0f;
     if (tex0 == 0)
         return 1;
@@ -347,42 +388,63 @@ int x2_effect_state(ZrState *state, uint64_t tex0, uint64_t test, uint64_t alpha
 
 /*
  * PORT: a draw that covers the whole original picture (a flash or a veil of the screen sized to the
- * 4:3 screen with a margin) is made larger about the picture's middle on a wider picture, in both
- * directions so that its texture keeps its shape, until the original's width becomes the picture's:
- * it covers the sides too, as it covered the original screen. Other draws stay as they are.
+ * 4:3 screen with a margin, within tolerance for float rounding, NTSC safe area and hit-shake) is
+ * made larger about the picture's middle on a wider picture, in both directions so that its texture
+ * keeps its shape, until the original's width becomes the picture's. A full-width horizontal band or
+ * letterboxed overlay (full width, partial height) stretches horizontally across the wide frame
+ * while keeping its vertical extent intact. Other draws stay as they are.
  */
-#define EFFECT_COVER_VERTICES 16
+#define EFFECT_COVER_VERTICES 64
+#define EFFECT_COVER_MARGIN (24 * 16)
 
 static const Zr2dVertex *effect_cover(ZrFrame *frame, const ZrState *state, const Zr2dVertex *vertices, int count,
                                       Zr2dVertex *scaled) {
     int extend = zr_frame_picture_extend(frame);
-    int64_t left, middle_x, middle_y = (ZR_GAME_HEIGHT / 2) * 16;
+    int64_t left, right, middle_x, middle_y = (ZR_GAME_HEIGHT / 2) * 16;
+    int full_x, full_y;
     double k;
     int i;
 
-    if (extend <= 0 || count > EFFECT_COVER_VERTICES ||
+    if (extend <= 0 || count <= 0 || count > EFFECT_COVER_VERTICES ||
         (state->anchor != ZR_ANCHOR_CENTRE && state->anchor != ZR_ANCHOR_PICTURE))
         return vertices;
     left = state->anchor == ZR_ANCHOR_PICTURE ? (int64_t)extend * 16 : 0;
-    /* Covering: the draw's box holds the whole original picture. */
+    right = left + (int64_t)ZR_GAME_WIDTH * 16;
+    /* Covering: the draw's box holds the original picture's width (and optionally full height).
+     * Skip draws with any vertex behind the camera (q <= 0), which belong to 3D world geometry. */
     {
         int64_t x0 = vertices[0].x, x1 = x0, y0 = vertices[0].y, y1 = y0;
 
+        if (!(vertices[0].q > 0.0f))
+            return vertices;
         for (i = 1; i < count; i++) {
+            if (!(vertices[i].q > 0.0f))
+                return vertices;
             x0 = vertices[i].x < x0 ? vertices[i].x : x0;
             x1 = vertices[i].x > x1 ? vertices[i].x : x1;
             y0 = vertices[i].y < y0 ? vertices[i].y : y0;
             y1 = vertices[i].y > y1 ? vertices[i].y : y1;
         }
-        if (x0 > left || x1 < left + ZR_GAME_WIDTH * 16 || y0 > 0 || y1 < ZR_GAME_HEIGHT * 16)
+        full_x = x0 <= left + EFFECT_COVER_MARGIN && x1 >= right - EFFECT_COVER_MARGIN;
+        full_y = y0 <= EFFECT_COVER_MARGIN && y1 >= (int64_t)ZR_GAME_HEIGHT * 16 - EFFECT_COVER_MARGIN;
+        if (!full_x)
             return vertices;
+        if (state->anchor == ZR_ANCHOR_PICTURE) {
+            const int64_t wide_right = (int64_t)(ZR_GAME_WIDTH + 2 * extend) * 16;
+            const int64_t wide_margin = 16;
+
+            /* A 3D draw that already spans the wide picture needs no scaling. */
+            if (x0 <= wide_margin && x1 >= wide_right - wide_margin)
+                return vertices;
+        }
     }
     middle_x = left + (ZR_GAME_WIDTH / 2) * 16;
     k = (double)(ZR_GAME_WIDTH + 2 * extend) / ZR_GAME_WIDTH;
     for (i = 0; i < count; i++) {
         scaled[i] = vertices[i];
-        scaled[i].x = (int32_t)(middle_x + (int64_t)((vertices[i].x - middle_x) * k));
-        scaled[i].y = (int32_t)(middle_y + (int64_t)((vertices[i].y - middle_y) * k));
+        scaled[i].x = (int32_t)(middle_x + (int64_t)llround((vertices[i].x - middle_x) * k));
+        if (full_y)
+            scaled[i].y = (int32_t)(middle_y + (int64_t)llround((vertices[i].y - middle_y) * k));
     }
     return scaled;
 }

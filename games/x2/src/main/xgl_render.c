@@ -28,6 +28,7 @@
 #include "main/effect_request.h"
 #include "main/xgl_cd_arena.h"
 #include "main/step_loop.h"
+#include "main/yg2path.h"
 #include "x2_frame.h"
 #include "x2_step_audit.h"
 #include "zohar/zr.h"
@@ -414,11 +415,16 @@ static void xglRenderClearEnvMove(void) {
 /* Selects a resolution row, rebuilds the display and clear settings and reinitializes the
  * studio cameras. */
 void x2_xglRenderSetReso(int resolution) {
+    const int picture_width = x2_frame_picture_width();
+
     x2_sRender.reso = asDispReso[resolution];
     x2_sRender.vram = asVramBase[resolution];
     x2_sRender.display_buffer_base = x2_sRender.vram.display_page;
     x2_sRender.draw_buffer_base = x2_sRender.vram.draw_page;
     xglRenderDispEnvInit();
+    if (resolution == RENDER_RESO_512 && picture_width >= ZR_GAME_WIDTH) {
+        x2_sRender.reso.frame_width = (short)picture_width;
+    }
     xglRenderClearEnvInit();
     x2_xglStudioInit();
     x2_xglStudioMainCameraInit();
@@ -545,8 +551,8 @@ void x2_recordRenderAll(XglPacket *packet);
  * the part of the logic frame that the picture shows and keeps the rest itself (ov01DrawAll). */
 static int renderHookDrawsAgain(int index, XglRenderPacketCallback hook) {
     return index == 3 || index == 7 || index == RENDER_HOOK_BATTLE || hook == x2_gifStateDrawBlurFrame ||
-           hook == x2_gifStateModeDraw ||
-           hook == x2_DefocusMain || hook == x2_recordRenderAll;
+           hook == x2_gifStateModeDraw || hook == x2_DefocusMain || hook == x2_recordRenderAll ||
+           hook == (XglRenderPacketCallback)x2_yg2PathDrawFrame;
 }
 
 static void renderHookKept(int index) {
@@ -676,12 +682,11 @@ void x2_xglRenderGlobalFadeSet(float r, float g, float b, float a) {
                                   (((int)(b * 255.0f) & 0xff) << 16) + (((int)(a * 128.0f) & 0xff) << 24);
 }
 
-/* A sprite over the whole picture, in the coordinates of the original's picture, which lies
- * in the middle of a wider one. Corners with four fraction bits. */
+/* A sprite over the whole picture, in picture coordinates (ZR_ANCHOR_PICTURE). Corners with four fraction bits. */
 static void xglRenderScreenSprite(Zr2dVertex corners[2], u32 rgba, u32 z) {
     memset(corners, 0, 2 * sizeof(corners[0]));
-    corners[0].x = -(x2_frame_picture_extend() << 4);
-    corners[1].x = (ZR_GAME_WIDTH + x2_frame_picture_extend()) << 4;
+    corners[0].x = 0;
+    corners[1].x = x2_frame_picture_width() << 4;
     corners[1].y = RENDER_HEIGHT << 4;
     corners[0].z = corners[1].z = z;
     corners[0].rgba = corners[1].rgba = rgba;
@@ -726,7 +731,7 @@ static int xglRenderGlobalFadeShown(void) {
         }
         renderFadeKept[1].color = x2_xglRenderGlobalFadeColor;
     }
-    if (!x2_StepShownNoting() || x2_StepShown >= 1.0f || renderFadeKept[1].logic != logic ||
+    if (!zstep_active() || x2_StepShown >= 1.0f || renderFadeKept[1].logic != logic ||
         renderFadeKept[0].logic == ~(uint64_t)0 || renderFadeKept[0].logic + 1 != logic) {
         return x2_xglRenderGlobalFadeColor;
     }
@@ -734,18 +739,25 @@ static int xglRenderGlobalFadeShown(void) {
      * a step of a fade: the screens that cover the picture so (the opening of the menu, after a
      * picture the game darkened by other means) leave beneath it what the original never showed. */
     {
-        const unsigned int from = ((unsigned int)renderFadeKept[0].color >> 24) & 0xff;
-        const unsigned int to = ((unsigned int)renderFadeKept[1].color >> 24) & 0xff;
+        const unsigned int fromAlpha = ((unsigned int)renderFadeKept[0].color >> 24) & 0xff;
+        const unsigned int toAlpha = ((unsigned int)renderFadeKept[1].color >> 24) & 0xff;
+        unsigned int fromColor = (unsigned int)renderFadeKept[0].color;
+        unsigned int toColor = (unsigned int)renderFadeKept[1].color;
 
-        if ((from == 0 && to >= 0x80) || (from >= 0x80 && to == 0)) {
+        if ((fromAlpha == 0 && toAlpha >= 0x80) || (fromAlpha >= 0x80 && toAlpha == 0)) {
             return x2_xglRenderGlobalFadeColor;
         }
-    }
-    for (shift = 0; shift < 32; shift += 8) {
-        const int from = (int)(((unsigned int)renderFadeKept[0].color >> shift) & 0xff);
-        const int to = (int)(((unsigned int)renderFadeKept[1].color >> shift) & 0xff);
+        if (fromAlpha == 0) {
+            fromColor = toColor & 0x00ffffffu;
+        } else if (toAlpha == 0) {
+            toColor = fromColor & 0x00ffffffu;
+        }
+        for (shift = 0; shift < 32; shift += 8) {
+            const int from = (int)((fromColor >> shift) & 0xff);
+            const int to = (int)((toColor >> shift) & 0xff);
 
-        shown |= (x2_StepShownBetween(from, to, x2_StepShown) & 0xff) << shift;
+            shown |= (x2_StepShownBetween(from, to, x2_StepShown) & 0xff) << shift;
+        }
     }
     return shown;
 }
@@ -764,6 +776,7 @@ static void xglRenderGlobalFade(void) {
     frame = x2_frame_current();
     if (frame != 0) {
         zr_state_default(&state);
+        state.anchor = ZR_ANCHOR_PICTURE;
         state.depth_test = ZR_DEPTH_ALWAYS;
         state.depth_write = 1;
         if (alpha != 0 && color != 0) {
@@ -815,7 +828,8 @@ static void xglRenderMove(void) {
         x2_pxyFlush();
     else
         x2_nmlModelFlushClear();
-    x2_gifStateUpdateDrawHook();
+    if (!x2_StepDrawRun)
+        x2_gifStateUpdateDrawHook();
     if (RENDER_SCENE_DISABLED == 0)
         xglRenderFinalPacket();
     /* PORT: the text of a logic frame is kept and drawn again in the draw runs after it. */
@@ -849,6 +863,7 @@ static void xglRenderMove(void) {
             zr_target_capture(frame, X2_FRAME_CAPTURE_SHOWN);
     }
     x2_frame_flip();
+    xglRenderPictureWidth();
     x2_pxyBeginFrame();
 }
 
@@ -865,4 +880,6 @@ void x2_xglRenderFrame(void) {
     x2_soundApplySettings();
     if (x2_xglStepRoundTick())
         x2_xglPadRead();
+    else
+        x2_xglPadLatchBetween();
 }

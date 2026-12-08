@@ -178,6 +178,8 @@ void x1_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval) 
     pad->repeat_mask = button_mask;
     pad->repeat_wait = 0;
     pad->repeat_count = 0;
+    x1_PadFrame[port].repeat_wait = 0;
+    x1_PadFrame[port].repeat_count = 0;
 }
 
 /* Polls both pads once per frame: advances each controller's setup state, decodes its packet and updates the pressed,

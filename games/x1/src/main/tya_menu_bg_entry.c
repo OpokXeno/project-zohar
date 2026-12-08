@@ -124,6 +124,7 @@ static int task_menubg(XglTaskPrefix *task);
 static void task_menubg_sub(XglTaskPrefix *task, float scale);
 
 /* The texture of the walls and the colours it was last filled with. */
+static ZrContext *menu_bg_context;
 static ZrImage *menu_bg_image;
 static u32 menu_bg_image_colors[MENU_BG_TEXTURE_WIDTH * MENU_BG_TEXTURE_HEIGHT];
 static int menu_bg_image_filled;
@@ -135,10 +136,19 @@ static int menu_bg_image_filled;
 static void menu_bg_texture_upload(void *user) {
     const MenuBgTaskParameters *work = user;
     const u32 *colors = work->colors;
+    ZrFrame *frame = x1_frame_current();
+    ZrContext *context = frame != 0 ? zr_frame_context(frame) : 0;
 
+    if (context == 0) {
+        return;
+    }
+    if (context != menu_bg_context) {
+        menu_bg_image = 0;
+        menu_bg_context = context;
+        menu_bg_image_filled = 0;
+    }
     if (menu_bg_image == 0) {
-        menu_bg_image = zr_image_create(zr_frame_context(x1_frame_current()), MENU_BG_TEXTURE_WIDTH,
-                                        MENU_BG_TEXTURE_HEIGHT);
+        menu_bg_image = zr_image_create(context, MENU_BG_TEXTURE_WIDTH, MENU_BG_TEXTURE_HEIGHT);
         if (menu_bg_image == 0) {
             return;
         }
@@ -169,7 +179,7 @@ static void menu_bg_wall_draw(void *user) {
     ZrState state;
     int i;
 
-    if (menu_bg_image == 0) {
+    if (frame == 0 || menu_bg_image == 0 || menu_bg_context != zr_frame_context(frame)) {
         return;
     }
     zr_state_default(&state);

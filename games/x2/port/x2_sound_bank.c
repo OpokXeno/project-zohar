@@ -148,8 +148,12 @@ static int64_t place_find(uint32_t bytes, int except) {
 /* ---- Loading ---- */
 
 static void slot_silence(int slot) {
+    uint32_t before[ZA_CORES];
+    int core;
     int voice;
 
+    for (core = 0; core < ZA_CORES; core++)
+        before[core] = x2_snd.reverb_send[core];
     for (voice = 0; voice < X2_SND_VOICES; voice++) {
         X2SndVoice *v = &x2_snd.voices[voice];
 
@@ -164,6 +168,11 @@ static void slot_silence(int slot) {
         }
         v->used = false;
         v->held = false;
+        x2_snd.reverb_send[voice / ZA_VOICES_PER_CORE] &= ~(1u << (voice % ZA_VOICES_PER_CORE));
+    }
+    for (core = 0; core < ZA_CORES; core++) {
+        if (x2_snd.reverb_send[core] != before[core])
+            za_core_switches(x2_snd.bank, core, 0, 0, x2_snd.reverb_send[core], 0xFFFFFF);
     }
 }
 

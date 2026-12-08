@@ -26,6 +26,7 @@ int x2_textLineCount(MsgSlot *entry);
 const char *x2_textSkipLines(const char *text, int lines);
 int x2_textCountLinesBefore(const char *text, const char *end);
 void x2_textBoxMeasure(int *width, int *height, const char *text, int *font, const char *end);
+int x2_textBoxXboxNarrowing(const char *text, int *font, const char *end);
 const char *x2_textSkipBracketTag(const char *text);
 const char *x2_textTagBody(const char *text);
 int x2_textMaxLineWidth(MsgSlot *entry);

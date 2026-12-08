@@ -8,6 +8,7 @@
 #include "zr_reflect.h"
 #include "ztest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -37,6 +38,15 @@ uint16_t to_half(float f) {
     if (exponent <= 0)
         return static_cast<uint16_t>(sign);
     return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | mantissa);
+}
+
+/* Packs a world unit normal and its 2-bit source marker into RGB10A2Unorm (ZR_GPU_OUTPUT_NORMAL). */
+uint32_t pack_normal(float x, float y, float z, uint32_t kind) {
+    auto enc = [](float v) -> uint32_t {
+        const float u = std::clamp(v * 0.5f + 0.5f, 0.0f, 1.0f);
+        return static_cast<uint32_t>(std::lround(u * 1023.0f)) & 1023u;
+    };
+    return enc(x) | (enc(y) << 10) | (enc(z) << 20) | ((kind & 3u) << 30);
 }
 
 /* The mirror of a view ray: a ray down onto a floor goes up as far, and a normal that faces away
@@ -87,6 +97,8 @@ void test_view_projection() {
     ZTEST_CHECK(std::fabs(p.pixel[0] - 0.5f * (4.0f / 3.0f) / 512.0f) < 1e-7f);
     view.camera.flags = 0;
     ZTEST_CHECK(!zr_reflect::view_projection(view, 1024, 896, ZR_GAME_WIDTH, &p));
+    zr_reflect::Inputs defaults;
+    ZTEST_CHECK(std::fabs(defaults.strength - 0.3f) < 1e-6f);
 }
 
 /* The scene of the passes: a camera at the origin looking along -z with a pixel of 0.02 at distance
@@ -106,11 +118,12 @@ struct Scene {
 Scene make_scene() {
     Scene s;
     s.depth.assign(kW * kH * 2, 0);
-    s.reflect.assign(kW * kH * 4, 0);
+    s.reflect.assign(kW * kH * 2, 0);
     s.picture.assign(kW * kH * 4, 0);
     for (int y = 0; y < kH; y++)
         for (int x = 0; x < kW; x++) {
-            const size_t i = static_cast<size_t>(y * kW + x) * 4;
+            const size_t px = static_cast<size_t>(y * kW + x);
+            const size_t i = px * 4;
             const float dy = -(y + 0.5f - kH / 2) * kPixel;
             float z = 0.0f;
             bool floor = false;
@@ -124,9 +137,9 @@ Scene make_scene() {
             if (z <= 0.0f)
                 continue;
             /* The stored depth is 1 / z: the mapping of the passes is then k = 2^24, c = 0. */
-            s.depth[i / 2] = to_half(1.0f / z);
-            s.reflect[i] = floor ? 255 : 0;
-            s.reflect[i + 1] = 128;
+            s.depth[px * 2] = to_half(1.0f / z);
+            s.reflect[px * 2] = floor ? 255 : 0;
+            s.reflect[px * 2 + 1] = 128;
             s.picture[i] = floor ? 64 : 255;
             s.picture[i + 1] = floor ? 64 : 0;
             s.picture[i + 2] = floor ? 64 : 0;
@@ -142,27 +155,47 @@ ZrGpuImageProgram *program(const char *name, int format, const std::vector<int> 
 }
 
 /* The rays of the floor find the wall: the floor in front of it mirrors it red with a confidence
- * near 1 until the mirrored ray passes over the wall's top, the wall itself sends no ray, and the
- * last pass screens the reflection over the floor and leaves the wall's bytes as they were. */
+ * near 1 until the mirrored ray passes over the wall's top (both with a zero normal texture using
+ * the depth fallback and with smooth world normals), the wall itself sends no ray, the filter and
+ * shadowed apply programs build cleanly, and the last pass screens the reflection over the floor
+ * and leaves the wall's bytes as they were. */
 void test_trace_and_apply() {
     const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
     ZrGpuImageProgram *trace =
         program("reflect_trace", ZR_GPU_FORMAT_RGBA16F,
-                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
+                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED});
+    ZrGpuImageProgram *filter =
+        program("reflect_filter", ZR_GPU_FORMAT_RGBA16F,
+                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED});
     ZrGpuImageProgram *apply = program("reflect_apply", ZR_GPU_FORMAT_RGBA8,
                                        {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
                                         ZR_GPU_IMAGE_UNFILTERED});
-    ZTEST_CHECK(trace != nullptr && apply != nullptr);
-    if (!trace || !apply)
+    ZTEST_CHECK(trace != nullptr && filter != nullptr && apply != nullptr);
+    if (!trace || !filter || !apply)
         return;
+    if (zr_gpu_shadows_supported(dev)) {
+        const std::string shadowed_src = zr_reflect::program_source("reflect_apply_shadowed");
+        ZTEST_CHECK(!shadowed_src.empty());
+        const int shadowed_inputs[5] = {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                                        ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED};
+        ZrGpuImageProgram *apply_shadowed = zr_gpu_image_program_create_shadowed(
+            dev, shadowed_src.c_str(), "reflect_apply_shadowed", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
+            shadowed_inputs, 5, ZR_GPU_TIMED_REFLECT);
+        ZTEST_CHECK(apply_shadowed != nullptr);
+        zr_gpu_image_program_destroy(dev, apply_shadowed);
+    }
     const Scene scene = make_scene();
     ZrGpuTexture *depth = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RG16F, usage);
-    ZrGpuTexture *reflect = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
+    ZrGpuTexture *reflect = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RG8, usage);
+    ZrGpuTexture *normal = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGB10A2, usage);
     ZrGpuTexture *picture = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
     ZrGpuTexture *target = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
     ZrGpuTexture *traced = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
+    ZrGpuTexture *filtered = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
+    std::vector<uint32_t> zero_normal(static_cast<size_t>(kW) * kH, 0);
     zr_gpu_texture_write(dev, depth, 0, 0, kW, kH, scene.depth.data());
-    zr_gpu_texture_write(dev, reflect, 0, 0, kW, kH, scene.reflect.data());
+    zr_gpu_texture_write_packed(dev, reflect, 0, 0, kW, kH, scene.reflect.data());
+    zr_gpu_texture_write_packed(dev, normal, 0, 0, kW, kH, zero_normal.data());
     zr_gpu_texture_write(dev, picture, 0, 0, kW, kH, scene.picture.data());
     zr_gpu_texture_write(dev, target, 0, 0, kW, kH, scene.picture.data());
     float t[32] = {};
@@ -175,13 +208,17 @@ void test_trace_and_apply() {
     t[6] = t[7] = kPixel;
     t[10] = static_cast<float>(kW);
     t[11] = static_cast<float>(kH);
+    /* Identity world-to-camera rotation. */
+    t[12] = 1.0f;
+    t[17] = 1.0f;
+    t[22] = 1.0f;
     t[24] = zr_reflect::kReach;
     t[25] = 0.15f;
     t[26] = 0.02f;
     t[27] = static_cast<float>(zr_reflect::kSteps);
     t[28] = 0.0f; /* no spread of the colour */
     t[29] = 0.0f; /* no fade at the edges */
-    ZrGpuTexture *trace_inputs[3] = {depth, reflect, picture};
+    ZrGpuTexture *trace_inputs[4] = {depth, reflect, picture, normal};
     ZTEST_CHECK(zr_gpu_image_pass(dev, trace, traced, trace_inputs, t, sizeof(t)));
     std::vector<uint16_t> out(static_cast<size_t>(kW / 2) * (kH / 2) * 4);
     ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, traced, 0, 0, kW / 2, kH / 2, out.data()), Z_OK);
@@ -202,24 +239,59 @@ void test_trace_and_apply() {
             std::printf("reflect: row %d (distance %.2f, mirrored height %.2f): %.2f %.2f %.2f, confidence %.2f\n",
                         y, z, height, at(x, y, 0), at(x, y, 1), at(x, y, 2), at(x, y, 3));
     }
-    std::printf("reflect: %d of %d floor rows mirror the wall\n", red, rows);
+    std::printf("reflect: %d of %d floor rows mirror the wall (depth fallback)\n", red, rows);
     ZTEST_CHECK(rows >= 8);
     ZTEST_CHECK_EQ(red, rows);
     /* The wall mirrors nothing: no ray. */
     ZTEST_CHECK(at(kW / 4, 10, 3) < 0.0f);
+    /* Now populate world normals (with slight alternating tilt across adjacent floor columns to
+     * exercise normal-buffer lookup and 3x3 seam smoothing) and trace again. */
+    std::vector<uint32_t> smooth_normal(static_cast<size_t>(kW) * kH, 0);
+    for (int y = 0; y < kH; y++)
+        for (int x = 0; x < kW; x++) {
+            const size_t px = static_cast<size_t>(y * kW + x);
+            if (scene.depth[px * 2] == 0)
+                continue;
+            if (scene.reflect[px * 2] != 0) {
+                const float tilt = (x & 1) ? 0.05f : -0.05f;
+                smooth_normal[px] = pack_normal(tilt, 0.9987f, 0.0f, 3u);
+            } else {
+                smooth_normal[px] = pack_normal(0.0f, 0.0f, 1.0f, 3u);
+            }
+        }
+    zr_gpu_texture_write_packed(dev, normal, 0, 0, kW, kH, smooth_normal.data());
+    ZTEST_CHECK(zr_gpu_image_pass(dev, trace, traced, trace_inputs, t, sizeof(t)));
+    ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, traced, 0, 0, kW / 2, kH / 2, out.data()), Z_OK);
+    int smooth_red = 0;
+    for (int y = 30; y < 40; y++) {
+        const float z = 1.0f / ((2 * y + 0.5f - kH / 2) * kPixel);
+        const float height = -1.0f + (kWallZ - z) / z;
+        if (height > kWallTop - 0.5f)
+            continue;
+        const int x = kW / 4;
+        if (at(x, y, 3) > 0.5f && at(x, y, 0) > 0.8f && at(x, y, 1) < 0.2f)
+            smooth_red++;
+    }
+    std::printf("reflect: %d of %d floor rows mirror the wall (world normals)\n", smooth_red, rows);
+    ZTEST_CHECK_EQ(smooth_red, rows);
+    /* Filter pass. */
+    float f[8] = {16777216.0f, 0.0f};
+    ZrGpuTexture *filter_inputs[3] = {traced, depth, reflect};
+    ZTEST_CHECK(zr_gpu_image_pass(dev, filter, filtered, filter_inputs, f, sizeof(f)));
     /* The last pass: the floor lightened toward red, the wall's bytes kept. */
     float a[32] = {};
     a[0] = 16777216.0f;
     a[2] = 1.0f;
-    ZrGpuTexture *apply_inputs[4] = {traced, depth, reflect, picture};
+    ZrGpuTexture *apply_inputs[4] = {filtered, depth, reflect, picture};
     ZTEST_CHECK(zr_gpu_image_pass(dev, apply, target, apply_inputs, a, sizeof(a)));
     std::vector<uint8_t> result(static_cast<size_t>(kW) * kH * 4);
     ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, kW, kH, result.data()), Z_OK);
     int kept = 0, walls = 0;
     for (int y = 0; y < kH; y++)
         for (int x = 0; x < kW; x++) {
-            const size_t i = static_cast<size_t>(y * kW + x) * 4;
-            if (scene.reflect[i] != 0)
+            const size_t px = static_cast<size_t>(y * kW + x);
+            const size_t i = px * 4;
+            if (scene.reflect[px * 2] != 0)
                 continue;
             walls++;
             kept += std::memcmp(&result[i], &scene.picture[i], 4) == 0 ? 1 : 0;
@@ -231,15 +303,16 @@ void test_trace_and_apply() {
     ZTEST_CHECK(result[floor] > scene.picture[floor] + 64);
     ZTEST_CHECK(result[floor + 1] < scene.picture[floor + 1] + 8);
     ZTEST_CHECK_EQ(result[floor + 3], 255);
-    for (ZrGpuTexture *x : {depth, reflect, picture, target, traced})
+    for (ZrGpuTexture *x : {depth, reflect, normal, picture, target, traced, filtered})
         zr_gpu_texture_destroy(dev, x);
     zr_gpu_image_program_destroy(dev, trace);
+    zr_gpu_image_program_destroy(dev, filter);
     zr_gpu_image_program_destroy(dev, apply);
 }
 
-/* Only a frame whose game asks for the reflections draws the reflect output: with the option on, a
- * frame without zr_frame_reflections (Episode I's) has none, and one with it has it; with the option
- * off the call does nothing. */
+/* Only a frame whose game asks for the reflections draws the reflect and normal outputs: with the
+ * option on, a frame without zr_frame_reflections (Episode I's) has neither, and one with it has
+ * both; with the option off the call does nothing. */
 void test_frame_asks() {
     ZrContextDesc desc = {};
     ZrContext *c = zr_context_create(&desc);
@@ -248,27 +321,38 @@ void test_frame_asks() {
         return;
     ZrPictureOptions options = {};
     options.reflections = 1;
-    options.reflection_strength = 1.0f;
+    options.reflection_strength = 0.3f;
     zr_context_set_picture_options(c, &options);
+    struct AskResult {
+        bool asked = false;
+        int reflect_rc = Z_ERROR_UNSUPPORTED;
+        int normal_rc = Z_ERROR_UNSUPPORTED;
+    };
     auto frame = [&](bool ask) {
         ZrFrame *f = zr_frame_begin(c);
-        const bool asked = ask && zr_frame_reflections(f);
+        AskResult r;
+        r.asked = ask && zr_frame_reflections(f);
         zr_clear(f, true, true, 0xff000000u);
         zr_frame_submit(f);
         int w = 0, h = 0;
-        return std::make_pair(asked, zr_target_read_output(c, ZR_GPU_OUTPUT_REFLECT, &w, &h, nullptr));
+        r.reflect_rc = zr_target_read_output(c, ZR_GPU_OUTPUT_REFLECT, &w, &h, nullptr);
+        r.normal_rc = zr_target_read_output(c, ZR_GPU_OUTPUT_NORMAL, &w, &h, nullptr);
+        return r;
     };
     const auto without = frame(false);
-    ZTEST_CHECK(!without.first);
-    ZTEST_CHECK(without.second != Z_OK);
+    ZTEST_CHECK(!without.asked);
+    ZTEST_CHECK(without.reflect_rc != Z_OK);
+    ZTEST_CHECK(without.normal_rc != Z_OK);
     const auto with = frame(true);
-    ZTEST_CHECK(with.first);
-    ZTEST_CHECK_EQ(with.second, Z_OK);
+    ZTEST_CHECK(with.asked);
+    ZTEST_CHECK_EQ(with.reflect_rc, Z_OK);
+    ZTEST_CHECK_EQ(with.normal_rc, Z_OK);
     options.reflections = 0;
     zr_context_set_picture_options(c, &options);
     const auto off = frame(true);
-    ZTEST_CHECK(!off.first);
-    ZTEST_CHECK(off.second != Z_OK);
+    ZTEST_CHECK(!off.asked);
+    ZTEST_CHECK(off.reflect_rc != Z_OK);
+    ZTEST_CHECK(off.normal_rc != Z_OK);
     zr_context_destroy(c);
 }
 

@@ -5,7 +5,7 @@ struct Draw {
     target_size: vec4f,   // width, height, pixel centre offset, point sampling bias in texels
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
-    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down)
+    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down; bits 8..31: RGB luminance weights)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
     light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none); the share of the surface's reflection strip in w (reflect_of)
     second_modes: vec4u,  // the second layer's texture function, texture alpha flag, alpha test and alpha reference
@@ -120,16 +120,26 @@ struct VertexOutputs {
 
 fn place(in: VertexIn) -> VertexOut {
     var out: VertexOut;
-    // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
-    // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
-    // original's did, and a larger target samples between them.
-    let px = in.position.x * draw.space.x + draw.target_size.z;
-    let py = in.position.y * draw.space.y + draw.target_size.z;
-    let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
-    // Dividing by a power of two keeps every 24-bit depth value exact.
-    let depth = in.position.z / 16777216.0;
-    let w = 1.0 / in.position.w;
-    out.position = vec4f(ndc * w, depth * w, w);
+    if (in.position.w == 0.0) {
+        // Direct homogeneous clip-space coordinates for a vertex straddling w = 0 (zero dead-zone).
+        out.position = vec4f(
+            in.position.x * draw.space.x / draw.target_size.x * 2.0,
+            -(in.position.y * draw.space.y / draw.target_size.y * 2.0),
+            in.position.z / 16777216.0,
+            0.0,
+        );
+    } else {
+        // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
+        // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
+        // original's did, and a larger target samples between them.
+        let px = in.position.x * draw.space.x + draw.target_size.z;
+        let py = in.position.y * draw.space.y + draw.target_size.z;
+        let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
+        // Dividing by a power of two keeps every 24-bit depth value exact.
+        let depth = in.position.z / 16777216.0;
+        let w = 1.0 / in.position.w;
+        out.position = vec4f(ndc * w, depth * w, w);
+    }
     out.uv = in.uv;
     out.color = in.color;
     out.fog = in.fog;
@@ -202,20 +212,22 @@ fn motion_of(in: VertexOutputs) -> vec2f {
     return in.previous.xy / in.previous.z - in.position.xy;
 }
 
-// The surface's normal in the world: the vertices' normals interpolated and brought to length 1
-// with their source (1 the surface's own, 0.5 a table's) in w, or where the vertices have none the
-// plane of the triangle with 0.25: the cross product of the world position's change down and
-// across the target, which faces the camera in every view that keeps the screen's handedness.
+// The surface's normal in the world, packed for RGB10A2Unorm: the unit normal mapped to 0..1
+// (n * 0.5 + 0.5) in xyz, and its source in the 2-bit alpha (1.0 the surface's own, 2/3 a table's,
+// 1/3 the plane of the triangle from the world position's change down and across the target, 0 for
+// no surface).
 fn normal_of(in: VertexOutputs, facing: vec3f) -> vec4f {
     if (in.normal.w >= 0.25) {
         let square = dot(in.normal.xyz, in.normal.xyz);
         if (square > 1e-12) {
-            return vec4f(in.normal.xyz * inverseSqrt(square), select(0.5, 1.0, in.normal.w >= 0.75));
+            let n = in.normal.xyz * inverseSqrt(square);
+            return vec4f(clamp(n * 0.5 + 0.5, vec3f(0.0), vec3f(1.0)), select(2.0 / 3.0, 1.0, in.normal.w >= 0.75));
         }
     }
     let square = dot(facing, facing);
     if (square > 0.0 && square < 3.0e38) {
-        return vec4f(facing * inverseSqrt(square), 0.25);
+        let n = facing * inverseSqrt(square);
+        return vec4f(clamp(n * 0.5 + 0.5, vec3f(0.0), vec3f(1.0)), 1.0 / 3.0);
     }
     return vec4f(0.0);
 }
@@ -238,7 +250,8 @@ fn texture_level(q: f32) -> f32 {
 // of the longer side of its footprint in texels of level 0.
 fn card_level(dx: vec2f, dy: vec2f) -> f32 {
     let size = vec2f(textureDimensions(tex, 0));
-    return log2(max(length(dx * size), length(dy * size)));
+    let rate = max(length(dx * size), length(dy * size));
+    return log2(max(rate, 1e-12));
 }
 
 // The level a draw with the card's level samples at the card's level c (ZR_GPU_LEVELS_CARD): below
@@ -277,8 +290,11 @@ fn sample_texel(uv: vec2f, q: f32) -> vec4f {
     return textureSample(tex, samp, uv);
 }
 
-// The texel draw_color samples.
+// The texel draw_color samples (skipped when the draw is untextured).
 fn texel_of(uv: vec2f, q: f32) -> vec4f {
+    if (draw.flags.x == 0u) {
+        return vec4f(1.0);
+    }
     let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
     return sample_texel(uv + bias, q);
 }
@@ -314,12 +330,12 @@ fn base_color_from(cf: vec3f, texel: vec4f) -> vec4f {
     return vec4f(rgb / 255.0, 1.0);
 }
 
-// The reflect output of a surface (ZR_GPU_OUTPUT_REFLECT): the share of its reflection strip, 255 for
-// all of it (ZrGpuDrawParams.reflect), in red, and in green its class as the base color output's
-// alpha tells it: 1 for a surface lit by the scene's lights (characters, objects), 0.5 for one whose
-// light is painted (the places).
-fn reflect_of(in: VertexOutputs) -> vec4f {
-    return vec4f(f32(draw.light.w & 255u) / 255.0, select(0.5, 1.0, in.base.a > 0.5), 0.0, 0.0);
+// The reflect output of a surface (ZR_GPU_OUTPUT_REFLECT, RG8Unorm): the share of its reflection
+// strip, 255 for all of it (ZrGpuDrawParams.reflect), in red, and in green its class as the base
+// color output's alpha tells it: 1 for a surface lit by the scene's lights (characters, objects),
+// 0.5 for one whose light is painted (the places).
+fn reflect_of(in: VertexOutputs) -> vec2f {
+    return vec2f(f32(draw.light.w & 255u) / 255.0, select(0.5, 1.0, in.base.a > 0.5));
 }
 
 fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {
@@ -348,25 +364,38 @@ fn part_half(word: u32, at: u32) -> f32 {
 //   bit 3: the color written is S = clamp(p Cs + q) with p = p1 C + p0 and q = q1 C + q0, the
 //          coefficients in halves in bits 8, 12, 16 and 20 (with Cs and S from 0 to 1)
 //   bit 4: the alpha written is C - 1, a factor for the target, instead of the pixel's alpha
-fn blend_part(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
+// Applies the blend_part linear transform and alpha output for a pixel that already passed the
+// factor discard in prepare_layered.
+fn blend_part_keep(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
     let part = draw.light.y;
-    let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
-    if (DISCARDS && (part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
-        discard;
-    }
     if ((part & 8u) == 0u) {
         return vec4f(rgb * shade / 255.0, min(alpha / 128.0, 1.0));
     }
+    let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
     let p = part_half(part, 8u) * factor + part_half(part, 12u);
     let q = part_half(part, 16u) * factor + part_half(part, 20u);
     let s = clamp(p * (rgb * shade / 255.0) + vec3f(q), vec3f(0.0), vec3f(1.0));
     return vec4f(s, select(min(alpha / 128.0, 1.0), factor - 1.0, (part & 16u) != 0u));
 }
 
+fn blend_part(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
+    let part = draw.light.y;
+    let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
+    if (DISCARDS && (part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
+        discard;
+    }
+    return blend_part_keep(rgb, alpha, alpha_whole, shade);
+}
+
 // The color of a pixel: the texture function, the alpha test and its discards, the fog, the
 // factors above 1.0 and the part of the blend, and the second layer over it.
 fn draw_color(in: VertexOut) -> vec4f {
     return shaded_color(in, vec3f(1.0), vec3f(1.0));
+}
+
+// draw_color with the first layer's texel already sampled (fs_outputs reuses it for base_color).
+fn draw_color_texel(in: VertexOut, texel: vec4f) -> vec4f {
+    return finish_shaded(in, prepare_layered_texel(in, texel), vec3f(1.0), vec3f(1.0));
 }
 
 // What one layer of a draw gives a pixel before the blend: its color and alpha on the scale 0 to
@@ -445,27 +474,21 @@ fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: b
     return rgb;
 }
 
-// draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
-// a pixel lit here), and the second layer's by shade2.
-fn shaded_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
-    let color = layered_color(in, shade, shade2);
-    if (!DITHER) {
-        return color;
-    }
-    return vec4f(color.rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0), color.a);
+// Intermediate state of a surviving pixel after texture sampling, alpha test, factor discard and
+// premultiply, before shade (shadow / post-occlusion AO) and the second layer are applied.
+struct LayeredStage {
+    rgb: vec3f,
+    alpha: f32,
+    alpha_whole: f32,
+    texel2: vec4f,
 }
 
-// The color of shaded_color before the dither.
-fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
-    // With point sampling the original takes the texel that contains the coordinate, and its
-    // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
-    // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
-    // A target of another size than its drawing space has a bias per direction in space.zw
-    // (zr_gpu_tie_bias) and none in target_size.w.
-    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    let texel = sample_texel(in.uv + bias, in.q);
+// Runs the texture function, alpha test and blend_part factor discards, and premultiplies when
+// applicable using an already-sampled first-layer texel. Post-discard work (shadows,
+// occlusion_sample) runs only for pixels that survive this stage.
+fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     var texel2 = vec4f(0.0);
-    if (SECOND_LAYER) {
+    if (SECOND_LAYER && draw.second_flags.x != 0u) {
         let bias2 = (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));
         texel2 = textureSample(tex2, samp2, in.uv2 + bias2);
     }
@@ -474,22 +497,72 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
     let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
     let whole = (draw.flags.w & 4u) != 0u;
-    let layer = layer_color(cf, in.color.a * 255.0, texel.rgb * 255.0, at, draw.flags.x != 0u, draw.modes,
+    var ct = texel.rgb * 255.0;
+    let luma_packed = draw.flags.w >> 8u;
+    if (luma_packed != 0u && draw.flags.x != 0u) {
+        let w = vec3f(f32(luma_packed & 255u), f32((luma_packed >> 8u) & 255u), f32((luma_packed >> 16u) & 255u));
+        if (whole) {
+            let terms = floor(floor(ct + 0.5) * w / 128.0);
+            ct = vec3f(min(terms.r + terms.g + terms.b, 255.0));
+        } else {
+            ct = vec3f(min(dot(ct, w) / 128.0, 255.0));
+        }
+    }
+    let layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
                             draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole);
     if (DISCARDS && layer.passes == (draw.flags.z != 0u)) {
         discard;
     }
-    var first: vec4f;
-    if ((draw.light.y & 8u) != 0u) {
-        first = blend_part(layer.rgb, layer.alpha, layer.alpha_whole, shade);
-    } else {
-        let rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
-        first = blend_part(rgb, layer.alpha, layer.alpha_whole, shade);
+    let part = draw.light.y;
+    let factor = select(layer.alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
+    if (DISCARDS && (part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
+        discard;
     }
+    var rgb = layer.rgb;
+    if ((part & 8u) == 0u) {
+        rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
+    }
+    return LayeredStage(rgb, layer.alpha, layer.alpha_whole, texel2);
+}
+
+// Samples the layer textures, runs the texture function, alpha test and blend_part factor discards,
+// and premultiplies when applicable. Post-discard work (shadows, occlusion_sample) runs only for
+// pixels that survive this stage.
+fn prepare_layered(in: VertexOut) -> LayeredStage {
+    // With point sampling the original takes the texel that contains the coordinate, and its
+    // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
+    // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
+    // A target of another size than its drawing space has a bias per direction in space.zw
+    // (zr_gpu_tie_bias) and none in target_size.w.
+    return prepare_layered_texel(in, texel_of(in.uv, in.position.w));
+}
+
+// Applies shade/shade2, optional second layer and optional dither to a surviving pixel.
+fn finish_shaded(in: VertexOut, stage: LayeredStage, shade: vec3f, shade2: vec3f) -> vec4f {
+    var color = blend_part_keep(stage.rgb, stage.alpha, stage.alpha_whole, shade);
+    if (SECOND_LAYER) {
+        color = with_second(color, in, stage.texel2, shade2);
+    }
+    if (!DITHER) {
+        return color;
+    }
+    return vec4f(color.rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0), color.a);
+}
+
+// draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
+// a pixel lit here), and the second layer's by shade2.
+fn shaded_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
+    return finish_shaded(in, prepare_layered(in), shade, shade2);
+}
+
+// The color of shaded_color before the dither.
+fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
+    let stage = prepare_layered(in);
+    let first = blend_part_keep(stage.rgb, stage.alpha, stage.alpha_whole, shade);
     if (!SECOND_LAYER) {
         return first;
     }
-    return with_second(first, in, texel2, shade2);
+    return with_second(first, in, stage.texel2, shade2);
 }
 
 // The second layer over the first layer's color: the first as the target stores it, plus the second
@@ -510,6 +583,68 @@ fn with_second(first: vec4f, in: VertexOut, texel: vec4f, shade: vec3f) -> vec4f
     let added = min(stored.rgb + source.rgb, vec3f(255.0));
     let alpha = select(stored.a, source.a, draw.second_flags.w != 0u);
     return vec4f(added, alpha) / 255.0;
+}
+
+// The view distance of a stored depth (0 to 1 as D / 2^24): k / (D - c), 0 for none, matching
+// view_distance of picture.wgsl.
+fn occ_view_distance(stored: f32, k: f32, c: f32) -> f32 {
+    let d = stored * 16777216.0 - c;
+    if (abs(d) < 1e-3) {
+        return 0.0;
+    }
+    let z = k / d;
+    return select(0.0, z, z > 0.0);
+}
+
+// The ambient occlusion factor at a translucent fragment's screen position and stored depth,
+// matching occlusion_apply of picture.wgsl (2x2 depth-weighted bilateral lookup into the half-size
+// AO factor and distance textures) with a smooth fade toward 1.0 when the fragment floats far in
+// front of the opaque background.
+fn occlusion_sample(occ_factor: texture_2d<f32>, occ_distance: texture_2d<f32>, occ_params: vec4f,
+                    position: vec2f, stored_depth: f32) -> vec3f {
+    if (occ_params.z <= 0.0) {
+        return vec3f(1.0);
+    }
+    let z = occ_view_distance(stored_depth, occ_params.x, occ_params.y);
+    if (z <= 0.0) {
+        return vec3f(1.0);
+    }
+    let size = vec2i(textureDimensions(occ_factor)) - vec2i(1);
+    let h = position / occ_params.z - 0.5;
+    let base = vec2i(floor(h));
+    let t = h - floor(h);
+    let sigma = max(0.02 * z, 0.02);
+    var sum = vec3f(0.0);
+    var weights = 0.0;
+    var nearest = vec3f(1.0);
+    var nearest_gap = 1e30;
+    var any_valid = false;
+    for (var i = 0; i < 4; i = i + 1) {
+        let o = vec2i(i & 1, i >> 1);
+        let c = clamp(base + o, vec2i(0), size);
+        let d = textureLoad(occ_distance, c, 0).g;
+        if (d <= 0.0) {
+            continue;
+        }
+        any_valid = true;
+        let f = textureLoad(occ_factor, c, 0).rgb;
+        let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
+        let gap = abs(d - z);
+        let w = (bilinear + 1e-3) * exp(-gap / sigma);
+        sum = sum + f * w;
+        weights = weights + w;
+        if (gap < nearest_gap) {
+            nearest_gap = gap;
+            nearest = f;
+        }
+    }
+    if (!any_valid) {
+        return vec3f(1.0);
+    }
+    let occ = select(nearest, sum / weights, weights > 1e-4);
+    let fade_end = max(0.25 * z, 1.5);
+    let fade = smoothstep(fade_end * 0.5, fade_end, nearest_gap);
+    return mix(occ, vec3f(1.0), fade);
 }
 
 @fragment

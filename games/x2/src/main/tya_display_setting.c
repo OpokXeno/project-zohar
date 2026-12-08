@@ -18,6 +18,8 @@ void x2_DrawImage_001EE618(u8 *framebuffer);
  * The screen draws the same buffer on every frame, and the image is filled again only when the buffer is another one
  * or its pixels changed. */
 static const char tyaPictureKey = 0;
+static ZrImage *tyaPictureImage;
+static ZrContext *tyaPictureContext;
 static const u8 *tyaPictureSource;
 static unsigned long long tyaPictureCheck;
 
@@ -29,6 +31,8 @@ static unsigned long long tyaPictureCheck;
  */
 static void tya_emit_frame_image(int displayBufferBase, const u8 *firstHalf, const u8 *secondHalf, int width,
                                  int height) {
+    const ZGameRunArgs *session = x2_frame_session();
+    ZrContext *context = session != 0 ? session->render : 0;
     const u32 *word = (const u32 *)firstHalf;
     unsigned long long check = 0xCBF29CE484222325ull;
     ZrImage *image;
@@ -43,8 +47,11 @@ static void tya_emit_frame_image(int displayBufferBase, const u8 *firstHalf, con
     for (count = 0; count < width * height; count++) {
         check = (check ^ word[count]) * 0x100000001B3ull;
     }
-    if (firstHalf != tyaPictureSource || check != tyaPictureCheck) {
+    if (image != tyaPictureImage || context != tyaPictureContext || firstHalf != tyaPictureSource ||
+        check != tyaPictureCheck) {
         zr_image_update(image, firstHalf);
+        tyaPictureImage = image;
+        tyaPictureContext = context;
         tyaPictureSource = firstHalf;
         tyaPictureCheck = check;
     }

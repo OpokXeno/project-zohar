@@ -403,6 +403,7 @@ static int run_travel_back(void *user, const int *values, const char *const *tex
     number_text(entry, sizeof(entry), sOriginEntry);
     x2_gameWork.nextMap = sOriginMap;
     x2_gameWork.entryKey = sOriginEntry;
+    sMapSwap = 0;
     sGateTaken = 1;
     result_text(result, size, "x2.debug.travel_back.done", args, 2);
     return Z_OK;
@@ -478,8 +479,16 @@ typedef struct WindEntry {
     int used, on, speed, dx, dy, dz, global;
 } WindEntry;
 
+typedef struct SavedActorFog {
+    struct XenoActor *actor;
+    DoublewordAlignedVector4 fog_dist;
+    DoublewordAlignedVector4 fog_color;
+    int draw_flags;
+} SavedActorFog;
+
 static Look sSaved;  /* the scene's own values, kind by kind, before the first change */
 static Look sTester; /* the values as the last change left them */
+static SavedActorFog sSavedActorFog[MAP_RECORD_COUNT];
 static unsigned sSavedKinds;
 static int sHoldOn; /* the hold is on: the kinds changed so far, and those changed later, are written every frame */
 static WindEntry sWind[2][WIND_SLOTS]; /* [0] directional, [1] point */
@@ -510,8 +519,20 @@ static void look_keep(unsigned kind) {
         if (kind == LOOK_CLEAR)
             sSaved.clear = clear_color_get();
         if (kind == LOOK_FOG) {
+            int i;
+
             sSaved.fog_dist = x2_gameWork.fogDist;
             sSaved.fog_color = x2_gameWork.fogColor;
+            for (i = 0; i < MAP_RECORD_COUNT; i++) {
+                struct XenoActor *actor = x2_uwamonoRecords[i].body.actor;
+
+                sSavedActorFog[i].actor = actor;
+                if (actor != 0) {
+                    sSavedActorFog[i].fog_dist = actor->fogDist;
+                    sSavedActorFog[i].fog_color = actor->fogColor;
+                    sSavedActorFog[i].draw_flags = actor->drawFlags;
+                }
+            }
         }
         sSavedKinds |= kind;
     }
@@ -763,6 +784,26 @@ static int run_light_restore(void *user, const int *values, const char *const *t
     look_write(&sSaved, sSavedKinds & LOOK_HOLDABLE);
     if (sSavedKinds & LOOK_LIGHT)
         lights_refresh(-1);
+    if (sSavedKinds & LOOK_FOG) {
+        int i;
+
+        for (i = 0; i < MAP_RECORD_COUNT; i++) {
+            struct XenoActor *actor = x2_uwamonoRecords[i].body.actor;
+
+            if (actor == 0)
+                continue;
+            if (sSavedActorFog[i].actor == actor) {
+                actor->fogDist = sSavedActorFog[i].fog_dist;
+                actor->fogColor = sSavedActorFog[i].fog_color;
+                actor->drawFlags = (actor->drawFlags & ~0x1) | (sSavedActorFog[i].draw_flags & 0x1);
+            } else {
+                actor->fogDist = x2_gameWork.fogDist;
+                actor->fogColor.x = x2_gameWork.fogColor.x;
+                actor->fogColor.y = x2_gameWork.fogColor.y;
+                actor->fogColor.z = x2_gameWork.fogColor.z;
+            }
+        }
+    }
     for (point = 0; point < 2; point++) {
         for (index = 0; index < WIND_SLOTS; index++) {
             if (sWind[point][index].used) {
@@ -824,6 +865,23 @@ static void look_text(int script) {
                                    to_percent(d[2], 100));
                     wrote++;
                 }
+            }
+            if (memcmp(now->type4Direction[set], was->type4Direction[set], sizeof(now->type4Direction[set])) != 0 ||
+                now->type4Value[set] != was->type4Value[set]) {
+                const float *d = now->type4Direction[set];
+                const int r = to_percent(now->type4Value[set], 256);
+                const int dx = d[3] != 0.0f ? to_percent(d[0], 100) : 0;
+                const int dy = d[3] != 0.0f ? to_percent(d[1], 100) : 0;
+                const int dz = d[3] != 0.0f ? to_percent(d[2], 100) : 0;
+
+                if (script)
+                    zlog_write(channel_of(), ZLOG_INFO, "look: setLight(%d, 4, %d, 0, 0, %d, %d, %d);", set, r, dx, dy,
+                               dz);
+                else
+                    zlog_write(channel_of(), ZLOG_INFO,
+                               "look: x2.light set=%d kind=%s r=%d g=0 b=0 dx=%d dy=%d dz=%d", set, kLightKinds[4], r,
+                               dx, dy, dz);
+                wrote++;
             }
         }
     }

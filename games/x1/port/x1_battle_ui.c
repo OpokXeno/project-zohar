@@ -5,11 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "x1_buttons.h"
 #include "x1_files.h"
 #include "x1_frame.h"
 #include "x1_picture.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
+#include "engine/zgs_texture_set.h"
 
 /* The twin's layout, as games/x1/convert/x1_texture_twin.h documents it. */
 #define TWIN_MAGIC 0x3158545Au /* "ZTX1" */
@@ -34,6 +36,11 @@ typedef struct UiImage {
     const unsigned char *rgba;
     ZrImage *image;
     ZrContext *context;
+    /* The picture with the Xbox buttons (x1_battle_ui_buttons): made at its first use, in the
+     * context buttons_context. buttons_none is set when the picture holds no button to paint. */
+    ZrImage *buttons;
+    ZrContext *buttons_context;
+    int buttons_none;
 } UiImage;
 
 typedef struct UiSet {
@@ -71,9 +78,12 @@ static void set_close(UiSet *set) {
     const ZGameRunArgs *session = x1_frame_session();
     unsigned int i;
 
-    for (i = 0; i < set->count; i++)
+    for (i = 0; i < set->count; i++) {
         if (set->images[i].image && session && set->images[i].context == session->render)
             zr_image_destroy(set->images[i].image);
+        if (set->images[i].buttons && session && set->images[i].buttons_context == session->render)
+            zr_image_destroy(set->images[i].buttons);
+    }
     if (set->data)
         zfs_twin_release(set->files, set->data);
     free(set->images);
@@ -190,6 +200,17 @@ static void note_missing(const char *path, unsigned int base_block, unsigned int
                path, base_block, buffer_width, pixel_format, palette_block);
 }
 
+/* The twin's name of image i of set, for zr_image_update_twin. */
+static void twin_of(const UiSet *set, unsigned int i, char *window, size_t size, ZrTwinImage *twin) {
+    const UiImage *image = &set->images[i];
+
+    snprintf(window, size, "base 0x%X width %u format 0x%02X palette 0x%X", image->base_block, image->buffer_width,
+             image->pixel_format, image->palette_block);
+    twin->path = set->path;
+    twin->index = (int)i;
+    twin->window = window;
+}
+
 ZrImage *x1_battle_ui_texture(const void *buffer, unsigned int base_block, unsigned int buffer_width,
                               unsigned int pixel_format, unsigned int palette_block, int *width, int *height) {
     return x1_battle_ui_texture_at(buffer, base_block, buffer_width, pixel_format, palette_block, 0, 0, width, height);
@@ -229,11 +250,7 @@ ZrImage *x1_battle_ui_texture_of_path(const char *path, unsigned int base_block,
             ZrTwinImage twin;
 
             image->context = session->render;
-            snprintf(window, sizeof(window), "base 0x%X width %u format 0x%02X palette 0x%X", image->base_block,
-                     image->buffer_width, image->pixel_format, image->palette_block);
-            twin.path = set->path;
-            twin.index = (int)i;
-            twin.window = window;
+            twin_of(set, i, window, sizeof(window), &twin);
             zr_image_update_twin(image->image, image->rgba, &twin);
         }
         if (left)
@@ -250,11 +267,170 @@ ZrImage *x1_battle_ui_texture_of_path(const char *path, unsigned int base_block,
     return 0;
 }
 
+ZrImage *x1_battle_ui_buttons(ZrImage *drawn, int u0, int v0, int u1, int v1) {
+    const ZGameRunArgs *session = x1_frame_session();
+    int s;
+
+    if (!drawn || !session || !session->render || !x1_buttons_xbox())
+        return drawn;
+    for (s = 0; s < SET_SLOTS; s++) {
+        UiSet *set = &sets[s];
+        unsigned int i;
+
+        for (i = 0; set->data && i < set->count; i++) {
+            UiImage *image = &set->images[i];
+            unsigned char *rgba;
+            size_t bytes;
+            char window[96];
+            char path[SET_PATH_BYTES + 8];
+            ZrTwinImage twin;
+
+            if (image->image != drawn)
+                continue;
+            if (image->buttons_none ||
+                !x1_buttons_picture_part(set->path, image->base_block, image->palette_block, u0, v0, u1, v1))
+                return drawn;
+            if (image->buttons && image->buttons_context != session->render)
+                image->buttons = 0;
+            if (image->buttons)
+                return image->buttons;
+            bytes = (size_t)image->width * (size_t)image->height * 4;
+            rgba = malloc(bytes);
+            if (!rgba)
+                return drawn;
+            memcpy(rgba, image->rgba, bytes);
+            if (x1_buttons_paint(set->path, image->base_block, image->palette_block, image->left, image->top,
+                                 image->width, image->height, rgba) == 0) {
+                image->buttons_none = 1;
+                free(rgba);
+                return drawn;
+            }
+            image->buttons = zr_image_create(session->render, image->width, image->height);
+            if (image->buttons) {
+                /* A twin of its own, the picture's path with #xbox after it, so that a mod
+                 * replaces the console's buttons and the Xbox ones separately and a mod of
+                 * the console's picture leaves the Xbox one as it is painted. */
+                image->buttons_context = session->render;
+                twin_of(set, i, window, sizeof(window), &twin);
+                snprintf(path, sizeof(path), "%s#xbox", set->path);
+                twin.path = path;
+                zr_image_update_twin(image->buttons, rgba, &twin);
+            }
+            free(rgba);
+            return image->buttons ? image->buttons : drawn;
+        }
+    }
+    return drawn;
+}
+
+/* The painted copies of the pictures of engine texture sets (x1_texture_set_buttons), by the
+ * image the set gave. none: the picture has nothing to paint. */
+#define ENGINE_COPIES 8
+
+typedef struct EngineCopy {
+    const ZgsTextureSet *set;
+    const ZrImage *drawn;
+    ZrContext *context;
+    char path[SET_PATH_BYTES];
+    unsigned int base_block, buffer_width, pixel_format, palette_block;
+    ZrImage *buttons;
+    int none;
+} EngineCopy;
+
+static EngineCopy engine_copies[ENGINE_COPIES];
+static int engine_copy_next;
+
+static void engine_copy_clear(EngineCopy *copy) {
+    const ZGameRunArgs *session = x1_frame_session();
+
+    if (copy->buttons && session && copy->context == session->render)
+        zr_image_destroy(copy->buttons);
+    memset(copy, 0, sizeof(*copy));
+}
+
+ZrImage *x1_texture_set_buttons(ZgsTextureSet *set, ZrImage *drawn, unsigned int base_block, unsigned int buffer_width,
+                                unsigned int pixel_format, unsigned int palette_block, int u0, int v0, int u1, int v1) {
+    const ZGameRunArgs *session = x1_frame_session();
+    const char *path = set ? zgs_texture_set_path(set) : 0;
+    EngineCopy *copy = 0;
+    unsigned char *rgba;
+    int i, index = 0, width = 0, height = 0;
+
+    if (!drawn || !path || !session || !session->render || !x1_buttons_xbox() ||
+        !x1_buttons_picture_part(path, base_block, palette_block, u0, v0, u1, v1))
+        return drawn;
+    for (i = 0; i < ENGINE_COPIES; i++) {
+        if (engine_copies[i].set == set && engine_copies[i].context == session->render &&
+            strcmp(engine_copies[i].path, path) != 0) {
+            /* The set pointer was reused after its previous owner closed: drop stale entries. */
+            engine_copy_clear(&engine_copies[i]);
+            if (!copy)
+                copy = &engine_copies[i];
+            continue;
+        }
+        if (engine_copies[i].set == set && engine_copies[i].drawn == drawn &&
+            engine_copies[i].context == session->render && engine_copies[i].base_block == base_block &&
+            engine_copies[i].buffer_width == buffer_width && engine_copies[i].pixel_format == pixel_format &&
+            engine_copies[i].palette_block == palette_block && strcmp(engine_copies[i].path, path) == 0)
+            return engine_copies[i].none || !engine_copies[i].buttons ? drawn : engine_copies[i].buttons;
+    }
+    if (!copy) {
+        copy = &engine_copies[engine_copy_next];
+        engine_copy_next = (engine_copy_next + 1) % ENGINE_COPIES;
+        engine_copy_clear(copy);
+    }
+    copy->set = set;
+    copy->drawn = drawn;
+    copy->context = session->render;
+    snprintf(copy->path, sizeof(copy->path), "%s", path);
+    copy->base_block = base_block;
+    copy->buffer_width = buffer_width;
+    copy->pixel_format = pixel_format;
+    copy->palette_block = palette_block;
+    rgba = zgs_texture_set_pixels(set, base_block, buffer_width, pixel_format, 1, palette_block, &index, &width,
+                                  &height);
+    /* The pictures painted this way lie at the start of their window. */
+    if (!rgba || x1_buttons_paint(path, base_block, palette_block, 0, 0, width, height, rgba) == 0) {
+        copy->none = 1;
+        free(rgba);
+        return drawn;
+    }
+    copy->buttons = zr_image_create(session->render, width, height);
+    if (copy->buttons) {
+        char window[96];
+        char twin_path[SET_PATH_BYTES + 8];
+        ZrTwinImage twin;
+
+        snprintf(window, sizeof(window), "base 0x%X width %u format 0x%02X palette 0x%X", base_block, buffer_width,
+                 pixel_format, palette_block);
+        snprintf(twin_path, sizeof(twin_path), "%s#xbox", path);
+        twin.path = twin_path;
+        twin.index = index;
+        twin.window = window;
+        zr_image_update_twin(copy->buttons, rgba, &twin);
+    }
+    free(rgba);
+    return copy->buttons ? copy->buttons : drawn;
+}
+
+void x1_texture_set_buttons_release(const ZgsTextureSet *set) {
+    int i;
+
+    if (!set)
+        return;
+    for (i = 0; i < ENGINE_COPIES; i++)
+        if (engine_copies[i].set == set)
+            engine_copy_clear(&engine_copies[i]);
+}
+
 void x1_battle_ui_release(void) {
     int i;
 
     for (i = 0; i < SET_SLOTS; i++)
         if (sets[i].data)
             set_close(&sets[i]);
+    for (i = 0; i < ENGINE_COPIES; i++)
+        engine_copy_clear(&engine_copies[i]);
+    engine_copy_next = 0;
     missing_count = 0;
 }

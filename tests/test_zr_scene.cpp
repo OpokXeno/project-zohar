@@ -19,6 +19,7 @@
 #include "render/services/zr_vstage.h"
 #include "ztest.h"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -123,6 +124,7 @@ struct TestMaterial {
     uint32_t filter = 0;
     float color[4] = {1, 1, 1, 0};
     float alpha_scale = 1;
+    uint32_t vertex_format = 0;   /* the console's vertex-format word, in a twin of version 7 */
     uint32_t bound_image = kNone; /* the image of the test set, for the binding */
     /* A second register set (the reflection window) with the same window as the first, of the
      * image second_image of the test set. */
@@ -259,6 +261,8 @@ std::vector<uint8_t> build_model_twin(const uint8_t key[16], const std::vector<T
         for (int k = 0; k < 4; k++)
             put_f32(out, at + 0xD8 + k * 4, m.color[k]);
         put_f32(out, at + 0xFC, m.alpha_scale);
+        if (material_size >= 0x160)
+            put_u32(out, at + 0x15C, m.vertex_format);
         count[2]++;
     }
     /* One part: the matrices A and B, both the identity. */
@@ -1374,10 +1378,18 @@ struct OutputPicture {
     }
     /* The normal output's four lanes. */
     void normal(int x, int y, double out[4]) const {
-        uint16_t h[4];
-        std::memcpy(h, at(x, y), sizeof(h));
-        for (int k = 0; k < 4; k++)
-            out[k] = half_float(h[k]);
+        uint32_t w;
+        std::memcpy(&w, at(x, y), sizeof(w));
+        const uint32_t a = (w >> 30) & 3u;
+        if (a == 0) {
+            out[0] = out[1] = out[2] = out[3] = 0.0;
+            return;
+        }
+        out[0] = static_cast<double>(w & 1023u) / 1023.0 * 2.0 - 1.0;
+        out[1] = static_cast<double>((w >> 10) & 1023u) / 1023.0 * 2.0 - 1.0;
+        out[2] = static_cast<double>((w >> 20) & 1023u) / 1023.0 * 2.0 - 1.0;
+        static const double kKind[4] = {0.0, 0.25, 0.5, 1.0};
+        out[3] = kKind[a];
     }
     uint64_t id(int x, int y) const {
         uint32_t w[2];
@@ -1388,7 +1400,7 @@ struct OutputPicture {
 
 OutputPicture read_output(int kind) {
     OutputPicture o;
-    o.bytes = kind == ZR_GPU_OUTPUT_BASE_COLOR ? 4 : 8;
+    o.bytes = zr_gpu_format_bytes(zr_gpu_output_format(kind));
     ZTEST_CHECK_EQ(zr_target_read_output(ctx, kind, &o.width, &o.height, nullptr), Z_OK);
     o.data.assign(static_cast<size_t>(o.width) * static_cast<size_t>(o.height) * static_cast<size_t>(o.bytes), 0xEE);
     ZTEST_CHECK_EQ(zr_target_read_output(ctx, kind, nullptr, nullptr, o.data.data()), Z_OK);
@@ -2189,6 +2201,309 @@ void emboss_routines(ZrTextureSet *set, const uint8_t set_key[16]) {
     zr_model_close(plain);
 }
 
+/* The field program (ZR_LIGHT_PROGRAM_FIELD) on a quad at x 100 to 300, y 100 to 200 and depth 0.5,
+ * grey 128 with the normal along z, under light 0 of 0.5 along z and an ambient of 0.25: the LIGHT
+ * routine gives 128 0.5 + 128 0.25 = 96, and the material's colour takes no part. Added to the
+ * background (10, 20, 30) by its alpha (ZR_BLEND_ADD, 128 the whole), the alpha shows:
+ *  - held to 255, not 128: a vertex alpha of 200 adds 96 200 / 128 = 150,
+ *  - the fade by the plane z c - s over the length l = 4, with c = 2: the console's LIGHT loop reads
+ *    l for c, so z l = 2 of 4 keeps half the alpha (48 added), the corrected fade and the highlight
+ *    routine z c = 1 of 4, a quarter (24 added).
+ * The environment routine draws D c without a highlight whatever the specular factor, and a second
+ * strip of the vertex color 128 added by the fixed value 64: 64 more. The highlight routine adds its
+ * highlight. Then the point lights of the map weighed by distance alone: a point at (200, 150) 100
+ * above the quad, as far from each corner (150^2), of a color of 32 150^2 adds 32 to the vertex
+ * color of every corner, where the weight by the normal (100 times more) would hold it at 255. */
+void field_light(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    std::vector<TestMaterial> materials(1);
+    materials[0].log2_width = 6;
+    materials[0].log2_height = 4;
+    materials[0].width = 64;
+    materials[0].height = 16;
+    materials[0].color[0] = materials[0].color[1] = materials[0].color[2] = 0.5f;
+    materials[0].color[3] = 1.0f;
+    std::vector<TestBlock> blocks(2);
+    for (int b = 0; b < 2; b++) {
+        std::vector<TestVertex> v;
+        quad(v, 100, 100, 300, 200, 0, 1);
+        for (TestVertex &corner : v) {
+            corner.z = 0.5f;
+            if (b == 1)
+                corner.color[3] = 200;
+        }
+        blocks[b] = {b ? "field alpha" : "field", true, false, ZR_FAMILY_PLAIN, ZR_VARIANT_LIGHT, {{0, v}}};
+    }
+    uint8_t key[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = static_cast<uint8_t>(0xD0 + i);
+    const std::vector<uint8_t> twin = build_model_twin(key, blocks, materials, set_key);
+    ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+    ZTEST_CHECK(model != nullptr);
+    if (!model)
+        return;
+    const ZrViewParams view = pixel_view();
+    ZrLightParams field = {};
+    field.program = ZR_LIGHT_PROGRAM_FIELD;
+    field.direction[0][2] = 1.0f;
+    for (int k = 0; k < 3; k++) {
+        field.color[0][k] = 0.5f;
+        field.ambient[k] = 0.25f;
+    }
+    field.camera[0] = 150;
+    field.camera[1] = 150;
+    field.camera[2] = 400;
+    const float fade[7] = {0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 4.0f, 0.25f};
+    auto draw = [&](uint32_t block, const ZrLightParams &lights, uint32_t program, float shine, uint8_t blend,
+                    const float *alpha_fade) {
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, block);
+        it.key = 0x9500 + block;
+        it.lights = &lights;
+        it.state.blend = blend;
+        it.alpha_fade = alpha_fade;
+        ZrMaterialProgram mp = {};
+        mp.program = program;
+        mp.second_scale[0] = mp.second_scale[1] = 1.0f;
+        for (int k = 0; k < 3; k++)
+            mp.specular[k] = shine;
+        mp.second_state = it.state;
+        mp.second_state.depth_write = 0;
+        mp.second_state.blend = ZR_BLEND_FIXED_ADD;
+        mp.second_state.fixed_alpha = 64;
+        it.material_programs = &mp;
+        it.material_count = 1;
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
+    };
+    auto grey_at = [](int x, int y) {
+        const uint8_t *p = &pixels[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4];
+        return std::array<int, 3>{p[0], p[1], p[2]};
+    };
+    auto check = [&](const char *what, int stage, int mode, int expected_added) {
+        const bool ok = near(150, 150, kBackground[0] + expected_added, kBackground[1] + expected_added,
+                             kBackground[2] + expected_added);
+        if (!ok) {
+            const std::array<int, 3> g = grey_at(150, 150);
+            std::fprintf(stderr, "  stage %d, mode %d: field %s gives %d %d %d, expected the background + %d\n", stage,
+                         mode, what, g[0], g[1], g[2], expected_added);
+        }
+        ZTEST_CHECK(ok);
+    };
+    ZrLightParams fixed = field;
+    fixed.flags = ZR_LIGHT_FIX_FADE_PLANE;
+    for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        for (int mode : {ZR_LIGHTING_VERTEX, ZR_LIGHTING_PIXEL}) {
+            if (zr_scene_set_lighting(ctx, mode) != mode)
+                continue;
+            const uint32_t light = ZR_MATERIAL_PROGRAM_LIGHT, highlight = ZR_MATERIAL_PROGRAM_HIGHLIGHT,
+                           environment = ZR_MATERIAL_PROGRAM_ENVIRONMENT;
+            draw(0, field, light, 0.0f, ZR_BLEND_NONE, nullptr);
+            ZTEST_CHECK(near(150, 150, 96, 96, 96));
+            draw(1, field, light, 0.0f, ZR_BLEND_ADD, nullptr);
+            check("alpha above 128", stage, mode, 150);
+            draw(0, field, light, 0.0f, ZR_BLEND_ADD, fade);
+            check("fade of the LIGHT routine", stage, mode, 48);
+            draw(0, fixed, light, 0.0f, ZR_BLEND_ADD, fade);
+            check("corrected fade", stage, mode, 24);
+            draw(0, field, highlight, 0.0f, ZR_BLEND_ADD, fade);
+            check("fade of the highlight routine", stage, mode, 24);
+            draw(0, field, environment, 4.0f, ZR_BLEND_NONE, nullptr);
+            ZTEST_CHECK(near(150, 150, 160, 160, 160));
+            draw(0, field, highlight, 4.0f, ZR_BLEND_NONE, nullptr);
+            const std::array<int, 3> shined = grey_at(150, 150);
+            ZTEST_CHECK(shined[0] > 98);
+        }
+        /* The point lights by distance on the vertex colour program of the map's family. */
+        ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, ZR_LIGHTING_VERTEX), ZR_LIGHTING_VERTEX);
+        ZrLightParams map = {};
+        map.flags = ZR_LIGHT_POINTS_BY_DISTANCE;
+        map.point_count = 1;
+        map.point_position[0][0] = 200;
+        map.point_position[0][1] = 150;
+        map.point_position[0][2] = 100.5f;
+        for (int k = 0; k < 3; k++)
+            map.point_color[0][k] = 32.0f * 22500.0f;
+        for (int by_distance = 0; by_distance < 2; by_distance++) {
+            map.flags = by_distance ? ZR_LIGHT_POINTS_BY_DISTANCE : 0u;
+            ZrDrawItem it;
+            zr_draw_item_default(&it, model, set, 0);
+            it.key = 0x9600;
+            it.family = ZR_FAMILY_ADD;
+            it.variant = ZR_VARIANT_VERTEX_COLOR;
+            it.lights = &map;
+            ZrFrame *f = begin_frame();
+            zr_scene_begin_view(f, &view);
+            zr_scene_draw(f, &it, 1);
+            zr_scene_end_view(f);
+            zr_frame_submit(f);
+            read();
+            const int expected = by_distance ? 160 : 255;
+            if (!near(150, 150, expected, expected, expected)) {
+                const std::array<int, 3> g = grey_at(150, 150);
+                std::fprintf(stderr, "  stage %d: map point lights (by distance %d) give %d %d %d\n", stage,
+                             by_distance, g[0], g[1], g[2]);
+            }
+            ZTEST_CHECK(near(150, 150, expected, expected, expected));
+        }
+    }
+    zr_scene_set_lighting(ctx, ZR_LIGHTING_VERTEX);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+    zr_model_close(model);
+}
+
+/* The map program's move of the depth (bit 0x1 of a material's vertex-format word): a quad of the
+ * vertex colour program (grey 128) drawn after a lit quad (96) that lies 2 units of the screen depth
+ * nearer is in front with the bit, which moves it 4 units nearer, and behind without it. */
+void map_depth_offset(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    std::vector<TestMaterial> materials(1);
+    materials[0].color[3] = 1.0f;
+    std::vector<TestBlock> blocks(2);
+    for (int b = 0; b < 2; b++) {
+        std::vector<TestVertex> v;
+        quad(v, 100, 100, 300, 200, 0, 1);
+        for (TestVertex &corner : v)
+            corner.z = b ? 0.5f - 2.0f / 8000000.0f : 0.5f;
+        blocks[b] = {b ? "nearer" : "map", true, false, ZR_FAMILY_PLAIN, ZR_VARIANT_LIGHT, {{0, v}}};
+    }
+    const std::vector<float> vectors(8 * 9, 0.0f);
+    ZrLightParams lights = {};
+    lights.direction[0][2] = 1.0f;
+    for (int k = 0; k < 3; k++) {
+        lights.color[0][k] = 0.5f;
+        lights.ambient[k] = 0.25f;
+    }
+    const ZrViewParams view = pixel_view();
+    for (uint32_t format : {0u, 1u}) {
+        materials[0].vertex_format = format;
+        uint8_t key[16];
+        for (int i = 0; i < 16; i++)
+            key[i] = static_cast<uint8_t>(0xC0 + i + format);
+        const std::vector<uint8_t> twin = build_model_twin(key, blocks, materials, set_key, 7, &vectors);
+        ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+        ZTEST_CHECK(model != nullptr);
+        if (!model)
+            return;
+        for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+            if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+                continue;
+            ZrDrawItem items[2];
+            zr_draw_item_default(&items[0], model, set, 1);
+            items[0].key = 0x9700;
+            items[0].lights = &lights;
+            zr_draw_item_default(&items[1], model, set, 0);
+            items[1].key = 0x9701;
+            items[1].variant = ZR_VARIANT_VERTEX_COLOR;
+            items[1].lights = &lights;
+            for (ZrDrawItem &it : items) {
+                it.state.depth_test = ZR_DEPTH_GEQUAL;
+                it.state.depth_write = 1;
+            }
+            ZrFrame *f = begin_frame();
+            zr_scene_begin_view(f, &view);
+            zr_scene_draw(f, items, 2);
+            zr_scene_end_view(f);
+            zr_frame_submit(f);
+            read();
+            const int expected = format ? 128 : 96;
+            const bool ok = near(150, 150, expected, expected, expected);
+            if (!ok)
+                std::fprintf(stderr, "  stage %d, vertex format %u: the map quad's pixel is %d, expected %d\n", stage,
+                             format, pixels[(150 * ZR_GAME_WIDTH + 150) * 4], expected);
+            ZTEST_CHECK(ok);
+        }
+        zr_model_close(model);
+    }
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
+/* ZrMaterialProgram.keep_beyond and the near-plane gap (0 < w < near, where z < -w): two vertical
+ * triangles of a block without normals (one with a vertex beyond [-w, +w] in x, one with a vertex
+ * in front of the near plane) are dropped by stage_ground_guard when keep_beyond is 0 and drawn
+ * when keep_beyond is 1, identically on the processor and the card. */
+void material_keep_beyond(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    std::vector<TestMaterial> materials(1);
+    std::vector<TestBlock> blocks(2);
+    blocks[0] = {"beyond_xy",
+                 false,
+                 false,
+                 ZR_FAMILY_PLAIN,
+                 ZR_VARIANT_VERTEX_COLOR,
+                 {{0, {vertex(-300, 100, 0, 180, 120, 60), vertex(300, 100, 0, 180, 120, 60),
+                       vertex(300, 300, 0, 180, 120, 60)}}}};
+    blocks[1] = {"front_near",
+                 false,
+                 false,
+                 ZR_FAMILY_PLAIN,
+                 ZR_VARIANT_VERTEX_COLOR,
+                 {{0, {vertex(50, 50, -1.5f, 60, 180, 120), vertex(350, 50, 0, 60, 180, 120),
+                       vertex(350, 350, 0, 60, 180, 120)}}}};
+    uint8_t key[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = static_cast<uint8_t>(0xD0 + i);
+    const std::vector<uint8_t> twin = build_model_twin(key, blocks, materials, set_key);
+    ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+    ZTEST_CHECK(model != nullptr);
+    if (!model)
+        return;
+    const ZrViewParams view = pixel_view();
+    for (uint32_t keep : {0u, 1u}) {
+        ZrMaterialProgram program = {};
+        program.program = ZR_MATERIAL_PROGRAM_LIGHT;
+        program.second_scale[0] = program.second_scale[1] = 1.0f;
+        program.keep_beyond = keep;
+        for (int stage :
+             {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST, ZR_VERTEX_STAGE_COMPARE}) {
+            if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+                continue;
+            ZrVertexStageCompare before = {}, after = {};
+            if (stage == ZR_VERTEX_STAGE_COMPARE)
+                zr_scene_vertex_stage_compare(&before);
+            for (uint32_t b = 0; b < 2; b++) {
+                ZrDrawItem it;
+                zr_draw_item_default(&it, model, set, b);
+                it.key = 0x9800u + b;
+                it.material_programs = &program;
+                it.material_count = 1;
+                ZrFrame *f = begin_frame();
+                zr_scene_begin_view(f, &view);
+                zr_scene_draw(f, &it, 1);
+                zr_scene_end_view(f);
+                zr_frame_submit(f);
+                zr_scene_settle(ctx);
+                read();
+                const int px = b == 0 ? 200 : 280;
+                const int py = b == 0 ? 160 : 140;
+                if (keep) {
+                    const double r = b == 0 ? 180 : 60;
+                    const double g = b == 0 ? 120 : 180;
+                    const double bl = b == 0 ? 60 : 120;
+                    ZTEST_CHECK(near(px, py, r, g, bl));
+                } else {
+                    ZTEST_CHECK(background(px, py));
+                }
+            }
+            if (stage == ZR_VERTEX_STAGE_COMPARE) {
+                zr_scene_vertex_stage_compare(&after);
+                const ZrVertexStageDiff &d0 = before.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_VERTEX_COLOR];
+                const ZrVertexStageDiff &d1 = after.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_VERTEX_COLOR];
+                ZTEST_CHECK_EQ(d1.differ - d0.differ, 0u);
+                ZTEST_CHECK_EQ(d1.triangles_differ - d0.triangles_differ, 0u);
+            }
+        }
+    }
+    zr_model_close(model);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
 int main(int argc, char **argv) {
     zlog_add_console_sink();
     /* The stage is defined in the console's float mode, as on the game thread. */
@@ -2296,9 +2611,8 @@ int main(int argc, char **argv) {
                          {{0,
                            {vertex(140, 290, 0.5f, 0, 200, 0), vertex(220, 290, 0.5f, 0, 200, 0),
                             vertex(140, 370, 0.5f, 0, 200, 0), vertex(220, 370, 0.5f, 0, 200, 0)}}}};
-    /* Nine vertices in a zigzag, seven triangles. Vertex 4 lies far right of the picture, beyond
-     * 256 times this view's clip volume (the guard of stage_positions), so the triangles 2, 3 and 4
-     * must be missing. */
+    /* Nine vertices in a zigzag, seven triangles. Vertex 4 lies beyond the far plane of this view's
+     * clip volume, so the triangles 2, 3 and 4 must be missing. */
     blocks[kBlockStrip] = {
         "strip",
         false,
@@ -2307,7 +2621,7 @@ int main(int argc, char **argv) {
         ZR_VARIANT_VERTEX_COLOR,
         {{0,
           {vertex(50, 300, 0, 128, 128, 0), vertex(50, 400, 0, 128, 128, 0), vertex(150, 300, 0, 128, 128, 0),
-           vertex(150, 400, 0, 128, 128, 0), vertex(70000, 300, 0, 128, 128, 0), vertex(250, 400, 0, 128, 128, 0),
+           vertex(150, 400, 0, 128, 128, 0), vertex(70000, 300, 2, 128, 128, 0), vertex(250, 400, 0, 128, 128, 0),
            vertex(350, 300, 0, 128, 128, 0), vertex(350, 400, 0, 128, 128, 0), vertex(450, 300, 0, 128, 128, 0)}}}};
     /* For the perspective view below: x is also w, y is the pixel row times w. */
     {
@@ -4144,6 +4458,9 @@ int main(int argc, char **argv) {
     }
 
     emboss_routines(set, set_key);
+    field_light(set, set_key);
+    map_depth_offset(set, set_key);
+    material_keep_beyond(set, set_key);
 
     /* ---- A caller outside the console's float mode is caught ---- */
     {

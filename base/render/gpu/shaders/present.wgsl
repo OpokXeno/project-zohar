@@ -21,7 +21,7 @@ fn vs_blit(@builtin(vertex_index) index: u32) -> BlitOut {
 
 struct Blit {
     source_size: vec4f, // width, height of the game target
-    dest: vec4f,        // width, height of the picture in the window, filter (2 = sharp)
+    dest: vec4f,        // width, height of the picture in the window, filter (2 = sharp), hardware srgb view (1 on)
     blend: vec4f,       // rows the mixed copy is moved up by, its share, the dither's levels, rows of one line
 }
 
@@ -66,6 +66,9 @@ fn area_blit(uv: vec2f, rows: f32) -> vec3f {
     let reduced = ratio > vec2f(1.0);
     let lo = select(point_lo, centre - ratio * 0.5, reduced) + vec2f(0.0, rows);
     let hi = select(point_hi, centre + ratio * 0.5, reduced) + vec2f(0.0, rows);
+    if (blit.dest.w > 0.5) {
+        return area_mean_linear(tex, samp, lo, hi, size.y).rgb;
+    }
     return area_mean(tex, lo, hi, size.y).rgb;
 }
 
@@ -101,8 +104,13 @@ fn fs_blit(in: BlitOut) -> @location(0) vec4f {
         }
         return vec4f(reduced, 1.0);
     }
-    let point = source_point(in.uv);
-    var color = textureSampleLevel(tex, samp, point / size, 0.0).rgb;
+    let one_to_one = all(size == blit.dest.xy);
+    let point = select(source_point(in.uv), in.uv * size, one_to_one);
+    var color = select(
+        textureSampleLevel(tex, samp, point / size, 0.0).rgb,
+        textureLoad(tex, clamp(vec2i(point), vec2i(0), vec2i(size) - vec2i(1)), 0).rgb,
+        one_to_one,
+    );
     if (blit.blend.x > 0.0) {
         // The copy moved up: this row shows the rows below it, and black past the last one.
         let pieces = blend_pieces();

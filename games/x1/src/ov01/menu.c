@@ -199,7 +199,9 @@ static void menuSprite(int x0, int y0, int x1, int y1, int u0, int v0, int u1, i
     if (frame == 0 || texture.image == 0) {
         return;
     }
-    menuDrawState(&state, texture.image);
+    /* PORT: a button of the status sheet is drawn from the picture with the buttons of the set
+     * the player chose (x1_battle_ui_buttons). */
+    menuDrawState(&state, x1_battle_ui_buttons(texture.image, u0, v0, u1, v1));
     zr_2d_set_state(frame, &state);
     menuVertex(&corners[0], x0 * 16, y0 * 16, rgba, &texture, (float)u0, (float)v0);
     menuVertex(&corners[1], x1 * 16, y1 * 16, rgba, &texture, (float)u1, (float)v1);
@@ -362,9 +364,14 @@ static MenuShowStock showStock[5];
 static float showReached = 1.0f; /* the part of the logic frame the draw in progress shows */
 static int showActive;           /* the draw in progress shows values between two logic frames */
 
-/* The logic frame, plus one, that the step running now or the picture drawn now belongs to. */
+/* The logic frame, plus one, that the step running now belongs to. */
 static uint64_t menuShowFrame(void) {
     return x1_xglStepLogicFrame() + 1;
+}
+
+/* The logic frame, plus one, that the picture being drawn on the render thread belongs to. */
+static uint64_t menuShowDrawFrame(void) {
+    return x1_xglStepDrawLogicFrame() + 1;
 }
 
 /* An angle part of the way from `from` to `to`, the short way round. */
@@ -2465,7 +2472,7 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     if (showActive) {
         /* The width grows by a step per logic frame: a picture inside one shows part of it. */
         for (shown = 0; shown < 5; shown++) {
-            if (pStockObj[shown] == task && showStock[shown].frame == menuShowFrame()) {
+            if (pStockObj[shown] == task && showStock[shown].frame == menuShowDrawFrame()) {
                 width = showStock[shown].from + (int)((float)(width - showStock[shown].from) * showReached);
             }
         }
@@ -3530,7 +3537,7 @@ void x1_objDmgNumDraw(ObjectTask *task) {
             for (k = 0; k < MENU_SHOW_DMG_COUNT; k++) {
                 MenuShowDmg *record = &showDmg[k];
 
-                if (record->task == task && record->frame == menuShowFrame() &&
+                if (record->task == task && record->frame == menuShowDrawFrame() &&
                     record->serial == x1_objSerialGet(task)) {
                     int before = record->countFrom - 8;
 
@@ -4203,7 +4210,7 @@ static float menuShowReached(void) {
 
 /* Puts the shown values in place of the logic's for the draw of the battle's objects. */
 void x1_menuShowBegin(void) {
-    const uint64_t frame = menuShowFrame();
+    const uint64_t frame = menuShowDrawFrame();
     float reached = menuShowReached();
     int i;
 
@@ -4258,7 +4265,7 @@ void x1_menuShowBegin(void) {
 
 /* Puts the logic's values back after the draw. */
 void x1_menuShowEnd(void) {
-    const uint64_t frame = menuShowFrame();
+    const uint64_t frame = menuShowDrawFrame();
     int i;
 
     if (!showActive) {

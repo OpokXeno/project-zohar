@@ -15,6 +15,7 @@
 #include "ov01/gr_matrix.h"
 #include "x2_draw.h"
 #include "x2_frame.h"
+#include "x2_symbols.h"
 #include "zohar/zr.h"
 
 /* The capture slot a picture is copied into when a copy or a texture reads the picture the
@@ -457,6 +458,21 @@ void x2_grPutSpr(GrPacket *packet, GrSpr *prim, int flag) {
         corners[i].t = (float)prim->v[i] / (float)height;
     }
     grSendState(packet, 1);
+    if (x2_symbols_xbox() && packet->state.texture.kind == ZR_TEXTURE_IMAGE) {
+        /* A button of the console's set that the Xbox set shows from its copy of the picture. */
+        uint32_t rgba = corners[1].rgba;
+        ZrImage *copy = x2_symbols_sprite_image(packet->state.texture.image, prim->u[0], prim->v[0], prim->u[1],
+                                                prim->v[1], &rgba);
+        if (copy) {
+            ZrState shown = packet->state;
+            shown.texture.image = copy;
+            corners[0].rgba = corners[1].rgba = rgba;
+            zr_2d_set_state(packet->frame, &shown);
+            zr_2d_sprite(packet->frame, corners);
+            zr_2d_set_state(packet->frame, &packet->state);
+            return;
+        }
+    }
     zr_2d_sprite(packet->frame, corners);
 }
 

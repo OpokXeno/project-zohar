@@ -3,6 +3,7 @@
 
 #include "x2_frame.h"
 #include "x2_picture.h"
+#include "x2_symbols.h"
 #include "zohar/zlog.h"
 
 #include <string.h>
@@ -41,6 +42,8 @@ void x2_draw_blend(ZrState *state, int a, int b, int c, int d, int fix) {
         state->blend = ZR_BLEND_DIFFERENCE;
     } else if (a == 1 && b == 0 && c == 1 && d == 0) {
         state->blend = ZR_BLEND_DEST_ALPHA;
+    } else if (a == 0 && b == 2 && c == 0 && d == 2) {
+        state->blend = ZR_BLEND_SOURCE_BY_ALPHA;
     } else {
         if (!reported) {
             reported = 1;
@@ -72,9 +75,14 @@ void x2_draw_depth_write(ZrState *state, int on) {
 }
 
 void x2_draw_scissor(ZrState *state, int x0, int x1, int y0, int y1) {
-    if (x1 < x0 || y1 < y0)
-        return;
     state->scissor_enable = 1;
+    if (x1 < x0 || y1 < y0) {
+        state->scissor[0] = 0;
+        state->scissor[1] = 0;
+        state->scissor[2] = 0;
+        state->scissor[3] = 0;
+        return;
+    }
     state->scissor[0] = (int16_t)x0;
     state->scissor[1] = (int16_t)y0;
     state->scissor[2] = (int16_t)(x1 - x0 + 1);
@@ -164,6 +172,21 @@ void x2_draw_primitives(const ZrState *state, int kind, const X2DrawVertex *vert
             draw_vertex(&corners[1], &vertices[i + 1], width, height);
             corners[0].rgba = corners[1].rgba;
             corners[0].z = corners[1].z;
+            if (x2_symbols_xbox() && state->texture.kind == ZR_TEXTURE_IMAGE) {
+                /* A button of the console's set that the Xbox set shows from its copy of the picture. */
+                uint32_t rgba = corners[1].rgba;
+                ZrImage *copy = x2_symbols_sprite_image(state->texture.image, vertices[i].u >> 4, vertices[i].v >> 4,
+                                                        vertices[i + 1].u >> 4, vertices[i + 1].v >> 4, &rgba);
+                if (copy) {
+                    ZrState shown = *state;
+                    shown.texture.image = copy;
+                    corners[0].rgba = corners[1].rgba = rgba;
+                    zr_2d_set_state(frame, &shown);
+                    zr_2d_sprite(frame, corners);
+                    zr_2d_set_state(frame, state);
+                    continue;
+                }
+            }
             zr_2d_sprite(frame, corners);
         }
         break;

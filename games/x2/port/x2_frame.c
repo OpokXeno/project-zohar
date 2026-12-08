@@ -31,7 +31,10 @@ void x2_frame_session_set(const ZGameRunArgs *args) {
     session_override = args;
     current = 0;
     flips = 0;
+    drawn = 0;
+    drawn_logic = 0;
     logic_flips = 0;
+    camera_cuts = 0;
 }
 
 
@@ -77,7 +80,10 @@ void x2_frame_set_clear(int color, int depth, uint32_t rgba) {
 void x2_frame_flip(void) {
     const ZGameRunArgs *session = x2_frame_session();
 
-    zr_frame_submit(x2_frame_current());
+    if (current != 0) {
+        zr_frame_submit(current);
+        current = 0;
+    }
     flips++;
     drawn++;
     if (x2_StepDrawTick)
@@ -89,7 +95,7 @@ void x2_frame_flip(void) {
     if (x2_StepDrawTick)
         logic_flips++;
     begin();
-    if (session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
+    if (session != 0 && session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 
@@ -217,5 +223,5 @@ uint32_t x2_frame_drawn(void) {
 }
 
 uint32_t x2_frame_drawn_logic(void) {
-    return x2_StepDrawRun ? drawn_logic - 1 : drawn_logic;
+    return x2_StepDrawRun && drawn_logic > 0 ? drawn_logic - 1 : drawn_logic;
 }

@@ -7,6 +7,7 @@
 #include "x2_text.h"
 #include "x2_draw.h"
 #include "x2_frame.h"
+#include "x2_symbols.h"
 
 #include <string.h>
 
@@ -113,6 +114,31 @@ void x2_pauseDrawScreen(void) {
     x2_pauseDrawTitle(1);
     x2_GamePauseDispBG();
     x2_pauseDrawHints(0);
+}
+
+/* PORT: the pause screen of a movie is drawn when it opens and then stands as a picture. So that
+ * it follows the button symbols shown (x2_symbols.h), the picture under it is kept when it opens,
+ * and when the set of symbols changes the screen is drawn again over it, on two frames as when it
+ * opened. */
+static int sKeptSymbols;
+static int sDrawAgain;
+
+void x2_GamePauseDispKeep(void) {
+    zr_target_capture(x2_frame_current(), X2_FRAME_CAPTURE_PAUSE);
+    sKeptSymbols = x2_symbols_xbox();
+    sDrawAgain = 0;
+}
+
+void x2_GamePauseDispFollow(int skip_hidden) {
+    if (x2_symbols_xbox() != sKeptSymbols) {
+        sKeptSymbols = x2_symbols_xbox();
+        sDrawAgain = 2;
+        zr_fx_draw_capture(x2_frame_current(), X2_FRAME_CAPTURE_PAUSE, 0, 0, 0x80808080u);
+    }
+    if (sDrawAgain != 0) {
+        sDrawAgain--;
+        x2_GamePauseDispEvent(skip_hidden);
+    }
 }
 
 void x2_GamePauseDispEvent(int skip_hidden) {

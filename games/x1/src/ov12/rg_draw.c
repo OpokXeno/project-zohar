@@ -491,8 +491,9 @@ void x1_RgDrawSetGlobalFog(RgDraw *pDraw, RgFog *pFog) {
 #define RG_DRAW_VIEW_ROTATE_X 3
 #define RG_DRAW_VIEW_ROTATE_Y 4
 #define RG_DRAW_VIEW_ROTATE_Z 5
-/* A view that moves further than this in one logic frame was placed, not stepped. */
+/* A view that moves or turns further than this in one logic frame was placed, not stepped. */
 #define RG_DRAW_VIEW_JUMP 20.0f
+#define RG_DRAW_VIEW_ANGLE_JUMP 1.0f
 
 typedef struct RgDrawViewShown {
     float older; /* the value before the logic frame before */
@@ -504,6 +505,7 @@ typedef struct RgDrawViewShown {
 
 static RgDrawViewShown s_viewShown[RG_DRAW_STUDIO_COUNT][RG_DRAW_VIEW_COMPONENTS];
 static int s_viewPlaced[RG_DRAW_STUDIO_COUNT];
+static unsigned int s_viewCutSerial[RG_DRAW_STUDIO_COUNT];
 
 static void _ViewNote(int screenIndex, int component, float value) {
     RgDrawViewShown *shown = &s_viewShown[screenIndex][component];
@@ -540,6 +542,10 @@ static void _ViewShownPlace(void) {
 
     for (screenIndex = 0; screenIndex < RG_DRAW_STUDIO_COUNT; screenIndex++) {
         StudioCamera *pCamera = x1_xglStudioSelectGetActiveCamera(screenIndex);
+        int active[RG_DRAW_VIEW_COMPONENTS] = {0};
+        float before[RG_DRAW_VIEW_COMPONENTS] = {0.0f};
+        float after[RG_DRAW_VIEW_COMPONENTS] = {0.0f};
+        int cut = 0;
 
         if (pCamera == 0) {
             continue;
@@ -547,32 +553,55 @@ static void _ViewShownPlace(void) {
         for (component = 0; component < RG_DRAW_VIEW_COMPONENTS; component++) {
             RgDrawViewShown *shown = &s_viewShown[screenIndex][component];
 
-            float before;
-            float after;
-
             if (!shown->valid) {
                 continue;
             }
             if (shown->serial == x1_RgShownSerial) {
-                before = shown->older;
-                after = shown->from;
+                before[component] = shown->older;
+                after[component] = shown->from;
             } else if (shown->serial + 1 == x1_RgShownSerial) {
                 /* The last step of a view that is not set any more. */
-                before = shown->from;
-                after = shown->to;
+                before[component] = shown->from;
+                after[component] = shown->to;
             } else {
+                continue;
+            }
+            active[component] = 1;
+            if (component >= RG_DRAW_VIEW_ROTATE_X) {
+                float diff = after[component] - before[component];
+
+                while (diff > 3.1415927f) {
+                    diff -= 6.2831855f;
+                }
+                while (diff < -3.1415927f) {
+                    diff += 6.2831855f;
+                }
+                if (diff > RG_DRAW_VIEW_ANGLE_JUMP || diff < -RG_DRAW_VIEW_ANGLE_JUMP) {
+                    cut = 1;
+                }
+            } else if (after[component] - before[component] > RG_DRAW_VIEW_JUMP ||
+                       before[component] - after[component] > RG_DRAW_VIEW_JUMP) {
+                cut = 1;
+            }
+        }
+        if (cut && s_viewCutSerial[screenIndex] != x1_RgShownSerial + 1u) {
+            s_viewCutSerial[screenIndex] = x1_RgShownSerial + 1u;
+            x1_frame_camera_cut();
+        }
+        for (component = 0; component < RG_DRAW_VIEW_COMPONENTS; component++) {
+            if (!active[component]) {
                 continue;
             }
             /* The picture of a logic frame is drawn with the view that the logic frame before
              * set: the camera sets its view after the render step took the studio's. So the
-             * picture shows the view along the step of the logic frame before. */
-            if (component >= RG_DRAW_VIEW_ROTATE_X) {
-                _ViewWrite(pCamera, component, x1_RgShownBetweenAngle(before, after));
-            } else if (after - before > RG_DRAW_VIEW_JUMP || before - after > RG_DRAW_VIEW_JUMP) {
-                /* A view that was placed, not stepped, shows at once. */
-                _ViewWrite(pCamera, component, after);
+             * picture shows the view along the step of the logic frame before, or snaps all
+             * components together on a camera cut. */
+            if (cut) {
+                _ViewWrite(pCamera, component, after[component]);
+            } else if (component >= RG_DRAW_VIEW_ROTATE_X) {
+                _ViewWrite(pCamera, component, x1_RgShownBetweenAngle(before[component], after[component]));
             } else {
-                _ViewWrite(pCamera, component, x1_RgShownBetween(before, after));
+                _ViewWrite(pCamera, component, x1_RgShownBetween(before[component], after[component]));
             }
             s_viewPlaced[screenIndex] = 1;
         }
@@ -599,7 +628,7 @@ static void _ViewShownGiveBack(void) {
         for (component = 0; component < RG_DRAW_VIEW_COMPONENTS; component++) {
             const RgDrawViewShown *shown = &s_viewShown[screenIndex][component];
 
-            if (shown->valid && shown->serial == x1_RgShownSerial) {
+            if (shown->valid && (shown->serial == x1_RgShownSerial || shown->serial + 1 == x1_RgShownSerial)) {
                 _ViewWrite(pCamera, component, shown->to);
             }
         }
@@ -629,6 +658,7 @@ void x1_RgShownLeave(void) {
     x1_XrgActorShownGiveBack();
     x1_XrgActorShownClear();
     memset(s_viewShown, 0, sizeof(s_viewShown));
+    memset(s_viewCutSerial, 0, sizeof(s_viewCutSerial));
 }
 
 /* Resets the camera of the view's screen to its default state, with zero position and rotation. */

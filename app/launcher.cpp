@@ -81,21 +81,27 @@ enum SetupView {
     SETUP_VIEW_DELETE    /* the question before they are deleted */
 };
 
-/* The disc field of a game's section. */
+/* The disc field of a game's section. The file dialog's callback may run on another thread, so
+ * it leaves a chosen path under mutex and the page copies it into path on its next frame. */
 struct DiscField {
     char path[1024] = "";
+    std::mutex mutex;
+    std::string pending_path;
+    bool pending_ready = false;
 };
 
 /* The saves page of one game: its save slots, the import of the original's saves from a card
  * image, a folder card, a .psu or a .max file, and the export of a slot (zohar/zsv_transfer.h).
- * The slots are read again each time the page opens. A chosen file waits in pending_ until the
- * page's next frame acts on it. */
+ * The slots are read again each time the page opens. A chosen file waits in pending_ (guarded by
+ * mutex because system dialog callbacks may run on another thread) until the page's next frame
+ * acts on it. */
 struct SavesScreen {
     bool loaded = false;
     std::string program; /* the program of the converted data the slots were read for */
     std::vector<std::pair<int, ZsvSlotInfo>> slots; /* the slots that hold something */
     ZsvSlotInfo autosave = {};                      /* the automatic save's slot (ZSV_SLOT_AUTOSAVE) */
     bool overwrite = false;
+    std::mutex mutex;
     std::string pending_import;
     std::string pending_export;
     int pending_export_slot = -1;
@@ -212,7 +218,7 @@ struct Launcher {
     ZrContext *render = nullptr;
     ZdbgOverlay *overlay = nullptr;
     AppArgs args;
-    std::vector<DiscField> disc_fields; /* one per game, in the order of app_games() */
+    std::vector<std::unique_ptr<DiscField>> disc_fields; /* one per game, in the order of app_games() */
     Conversion conversion;
     /* What of each game's data is there, read again after a conversion and every few seconds. */
     std::vector<GameDataState> data;
@@ -226,7 +232,7 @@ struct Launcher {
     ZpProcess *session = nullptr;
     bool quit = false;
     int log = 0;
-    std::vector<SavesScreen> saves; /* one per game, by its index in app_games() */
+    std::vector<std::unique_ptr<SavesScreen>> saves; /* one per game, by its index in app_games() */
     int saves_select = -1;          /* the game whose saves tab is chosen at the next frame */
     /* Tests only: --launcher-open import=PATH and export=SLOT:PATH act on the chosen game's saves as
      * if the system's dialog had chosen that file. */
@@ -411,8 +417,11 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
 
 void file_chosen(void *user, const char *path) {
     DiscField *field = static_cast<DiscField *>(user);
-    if (path)
-        std::snprintf(field->path, sizeof(field->path), "%s", path);
+    if (!path)
+        return;
+    std::lock_guard<std::mutex> lock(field->mutex);
+    field->pending_path = path;
+    field->pending_ready = true;
 }
 
 void saves_refresh(SavesScreen &screen, const ZGameModule *game, const std::string &program) {
@@ -472,7 +481,8 @@ void saves_import(SavesScreen &screen, const ZGameModule *game, const std::strin
     screen.loaded = false;
 }
 
-void saves_export(SavesScreen &screen, const ZGameModule *game) {
+void saves_export(SavesScreen &screen, const ZGameModule *game, const std::string &export_path, int export_slot,
+                  int export_format) {
     const ZsvTransfer *t = game->save_transfer;
     ZsvStore *store = t->store_open(screen.program.empty() ? nullptr : screen.program.c_str());
     screen.message_ok = false;
@@ -480,7 +490,7 @@ void saves_export(SavesScreen &screen, const ZGameModule *game) {
         screen.message = ui_text("launcher.saves.no_folder");
         return;
     }
-    std::string target = screen.pending_export;
+    std::string target = export_path;
     /* The kind of file from its name, else from the kind chosen in the dialog, else a .psu file. */
     std::string lower = target;
     for (char &c : lower)
@@ -491,12 +501,12 @@ void saves_export(SavesScreen &screen, const ZGameModule *game) {
     };
     const bool image_name = ends(".mcd") || ends(".mc2") || ends(".bin");
     const int format = ends(".psu") ? ZSV_TRANSFER_PSU
-                       : image_name || screen.pending_export_format == 1 ? ZSV_TRANSFER_IMAGE
-                                                                         : ZSV_TRANSFER_PSU;
+                       : image_name || export_format == 1 ? ZSV_TRANSFER_IMAGE
+                                                          : ZSV_TRANSFER_PSU;
     /* A name without the kind's extension gets it, except a card image's own name of another kind. */
     if (format == ZSV_TRANSFER_PSU && !ends(".psu"))
         target += ".psu";
-    const int result = zsv_transfer_export(t, store, screen.pending_export_slot, target.c_str(), format,
+    const int result = zsv_transfer_export(t, store, export_slot, target.c_str(), format,
                                            app_pack_path(game).c_str());
     zsv_store_close(store);
     screen.message_ok = result == Z_OK;
@@ -510,12 +520,15 @@ void saves_export(SavesScreen &screen, const ZGameModule *game) {
 
 void saves_import_chosen(void *user, const char *path) {
     SavesScreen *screen = static_cast<SavesScreen *>(user);
-    if (path)
-        screen->pending_import = path;
+    if (!path)
+        return;
+    std::lock_guard<std::mutex> lock(screen->mutex);
+    screen->pending_import = path;
 }
 
 void saves_export_chosen(void *user, const char *path, int filter) {
     SavesScreen *screen = static_cast<SavesScreen *>(user);
+    std::lock_guard<std::mutex> lock(screen->mutex);
     if (path) {
         screen->pending_export = path;
         screen->pending_export_format = filter;
@@ -561,16 +574,28 @@ void draw_saves(Launcher *l, SavesScreen &screen, const ZGameModule *game, const
     if (!screen.loaded || screen.program != program)
         saves_refresh(screen, game, program);
     /* A file the system's dialog chose last frame. */
-    if (!screen.pending_import.empty()) {
-        saves_import(screen, game, screen.pending_import);
-        screen.pending_import.clear();
+    std::string import_path, export_path;
+    int pending_slot = -1, pending_format = 0;
+    {
+        std::lock_guard<std::mutex> lock(screen.mutex);
+        if (!screen.pending_import.empty()) {
+            import_path = std::move(screen.pending_import);
+            screen.pending_import.clear();
+        }
+        if (!screen.pending_export.empty() && screen.pending_export_slot >= 0) {
+            export_path = std::move(screen.pending_export);
+            pending_slot = screen.pending_export_slot;
+            pending_format = screen.pending_export_format;
+            screen.pending_export.clear();
+            screen.pending_export_slot = -1;
+        }
+    }
+    if (!import_path.empty()) {
+        saves_import(screen, game, import_path);
         saves_refresh(screen, game, program);
     }
-    if (!screen.pending_export.empty() && screen.pending_export_slot >= 0) {
-        saves_export(screen, game);
-        screen.pending_export.clear();
-        screen.pending_export_slot = -1;
-    }
+    if (!export_path.empty() && pending_slot >= 0)
+        saves_export(screen, game, export_path, pending_slot, pending_format);
 
     /* Import first: the one thing a player who comes from the console wants here. */
     ui_muted(ui_text("launcher.saves.import_help"));
@@ -616,7 +641,11 @@ void draw_saves(Launcher *l, SavesScreen &screen, const ZGameModule *game, const
                     static const char *const extensions[2] = {"psu", "mcd;mc2;bin"};
                     char folder[33];
                     zsv_transfer_folder_name(t, export_slot, folder);
-                    screen.pending_export_slot = export_slot;
+                    {
+                        std::lock_guard<std::mutex> lock(screen.mutex);
+                        screen.pending_export_slot = export_slot;
+                        screen.pending_export.clear();
+                    }
                     zp_save_file_dialog(l->window, ui_text("launcher.saves.export_dialog"),
                                         (std::string(folder) + ".psu").c_str(), names, extensions, 2,
                                         saves_export_chosen, &screen);
@@ -936,7 +965,7 @@ void start_mod_layer(Launcher *l, const ZGameModule *game) {
         zp_thread_set_name("mods");
         Conversion &c = l->conversion;
         ZmodList *mods = mods_active(game, active.c_str(), extra, l->log);
-        ZmodLayerJob job;
+        ZmodLayerJob job = {};
         int result = Z_OK;
         if (zmod_list_count(mods) > 0) {
             auto progress = [&c](const ZGameConvertProgress &p) {
@@ -963,6 +992,14 @@ void start_mod_layer(Launcher *l, const ZGameModule *game) {
 /* The disc's path with its label, its file dialog and the button that converts it. For a game of
  * several discs the one field takes any of them: the disc says which one it is. */
 void draw_disc_row(Launcher *l, const ZGameModule *game, DiscField &field, bool ready) {
+    {
+        std::lock_guard<std::mutex> lock(field.mutex);
+        if (field.pending_ready) {
+            std::snprintf(field.path, sizeof(field.path), "%s", field.pending_path.c_str());
+            field.pending_path.clear();
+            field.pending_ready = false;
+        }
+    }
     const ImGuiStyle &style = ImGui::GetStyle();
     const char *convert = ready ? "launcher.convert_again" : "launcher.convert";
     const bool several = game->disc_count > 1;
@@ -1155,7 +1192,7 @@ void draw_play(Launcher *l) {
         }
         ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
         /* With every disc's data in place a disc is asked for only to convert it again, behind a fold. */
-        DiscField &field = l->disc_fields[index];
+        DiscField &field = *l->disc_fields[index];
         if (!ready || (several && !state.every_disc())) {
             draw_disc_row(l, game, field, false);
         } else {
@@ -1175,7 +1212,8 @@ void draw_play(Launcher *l) {
 void draw_saves_page(Launcher *l) {
     read_data_state(l, false);
     ui_page_title(ui_text("launcher.saves"));
-    l->saves.resize(app_games().size());
+    while (l->saves.size() < app_games().size())
+        l->saves.push_back(std::make_unique<SavesScreen>());
     if (!ImGui::BeginTabBar("##saves_games"))
         return;
     for (size_t index = 0; index < app_games().size(); index++) {
@@ -1186,15 +1224,17 @@ void draw_saves_page(Launcher *l) {
         const std::string label = std::string(game->label) + "###saves." + game->id;
         if (!ImGui::BeginTabItem(label.c_str(), nullptr, chosen ? ImGuiTabItemFlags_SetSelected : 0))
             continue;
-        SavesScreen &screen = l->saves[index];
+        SavesScreen &screen = *l->saves[index];
         const bool tested = l->saves_test_game == static_cast<int>(index);
         if (tested && !l->saves_test_import.empty()) {
+            std::lock_guard<std::mutex> lock(screen.mutex);
             screen.pending_import = l->saves_test_import;
             l->saves_test_import.clear();
         }
         if (tested && !l->saves_test_export.empty()) {
             const size_t colon = l->saves_test_export.find(':');
             if (colon != std::string::npos) {
+                std::lock_guard<std::mutex> lock(screen.mutex);
                 screen.pending_export_slot = std::atoi(l->saves_test_export.substr(0, colon).c_str());
                 screen.pending_export = l->saves_test_export.substr(colon + 1);
             }
@@ -1836,8 +1876,8 @@ void draw(void *user) {
     ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
     /* The saves are read again each time their page opens. */
     if (l->page != PAGE_SAVES)
-        for (SavesScreen &screen : l->saves)
-            screen.loaded = false;
+        for (std::unique_ptr<SavesScreen> &screen : l->saves)
+            screen->loaded = false;
     switch (l->page) {
     case PAGE_PLAY: draw_play(l); break;
     case PAGE_SAVES: draw_saves_page(l); break;
@@ -2744,7 +2784,8 @@ int app_run_launcher(const AppArgs &args) {
     log_file_start("launcher", l.log);
 
     l.automatic = open_word(args.launcher_open, "convert", nullptr) || open_word(args.launcher_open, "render", nullptr);
-    l.disc_fields.resize(app_games().size());
+    while (l.disc_fields.size() < app_games().size())
+        l.disc_fields.push_back(std::make_unique<DiscField>());
     /* An automated run has no one to press Play: it starts the first game that has data. */
     if (!l.automatic && args.launcher_frames == 0 && (args.frame_limit > 0 || args.hidden)) {
         for (const ZGameModule *game : app_games()) {

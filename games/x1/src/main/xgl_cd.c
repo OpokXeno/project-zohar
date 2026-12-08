@@ -186,17 +186,14 @@ static void clear_sector_tail(void) {
 
 /* Makes the reader idle and starts the next queued request. Returns 1 when the queue is empty. */
 static int queue_start_next(void) {
-    CdRequestPartial *request;
-
     CD_READ_CONTROL->dispatch_state = CD_STATE_IDLE;
-    if (CD_READ_CONTROL->queue_tail != CD_READ_CONTROL->queue_cursor) {
-        request = &CD_READ_CONTROL->requests[CD_READ_CONTROL->queue_cursor];
-        x1_xglCdReadFilePart(request->name, request->buffer, 1, request->completion_callback, request->offset,
-                             request->length);
-        CD_READ_CONTROL->queue_cursor = (CD_READ_CONTROL->queue_cursor + 1) & CD_QUEUE_MASK;
-        return 0;
-    }
-    return 1;
+    if (CD_READ_CONTROL->queue_tail == CD_READ_CONTROL->queue_cursor)
+        return 1;
+    CdRequestPartial *request = &CD_READ_CONTROL->requests[CD_READ_CONTROL->queue_cursor];
+    x1_xglCdReadFilePart(request->name, request->buffer, 1, request->completion_callback, request->offset,
+                         request->length);
+    CD_READ_CONTROL->queue_cursor = (CD_READ_CONTROL->queue_cursor + 1) & CD_QUEUE_MASK;
+    return 0;
 }
 
 /*

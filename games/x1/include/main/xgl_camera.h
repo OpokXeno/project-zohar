@@ -17,5 +17,7 @@ void x1_xglCameraViewRecord(const StudioCamera *camera, ZrViewCamera *out);
  * game's cut count and the jump distance of the original's own test, and the screen scale and
  * offset of x, y and z. The clip matrix, the drawing origin and the rest are the caller's. */
 void x1_xglCameraViewParams(const StudioCamera *camera, unsigned int id, ZrViewParams *view);
+/* The camera's screen window (left, top, right, bottom in picture coordinates). */
+void x1_xglCameraWindow(const StudioCamera *camera, Vector4 *out);
 
 #endif /* INCLUDE_MAIN_XGL_CAMERA_H */

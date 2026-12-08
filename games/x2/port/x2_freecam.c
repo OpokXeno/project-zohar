@@ -5,6 +5,7 @@
 
 #include "x2_boot.h"
 #include "x2_debug_world.h"
+#include "x2_frame.h"
 #include "main/xgl_2.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_studio.h"
@@ -25,6 +26,7 @@ static struct {
 } sGame;
 static int sGameValid;
 static int sReplaced;
+static int sWasReplacing;
 
 /* The game's camera move on the camera. It works on the game's matrix stack, which is put back
  * as it was, so that the drawing code that follows finds the stack as it left it. */
@@ -53,8 +55,17 @@ void x2_freecam_apply(XglCamera *camera) {
     sGame.fov = travel->fov;
     sGameValid = 1;
     sReplaced = 0;
-    if (!zdbg_freecam_active() || !zdbg_freecam_view(&view) || view.attached)
+    if (!zdbg_freecam_active() || !zdbg_freecam_view(&view) || view.attached) {
+        if (sWasReplacing) {
+            x2_frame_camera_cut();
+            sWasReplacing = 0;
+        }
         return;
+    }
+    if (!sWasReplacing) {
+        x2_frame_camera_cut();
+        sWasReplacing = 1;
+    }
     travel->position.x = view.pose.position[0];
     travel->position.y = view.pose.position[1];
     travel->position.z = view.pose.position[2];
@@ -79,7 +90,12 @@ void x2_freecam_restore(void) {
     travel->rotation.y = sGame.rotation[1];
     travel->rotation.z = sGame.rotation[2];
     travel->fov = sGame.fov;
+    move_camera(sCamera);
     sReplaced = 0;
+    if (!zdbg_freecam_active() && sWasReplacing) {
+        x2_frame_camera_cut();
+        sWasReplacing = 0;
+    }
 }
 
 int x2_freecam_replacing(void) {

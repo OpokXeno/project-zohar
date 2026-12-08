@@ -26,6 +26,10 @@ int main() {
     printf("\n");
     if (za_dev_list_outputs(nullptr, 4) != 0)
         ZTEST_CHECK(false);
+    if (ztest_failures) {
+        zp_shutdown();
+        ZTEST_END();
+    }
 
     /* A name no device has: the default plays, and one notice says so. */
     za_dev_set_output("There is no such device");
@@ -33,6 +37,8 @@ int main() {
     ZaDevice *device = za_dev_open(bank);
     if (!device) {
         printf("no audio output on this machine, skipped\n");
+        za_bank_destroy(bank);
+        zp_shutdown();
         return 77;
     }
     ZaDevEvent event;

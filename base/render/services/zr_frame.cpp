@@ -33,7 +33,7 @@
 
 namespace {
 
-enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd, PageBegin, PageEnd, Glow, Copies };
+enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd, PageBegin, PageEnd, Glow, Copies, Downsample };
 
 struct Cmd {
     CmdType type = CmdType::Draw;
@@ -68,10 +68,13 @@ struct Cmd {
     uint8_t layer = ZR_LAYER_SCENE; /* the frame's layer when the draw was recorded */
     /* A draw, clear or capture made into a page of an effect (zr_target_page_begin). */
     bool page = false;
+    /* PageBegin: opens the page at 1x native drawing-space resolution without depth/mask. */
+    bool page_native = false;
     /* The anchor of a 2D draw (ZR_ANCHOR_), while the frame is kept. A scene draw has none: 255. */
     uint8_t anchor = 255;
-    /* Capture, PageBegin, Glow and Copies: the slot */
+    /* Capture, PageBegin, Glow, Copies and Downsample: the slot (Downsample's source is from_slot). */
     int slot = 0;
+    int from_slot = 0;
     /* Copies: its parameters in the frame's copies */
     uint32_t copies = 0;
     /* Capture: for the draws of this frame alone (zr_target_capture_for_frame) */
@@ -80,6 +83,8 @@ struct Cmd {
      * from its left edge */
     bool partial = false;
     float area[4] = {};
+    /* Glow: normalized window (x0, y0, x1, y1) of the frame's active scissor */
+    float glow_rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
@@ -149,6 +154,7 @@ const BlendMap kBlend[ZR_BLEND_COUNT] = {
     {1, ZR_SEL_CS, ZR_SEL_CD, ZR_SEL_AD, ZR_SEL_CD, ZR_PREMULTIPLY_NONE},       /* by destination alpha */
     {1, ZR_SEL_CS, ZR_SEL_ZERO, ZR_SEL_AD, ZR_SEL_CD, ZR_PREMULTIPLY_NONE},     /* add by destination alpha */
     {1, ZR_SEL_ZERO, ZR_SEL_CS, ZR_SEL_AD, ZR_SEL_CD, ZR_PREMULTIPLY_NONE},     /* subtract by destination alpha */
+    {1, ZR_SEL_CS, ZR_SEL_ZERO, ZR_SEL_AS, ZR_SEL_ZERO, ZR_PREMULTIPLY_NONE},   /* source by alpha */
 };
 
 int log_channel() {
@@ -210,6 +216,7 @@ struct ZrFrame {
     int blend_lines = 0, blend_weight = 255; /* zr_frame_line_blend as it was at submit */
     bool aux_open = false;                   /* draws go to the auxiliary target */
     bool page_open = false;                  /* draws go into a page of an effect */
+    bool page_native = false;                /* the open page is 1x native resolution (no depth/mask) */
     int page_slot = -1;                      /* the capture slot of that page */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
@@ -241,7 +248,9 @@ struct ZrFrame {
     bool emit_surface = false;    /* the draws emitted now carry their vertices' ZrGpuSurface */
     bool surface_outputs = false; /* zr_frame_scene_surface_outputs */
     uint8_t scene_reflect = 0;    /* zr_frame_scene_reflect */
+    uint16_t scene_contact = 0;   /* zr_frame_scene_contact */
     bool reflections = false;     /* zr_frame_reflections */
+    bool has_reflections = false; /* at least one reflective surface draw writes the reflect output */
     /* The lighting records of the frame's draws lit per pixel (zr_frame_scene_lighting), each once,
      * and the record of the scene draws emitted now: 1 + its index, 0 for none. */
     std::vector<ZrGpuLighting> lighting;
@@ -270,8 +279,11 @@ struct ZrFrame {
     /* The offset of the scene's vertices in pixels of the target (zr_frame_jitter), and the same in
      * units of the drawing space. */
     float jitter[2] = {0.0f, 0.0f}, jitter_space[2] = {0.0f, 0.0f};
-    /* The extra outputs that readers asked for when the frame began (zr_context_outputs_ask). */
+    /* The extra outputs that readers asked for when the frame began (zr_context_outputs_ask), and
+     * the subset requested by external readers (tests, --capture-outputs) that read outputs at the
+     * end of the frame rather than at scene_point. */
     int outputs_wanted = 0;
+    int external_outputs = 0;
     /* The picture's improvements as they were when the frame began (zr_context_set_picture_options),
      * and the main scene view of the frame for the occlusion: the view with a camera whose visible
      * window is largest. */
@@ -314,6 +326,7 @@ struct ZrContext {
     int output_supported = -1;
     int output_set = 0;
     std::atomic<uint32_t> output_requests[ZR_GPU_OUTPUT_KINDS] = {};
+    std::atomic<uint32_t> internal_output_requests[ZR_GPU_OUTPUT_KINDS] = {};
     /* Makes the output textures of a set at the game target's size, freeing the others (render side). */
     void set_outputs(int set);
     /* Per pass opening of the frame being executed (plan_output_passes): which passes on the game
@@ -335,8 +348,9 @@ struct ZrContext {
     float jitter[2] = {0.0f, 0.0f};
     /* The pictures begun with TAA on, for the position of the next one's offset (game side). */
     uint64_t taa_pictures = 0;
-    /* Made on first use at the game target's size. */
+    /* Made on first use at the game target's size, or 1x space_width x ZR_GAME_HEIGHT when capture_native[slot]. */
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
+    bool capture_native[ZR_CAPTURE_SLOTS] = {};
     /* The game target's size now (render side), the choice of zr_context_set_resolution and the
      * size that could not be made (not tried again until the choice changes), under options_mutex. */
     int target_width = ZR_GAME_WIDTH, target_height = ZR_GAME_HEIGHT;
@@ -454,7 +468,8 @@ struct ZrContext {
     int aux_get(int width, int height, int space_width, int space_height);
     /* Makes the game target, its depth and the captures of a size, keeping their pictures. */
     void set_target_size(int width, int height, int space);
-    ZrGpuTexture *capture(int slot);
+    ZrGpuTexture *capture(int slot, bool native = false);
+    ZrGpuTexture *capture_any(int slot);
     void run();
     /* Shows the picture of the shown target with the current overlay. pace: the frame limiter and
      * the minimum interval between presents apply, and the interval is recorded. */
@@ -557,6 +572,9 @@ void expand_state(const ZrState &s, int topology, std::vector<Variant> &out) {
     base.params.fix = s.fixed_alpha;
     base.params.premultiply = blend.premultiply;
     base.params.integer_color = s.integer_color;
+    base.params.luma_weights[0] = s.luma_weights[0];
+    base.params.luma_weights[1] = s.luma_weights[1];
+    base.params.luma_weights[2] = s.luma_weights[2];
     base.params.fog_enable = s.fog;
     base.params.fog_r = s.fog_color[0];
     base.params.fog_g = s.fog_color[1];
@@ -659,6 +677,11 @@ void pass_sizes(const ZrFrame *f, int *tw, int *th, int *sw, int *sh) {
         *th = f->aux_target_height;
         *sw = f->aux_width;
         *sh = f->aux_height;
+    } else if (f->page_open && f->page_native) {
+        *tw = f->space_width;
+        *th = ZR_GAME_HEIGHT;
+        *sw = f->space_width;
+        *sh = ZR_GAME_HEIGHT;
     } else {
         *tw = f->width;
         *th = f->height;
@@ -957,8 +980,15 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             variant.params.lighting = f->scene_lighting;
         }
         /* The share of the surface's reflection strip, for the reflect output while it is drawn. */
-        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT)))
+        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT))) {
             variant.params.reflect = f->scene_reflect;
+            if (variant.params.reflect != 0 && variant.desc.has_depth && variant.desc.depth_write && !f->aux_open &&
+                !f->page_open)
+                f->has_reflections = true;
+        }
+        /* The packed contact-shadow receiver word, for the contact output while it is drawn. */
+        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_CONTACT)))
+            variant.params.contact = f->scene_contact;
         if (second) {
             const ZrGpuDrawParams &s = f->second_variant.params;
             variant.desc.second = 1;
@@ -1110,14 +1140,20 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
 }
 
 /* Where an x of the original picture, in sixteenths, lies in the frame's wider picture for an
- * anchor (ZR_ANCHOR_). */
-inline int32_t placed_x(const ZrFrame *f, int anchor, int32_t x) {
+ * anchor (ZR_ANCHOR_). When area_scaled is set, ZR_ANCHOR_FILL preserves the original's -8
+ * sixteenth (-0.5 pixel) pixel-centre bias so repeated page copies do not drift left across passes. */
+inline int32_t placed_x(const ZrFrame *f, int anchor, int32_t x, bool area_scaled = false) {
     switch (anchor) {
     case ZR_ANCHOR_LEFT: return x + (f->extend - f->edge) * 16;
     case ZR_ANCHOR_RIGHT: return x + (f->extend + f->edge) * 16;
     case ZR_ANCHOR_SPAN: return x + (x < ZR_GAME_WIDTH * 8 ? f->extend - f->edge : f->extend + f->edge) * 16;
-    case ZR_ANCHOR_FILL:
-        return static_cast<int32_t>((static_cast<int64_t>(x) * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH);
+    case ZR_ANCHOR_FILL: {
+        const int64_t bias = area_scaled ? 8 : 0;
+        const int64_t v = static_cast<int64_t>(x) + bias;
+        const int64_t scaled = v >= 0 ? (v * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH
+                                      : -((-v * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH);
+        return static_cast<int32_t>(scaled - bias);
+    }
     case ZR_ANCHOR_PICTURE: return x;
     case ZR_ANCHOR_COVER: return x < ZR_GAME_WIDTH * 8 ? x : x + f->extend * 32;
     default: return x + f->extend * 16;
@@ -1130,9 +1166,10 @@ const Zr2dVertex *placed(ZrFrame *f, const Zr2dVertex *vertices, int count, std:
     if (!places(f) || count <= 0)
         return vertices;
     const int anchor = state_anchor(f);
+    const bool area_scaled = f->state.area_scaled != 0;
     scratch.assign(vertices, vertices + count);
     for (Zr2dVertex &v : scratch)
-        v.x = placed_x(f, anchor, v.x);
+        v.x = placed_x(f, anchor, v.x, area_scaled);
     return scratch.data();
 }
 
@@ -1254,41 +1291,49 @@ inline bool writes_outputs(const Cmd &cmd) {
 }
 
 /* Marks the pass openings on the game target of a frame's commands: index 0 for the pass the
- * frame starts with, 1 + i for command i when it opens a pass there (a clear, a capture, the end
- * of an auxiliary target). A pass that has no draw writing the extra outputs opens without them,
- * so that it neither loads nor stores them. */
-void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &plan, size_t occlusion_after) {
+ * frame starts with, 1 + i for command i when it opens a pass there (a clear, a live capture, the
+ * end of an auxiliary target or page). A pass that has no draw writing the extra outputs opens
+ * without them, so that it neither loads nor stores them. */
+void plan_output_passes(const std::vector<Cmd> &commands, const std::vector<uint8_t> &dead,
+                        std::vector<uint8_t> &plan, size_t occlusion_after) {
     plan.assign(commands.size() + 1, 0);
-    bool in_aux = false;
+    bool in_aux = false, in_page = false;
     size_t open = 0, last = 0;
-    bool on_target = true;
     for (size_t i = 0; i < commands.size(); i++) {
         const Cmd &cmd = commands[i];
+        const bool on_target = !in_aux && !in_page;
         switch (cmd.type) {
         case CmdType::Clear:
-        case CmdType::Capture:
         case CmdType::Glow:
-            if (!in_aux) {
+            if (on_target)
                 open = last = i + 1;
-                on_target = true;
-            }
+            break;
+        case CmdType::Capture:
+            if (on_target && (i >= dead.size() || !dead[i]))
+                open = last = i + 1;
             break;
         case CmdType::AuxBegin:
             in_aux = true;
-            on_target = false;
             break;
         case CmdType::AuxEnd:
             in_aux = false;
-            open = last = i + 1;
-            on_target = true;
+            if (!in_page)
+                open = last = i + 1;
             break;
-        case CmdType::PageBegin: on_target = false; break;
+        case CmdType::PageBegin:
+            in_page = true;
+            break;
         case CmdType::Copies:
             /* Only inside a page: the pass it ends is the page's. */
             break;
+        case CmdType::Downsample:
+            if (on_target)
+                open = last = i + 1;
+            break;
         case CmdType::PageEnd:
-            open = last = i + 1;
-            on_target = true;
+            in_page = false;
+            if (!in_aux)
+                open = last = i + 1;
             break;
         case CmdType::Draw:
             if (on_target && writes_outputs(cmd))
@@ -1305,7 +1350,9 @@ void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &
 
 /* The command after which the frame's occlusion runs: the last draw into the game target, outside
  * the auxiliary targets and the pages of effects, of the scene layer, from a scene item, that writes
- * depth. SIZE_MAX for none. */
+ * depth without blending (opaque and alpha-tested surfaces; translucent Z-writing models such as
+ * SEF break/explosion effects run in the translucent pass and must not pull occlusion, bounce,
+ * contact shadows, or reflections past earlier translucent draws). SIZE_MAX for none. */
 size_t occlusion_point(const std::vector<Cmd> &commands) {
     size_t point = SIZE_MAX;
     bool in_aux = false, in_page = false;
@@ -1320,7 +1367,7 @@ size_t occlusion_point(const std::vector<Cmd> &commands) {
         else if (cmd.type == CmdType::PageEnd)
             in_page = false;
         else if (cmd.type == CmdType::Draw && !in_aux && !in_page && cmd.scene && cmd.layer == ZR_LAYER_SCENE &&
-                 writes_outputs(cmd))
+                 writes_outputs(cmd) && !cmd.desc.blend_enable)
             point = i;
     }
     return point;
@@ -1375,6 +1422,12 @@ void find_dead_captures(const std::vector<Cmd> &commands, std::vector<uint8_t> &
             if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS)
                 later[cmd.slot] = kRead;
             break;
+        case CmdType::Downsample:
+            if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS)
+                later[cmd.slot] = kReplaced;
+            if (cmd.from_slot >= 0 && cmd.from_slot < ZR_CAPTURE_SLOTS)
+                later[cmd.from_slot] = kRead;
+            break;
         default: break;
         }
     }
@@ -1420,21 +1473,35 @@ void write_image_levels(ZrGpuDevice *gpu, ImageOp &op) {
 
 } // namespace
 
-ZrGpuTexture *ZrContext::capture(int slot) {
+ZrGpuTexture *ZrContext::capture(int slot, bool native) {
     if (slot < 0 || slot >= ZR_CAPTURE_SLOTS)
         return nullptr;
+    if (captures[slot] && capture_native[slot] != native) {
+        zr_gpu_flush(gpu);
+        zr_gpu_texture_destroy(gpu, captures[slot]);
+        captures[slot] = nullptr;
+    }
     if (!captures[slot]) {
-        const bool original = target_width == space_width && target_height == ZR_GAME_HEIGHT;
+        const int w = native ? space_width : target_width;
+        const int h = native ? ZR_GAME_HEIGHT : target_height;
+        const bool original = w == space_width && h == ZR_GAME_HEIGHT;
         /* A capture can be drawn into as a page of an effect (zr_target_page_begin). */
-        captures[slot] = original ? zr_gpu_texture_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8,
+        captures[slot] = original ? zr_gpu_texture_create(gpu, w, h, ZR_GPU_FORMAT_RGBA8,
                                                           kCaptureUsage | ZR_GPU_USAGE_TARGET)
-                                  : zr_gpu_texture_try_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8,
+                                  : zr_gpu_texture_try_create(gpu, w, h, ZR_GPU_FORMAT_RGBA8,
                                                               kCaptureUsage | ZR_GPU_USAGE_TARGET);
         if (!captures[slot])
-            zlog_write(log_channel(), ZLOG_WARN, "no capture of %d x %d", target_width, target_height);
+            zlog_write(log_channel(), ZLOG_WARN, "no capture of %d x %d", w, h);
         zr_gpu_texture_set_space(captures[slot], space_width, ZR_GAME_HEIGHT);
+        capture_native[slot] = native;
     }
     return captures[slot];
+}
+
+ZrGpuTexture *ZrContext::capture_any(int slot) {
+    if (slot < 0 || slot >= ZR_CAPTURE_SLOTS)
+        return nullptr;
+    return captures[slot] ? captures[slot] : capture(slot, false);
 }
 
 void ZrContext::set_target_size(int width, int height, int space) {
@@ -1497,9 +1564,23 @@ void ZrContext::set_target_size(int width, int height, int space) {
             scaled_copy(gpu, targets[0], made[0], space_before);
             scaled_copy(gpu, targets[1], made[1], space_before);
         }
-        for (ZrGpuTexture *&old : captures) {
+        for (int slot = 0; slot < ZR_CAPTURE_SLOTS; slot++) {
+            ZrGpuTexture *&old = captures[slot];
             if (!old)
                 continue;
+            if (capture_native[slot]) {
+                if (space == space_before)
+                    continue;
+                ZrGpuTexture *grown = zr_gpu_texture_create(gpu, space, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_RGBA8,
+                                                            kCaptureUsage | ZR_GPU_USAGE_TARGET);
+                if (grown) {
+                    zr_gpu_texture_set_space(grown, space, ZR_GAME_HEIGHT);
+                    scaled_copy(gpu, old, grown, space_before);
+                }
+                zr_gpu_texture_destroy(gpu, old);
+                old = grown;
+                continue;
+            }
             ZrGpuTexture *grown = original ? zr_gpu_texture_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
                                                                    kCaptureUsage | ZR_GPU_USAGE_TARGET)
                                            : zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
@@ -1570,51 +1651,58 @@ void ZrContext::execute(ZrFrame *frame) {
      * nothing. */
     const ZrPictureOptions &picture_options = frame->picture;
     const int occlusion_kinds = 1 << ZR_GPU_OUTPUT_BASE_COLOR;
-    const size_t occlusion_after =
-        picture_options.occlusion && frame->picture_view_valid && (output_set & occlusion_kinds) == occlusion_kinds
-            ? occlusion_point(frame->commands)
-            : SIZE_MAX;
+    const bool occlusion_on =
+        picture_options.occlusion && frame->picture_view_valid && (output_set & occlusion_kinds) == occlusion_kinds;
     /* The anti-aliasing of the scene (SMAA, TAA) at the same point, after the occlusion. */
     const bool antialias_at_point =
         picture_options.antialiasing == ZR_ANTIALIASING_SMAA || picture_options.antialiasing == ZR_ANTIALIASING_TAA;
-    const size_t antialias_after = antialias_at_point ? occlusion_point(frame->commands) : SIZE_MAX;
     /* The contact shadows at the same point, after the occlusion and before the anti-aliasing: with the
-     * frame's dynamic shadows, its main view and the id output. */
+     * frame's dynamic shadows, its main view and the contact-id (or legacy id) output. */
     const bool contact_on = frame->shadow && frame->shadow->contact && frame->shadow->cascades > 0 &&
-                            frame->picture_view_valid && (output_set & (1 << ZR_GPU_OUTPUT_ID)) != 0;
-    const size_t contact_after = contact_on ? occlusion_point(frame->commands) : SIZE_MAX;
+                            frame->picture_view_valid &&
+                            (output_set & ((1 << ZR_GPU_OUTPUT_CONTACT) | (1 << ZR_GPU_OUTPUT_ID))) != 0;
+    /* The light the scenery throws on the lit surfaces at the same point, before the occlusion, when the
+     * outputs it reads are drawn and the frame has a main view. */
+    const int bounce_kinds = (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
+    const bool bounce_on =
+        picture_options.bounce && frame->picture_view_valid && (output_set & bounce_kinds) == bounce_kinds;
+    /* The screen-space reflections at the same point, after the occlusion and before the
+     * anti-aliasing, when the outputs they read are drawn, the frame has reflective surface draws
+     * and the frame has a main view. */
+    const int reflect_kinds = (1 << ZR_GPU_OUTPUT_REFLECT) | (1 << ZR_GPU_OUTPUT_NORMAL);
+    const bool reflect_on = frame->reflections && frame->has_reflections && frame->picture_view_valid &&
+                            (output_set & reflect_kinds) == reflect_kinds;
+    const size_t scene_point =
+        (occlusion_on || antialias_at_point || contact_on || bounce_on || reflect_on)
+            ? occlusion_point(frame->commands)
+            : SIZE_MAX;
+    const size_t occlusion_after = occlusion_on ? scene_point : SIZE_MAX;
+    const size_t antialias_after = antialias_at_point ? scene_point : SIZE_MAX;
+    const size_t contact_after = contact_on ? scene_point : SIZE_MAX;
     if (contact_state && shadows.load() != ZR_SHADOWS_DYNAMIC)
         zr_contact::release(gpu, contact_state);
     if (contact_after != SIZE_MAX && !contact_state)
         contact_state = zr_contact::create();
-    /* Whether the occlusion ran at the point, which the contact shadows then take into account. */
+    /* Whether the occlusion ran at the point, which the contact shadows and post-occlusion
+     * translucent scene draws then take into account. */
     bool occluded = false;
-    /* The light the scenery throws on the lit surfaces at the same point, before the occlusion, when the
-     * outputs it reads are drawn and the frame has a main view. */
-    const int bounce_kinds = (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
-    const size_t bounce_after =
-        picture_options.bounce && frame->picture_view_valid && (output_set & bounce_kinds) == bounce_kinds
-            ? occlusion_point(frame->commands)
-            : SIZE_MAX;
+    bool occluded_done = false;
+    const size_t bounce_after = bounce_on ? scene_point : SIZE_MAX;
     if (bounce_state && !picture_options.bounce)
         zr_bounce::release(gpu, bounce_state);
     if (bounce_after != SIZE_MAX && !bounce_state)
         bounce_state = zr_bounce::create();
-    if (picture_state && !picture_options.occlusion)
+    if (picture_state && !picture_options.occlusion) {
+        zr_gpu_set_occlusion(gpu, nullptr, nullptr, 0.0f, 0.0f, 0.0f);
         zr_picture::release_occlusion(gpu, picture_state);
+    }
     if (picture_state && !picture_options.glow)
         zr_picture::release_glow(gpu, picture_state);
     if (picture_state && !antialias_at_point)
         zr_picture::release_antialias(gpu, picture_state);
     if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow) && !picture_state)
         picture_state = zr_picture::create();
-    /* The screen-space reflections at the same point, after the occlusion and before the
-     * anti-aliasing, when the outputs they read are drawn and the frame has a main view. */
-    const int reflect_kinds = 1 << ZR_GPU_OUTPUT_REFLECT;
-    const size_t reflect_after =
-        frame->reflections && frame->picture_view_valid && (output_set & reflect_kinds) == reflect_kinds
-            ? occlusion_point(frame->commands)
-            : SIZE_MAX;
+    const size_t reflect_after = reflect_on ? scene_point : SIZE_MAX;
     if (reflect_state && !frame->reflections)
         zr_reflect::release(gpu, reflect_state);
     if (reflect_after != SIZE_MAX && !reflect_state)
@@ -1684,27 +1772,53 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuTexture *pass_color = target, *pass_depth = depth;
     /* The page of an effect that the draws go into (zr_target_page_begin), or null. */
     ZrGpuTexture *page_color = nullptr;
-    bool pass_outputs = false, outputs_clear = false;
+    bool page_is_native = false;
+    /* The views draw the frame again from its captures, so they keep every one. */
+    if (kept)
+        dead_captures.assign(frame->commands.size(), 0);
+    else
+        find_dead_captures(frame->commands, dead_captures, open_pages);
+    /* The last Glow command on the game target (which reads ZR_GPU_OUTPUT_BASE_COLOR), or 0 if none. */
+    size_t last_glow = 0;
+    if (picture_options.glow && (output_set & (1 << ZR_GPU_OUTPUT_BASE_COLOR))) {
+        for (size_t i = 0; i < frame->commands.size(); i++)
+            if (frame->commands[i].type == CmdType::Glow)
+                last_glow = i + 1;
+    }
+    const int external_set = frame->external_outputs & output_set;
+    auto needed_outputs = [&](size_t opening) -> int {
+        if (scene_point == SIZE_MAX || opening <= scene_point)
+            return output_set;
+        int need = external_set;
+        if (opening < last_glow)
+            need |= output_set & (1 << ZR_GPU_OUTPUT_BASE_COLOR);
+        return need;
+    };
+    int pass_outputs = 0, outputs_clear = 0;
     if (output_set > 0)
-        plan_output_passes(frame->commands, output_passes,
-                           occlusion_after != SIZE_MAX   ? occlusion_after
-                           : antialias_after != SIZE_MAX ? antialias_after
-                                                         : contact_after != SIZE_MAX ? contact_after
-                                                         : reflect_after != SIZE_MAX ? reflect_after : bounce_after);
+        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
-        pass_outputs = false;
+        pass_outputs = 0;
         if (pass_color != target || output_set <= 0) {
             zr_gpu_pass_begin(gpu, pass_color, pass_depth, pass_clear);
             return;
         }
         ZrGpuClear c = pass_clear ? *pass_clear : ZrGpuClear{};
-        outputs_clear = outputs_clear || c.clear_outputs;
+        if (c.clear_outputs)
+            outputs_clear |= output_set;
+        const int need = needed_outputs(opening);
         const uint8_t plan = opening < output_passes.size() ? output_passes[opening] : kPassWrites;
-        if ((plan & kPassWrites) || (outputs_clear && (plan & kPassLast))) {
-            c.clear_outputs = outputs_clear;
-            outputs_clear = false;
-            pass_outputs = true;
-            zr_gpu_pass_begin_outputs(gpu, pass_color, outputs, pass_depth, &c);
+        const int clear_now = outputs_clear & need;
+        if (need != 0 && ((plan & kPassWrites) || (clear_now != 0 && (plan & kPassLast)))) {
+            ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+            for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+                if (need & (1 << k))
+                    pass_outs[k] = outputs[k];
+            c.clear_outputs = clear_now != 0;
+            if (clear_now != 0)
+                outputs_clear &= ~need;
+            pass_outputs = need;
+            zr_gpu_pass_begin_outputs(gpu, pass_color, pass_outs, pass_depth, &c);
         } else {
             c.clear_outputs = false;
             zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
@@ -1755,11 +1869,6 @@ void ZrContext::execute(ZrFrame *frame) {
     /* The frame's extra outputs start cleared: a pixel no draw of the frame writes has no motion. */
     clear.clear_outputs = true;
     pass_begin(&clear, 0);
-    /* The views draw the frame again from its captures, so they keep every one. */
-    if (kept)
-        dead_captures.assign(frame->commands.size(), 0);
-    else
-        find_dead_captures(frame->commands, dead_captures, open_pages);
     for (size_t command = 0; command < frame->commands.size(); command++) {
         const Cmd &cmd = frame->commands[command];
         switch (cmd.type) {
@@ -1796,7 +1905,7 @@ void ZrContext::execute(ZrFrame *frame) {
             if (cmd.texture.kind == ZR_TEXTURE_IMAGE && cmd.texture.image)
                 texture = cmd.texture.image->texture;
             else if (cmd.texture.kind == ZR_TEXTURE_CAPTURE && cmd.texture.slot < ZR_CAPTURE_SLOTS)
-                texture = capture(cmd.texture.slot);
+                texture = capture_any(cmd.texture.slot);
             else if (cmd.texture.kind == ZR_TEXTURE_AUX && aux_current >= 0)
                 texture = aux[static_cast<size_t>(aux_current)].color;
             if (cmd.texture.kind != ZR_TEXTURE_NONE && !texture)
@@ -1820,12 +1929,16 @@ void ZrContext::execute(ZrFrame *frame) {
              * drawn again, a second strip) its motion and leaves the surface's own as they are, a
              * 2D draw zero to all. The other draws leave them as they are. */
             ZrGpuPipelineDesc desc = cmd.desc;
-            if (pass_color == target && pass_outputs) {
-                desc.outputs = static_cast<uint8_t>(output_set);
+            if (!pass_depth) {
+                desc.has_depth = 0;
+                desc.depth_write = 0;
+            }
+            if (pass_color == target && pass_outputs != 0) {
+                desc.outputs = static_cast<uint8_t>(pass_outputs);
                 if (desc.has_depth && desc.depth_write) {
                     const bool vertex = cmd.card || cmd.surface;
                     desc.output_write = static_cast<uint8_t>(
-                        cmd.scene && !cmd.surface_outputs ? output_set & ~kSurfaceOutputs : output_set);
+                        cmd.scene && !cmd.surface_outputs ? pass_outputs & ~kSurfaceOutputs : pass_outputs);
                     desc.output_source = vertex ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
                 }
             }
@@ -1833,6 +1946,14 @@ void ZrContext::execute(ZrFrame *frame) {
             if (picture_options.dither && pass_color == target && desc.has_depth && desc.depth_write &&
                 (cmd.layer == ZR_LAYER_SCENE || cmd.layer == ZR_LAYER_EFFECTS))
                 desc.dither = 1;
+            /* Post-occlusion ambient occlusion for normal-blended translucent scene draws on the
+             * game target (terrain blend skirts, floor decals) so they match the darkened opaque
+             * floor seamlessly while leaving additive lights/glows untouched. */
+            if (occluded_done && pass_color == target && !aux_failed && !page_color && cmd.scene &&
+                cmd.layer == ZR_LAYER_SCENE && cmd.surface_outputs && !desc.depth_write && desc.blend_enable &&
+                desc.blend_a == ZR_SEL_CS && desc.blend_b == ZR_SEL_CD && desc.blend_d == ZR_SEL_CD &&
+                (desc.color_mask & ZR_COLOR_MASK_RGB))
+                desc.occlude = 1;
             if (!last_known || !same_bytes(last_desc, desc)) {
                 last_pipeline = zr_gpu_pipeline_get(gpu, &desc);
                 last_desc = desc;
@@ -1913,15 +2034,26 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.dither = picture_options.dither != 0;
                     in.picture_rate = picture_options.picture_rate;
                     occluded = zr_picture::occlusion(gpu, picture_state, in);
+                    if (occluded) {
+                        ZrGpuTexture *occ_factor = nullptr, *occ_distance = nullptr;
+                        float occ_k = 0.0f, occ_c = 0.0f, occ_d = 0.0f;
+                        if (zr_picture::occlusion_result(picture_state, &occ_factor, &occ_distance, &occ_k, &occ_c,
+                                                         &occ_d)) {
+                            zr_gpu_set_occlusion(gpu, occ_factor, occ_distance, occ_k, occ_c, occ_d);
+                            occluded_done = true;
+                        }
+                    }
                 }
                 if (command == contact_after) {
                     zr_contact::Inputs in;
                     in.target = target;
                     in.depth = depth;
                     in.ids = outputs[ZR_GPU_OUTPUT_ID];
+                    in.contact_ids = outputs[ZR_GPU_OUTPUT_CONTACT];
                     in.view = frame->picture_view;
                     in.width = target_width;
                     in.height = target_height;
+                    in.base_height = base_height;
                     in.space_width = space_width;
                     in.shadow = frame->shadow;
                     in.dither = picture_options.dither != 0;
@@ -1934,10 +2066,13 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.target = target;
                     in.depth = depth;
                     in.reflect = outputs[ZR_GPU_OUTPUT_REFLECT];
+                    in.normal = outputs[ZR_GPU_OUTPUT_NORMAL];
                     in.view = frame->picture_view;
                     in.width = target_width;
                     in.height = target_height;
+                    in.base_height = base_height;
                     in.space_width = space_width;
+                    in.shadow = !frame->lighting.empty() && shadow_map ? frame->shadow : nullptr;
                     in.strength = picture_options.reflection_strength;
                     in.dither = picture_options.dither != 0;
                     zr_reflect::reflect(gpu, reflect_state, in);
@@ -1953,7 +2088,13 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.view_valid = frame->picture_view_valid;
                     in.space_width = space_width;
                     in.frame = frames.load() + 1;
+                    if (picture_options.antialiasing == ZR_ANTIALIASING_SMAA && !kept)
+                        in.target_swap = &targets[target_index];
                     zr_picture::antialias(gpu, picture_state, in);
+                    target = targets[target_index];
+                    if (target != in.target)
+                        zr_gpu_texture_set_space(target, space_width, ZR_GAME_HEIGHT);
+                    pass_color = target;
                 }
                 pass_begin(nullptr, command + 1);
             }
@@ -1961,7 +2102,7 @@ void ZrContext::execute(ZrFrame *frame) {
         }
         case CmdType::Glow: {
             /* The glow of the page of the slot: its bloom and its light on the surfaces. */
-            ZrGpuTexture *page = capture(cmd.slot);
+            ZrGpuTexture *page = capture_any(cmd.slot);
             if (page && pass_color == target && picture_state) {
                 zr_picture::GlowInputs in;
                 in.target = target;
@@ -1970,6 +2111,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 in.light = picture_options.glow_light;
                 in.bloom = picture_options.glow_bloom;
                 in.dither = picture_options.dither != 0;
+                std::memcpy(in.rect, cmd.glow_rect, sizeof(in.rect));
                 zr_picture::glow(gpu, picture_state, in);
                 pass_begin(nullptr, command + 1);
                 if (kept) {
@@ -1981,13 +2123,14 @@ void ZrContext::execute(ZrFrame *frame) {
                     r.glow_light = in.light;
                     r.glow_bloom = in.bloom;
                     r.glow_dither = in.dither;
+                    std::memcpy(r.glow_rect, in.rect, sizeof(r.glow_rect));
                 }
             }
             break;
         }
         case CmdType::Copies: {
             /* The copies of zr_fx_add_copies into the page open, in one pass. */
-            ZrGpuTexture *source = capture(cmd.slot);
+            ZrGpuTexture *source = capture_any(cmd.slot);
             if (!picture_state)
                 picture_state = zr_picture::create();
             if (page_color && source && cmd.copies < frame->copies.size()) {
@@ -2000,10 +2143,28 @@ void ZrContext::execute(ZrFrame *frame) {
             }
             break;
         }
+        case CmdType::Downsample: {
+            if (kept) {
+                zr_views::Record &r = kept->records.emplace_back();
+                r.op = zr_views::Op::Capture;
+                r.page = true;
+                r.capture_slot = static_cast<int8_t>(cmd.slot);
+            }
+            ZrGpuTexture *from = capture_any(cmd.from_slot);
+            ZrGpuTexture *to = capture(cmd.slot, true);
+            if (!picture_state)
+                picture_state = zr_picture::create();
+            if (from && to && from != to) {
+                zr_picture::downsample(gpu, picture_state, from, to);
+                pass_begin(nullptr, command + 1);
+            }
+            break;
+        }
         case CmdType::Capture:
-            /* The picture drawn into now: the game target, or a page of an effect. */
-            if (!dead_captures[command])
-                if (ZrGpuTexture *slot = capture(cmd.slot))
+            /* The picture drawn into now: the game target, or a page of an effect. A dead capture
+             * copies nothing and does not split the open render pass. */
+            if (!dead_captures[command]) {
+                if (ZrGpuTexture *slot = capture(cmd.slot, page_color != nullptr && page_is_native))
                     if (slot != page_color) {
                         ZrGpuTexture *from = page_color ? page_color : target;
                         if (cmd.partial) {
@@ -2019,7 +2180,8 @@ void ZrContext::execute(ZrFrame *frame) {
                             zr_gpu_copy(gpu, from, slot);
                         }
                     }
-            pass_begin(nullptr, command + 1);
+                pass_begin(nullptr, command + 1);
+            }
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Capture;
@@ -2052,34 +2214,42 @@ void ZrContext::execute(ZrFrame *frame) {
                 kept->records.emplace_back().op = zr_views::Op::AuxEnd;
             break;
         case CmdType::PageBegin:
-            /* The page's picture takes the draws, with the game target's depth and mask. For the
-             * views, the slot holds a page: its readers take the frame's own picture of it. */
+            /* The page's picture takes the draws, with the game target's depth and mask (or no
+             * depth/mask for a 1x-resolution native page). For the views, the slot holds a page:
+             * its readers take the frame's own picture of it. */
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Capture;
                 r.page = true;
                 r.capture_slot = static_cast<int8_t>(cmd.slot);
             }
-            page_color = capture(cmd.slot);
+            page_color = capture(cmd.slot, cmd.page_native);
+            page_is_native = page_color != nullptr && cmd.page_native;
             pass_color = page_color ? page_color : target;
-            pass_depth = depth;
+            pass_depth = page_is_native ? nullptr : depth;
             pass_begin(nullptr, command + 1);
             break;
         case CmdType::PageEnd:
             page_color = nullptr;
+            page_is_native = false;
             pass_color = target;
             pass_depth = depth;
             pass_begin(nullptr, command + 1);
             break;
         }
     }
-    if (outputs_clear) {
+    const int clear_end = outputs_clear & needed_outputs(frame->commands.size());
+    if (clear_end != 0) {
         /* A clear of the outputs no pass took, when the frame's passes did not open as planned. */
         pass_color = target;
         pass_depth = depth;
+        ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+        for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+            if (clear_end & (1 << k))
+                pass_outs[k] = outputs[k];
         ZrGpuClear c = {};
         c.clear_outputs = true;
-        zr_gpu_pass_begin_outputs(gpu, target, outputs, depth, &c);
+        zr_gpu_pass_begin_outputs(gpu, target, pass_outs, depth, &c);
     }
     zr_gpu_pass_end(gpu);
     current_target = target_index;
@@ -2101,6 +2271,7 @@ void ZrContext::execute(ZrFrame *frame) {
     } else {
         zr_gpu_flush(gpu);
     }
+    zr_gpu_set_occlusion(gpu, nullptr, nullptr, 0.0f, 0.0f, 0.0f);
     /* The comparison reads the card's results back once the frame's work was submitted. */
     zr_vstage::execute_after(vstage, frame->vstage);
     for (ZrImage *image : to_destroy) {
@@ -2481,6 +2652,10 @@ void zr_frame_scene_reflect(ZrFrame *f, int share) {
     f->scene_reflect = static_cast<uint8_t>(std::clamp(share, 0, 255));
 }
 
+void zr_frame_scene_contact(ZrFrame *f, uint16_t contact) {
+    f->scene_contact = contact;
+}
+
 void zr_frame_set_tag(ZrFrame *f, uint32_t tag) {
     if (f)
         f->tag = tag;
@@ -2801,6 +2976,10 @@ int zr_frame_picture_width(const ZrFrame *f) {
     return f ? f->space_width : ZR_GAME_WIDTH;
 }
 
+bool zr_frame_is_scaled(const ZrFrame *f) {
+    return f != nullptr && (f->width != f->space_width || f->height != ZR_GAME_HEIGHT);
+}
+
 int zr_frame_picture_extend(const ZrFrame *f) {
     return f ? f->extend : 0;
 }
@@ -2902,9 +3081,14 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
     }
     zr_state_default(&f->state);
     f->views_level = zr_views::level(c->views);
-    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
-        if (c->output_requests[k].load(std::memory_order_relaxed) > 0)
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
+        const uint32_t total = c->output_requests[k].load(std::memory_order_relaxed);
+        const uint32_t internal = c->internal_output_requests[k].load(std::memory_order_relaxed);
+        if (total > 0)
             f->outputs_wanted |= 1 << k;
+        if (total > internal)
+            f->external_outputs |= 1 << k;
+    }
     {
         std::lock_guard<std::mutex> lock(c->picture_mutex);
         f->picture = c->picture;
@@ -2949,10 +3133,30 @@ void zr_frame_keep_end(ZrFrame *f, int slot) {
     kept.indices.assign(f->indices.begin() + static_cast<std::ptrdiff_t>(f->keep_index), f->indices.end());
     for (uint32_t &index : kept.indices)
         index -= static_cast<uint32_t>(f->keep_vertex);
+    bool aux_open = false;
     for (size_t i = first_command; i < f->commands.size(); i++) {
         Cmd cmd = f->commands[i];
-        /* Plain 2D draws of the kept stretch only: a scene draw, a draw of the card's vertex
-         * stage, a capture or a clear belongs to its own frame. */
+        if (cmd.type == CmdType::AuxBegin) {
+            if (aux_open)
+                continue;
+            aux_open = true;
+            kept.commands.push_back(cmd);
+            continue;
+        }
+        if (cmd.type == CmdType::AuxEnd) {
+            if (!aux_open)
+                continue;
+            aux_open = false;
+            kept.commands.push_back(cmd);
+            continue;
+        }
+        if (cmd.type == CmdType::Clear && aux_open) {
+            kept.commands.push_back(cmd);
+            continue;
+        }
+        /* Plain 2D draws of the kept stretch (and their auxiliary-target passes) only: a scene
+         * draw, a draw of the card's vertex stage, a capture or a main-target clear belongs to its
+         * own frame. */
         if (cmd.type != CmdType::Draw || cmd.card || cmd.scene || cmd.surface)
             continue;
         const size_t base = cmd.indexed ? f->keep_index : f->keep_vertex;
@@ -2960,6 +3164,11 @@ void zr_frame_keep_end(ZrFrame *f, int slot) {
             continue;
         cmd.first -= static_cast<uint32_t>(base);
         kept.commands.push_back(cmd);
+    }
+    if (aux_open) {
+        Cmd end;
+        end.type = CmdType::AuxEnd;
+        kept.commands.push_back(end);
     }
 }
 
@@ -2974,8 +3183,28 @@ void zr_frame_keep_replay(ZrFrame *f, int slot) {
     f->vertices.insert(f->vertices.end(), kept.vertices.begin(), kept.vertices.end());
     for (uint32_t index : kept.indices)
         f->indices.push_back(index + vertex_base);
+    bool skip_aux = false;
     for (Cmd cmd : kept.commands) {
-        cmd.first += cmd.indexed ? index_base : vertex_base;
+        if (cmd.type == CmdType::AuxBegin) {
+            if (f->aux_open) {
+                skip_aux = true;
+                continue;
+            }
+            f->commands.push_back(cmd);
+            continue;
+        }
+        if (cmd.type == CmdType::AuxEnd) {
+            if (skip_aux) {
+                skip_aux = false;
+                continue;
+            }
+            f->commands.push_back(cmd);
+            continue;
+        }
+        if (skip_aux)
+            continue;
+        if (cmd.type == CmdType::Draw)
+            cmd.first += cmd.indexed ? index_base : vertex_base;
         f->commands.push_back(cmd);
     }
 }
@@ -3153,7 +3382,8 @@ inline void note_state(ZrFrame *f) {
 }
 
 void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
-                  const float *xy = nullptr, const ZrGpuSurface *surface = nullptr, const Zr2dVertex *second = nullptr);
+                  const float *xyz = nullptr, const ZrGpuSurface *surface = nullptr,
+                  const Zr2dVertex *second = nullptr);
 
 } // namespace
 
@@ -3227,8 +3457,9 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     Zr2dVertex a = corners[0], d = corners[1];
     if (places(f)) {
         const int anchor = state_anchor(f);
-        a.x = placed_x(f, anchor, a.x);
-        d.x = placed_x(f, anchor, d.x);
+        const bool area_scaled = f->state.area_scaled != 0;
+        a.x = placed_x(f, anchor, a.x, area_scaled);
+        d.x = placed_x(f, anchor, d.x, area_scaled);
     }
     a.rgba = d.rgba;
     a.z = d.z;
@@ -3404,7 +3635,7 @@ void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, con
 namespace {
 
 void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
-                  const float *xy, const ZrGpuSurface *surface, const Zr2dVertex *second) {
+                  const float *xyz, const ZrGpuSurface *surface, const Zr2dVertex *second) {
     index_count -= index_count % 3;
     if (index_count <= 0 || vertex_count <= 0)
         return;
@@ -3418,11 +3649,12 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
         return;
     const uint32_t first_vertex = add_vertices(f, vertices + low, high - low + 1);
     area_scale(f, first_vertex, high - low + 1);
-    if (xy) {
+    if (xyz) {
         ZrGpuVertex *v = f->vertices.data() + first_vertex;
         for (uint32_t i = 0; i <= high - low; i++) {
-            v[i].x = xy[(low + i) * 2];
-            v[i].y = xy[(low + i) * 2 + 1];
+            v[i].x = xyz[(low + i) * 3];
+            v[i].y = xyz[(low + i) * 3 + 1];
+            v[i].z = xyz[(low + i) * 3 + 2];
         }
     }
     if (f->emit_scene) {
@@ -3460,8 +3692,10 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
         if ((f->jitter_space[0] != 0.0f || f->jitter_space[1] != 0.0f) && f->scene_family != ZR_FAMILY_TEX_ENV) {
             ZrGpuVertex *v = f->vertices.data() + first_vertex;
             for (uint32_t i = 0; i < count; i++) {
-                v[i].x += f->jitter_space[0];
-                v[i].y += f->jitter_space[1];
+                if (v[i].q != 0.0f) {
+                    v[i].x += f->jitter_space[0];
+                    v[i].y += f->jitter_space[1];
+                }
                 if (m && m[i].previous.q > 0.0f) {
                     m[i].previous.x += f->jitter_space[0];
                     m[i].previous.y += f->jitter_space[1];
@@ -3574,7 +3808,9 @@ bool second_fits(const ZrState &first, const ZrState &second) {
     const bool same_scissor =
         second.scissor_enable == first.scissor_enable &&
         (!first.scissor_enable || std::memcmp(second.scissor, first.scissor, sizeof(first.scissor)) == 0);
-    return first_opaque && second_adds && same_mask && same_scissor && second.anchor == first.anchor;
+    const bool no_luma = (first.luma_weights[0] | first.luma_weights[1] | first.luma_weights[2] |
+                          second.luma_weights[0] | second.luma_weights[1] | second.luma_weights[2]) == 0;
+    return first_opaque && second_adds && same_mask && same_scissor && no_luma && second.anchor == first.anchor;
 }
 
 } // namespace
@@ -3662,9 +3898,9 @@ bool zr_frame_unsnapped(const ZrFrame *f) {
 }
 
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy, const ZrGpuSurface *surface, const Zr2dVertex *second) {
+                            int index_count, const float *xyz, const ZrGpuSurface *surface, const Zr2dVertex *second) {
     f->emit_scene = true;
-    indexed_draw(f, vertices, vertex_count, indices, index_count, xy, surface, second);
+    indexed_draw(f, vertices, vertex_count, indices, index_count, xyz, surface, second);
     f->emit_scene = false;
 }
 
@@ -3833,14 +4069,31 @@ void zr_target_capture_for_frame(ZrFrame *f, int slot) {
 }
 
 void zr_target_page_begin(ZrFrame *f, int slot) {
-    if (!f || slot < 0 || slot >= ZR_CAPTURE_SLOTS || f->aux_open || (f->page_open && slot == f->page_slot))
+    if (!f || slot < 0 || slot >= ZR_CAPTURE_SLOTS || f->aux_open ||
+        (f->page_open && slot == f->page_slot && !f->page_native))
         return;
     f->page_open = true;
     f->page_slot = slot;
+    f->page_native = false;
     Cmd cmd;
     cmd.type = CmdType::PageBegin;
     cmd.slot = slot;
     cmd.page = true;
+    f->commands.push_back(cmd);
+}
+
+void zr_target_page_begin_native(ZrFrame *f, int slot) {
+    if (!f || slot < 0 || slot >= ZR_CAPTURE_SLOTS || f->aux_open ||
+        (f->page_open && slot == f->page_slot && f->page_native))
+        return;
+    f->page_open = true;
+    f->page_slot = slot;
+    f->page_native = true;
+    Cmd cmd;
+    cmd.type = CmdType::PageBegin;
+    cmd.slot = slot;
+    cmd.page = true;
+    cmd.page_native = true;
     f->commands.push_back(cmd);
 }
 
@@ -3849,8 +4102,21 @@ void zr_target_page_end(ZrFrame *f) {
         return;
     f->page_open = false;
     f->page_slot = -1;
+    f->page_native = false;
     Cmd cmd;
     cmd.type = CmdType::PageEnd;
+    f->commands.push_back(cmd);
+}
+
+void zr_target_downsample(ZrFrame *f, int from_slot, int to_slot) {
+    if (!f || from_slot < 0 || from_slot >= ZR_CAPTURE_SLOTS || to_slot < 0 || to_slot >= ZR_CAPTURE_SLOTS ||
+        from_slot == to_slot || f->aux_open || (f->page_open && to_slot == f->page_slot))
+        return;
+    Cmd cmd;
+    cmd.type = CmdType::Downsample;
+    cmd.from_slot = from_slot;
+    cmd.slot = to_slot;
+    cmd.page = f->page_open;
     f->commands.push_back(cmd);
 }
 
@@ -3900,7 +4166,7 @@ ZrGpuTexture *source_texture(ZrContext *c, int source, int index) {
     switch (source) {
     case ZR_SOURCE_FRAME: return c->targets[c->current_target];
     case ZR_SOURCE_SHOWN: return c->targets[c->shown_target];
-    case ZR_SOURCE_CAPTURE: return c->capture(index);
+    case ZR_SOURCE_CAPTURE: return c->capture_any(index);
     case ZR_SOURCE_AUX: return c->aux_current >= 0 ? c->aux[static_cast<size_t>(c->aux_current)].color : nullptr;
     case ZR_SOURCE_VIEW: return zr_views::view_picture(c->views, c->targets[c->shown_target]);
     default: return nullptr;
@@ -4016,6 +4282,28 @@ int zr_context_outputs_ask(ZrContext *c, int kinds) {
     return std::max(c->output_supported, 0);
 }
 
+void zr_context_outputs_ask_internal(ZrContext *c, int kinds) {
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+        if (kinds & (1 << k)) {
+            c->internal_output_requests[k].fetch_add(1, std::memory_order_relaxed);
+            c->output_requests[k].fetch_add(1, std::memory_order_relaxed);
+        }
+}
+
+void zr_context_outputs_release_internal(ZrContext *c, int kinds) {
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
+        if (!(kinds & (1 << k)))
+            continue;
+        uint32_t count = c->output_requests[k].load(std::memory_order_relaxed);
+        while (count > 0 && !c->output_requests[k].compare_exchange_weak(count, count - 1, std::memory_order_relaxed)) {
+        }
+        uint32_t icount = c->internal_output_requests[k].load(std::memory_order_relaxed);
+        while (icount > 0 &&
+               !c->internal_output_requests[k].compare_exchange_weak(icount, icount - 1, std::memory_order_relaxed)) {
+        }
+    }
+}
+
 void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *options) {
     if (!c || !options)
         return;
@@ -4038,8 +4326,8 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
     }
     c->present_dither.store(options->dither != 0, std::memory_order_relaxed);
     if (wanted != before) {
-        zr_context_outputs_ask(c, wanted);
-        zr_context_outputs_release(c, before);
+        zr_context_outputs_ask_internal(c, wanted);
+        zr_context_outputs_release_internal(c, before);
     }
 }
 
@@ -4053,9 +4341,10 @@ void zr_context_picture_options(ZrContext *c, ZrPictureOptions *out) {
 bool zr_frame_reflections(ZrFrame *f) {
     if (!f || !f->picture.reflections)
         return false;
-    /* The frame's surfaces write the share of their reflection strip, which the passes read. */
+    /* The frame's surfaces write the share of their reflection strip and their normals, which the
+     * passes read. */
     f->reflections = true;
-    f->outputs_wanted |= 1 << ZR_GPU_OUTPUT_REFLECT;
+    f->outputs_wanted |= (1 << ZR_GPU_OUTPUT_REFLECT) | (1 << ZR_GPU_OUTPUT_NORMAL);
     return true;
 }
 
@@ -4066,6 +4355,14 @@ bool zr_frame_glow(ZrFrame *f, int slot) {
     cmd.type = CmdType::Glow;
     cmd.slot = slot;
     cmd.layer = f->layer;
+    if (f->state.scissor_enable) {
+        const float sw = static_cast<float>(f->space_width);
+        const float sh = static_cast<float>(ZR_GAME_HEIGHT);
+        cmd.glow_rect[0] = std::clamp(static_cast<float>(f->state.scissor[0]) / sw, 0.0f, 1.0f);
+        cmd.glow_rect[1] = std::clamp(static_cast<float>(f->state.scissor[1]) / sh, 0.0f, 1.0f);
+        cmd.glow_rect[2] = std::clamp(static_cast<float>(f->state.scissor[0] + f->state.scissor[2]) / sw, 0.0f, 1.0f);
+        cmd.glow_rect[3] = std::clamp(static_cast<float>(f->state.scissor[1] + f->state.scissor[3]) / sh, 0.0f, 1.0f);
+    }
     f->commands.push_back(cmd);
     return true;
 }
@@ -4178,7 +4475,8 @@ bool zr_fx_add_copies(ZrFrame *f, const ZrState *state, const Zr2dVertex corners
         state->texture_function != ZR_TFX_MODULATE || !state->filter_linear || !state->clamp_u || !state->clamp_v ||
         state->color_mask != ZR_WRITE_RGB || state->depth_test != ZR_DEPTH_ALWAYS || state->depth_write ||
         state->alpha_test != ZR_ATEST_ALWAYS || state->mask_test != ZR_MASKTEST_NONE ||
-        state->mask_write != ZR_MASK_KEEP || state->fog || state->scissor_enable)
+        state->mask_write != ZR_MASK_KEEP || state->fog || state->scissor_enable || state->luma_weights[0] ||
+        state->luma_weights[1] || state->luma_weights[2])
         return false;
     int tw, th, sw, sh;
     pass_sizes(f, &tw, &th, &sw, &sh);
@@ -4198,8 +4496,9 @@ bool zr_fx_add_copies(ZrFrame *f, const ZrState *state, const Zr2dVertex corners
         a.y += offsets[i][1] * 16;
         d.y += offsets[i][1] * 16;
         if (places(f)) {
-            a.x = placed_x(f, anchor, a.x);
-            d.x = placed_x(f, anchor, d.x);
+            const bool area_scaled = f->state.area_scaled != 0;
+            a.x = placed_x(f, anchor, a.x, area_scaled);
+            d.x = placed_x(f, anchor, d.x, area_scaled);
         }
         float x[2] = {static_cast<float>(a.x) / 16.0f, static_cast<float>(d.x) / 16.0f};
         float y[2] = {static_cast<float>(a.y) / 16.0f, static_cast<float>(d.y) / 16.0f};

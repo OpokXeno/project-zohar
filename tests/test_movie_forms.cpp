@@ -1,15 +1,17 @@
 /* The editable form of the games' movies on the user's converted packs (skipped without them): the
  * export of a program stream movie of Episode I, a story movie of Episode II and a picture stream of
- * each through the games' modding hooks, which check the file they write against what it was made
- * from (the video packets byte for byte, the pictures, the sound sample for sample) and give the same
- * file each time, the import's check of a form, and mods made of
- * those exports for the step runs of check_movie_forms.cmake, with a movie of 1920 x 1080 pictures at
- * 60 a second in place of a cutscene. With --all every movie of both games is exported and checked.
+ * each, and a movie of Episode III through the games' modding hooks, which check the file they write
+ * against what it was made from (the video packets byte for byte, the pictures, the sound sample for
+ * sample) and give the same file each time, the import's check of a form, and mods made of those
+ * exports for the step runs of check_movie_forms.cmake, with a movie of 1920 x 1080 pictures at 60 a
+ * second in place of a cutscene. With --all every movie of the present games is exported and checked.
  *
- * Arguments: the work folder, then --all for every movie. The game folders are ZOHAR_TEST_X1_DIR and
- * ZOHAR_TEST_X2_DIR when they are set, else those the build names (ZOHAR_X1_DATA_DIR, ZOHAR_X2_DATA_DIR). */
+ * Arguments: the work folder, then --all for every movie. The game folders are ZOHAR_TEST_X1_DIR,
+ * ZOHAR_TEST_X2_DIR and ZOHAR_TEST_X3_DIR when they are set, else those the build names
+ * (ZOHAR_X1_DATA_DIR, ZOHAR_X2_DATA_DIR, ZOHAR_X3_DATA_DIR). */
 #include "x1_convert.h"
 #include "x2_convert.h"
+#include "x3_convert.h"
 #include "zohar/zfs.h"
 #include "zohar/zgame.h"
 #include "zohar/zmod.h"
@@ -25,6 +27,18 @@
 #include <fstream>
 #include <string>
 #include <vector>
+
+#ifndef ZOHAR_X1_DATA_DIR
+#define ZOHAR_X1_DATA_DIR "out/x1"
+#endif
+#ifndef ZOHAR_X2_DATA_DIR
+#define ZOHAR_X2_DATA_DIR "out/x2"
+#endif
+#ifndef ZOHAR_X3_DATA_DIR
+#define ZOHAR_X3_DATA_DIR "out/x3"
+#endif
+
+extern "C" const ZGameModding x3_game_modding;
 
 namespace fs = std::filesystem;
 
@@ -156,7 +170,8 @@ std::vector<uint8_t> big_movie() {
 ZfsSystem *mount(const std::vector<std::string> &packs) {
     ZfsSystem *files = zfs_create(0);
     for (const std::string &pack : packs)
-        zfs_mount_pack(files, pack.c_str(), 0, nullptr);
+        if (fs::exists(pack))
+            zfs_mount_pack(files, pack.c_str(), 0, nullptr);
     zfs_set_disc(files, ZFS_DISC_ALL);
     return files;
 }
@@ -198,17 +213,23 @@ int main(int argc, char **argv) {
     const bool all = argc > 2 && std::strcmp(argv[2], "--all") == 0;
     const char *x1_env = std::getenv("ZOHAR_TEST_X1_DIR");
     const char *x2_env = std::getenv("ZOHAR_TEST_X2_DIR");
-    const std::string x1_dir = x1_env ? x1_env : ZOHAR_X1_DATA_DIR, x2_dir = x2_env ? x2_env : ZOHAR_X2_DATA_DIR;
+    const char *x3_env = std::getenv("ZOHAR_TEST_X3_DIR");
+    const std::string x1_dir = x1_env ? x1_env : ZOHAR_X1_DATA_DIR, x2_dir = x2_env ? x2_env : ZOHAR_X2_DATA_DIR,
+                      x3_dir = x3_env ? x3_env : ZOHAR_X3_DATA_DIR;
     const std::vector<std::string> x1_packs = {x1_dir + "/main.zpk"};
     const std::vector<std::string> x2_packs = {x2_dir + "/main.zpk", x2_dir + "/disc1.zpk", x2_dir + "/disc2.zpk"};
-    if (!fs::exists(x1_packs[0]) || !fs::exists(x2_packs[0]) || !fs::exists(x2_packs[1])) {
-        std::printf("the converted packs of both games are needed: skipped\n");
+    const std::vector<std::string> x3_packs = {x3_dir + "/main.zpk", x3_dir + "/disc1.zpk", x3_dir + "/disc2.zpk"};
+    const bool have_x1 = fs::exists(x1_packs[0]);
+    const bool have_x2 = fs::exists(x2_packs[0]) && fs::exists(x2_packs[1]);
+    const bool have_x3 = fs::exists(x3_packs[0]);
+    if (!have_x1 && !have_x2 && !have_x3) {
+        std::printf("no converted packs of any game: skipped\n");
         return 77;
     }
     fs::remove_all(work);
 
     /* Episode I: a cutscene and a picture stream. */
-    {
+    if (have_x1) {
         ZfsSystem *files = mount(x1_packs);
         Forms cutscene;
         ZTEST_CHECK(export_movie(x1_game_modding, files, "data\\movie\\mpeg2\\1004_1.pss", cutscene));
@@ -251,7 +272,7 @@ int main(int argc, char **argv) {
     }
 
     /* Episode II: a story movie and an event movie. */
-    {
+    if (have_x2) {
         ZfsSystem *files = mount(x2_packs);
         Forms story;
         ZTEST_CHECK(export_movie(x2_game_modding, files, "movie\\s020100.sfd", story));
@@ -271,9 +292,49 @@ int main(int argc, char **argv) {
         zfs_destroy(files);
     }
 
+    /* Episode III: a title background movie and, when disc 1 is there, a story movie. */
+    if (have_x3) {
+        ZfsSystem *files = mount(x3_packs);
+        Forms titlebg;
+        ZTEST_CHECK(export_movie(x3_game_modding, files, "mov\\titlebg1.sfd", titlebg));
+        Forms again;
+        ZTEST_CHECK(export_movie(x3_game_modding, files, "mov\\titlebg1.sfd", again));
+        ZTEST_CHECK(again.movie == titlebg.movie);
+        {
+            std::vector<uint8_t> original;
+            read_file(files, "mov\\titlebg1.sfd", original);
+            const ZGameFormFile form = {ZV_MOVIE_FORM, titlebg.movie.data(), titlebg.movie.size()};
+            const ZGameFormFile broken = {ZV_MOVIE_FORM, titlebg.movie.data(), 300};
+            char error[256] = "";
+            const auto no_replace = [](void *, const void *, size_t) {};
+            ZTEST_CHECK_EQ(x3_game_modding.import_forms(files, "mov\\titlebg1.sfd", original.data(), original.size(),
+                                                        &form, 1, no_replace, nullptr, nullptr, error, sizeof(error)),
+                           Z_OK);
+            ZTEST_CHECK(x3_game_modding.import_forms(files, "mov\\titlebg1.sfd", original.data(), original.size(),
+                                                     &broken, 1, no_replace, nullptr, nullptr, error,
+                                                     sizeof(error)) < 0);
+        }
+        write_manifest(work / "x3_mod", "movie-x3", "x3");
+        write_bytes(mod_path(work / "x3_mod", "mov\\titlebg1.sfd"), titlebg.movie);
+        write_manifest(work / "x3_mod60", "movie-x3-60", "x3");
+        write_bytes(mod_path(work / "x3_mod60", "mov\\titlebg1.sfd"), big_movie());
+        if (fs::exists(x3_packs[1])) {
+            Forms story;
+            ZTEST_CHECK(export_movie(x3_game_modding, files, "mov\\s110200.sfd", story));
+            std::printf("x3: %s and %s exported\n", "mov\\titlebg1.sfd", "mov\\s110200.sfd");
+        } else {
+            std::printf("x3: %s exported\n", "mov\\titlebg1.sfd");
+        }
+        zfs_destroy(files);
+    }
+
     if (all) {
-        export_all("x1", x1_game_modding, x1_packs);
-        export_all("x2", x2_game_modding, x2_packs);
+        if (have_x1)
+            export_all("x1", x1_game_modding, x1_packs);
+        if (have_x2)
+            export_all("x2", x2_game_modding, x2_packs);
+        if (have_x3)
+            export_all("x3", x3_game_modding, x3_packs);
     }
     ZTEST_END();
 }

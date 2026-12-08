@@ -28,6 +28,7 @@ std::string text(const char *key, std::initializer_list<std::string> args = {}) 
 }
 
 const char *const kKeyboardPads[] = {"pad1", "pad2", "none"};
+const char *const kButtonSymbols[INPUT_SYMBOLS_COUNT] = {"auto", "original", "xbox"};
 const char kSchemePrefix[] = "input.profiles.";
 const char kLegacyPrefix[] = "input.profile.";
 const size_t kMaxNameBytes = 48;
@@ -227,6 +228,9 @@ void input_register_options(ZcfgRegistry *r, const char *settings_path, InputOpt
     o->pad_gamepad[0] = zcfg_register_string(r, "input.pad1.gamepad", "auto", &now);
     now.description_key = "settings.input.pad2.gamepad";
     o->pad_gamepad[1] = zcfg_register_string(r, "input.pad2.gamepad", "auto", &now);
+    now.description_key = "settings.input.button_symbols";
+    o->button_symbols =
+        zcfg_register_enum(r, "input.button_symbols", INPUT_SYMBOLS_AUTO, kButtonSymbols, INPUT_SYMBOLS_COUNT, &now);
     now.description_key = "settings.input.active_profile";
     o->active = zcfg_register_string(r, "input.active_profile", INPUT_SCHEME_DEFAULT, &now);
     o->games = games;
@@ -493,6 +497,15 @@ void ports_changed(void *user) {
     }
 }
 
+void symbols_changed(void *user) {
+    InputRuntime *rt = static_cast<InputRuntime *>(user);
+    if (rt->stopped)
+        return;
+    static const int kSets[INPUT_SYMBOLS_COUNT] = {ZI_SYMBOLS_AUTO, ZI_SYMBOLS_ORIGINAL, ZI_SYMBOLS_XBOX};
+    int choice = zcfg_get_int(rt->options->button_symbols);
+    zi_set_button_symbols(kSets[choice >= 0 && choice < INPUT_SYMBOLS_COUNT ? choice : INPUT_SYMBOLS_AUTO]);
+}
+
 void save(InputRuntime *rt) {
     if (!rt->save_path.empty())
         rt->last_save = zcfg_save(rt->options->registry, rt->save_path.c_str());
@@ -650,11 +663,13 @@ InputRuntime *input_start(InputOptions *o, int log, const std::string &game) {
     for (ZcfgOption *option : {o->keyboard_pad, o->pad_gamepad[0], o->pad_gamepad[1]})
         zcfg_on_change(option, ports_changed, rt);
     zcfg_on_change(o->active, scheme_changed, rt);
+    zcfg_on_change(o->button_symbols, symbols_changed, rt);
     for (ZcfgOption *option : o->game_scheme)
         zcfg_on_change(option, scheme_changed, rt);
     migrate_legacy(rt);
     migrate_fast_forward(rt);
     ports_changed(rt);
+    symbols_changed(rt);
     apply_scheme(rt);
     return rt;
 }
@@ -1232,6 +1247,18 @@ int input_set_pad_gamepad(InputRuntime *rt, int port, const std::string &rule) {
     int result = zcfg_set_string(rt->options->pad_gamepad[port], rule.c_str());
     save(rt);
     return result;
+}
+
+int input_set_button_symbols(InputRuntime *rt, int choice) {
+    if (choice < 0 || choice >= INPUT_SYMBOLS_COUNT)
+        return Z_ERROR_INVALID_ARGUMENT;
+    int result = zcfg_set_int(rt->options->button_symbols, choice);
+    save(rt);
+    return result;
+}
+
+int input_button_symbols(InputRuntime *rt) {
+    return zcfg_get_int(rt->options->button_symbols);
 }
 
 ZcfgRegistry *input_registry(const InputRuntime *rt) {

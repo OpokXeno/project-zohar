@@ -398,13 +398,13 @@ static unsigned int channelUpdate;
 static uint64_t channelLogicFrame = (uint64_t)-1;
 
 /* The parameter at which a channel samples on this piece. On the tick it also records the span. */
-static float TCameraChannelFrame(int cameraIndex, int channel, int mode, int tick, int frame) {
+static float TCameraChannelFrame(int cameraIndex, int channel, int mode, int tick, float frame) {
     TCameraChannelSpan *span = &channelSpan[cameraIndex][channel];
     /* The part of the logic frame that has passed at the end of the piece. */
     const float phase = x1_StepPhase + x1_Step.dt;
 
     if (tick) {
-        float to = (float)frame;
+        float to = frame;
         float from = span->to;
 
         if (span->mode != mode || span->update + 1u != channelUpdate || !(from <= to && to - from <= 1.0f)) {
@@ -434,14 +434,15 @@ static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
     mode = work->mode[CAMERA_CHANNEL_TRANSLATE];
     switch (mode) {
     case CAMERA_MODE_MOTION_PACK2:
-        x1_TCAMERA_transMPack2(camera, work->translate.packed.source, work->translate.packed.frame);
+        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_TRANSLATE, mode, tick, work->translate.packed.frame);
+        x1_TCAMERA_transMPack2(camera, work->translate.packed.source, frame);
         if (tick) {
             work->frame[CAMERA_CHANNEL_TRANSLATE]++;
         }
         break;
     case CAMERA_MODE_MOTION_PACK:
         frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_TRANSLATE, mode, tick,
-                                    work->frame[CAMERA_CHANNEL_TRANSLATE]);
+                                    (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
         x1_TCAMERA_transMPack(camera, work->translate.packed.source, frame);
         if (tick) {
             work->frame[CAMERA_CHANNEL_TRANSLATE]++;
@@ -449,7 +450,7 @@ static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
         break;
     case CAMERA_MODE_SPLINE:
         frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_TRANSLATE, mode, tick,
-                                    work->frame[CAMERA_CHANNEL_TRANSLATE]);
+                                    (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
         x1_TCAMERA_transSPL(camera, &work->translate.spline, frame);
         if (!tick) {
             break;
@@ -472,7 +473,8 @@ static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
     mode = work->mode[CAMERA_CHANNEL_VIEW];
     switch (mode) {
     case CAMERA_MODE_MOTION_PACK:
-        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_VIEW, mode, tick, work->frame[CAMERA_CHANNEL_VIEW]);
+        frame =
+            TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_VIEW, mode, tick, (float)work->frame[CAMERA_CHANNEL_VIEW]);
         x1_TCAMERA_viewMPack(camera, work->view.packed.source, frame);
         if (tick) {
             work->frame[CAMERA_CHANNEL_VIEW]++;
@@ -480,7 +482,8 @@ static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
         break;
     case CAMERA_MODE_SPLINE:
     case CAMERA_MODE_ROTATE_SPLINE:
-        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_VIEW, mode, tick, work->frame[CAMERA_CHANNEL_VIEW]);
+        frame =
+            TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_VIEW, mode, tick, (float)work->frame[CAMERA_CHANNEL_VIEW]);
         if (mode == CAMERA_MODE_SPLINE) {
             x1_TCAMERA_viewSPL(camera, &work->view.spline, frame);
         } else {
@@ -506,7 +509,7 @@ static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
 
     if (work->mode[CAMERA_CHANNEL_ROLL] == CAMERA_MODE_SPLINE) {
         frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_ROLL, CAMERA_MODE_SPLINE, tick,
-                                    work->frame[CAMERA_CHANNEL_ROLL]);
+                                    (float)work->frame[CAMERA_CHANNEL_ROLL]);
         x1_TCAMERA_rollSPL(camera, &work->roll.spline, frame);
         if (tick) {
             work->frame[CAMERA_CHANNEL_ROLL]++;
@@ -514,7 +517,7 @@ static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
     }
     if (work->mode[CAMERA_CHANNEL_FOV] == CAMERA_MODE_SPLINE) {
         frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_FOV, CAMERA_MODE_SPLINE, tick,
-                                    work->frame[CAMERA_CHANNEL_FOV]);
+                                    (float)work->frame[CAMERA_CHANNEL_FOV]);
         x1_TCAMERA_fovSPL(camera, &work->fov.spline, frame);
         if (tick) {
             work->frame[CAMERA_CHANNEL_FOV]++;

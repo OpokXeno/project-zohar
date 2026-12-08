@@ -104,6 +104,20 @@ A pad is connected when the keyboard or at least one gamepad drives it. With the
 
 `zi_pad_rumble(port, small, large)` takes the two motor strengths, 0 to 255, that a game sets for a pad. The module passes them to every gamepad of that pad through the platform layer when they change, with the small motor on the gamepad's high-frequency motor. A nonzero strength is sent with a duration of one second, and the module sends the effect again when the game sets different strengths, or the same ones half a second after it last did, so that a lasting effect does not stop.
 
+## Button symbols
+
+The games name and draw the console controller's buttons. `zi_button_symbols` tells a game which set to show at this moment: `ZI_SYMBOLS_ORIGINAL`, the console's own, or `ZI_SYMBOLS_XBOX`, the Xbox buttons in the same places by position, as the default gamepad bindings put them. It is one atomic read, so a game may call it from any thread and for every symbol it draws, and it must call it each time it draws, since the answer changes when a gamepad takes or leaves pad 0. It is a display matter only. The answer is not part of the pad state and not part of a recording, and game logic must not depend on it.
+
+`zi_set_button_symbols` takes the setting `input.button_symbols`: `ZI_SYMBOLS_AUTO`, or one of the two sets to show always. With auto, the gamepad that drives pad 0 decides:
+
+| Pad 0 | Symbols |
+| --- | --- |
+| A gamepad of family `ZI_FAMILY_XBOX` or `ZI_FAMILY_GENERIC` | Xbox |
+| A gamepad of family `ZI_FAMILY_SHAPES` or `ZI_FAMILY_NINTENDO` | The console's |
+| No gamepad | The console's |
+
+The keyboard used beside a gamepad changes nothing, and the answer changes the moment a gamepad takes or leaves pad 0. During a replay the answer is the console's set unless the setting forces one, and so it is while `zi_set_symbols_follow_devices(false)` is in effect, which the program sets for a run with `--no-input` so that its pictures do not depend on what is plugged in. The module works the answer out under its mutex whenever a gamepad arrives or leaves, or a pad rule, a replay or the setting changes, and stores it for the atomic read.
+
 ## Remapping
 
 The remapping screen of the program and the settings file both work through the same calls.
@@ -240,10 +254,10 @@ A replay ends when fewer than one record's worth of bytes is left. The module th
 ## Things to know before changing it
 
 - Every function takes the module's mutex, so any function may be called from any thread. Events are meant to be fed on the main thread and the latch to happen once per logic frame.
-- `zi_init` resets the pads, the devices, the profiles (to the built-in ones) and the rules (to `auto`). It keeps the action table. `zi_shutdown` also closes a recording.
+- `zi_init` resets the pads, the devices, the profiles (to the built-in ones), the rules (to `auto`) and the button symbols (to auto, following the devices). It keeps the action table. `zi_shutdown` also closes a recording.
 - The recording format is read by tools outside the program. A change of the record layout needs a new version number, and the tools that write recordings must follow.
 - Errors are `ZError` codes: `Z_ERROR_INVALID_ARGUMENT` and `Z_ERROR_RANGE` for refused profiles, `Z_ERROR_BUSY` for a second recording or replay, and the replay results above.
 
 ## How it is checked
 
-Unit tests drive the module with synthetic platform events: the latch, sticks driven by keys and axes, focus loss, blocking, gamepads arriving and leaving with pad rules and per-model profiles, the text form of bindings, capture, and a recorded sequence replayed with live input ignored. A separate test builds the program's input options around the module (the control profiles, the move of the older keys, the program controls and the conflict questions). Recordings are what the end-to-end checks are built on, described in [Automated checks](../guide/checks.md).
+Unit tests drive the module with synthetic platform events: the latch, sticks driven by keys and axes, focus loss, blocking, gamepads arriving and leaving with pad rules and per-model profiles, the text form of bindings, capture, a recorded sequence replayed with live input ignored, and the button symbols with each family, forced sets, the keyboard beside a gamepad and a replay. A separate test builds the program's input options around the module (the control profiles, the move of the older keys, the program controls and the conflict questions). Recordings are what the end-to-end checks are built on, described in [Automated checks](../guide/checks.md).

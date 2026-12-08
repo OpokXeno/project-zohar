@@ -10,6 +10,8 @@ void x2_cfeRegisterPlugIn(void);
  * the actors and the effects' hooks), for a draw run between two logic frames (x2_StepDrawRun).
  * Returns 0 when no frame of the event scene ran in this logic frame. */
 int x2_cfeDrawAgain(void);
+/* PORT: 1 when the active event scene cut on the current logic frame (so draw runs snap to 1.0f). */
+int x2_cfeStepIsCut(void);
 /* PORT: the event scene in a picture that shows a part of a logic frame: the values that only the
  * draw reads, as the scene's tracks give them at the picture's moment. x2_cfeStepShowPut before the
  * draws of the scene's frame and of a draw run, x2_cfeStepShowRender before the render step (the

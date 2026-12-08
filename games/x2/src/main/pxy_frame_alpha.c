@@ -27,14 +27,14 @@
  */
 static ZrState pxyFrameAlphaState;
 
-/* A state for the whole screen: no tests, no depth write, scaled to the whole picture. The parts of
+/* A state for the whole screen: no tests, no depth write, over the whole picture. The parts of
  * the models drawn before come first. */
 static void pxy_frame_alpha_state_begin(ZrState *state) {
     x2_pxyViewClose();
     x2_draw_state(state);
     x2_draw_test(state, 0, 0, 0, 0, 0, 0, 1, 1);
     x2_draw_depth_write(state, 0);
-    state->anchor = ZR_ANCHOR_FILL;
+    state->anchor = ZR_ANCHOR_PICTURE;
 }
 
 /* The sprite over the screen with the corners the original gave about the origin 2048, at depth 0

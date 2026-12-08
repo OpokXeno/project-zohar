@@ -509,11 +509,136 @@ static void svProgramRows(const SvQueuedRecord *record, int drawMode, float rows
     svProgramScaleRows(rows, &record->coords.x);
 }
 
-/* Whether a point in clip space lies outside: x, y or z beyond the magnitude of its w. */
-static int svProgramOutside(const float point[4]) {
-    float w = fabsf(point[3]);
+/* A homogeneous clip-space quad vertex with its unit-quad texture coordinates, for near-plane
+ * Sutherland-Hodgman clipping. */
+typedef struct SvNearClipVertex {
+    float clip[4];
+    float uv[4];
+} SvNearClipVertex;
 
-    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+/* Whether all four lanes of a clip-space point are finite (rejects NaN and infinity). */
+static int svClipFinite(const float point[4]) {
+    return (point[0] - point[0] == 0.0f) && (point[1] - point[1] == 0.0f) && (point[2] - point[2] == 0.0f) &&
+           (point[3] - point[3] == 0.0f);
+}
+
+/* Linearly interpolates an edge from inside (dIn > 0) to outside (dOut < 0) onto the near clip
+ * plane (clip.z + clip.w == 0, where clip.z / clip.w == -1 maps to reversed-Z 0xFFFFFF). */
+static void svClipLerpNear(SvNearClipVertex *out, const SvNearClipVertex *inVert, const SvNearClipVertex *outVert,
+                           float dIn, float dOut) {
+    float t = zgs_console_div(dIn, dIn - dOut);
+    int lane;
+
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
+    }
+    out->clip[0] = inVert->clip[0] + (outVert->clip[0] - inVert->clip[0]) * t;
+    out->clip[1] = inVert->clip[1] + (outVert->clip[1] - inVert->clip[1]) * t;
+    out->clip[3] = inVert->clip[3] + (outVert->clip[3] - inVert->clip[3]) * t;
+    out->clip[2] = -out->clip[3];
+    for (lane = 0; lane < 4; lane++) {
+        out->uv[lane] = inVert->uv[lane] + (outVert->uv[lane] - inVert->uv[lane]) * t;
+    }
+}
+
+/* Clips a strip-ordered quad (perimeter 0, 1, 3, 2) against the homogeneous near plane
+ * clip.z + clip.w >= 0. Returns the clipped polygon vertex count (0, or 3..6). */
+static int svClipQuadNear(SvNearClipVertex out[6], const float clip[4][4], const float (*unit)[4]) {
+    static const int perimeter[4] = {0, 1, 3, 2};
+    SvNearClipVertex in[4];
+    int outCount = 0;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        int idx = perimeter[i];
+
+        memcpy(in[i].clip, clip[idx], sizeof(in[i].clip));
+        memcpy(in[i].uv, unit[idx], sizeof(in[i].uv));
+    }
+    for (i = 0; i < 4; i++) {
+        int next = (i + 1) & 3;
+        float d0 = in[i].clip[2] + in[i].clip[3];
+        float d1 = in[next].clip[2] + in[next].clip[3];
+
+        if (d0 >= 0.0f) {
+            out[outCount++] = in[i];
+            if (d0 > 0.0f && d1 < 0.0f) {
+                svClipLerpNear(&out[outCount++], &in[i], &in[next], d0, d1);
+            }
+        } else if (d1 > 0.0f) {
+            svClipLerpNear(&out[outCount++], &in[next], &in[i], d1, d0);
+        }
+    }
+    return outCount;
+}
+
+/* Minimum clip w accepted for perspective division and maximum GS screen coordinate accepted before
+ * x2_effect_vertex's independent +-1e6 clamp would bend edges across the screen. */
+#define SV_NEAR_MIN_W 1.0e-4f
+#define SV_SCREEN_MAX 65536.0f
+
+/* Whether a projected polygon has finite, bounded screen coordinates and overlaps the visible frame. */
+static int svProjectedVisible(const float (*divided)[3], int count) {
+    const float *scale = x2_effect_view_scale();
+    const float *offset = x2_effect_view_offset();
+    int frameWidth = x2_sRender.reso.frame_width > 0 ? x2_sRender.reso.frame_width : 512;
+    int frameHeight = x2_sRender.reso.frame_height > 0 ? x2_sRender.reso.frame_height : 448;
+    float left = 2048.0f - (float)(frameWidth / 2);
+    float right = left + (float)frameWidth;
+    float top = 2048.0f - (float)(frameHeight / 2);
+    float bottom = top + (float)frameHeight;
+    int allLeft = 1;
+    int allRight = 1;
+    int allTop = 1;
+    int allBottom = 1;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        float sx = divided[i][0] * scale[0] + offset[0];
+        float sy = divided[i][1] * scale[1] + offset[1];
+
+        if (!(sx >= -SV_SCREEN_MAX && sx <= SV_SCREEN_MAX && sy >= -SV_SCREEN_MAX && sy <= SV_SCREEN_MAX)) {
+            return 0;
+        }
+        if (sx >= left) {
+            allLeft = 0;
+        }
+        if (sx <= right) {
+            allRight = 0;
+        }
+        if (sy >= top) {
+            allTop = 0;
+        }
+        if (sy <= bottom) {
+            allBottom = 0;
+        }
+    }
+    return !(allLeft || allRight || allTop || allBottom);
+}
+
+/* Clips a polygon of count vertices against the homogeneous near plane clip.z + clip.w >= 0.
+ * out must hold at least 2 * count vertices. Returns the clipped vertex count. */
+static int svClipPolygonNear(SvNearClipVertex *out, const SvNearClipVertex *in, int count) {
+    int outCount = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        int next = (i + 1 < count) ? i + 1 : 0;
+        float d0 = in[i].clip[2] + in[i].clip[3];
+        float d1 = in[next].clip[2] + in[next].clip[3];
+
+        if (d0 >= 0.0f) {
+            out[outCount++] = in[i];
+            if (d0 > 0.0f && d1 < 0.0f) {
+                svClipLerpNear(&out[outCount++], &in[i], &in[next], d0, d1);
+            }
+        } else if (d1 > 0.0f) {
+            svClipLerpNear(&out[outCount++], &in[next], &in[i], d1, d0);
+        }
+    }
+    return outCount;
 }
 
 /* The texture position of a vertex: the corner of the unit quad plus the layer's offset, s and t divided by its third
@@ -558,21 +683,113 @@ static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
             perspective[corner] = 1.0f;
         }
     } else {
-        for (corner = 0; corner < 4; corner++) {
-            if (svProgramOutside(clip[corner])) {
+        int isBoard = drawMode >= 5 && drawMode <= 10;
+
+        if (!isBoard) {
+            /* Billboards divide every corner by the first corner's w (single-w projection) so
+             * corners stay coplanar and never diverge through per-corner near clipping. */
+            float q;
+            int allFar = 1;
+
+            for (corner = 0; corner < 4; corner++) {
+                if (!svClipFinite(clip[corner])) {
+                    return;
+                }
+            }
+            if (!(clip[0][3] > SV_NEAR_MIN_W)) {
                 return;
             }
-        }
-        for (corner = 0; corner < 4; corner++) {
-            /* Boards divide each corner by its own w and keep 1 / w for the texture; the other modes divide every
-             * corner by the first corner's w. */
-            float q = drawMode >= 5 && drawMode <= 10 ? zgs_console_div(1.0f, clip[corner][3])
-                                                      : zgs_console_div(1.0f, clip[0][3]);
+            q = zgs_console_div(1.0f, clip[0][3]);
+            for (corner = 0; corner < 4; corner++) {
+                if (!(clip[corner][2] > clip[0][3])) {
+                    allFar = 0;
+                }
+                divided[corner][0] = clip[corner][0] * q;
+                divided[corner][1] = clip[corner][1] * q;
+                divided[corner][2] = clip[corner][2] * q;
+                perspective[corner] = 1.0f;
+            }
+            if (allFar || !svProjectedVisible(divided, 4)) {
+                return;
+            }
+        } else {
+            int inNear = 0;
+            int allFar = 1;
 
-            divided[corner][0] = clip[corner][0] * q;
-            divided[corner][1] = clip[corner][1] * q;
-            divided[corner][2] = clip[corner][2] * q;
-            perspective[corner] = drawMode >= 5 && drawMode <= 10 ? q : 1.0f;
+            for (corner = 0; corner < 4; corner++) {
+                if (!svClipFinite(clip[corner])) {
+                    return;
+                }
+                if (clip[corner][3] > SV_NEAR_MIN_W && clip[corner][2] + clip[corner][3] >= 0.0f) {
+                    inNear++;
+                }
+                if (!(clip[corner][2] > clip[corner][3])) {
+                    allFar = 0;
+                }
+            }
+            if (inNear == 0 || allFar) {
+                return;
+            }
+            if (inNear < 4) {
+                /* 3D board straddling the near plane: clip in homogeneous space before dividing by
+                 * w so reversed-Z depth never clamps and w stays strictly positive. */
+                SvNearClipVertex clipped[6];
+                float clippedDivided[6][3];
+                float clippedQ[6];
+                int clipCount = svClipQuadNear(clipped, clip, unit);
+                int clippedAllFar = 1;
+                int i;
+
+                if (clipCount < 3) {
+                    return;
+                }
+                for (i = 0; i < clipCount; i++) {
+                    float q;
+
+                    if (!svClipFinite(clipped[i].clip) || !(clipped[i].clip[3] > SV_NEAR_MIN_W)) {
+                        return;
+                    }
+                    if (!(clipped[i].clip[2] > clipped[i].clip[3])) {
+                        clippedAllFar = 0;
+                    }
+                    q = zgs_console_div(1.0f, clipped[i].clip[3]);
+                    clippedDivided[i][0] = clipped[i].clip[0] * q;
+                    clippedDivided[i][1] = clipped[i].clip[1] * q;
+                    clippedDivided[i][2] = clipped[i].clip[2] * q;
+                    clippedQ[i] = q;
+                }
+                if (clippedAllFar || !svProjectedVisible(clippedDivided, clipCount)) {
+                    return;
+                }
+                for (layer = 0; layer < record->layers; layer++) {
+                    Zr2dVertex vertices[6];
+                    ZrState state;
+                    float stScale[2];
+
+                    if (!x2_effect_state(&state, record->tex0[layer], record->test[layer], record->alpha[layer], clamp,
+                                         stScale)) {
+                        continue;
+                    }
+                    for (i = 0; i < clipCount; i++) {
+                        x2_effect_vertex(&vertices[i], clippedDivided[i], 0.0f, 0.0f, 1.0f,
+                                         x2_effect_rgba(record->color));
+                        svProgramTexture(&vertices[i], clipped[i].uv, &record->offset[layer], clippedQ[i], stScale);
+                    }
+                    x2_effect_draw(&state, X2_EFFECT_FAN, vertices, clipCount);
+                }
+                return;
+            }
+            for (corner = 0; corner < 4; corner++) {
+                float q = zgs_console_div(1.0f, clip[corner][3]);
+
+                divided[corner][0] = clip[corner][0] * q;
+                divided[corner][1] = clip[corner][1] * q;
+                divided[corner][2] = clip[corner][2] * q;
+                perspective[corner] = q;
+            }
+            if (!svProjectedVisible(divided, 4)) {
+                return;
+            }
         }
     }
     for (layer = 0; layer < record->layers; layer++) {
@@ -592,32 +809,83 @@ static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
 }
 
 /* Draws one polygon pass (modes 13 and 14): every vertex through the clip matrix and divided by its own w, its texture
- * position kept with 1 / w, as a fan. sefClipPolygon cut it on the main processor, so no vertex is tested. */
+ * position kept with 1 / w, as a fan. Near-clips and rejects vertices behind the camera or with extreme projection. */
 static void svProgramDrawPolygon(const SvQueuedRecord *record) {
     const float (*clip)[4] = (const float (*)[4])svProgramState.matrixA;
-    Zr2dVertex vertices[SV_POLYGON_VERTICES];
+    SvNearClipVertex in[SV_POLYGON_VERTICES];
+    SvNearClipVertex clipped[SV_POLYGON_VERTICES * 2];
+    const SvNearClipVertex *poly;
+    int polyCount;
+    float divided[SV_POLYGON_VERTICES * 2][3];
+    float polyQ[SV_POLYGON_VERTICES * 2];
+    Zr2dVertex vertices[SV_POLYGON_VERTICES * 2];
     ZrState state;
     float stScale[2];
+    int inNear = 0;
+    int allFar = 1;
+    int polyAllFar = 1;
     int i;
 
+    if (record->vertexCount < 3 || record->vertexCount > SV_POLYGON_VERTICES) {
+        return;
+    }
     if (!x2_effect_state(&state, record->tex0[0], record->test[0], record->alpha[0], record->clamp, stScale)) {
         return;
     }
     for (i = 0; i < record->vertexCount; i++) {
         const float at[4] = {record->vertex[i].x, record->vertex[i].y, record->vertex[i].z, 1.0f};
-        float point[4];
-        float divided[3];
+
+        svProgramApply(in[i].clip, at, clip);
+        if (!svClipFinite(in[i].clip)) {
+            return;
+        }
+        in[i].uv[0] = record->texCoord[i].x;
+        in[i].uv[1] = record->texCoord[i].y;
+        in[i].uv[2] = record->texCoord[i].z;
+        in[i].uv[3] = record->texCoord[i].w;
+        if (in[i].clip[3] > SV_NEAR_MIN_W && in[i].clip[2] + in[i].clip[3] >= 0.0f) {
+            inNear++;
+        }
+        if (!(in[i].clip[2] > in[i].clip[3])) {
+            allFar = 0;
+        }
+    }
+    if (inNear == 0 || allFar) {
+        return;
+    }
+    if (inNear < record->vertexCount) {
+        polyCount = svClipPolygonNear(clipped, in, record->vertexCount);
+        poly = clipped;
+    } else {
+        polyCount = record->vertexCount;
+        poly = in;
+    }
+    if (polyCount < 3) {
+        return;
+    }
+    for (i = 0; i < polyCount; i++) {
         float q;
 
-        svProgramApply(point, at, clip);
-        q = zgs_console_div(1.0f, point[3]);
-        divided[0] = point[0] * q;
-        divided[1] = point[1] * q;
-        divided[2] = point[2] * q;
-        x2_effect_vertex(&vertices[i], divided, 0.0f, 0.0f, 1.0f, x2_effect_rgba(record->color));
-        svProgramTexture(&vertices[i], &record->texCoord[i].x, &record->offset[0], q, stScale);
+        if (!svClipFinite(poly[i].clip) || !(poly[i].clip[3] > SV_NEAR_MIN_W)) {
+            return;
+        }
+        if (!(poly[i].clip[2] > poly[i].clip[3])) {
+            polyAllFar = 0;
+        }
+        q = zgs_console_div(1.0f, poly[i].clip[3]);
+        divided[i][0] = poly[i].clip[0] * q;
+        divided[i][1] = poly[i].clip[1] * q;
+        divided[i][2] = poly[i].clip[2] * q;
+        polyQ[i] = q;
     }
-    x2_effect_draw(&state, X2_EFFECT_FAN, vertices, record->vertexCount);
+    if (polyAllFar || !svProjectedVisible(divided, polyCount)) {
+        return;
+    }
+    for (i = 0; i < polyCount; i++) {
+        x2_effect_vertex(&vertices[i], divided[i], 0.0f, 0.0f, 1.0f, x2_effect_rgba(record->color));
+        svProgramTexture(&vertices[i], poly[i].uv, &record->offset[0], polyQ[i], stScale);
+    }
+    x2_effect_draw(&state, X2_EFFECT_FAN, vertices, polyCount);
 }
 
 /* Runs the program of drawMode over the records of the batch, in their order, and empties the batch. */
@@ -736,6 +1004,31 @@ void x2_svDrawSendViewSetup(void) {
     XglCamera *camera;
 
     camera = x2_xglStudioGetActiveCamera();
+    /* PORT: match the original's SCISSOR_1 from the camera's window so event letterbox bands
+     * clip smoke, rain, sky and fire effects. Full-frame windows leave scissor off so wide-picture
+     * effect_cover draws span the sides; vertical-only letterbox windows in 2D sprite mode span
+     * horizontally after anchor placement while still clipping top and bottom bands. */
+    if (camera != 0) {
+        const Vector4 *window = &camera->screen.window;
+        int sx0 = (int)window->x;
+        int sy0 = (int)window->y;
+        int sx1 = (int)window->z;
+        int sy1 = (int)window->w;
+        int fullWidth = sx0 <= 0 && sx1 >= x2_sRender.reso.frame_width;
+        int fullHeight = sy0 <= 0 && sy1 >= x2_sRender.reso.frame_height;
+
+        if (sx1 > sx0 && sy1 > sy0 && !(fullWidth && fullHeight)) {
+            if (x2__draw3D == 1 && fullWidth) {
+                sx0 = -1024;
+                sx1 = 1536;
+            }
+            x2_effect_view_set_scissor(1, sx0, sy0, sx1 - sx0, sy1 - sy0);
+        } else {
+            x2_effect_view_set_scissor(0, 0, 0, 0, 0);
+        }
+    } else {
+        x2_effect_view_set_scissor(0, 0, 0, 0, 0);
+    }
     Vu0CopyUnitMatrix(svViewUpload.unit, x2_MMathUnitMatrix);
     QuadwordCopyMatrix(svViewUpload.view, x2_svUnitQuadCornerMatrix);
     if (x2__draw3D == 1) {
@@ -1961,14 +2254,15 @@ void x2_svSetModelRenderState(SefPoint *item, Matrix4 *matrix, int scale) {
     view->ambientColor = svLightColor(vertex);
     view->ambientColorLower = view->ambientColor;
 
-    x2_nmlModelSetStencil(stencil);
-    if (stencil != 0) {
-        x2_nmlModelSetStencilAlpha(stencil);
-    }
-
-    /* The model and its texture: the image and palette words of the point's image packet. */
+    /* The model and its texture: the image and palette words of the point's image packet.
+     * Mutate global PXY next-model stencil state only when a model will actually be submitted so
+     * null-texture effect points cannot leak stencil/subtractive blend onto subsequent models. */
     part = item->curve.segment_a;
-    if (part->palette != 0 && part->image != 0) {
+    if (part != 0 && part->palette != 0 && part->image != 0) {
+        x2_nmlModelSetStencil(stencil);
+        if (stencil != 0) {
+            x2_nmlModelSetStencilAlpha(stencil);
+        }
         itemFlags = svItemDrawFlags;
         x2_pxySetLightCopy(x2_svActiveLightSet);
         x2_pxySetAnimTime(item->age);
@@ -3538,6 +3832,7 @@ extern const Matrix4 x2_svEffectProjectionMatrix;
 void x2_svDrawEffectRecords3D(void) {
     SefEntryCounts *kindEntries;
     Matrix inverse;
+    Matrix4 volumeProjection;
     XglCamera *camera;
     int i;
 
@@ -3546,8 +3841,11 @@ void x2_svDrawEffectRecords3D(void) {
     camera = x2_xglStudioGetActiveCamera();
     QuadwordCopyMatrix(svEffectCameraMatrices[0], camera->travel.transform);
     x2_xglMatrixInverse(&inverse, (Matrix *)&camera->volume[0].viewMatrix);
-    /* MMathMulMatrix only reads its operands. */
-    x2_MMathMulMatrix(&svEffectCameraMatrices[1], &inverse.rows, (Matrix4 *)&x2_svEffectProjectionMatrix);
+    memcpy(volumeProjection, x2_svEffectProjectionMatrix, sizeof(Matrix4));
+    if (x2_sRender.reso.frame_width > 512) {
+        volumeProjection[0][0] *= 512.0f / (float)x2_sRender.reso.frame_width;
+    }
+    x2_MMathMulMatrix(&svEffectCameraMatrices[1], &inverse.rows, &volumeProjection);
     memset(&svEffectLightSet, 0, sizeof(svEffectLightSet));
     QuadwordCopy(&svEffectLightSet.viewDirection, x2_vu0IdentityMatrix);
     x2_sefCullSchedulerEntries();

@@ -10,6 +10,9 @@
 #include "main/xgl_font.h"
 #include "main/xgl_font_width.h"
 #include "x2_text.h"
+#include "x2_symbols.h"
+
+#define TEXT_XBOX_BYTES 2048 /* the longest text measured with the Xbox names of the buttons */
 
 /* Text layout constants shared by the sell, list and talk-box drawers. */
 #define DEBT_CAPTION_WIDTH 0xA5 /* width of the "remaining debt" caption; the digits start after it */
@@ -245,6 +248,26 @@ void x2_textBoxMeasure(int *width, int *height, const char *text, int *font, con
     strcat(line, x2_fontPropTag);
     strncat(line, line_start, end - line_start + 1);
     *width = x2_xglFontGetStringWidth(line) + x2_xglFontWidthGetSum() + TEXT_BOX_PAD_X;
+}
+
+/* PORT: how many pixels narrower the Xbox names of the buttons (x2_symbols.h) make the last line of
+ * text up to end, measured as textBoxMeasure measures it. The talk window is wrapped and measured
+ * with the console's names, so the round buttons placed in a line and the page cursor after the
+ * text move left by it to stay beside the words drawn. 0 with the console's set. */
+int x2_textBoxXboxNarrowing(const char *text, int *font, const char *end) {
+    static char shownText[TEXT_XBOX_BYTES];
+    size_t length = strlen(text);
+    size_t shown = 0;
+    int width, xbox_width, height;
+
+    if (!x2_symbols_xbox() || end < text || length >= sizeof(shownText))
+        return 0;
+    x2_textBoxMeasure(&width, &height, text, font, end);
+    x2_symbols_words_shown(text, length, (size_t)(end - text) + 1, shownText, sizeof(shownText), &shown);
+    if (shown == 0)
+        return 0;
+    x2_textBoxMeasure(&xbox_width, &height, shownText, font, shownText + shown - 1);
+    return width - xbox_width;
 }
 
 /* Returns the text after a leading "[...]" tag, or text itself when it does not start with '['. */

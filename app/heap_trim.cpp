@@ -38,9 +38,10 @@ void run(HeapTrim *t) {
             continue;
         malloc_trim(0);
         const struct mallinfo2 after = mallinfo2();
+        const size_t returned = before.fordblks > after.fordblks ? before.fordblks - after.fordblks : 0;
         zlog_write(t->log, ZLOG_DEBUG, "the allocator held %.1f MiB free and gave back %.1f MiB",
                    static_cast<double>(before.fordblks) / 1048576.0,
-                   static_cast<double>(before.fordblks - after.fordblks) / 1048576.0);
+                   static_cast<double>(returned) / 1048576.0);
     }
 }
 

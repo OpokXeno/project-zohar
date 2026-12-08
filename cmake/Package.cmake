@@ -10,6 +10,7 @@
 #       zohar, zconv, zmod      the program, the converter and the modding tool (.exe on Windows)
 #       x1.project.zpk          the game text tables of each game, made by the build
 #       x2.project.zpk
+#       x3.project.zpk
 #       lang/                   interface language files
 #       ui/                     the launcher's main screen: its document, style sheet and fonts
 #       lib/                    shared libraries (beside the program on Windows)
@@ -111,7 +112,7 @@ endif()
 
 # The project data pack of each game, made beside the program by app/CMakeLists.txt.
 get_target_property(_package_program_dir zohar BINARY_DIR)
-foreach(_game x1 x2)
+foreach(_game x1 x2 x3)
     if(TARGET zohar_${_game}_project_pack)
         install(FILES "${_package_program_dir}/${_game}.project.zpk" DESTINATION .
                 COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
@@ -149,7 +150,7 @@ add_custom_target(zohar_archive
     COMMENT "Writing the release archive ${ZOHAR_PACKAGE_FILE}"
     USES_TERMINAL VERBATIM)
 add_dependencies(zohar_archive zohar zconv zmod)
-foreach(_game x1 x2)
+foreach(_game x1 x2 x3)
     if(TARGET zohar_${_game}_project_pack)
         add_dependencies(zohar_archive zohar_${_game}_project_pack)
     endif()

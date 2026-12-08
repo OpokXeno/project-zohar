@@ -41,6 +41,9 @@ typedef struct ZstepSpan {
 /* The logic rate of the game and the rate of rendered frames, in millihertz. A picture rate of 0
  * or below the logic rate means one rendered frame per logic frame. Starts the phase over. */
 void zstep_set_rates(uint32_t logic_millihertz, uint32_t picture_millihertz);
+/* Changes the logic and picture rates while a session is already running, without resetting
+ * zstep_frames, zstep_ticks or zstep_frame_span. */
+void zstep_change_rates(uint32_t logic_millihertz, uint32_t picture_millihertz);
 uint32_t zstep_logic_millihertz(void);
 /* The length of the game's logic frames from now on, num / den of the period of the logic rate
  * (1 / 1 at first), for a loop of the game whose logic frames last longer or shorter than the

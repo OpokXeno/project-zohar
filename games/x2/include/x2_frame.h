@@ -29,6 +29,8 @@
  * xglRenderCopyDisp2Draw copied into the one being drawn. The flip buffer is not that picture:
  * the glow draws its glowing parts into it. */
 #define X2_FRAME_CAPTURE_SHOWN 6
+/* The picture under the pause screen of a movie (game_pause_disp.c). */
+#define X2_FRAME_CAPTURE_PAUSE 7
 
 /* The session the frame code draws for: the one given to x2_frame_session_set, or else the
  * running module's session. */

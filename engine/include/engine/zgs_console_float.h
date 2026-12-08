@@ -333,6 +333,19 @@ static inline uint32_t zgs_console_to_uint(float value) {
     return (uint32_t)zgs_console_to_int(value);
 }
 
+/* The conversion to an unsigned integer of 64 bits, which the console's compiler left to a routine of its
+ * library: a value below zero gives 0 and every other value is cut toward zero. The routine's results from
+ * 2^64 on are not modelled, such a value gives the largest integer here. */
+static inline uint64_t zgs_console_to_ulong(float value) {
+    if (zgs_console_is_wide(value))
+        return (zgs_console_bits(value) & ZGS_CONSOLE_SIGN) ? 0 : UINT64_MAX;
+    if (value < 0.0f)
+        return 0;
+    if (value >= 18446744073709551616.0f)
+        return UINT64_MAX;
+    return (uint64_t)value;
+}
+
 /*
  * The functions of the console's C library whose result outside their domain the library
  * computes as 0 / 0 in the float unit, which is the largest float (R3). They look at the bits of

@@ -383,6 +383,9 @@ int x2_xglStudioStepCuts(const float before[7], const float from[7], const float
 void x2_xglStudioStepKeep(unsigned long long logic) {
     int studio_index;
 
+    if (logic == studioStepLogic)
+        return;
+
     for (studio_index = 0; studio_index < 4; studio_index++) {
         XglCamera *camera = x2_xglStudioSelectGetActiveCamera(studio_index);
         int index = camera != 0 ? studioCameraIndex(camera) : -1;
@@ -392,6 +395,7 @@ void x2_xglStudioStepKeep(unsigned long long logic) {
 
         if (index < 0) {
             studioStep[studio_index].camera = 0;
+            studioStep[studio_index].move = move;
             studioStep[studio_index].pair = 0;
             continue;
         }
@@ -403,6 +407,14 @@ void x2_xglStudioStepKeep(unsigned long long logic) {
             pair = move.place <= 2.0f * last->place + STUDIO_STEP_PLACE &&
                    move.turn <= 2.0f * last->turn + STUDIO_STEP_TURN && move.fov <= 2.0f * last->fov + STUDIO_STEP_FOV;
         }
+        if (!pair) {
+            if (move.place > STUDIO_STEP_PLACE)
+                move.place = STUDIO_STEP_PLACE;
+            if (move.turn > STUDIO_STEP_TURN * 4.0f)
+                move.turn = STUDIO_STEP_TURN * 4.0f;
+            if (move.fov > STUDIO_STEP_FOV)
+                move.fov = STUDIO_STEP_FOV;
+        }
         studioStep[studio_index].camera = camera;
         studioStep[studio_index].before = studioStep[studio_index].now;
         studioStep[studio_index].now = pose;
@@ -410,6 +422,12 @@ void x2_xglStudioStepKeep(unsigned long long logic) {
         studioStep[studio_index].pair = pair;
     }
     studioStepLogic = logic;
+}
+
+int x2_xglStudioStepCut(int studio_index) {
+    if (studio_index < 0 || studio_index >= 4)
+        return 0;
+    return !studioStep[studio_index].pair;
 }
 
 void x2_xglStudioStepShow(float r) {
@@ -500,7 +518,8 @@ void x2_xglStudioStepAudit(unsigned long long logic, float reached) {
     x2_step_pose_count(X2_STEP_POSE_CAMERA, studioStepChecks);
 }
 
-/* The picture's width changed from before to now: every camera of every studio takes it. */
+/* The picture's width changed from before to now: every camera of every studio takes it,
+ * along with any saved logic/drawn camera copies so restoring them cannot revert the width. */
 void x2_xglStudioPictureWidth(int before, int now) {
     int studio_index;
     int camera_index;
@@ -510,6 +529,12 @@ void x2_xglStudioPictureWidth(int before, int now) {
 
         for (camera_index = 0; camera_index < 8; camera_index++) {
             x2_xglCameraPictureWidth(&studio->cameras[camera_index], before, now);
+        }
+        if (studioStep[studio_index].shown != 0) {
+            x2_xglCameraPictureWidth(&studioStep[studio_index].logic, before, now);
+        }
+        if (studioDrawnCameras[studio_index].camera != 0) {
+            x2_xglCameraPictureWidth(&studioDrawnCameras[studio_index].kept, before, now);
         }
     }
 }

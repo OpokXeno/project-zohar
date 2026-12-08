@@ -49,8 +49,11 @@ static int stepLoopOn;
 static int stepShownPutIn;
 static float stepShownReached = 1.0f;
 static unsigned int stepShownChecks;
-/* The frame that the loop began last (zstep_frames) and whether it holds a logic frame's start. */
+/* The frame that the loop began last (zstep_frames), whether a frame has been begun since the last
+ * whole-frame reset (survives StepLoopLeave for same-frame handoff), and whether it holds a logic
+ * frame's start. */
 static unsigned long long stepLoopFrame = ~0ull;
+static int stepLoopHasFrame;
 static int stepLoopTick;
 
 static int stepShownLanes(int kind) {
@@ -312,17 +315,21 @@ int x2_StepLoopFrameBegin(void) {
 
     if (!zstep_active()) {
         stepLoopOn = 0;
+        stepLoopHasFrame = 0;
         stepShownCount = 0;
         x2_StepReached = 1.0f;
         x2_StepShown = 1.0f;
         return 1;
     }
-    /* A loop that follows another in the same frame (the other left it in its logic frame) goes on
-     * with the frame as it was begun. */
-    if (stepLoopOn && stepLoopFrame == zstep_frames()) {
+    /* A loop that follows another in the same frame (the other left it in its logic frame via
+     * StepLoopLeave) goes on with the frame as it was begun without double-stepping. */
+    if (stepLoopHasFrame && stepLoopFrame == zstep_frames()) {
+        stepLoopOn = 1;
+        x2_StepShown = x2_StepReached > STEP_REACHED_END ? 1.0f : x2_StepReached;
         return stepLoopTick;
     }
     stepLoopOn = 1;
+    stepLoopHasFrame = 1;
     stepLoopFrame = zstep_frames();
     /* The part of the logic frame before that its last picture reached: the frame's first piece
      * still belongs to it when the frame holds two. */
@@ -382,6 +389,7 @@ void x2_StepLoopShownForPicture(void) {
 }
 
 void x2_StepLoopWhole(void) {
+    stepLoopHasFrame = 0;
     if (stepLoopOn) {
         x2_StepLoopLeave();
     }

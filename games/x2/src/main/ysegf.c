@@ -21,6 +21,9 @@
 #include "main/bg_layer.h"
 #include "main/nml_model_set.h"
 #include "main/res_get_path.h"
+#include "main/step_loop.h"
+#include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "x2_text.h"
 
 /* Scene states: the rows of ysegfStateTable (0 = list page, 1 = detail page). */
@@ -541,6 +544,17 @@ extern unsigned char x2_ysegfItemImageZeroPadFormat[];
 extern unsigned char x2_ysegfItemImageNumberFormat[];
 extern unsigned char x2_ysegfImageSuffixText[];
 
+/* PORT: item image fade values kept across draw runs so detail-page fades interpolate smoothly
+ * without advancing fade state or restarting CD reads on draw runs. */
+static unsigned char ysegfItemPrevSprite;
+static unsigned char ysegfItemPrevFrame;
+static unsigned char ysegfItemSpriteFrom;
+static unsigned char ysegfItemSpriteTo;
+static unsigned char ysegfItemFrameFrom;
+static unsigned char ysegfItemFrameTo;
+static unsigned char ysegfItemDrawn;
+static void (*ysegfDrawCallback)(void);
+
 /* Draws the item explanation page: the panel and labels, the selected item's
  * text, then the item image, which fades in when it is loaded or loads its file. */
 void x2_ysegfDrawItemPage(void) {
@@ -576,28 +590,45 @@ void x2_ysegfDrawItemPage(void) {
     x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_YSEGF_ITEM_PAGE_TEXT_HEADER), 0);
     x2_textDrawSegment(80, 190, ysegfTreasureTable[ysegfSelectedIndex].explanation, 4);
 
-    if (x2_ysegfItemFadeAlpha != 0 && x2_xglCdServiceIfPending() == 0) {
+    if (!x2_StepDrawRun) {
+        ysegfItemDrawn = 0;
+        if (x2_ysegfItemFadeAlpha != 0 && x2_xglCdServiceIfPending() == 0) {
+            ysegfItemSpriteFrom = ysegfItemPrevSprite;
+            ysegfItemSpriteTo = x2_ysegfItemFadeAlpha;
+            x2_ysegfItemFadeAlpha = x2_ysegfItemFadeAlpha + 16;
+            if (x2_ysegfItemFadeAlpha >= 129) {
+                x2_ysegfItemFadeAlpha = 0x80;
+            }
+            ysegfItemFrameFrom = ysegfItemPrevFrame;
+            ysegfItemFrameTo = x2_ysegfItemFadeAlpha;
+            ysegfItemPrevSprite = ysegfItemSpriteTo;
+            ysegfItemPrevFrame = ysegfItemFrameTo;
+            ysegfItemDrawn = 1;
+        } else if (x2_xglCdServiceIfPending() == 0) {
+            int selected = ysegfSelectedIndex;
+            if (selected < 10) {
+                sprintf(fileName, x2_ysegfItemImageZeroPadFormat, x2_ysegfItemImagePathPrefix, selected);
+            } else {
+                sprintf(fileName, x2_ysegfItemImageNumberFormat, x2_ysegfItemImagePathPrefix, selected);
+            }
+            strcat(fileName, x2_ysegfImageSuffixText);
+            x2_ysegfReadFile(&x2_ysegfItemImage, fileName, 0, 1);
+            x2_ysegfItemFadeAlpha = 16;
+            ysegfItemPrevSprite = 0;
+            ysegfItemPrevFrame = 0;
+        }
+    }
+    if (ysegfItemDrawn != 0) {
+        const int spriteAlpha = x2_StepShownBetween(ysegfItemSpriteFrom, ysegfItemSpriteTo, x2_StepShown);
+        const int frameAlpha = x2_StepShownBetween(ysegfItemFrameFrom, ysegfItemFrameTo, x2_StepShown);
+
         x2_xglPacketTextureTrans(x2_ysegfItemAlpha);
-        x2_renderSpriteClutAlpha(0x130, 0xA4, 0x80, 0x8F, 0x20, x2_ysegfItemFadeAlpha);
+        x2_renderSpriteClutAlpha(0x130, 0xA4, 0x80, 0x8F, 0x20, spriteAlpha);
         x2_xglPacketTextureTrans(x2_ysegfItemImage);
         x2_renderSpriteClut(0x130, 0xA4, 0x80, 0x8F, 0x20);
-        x2_ysegfItemFadeAlpha = x2_ysegfItemFadeAlpha + 16;
-        if (x2_ysegfItemFadeAlpha >= 129) {
-            x2_ysegfItemFadeAlpha = 0x80;
-        }
-        x2_fontObjSetOpacity(x2_ysegfItemFadeAlpha);
+        x2_fontObjSetOpacity(frameAlpha);
         x2_ysegfDrawImageFrame(0x130, 0xA4, 0x80, 0x8F);
         x2_fontObjResetOpacity();
-    } else if (x2_xglCdServiceIfPending() == 0) {
-        int selected = ysegfSelectedIndex;
-        if (selected < 10) {
-            sprintf(fileName, x2_ysegfItemImageZeroPadFormat, x2_ysegfItemImagePathPrefix, selected);
-        } else {
-            sprintf(fileName, x2_ysegfItemImageNumberFormat, x2_ysegfItemImagePathPrefix, selected);
-        }
-        strcat(fileName, x2_ysegfImageSuffixText);
-        x2_ysegfReadFile(&x2_ysegfItemImage, fileName, 0, 1);
-        x2_ysegfItemFadeAlpha = 16;
     }
     x2_fontObjBuildBaseVifPacket();
 }
@@ -618,8 +649,18 @@ void x2_ysegfRunMenu(void) {
     x2_soundRestart();
     x2_seBgmPlay(1, x2_ysegfBgmName, 0x19000);
     x2_ysegfInit();
+    ysegfDrawCallback = 0;
+    ysegfItemPrevSprite = 0;
+    ysegfItemPrevFrame = 0;
+    ysegfItemDrawn = 0;
     pad = &x2_PadData[0];
     do {
+        if (!x2_StepLoopFrameBegin()) {
+            x2_xglRenderFontAgain = 1;
+            x2_StepLoopDrawRun(ysegfDrawCallback);
+            x2_xglRenderFontAgain = 0;
+            continue;
+        }
         pressed = pad->pressed;
         if ((pressed & PAD_START) != 0) {
             held = pad->held;
@@ -635,24 +676,31 @@ void x2_ysegfRunMenu(void) {
         if (ysegfExitFlag != 0) {
             break;
         }
+        ysegfDrawCallback = ysegfState->draw;
         x2_ysegfRunState(ysegfState);
         x2_pxyRequestOverlayPass();
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearAllFlags();
         x2_XenoActorDoit();
         x2_XenoActorDisp();
-        x2_xglSleep();
+        x2_StepLoopShownForPicture();
+        x2_StepLoopFrameEnd();
     } while (1);
+    x2_StepLoopLeave();
     x2_ysegfReleaseBuffers();
     if ((x2_gameWork.control & CONTROL_SOFT_RESET) == 0) {
         for (exitFrames = 9; exitFrames >= 0; exitFrames--) {
+            while (!x2_StepLoopFrameBegin()) {
+                x2_StepLoopDrawRun(0);
+            }
             x2_pxyRequestOverlayPass();
             x2_XenoActorSetFlagAll(2);
             x2_bgLayerClearAllFlags();
             x2_XenoActorDoit();
             x2_XenoActorDisp();
-            x2_xglSleep();
+            x2_StepLoopFrameEnd();
         }
+        x2_StepLoopLeave();
         x2_seStateRestoreDefault();
     }
 }
@@ -706,6 +754,8 @@ void x2_ysegfUpdatePage(void) {
     entry = ysegfEntryPos;
     selected = ysegfSelectedIndex;
     for (index = 0; index <= YSEGF_ENTRY_LAST; index++) {
+        const int before = *entry;
+
         if (selected == index) {
             *entry += (int)((16.0f - (float)*entry) * x2_ysegfEntryEaseRate);
         } else if (index >= (signed char)ysegfScrollTop && index < (signed char)ysegfScrollTop + 3) {
@@ -713,6 +763,7 @@ void x2_ysegfUpdatePage(void) {
         } else {
             *entry += (int)((512.0f - (float)*entry) * x2_ysegfEntryEaseRate);
         }
+        x2_StepShownMoved(entry, X2_STEP_SHOWN_INT, &before);
         entry++;
     }
     ysegfListTrack.target_pair.y = -(signed char)ysegfScrollTop * YSEGF_ROW_HEIGHT;

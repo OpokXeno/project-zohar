@@ -3696,7 +3696,28 @@ static void charModelShow(CharModelShown *record, Vector4 *const vectors[CHAR_MO
     int i;
 
     for (i = 0; i < CHAR_MODEL_VECTORS; i++) {
-        charVectorBetween(vectors[i], &record->from[i], &record->to[i]);
+        Vector4 from = record->from[i];
+        const Vector4 *to = &record->to[i];
+
+        if (i == 1) {
+            float *component[3];
+            int j;
+
+            component[0] = &from.x;
+            component[1] = &from.y;
+            component[2] = &from.z;
+            for (j = 0; j < 3; j++) {
+                const float end = j == 0 ? to->x : j == 1 ? to->y : to->z;
+
+                while (end - *component[j] > 3.1415927f) {
+                    *component[j] += 6.2831855f;
+                }
+                while (end - *component[j] < -3.1415927f) {
+                    *component[j] -= 6.2831855f;
+                }
+            }
+        }
+        charVectorBetween(vectors[i], &from, to);
         record->shown[i] = *vectors[i];
     }
     record->applied = 1;

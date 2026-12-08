@@ -220,7 +220,8 @@ void x2_cfeSndRecordsReset(void) {
 
 /* Module init: calls two helpers, then each table initializer of this file in order. */
 void x2_cfeInit(void) {
-    x2_soundDriverReset();
+    /* PORT: keep active skip confirmation SFX (0x2000011) playing across fast PC ZPK cutscene loads. */
+    x2_soundDriverResetKeepSkipSe();
     x2_tiGlobalCollSetHandle(0);
     x2_cfeNodePoolInit();
     x2_cfeGroupTableInit();

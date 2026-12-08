@@ -37,6 +37,9 @@ struct GlowInputs {
     ZrGpuTexture *target = nullptr, *page = nullptr, *base = nullptr;
     float light = 0, bloom = 0;
     bool dither = false;
+    /* Normalized window (x0, y0, x1, y1) of the picture that the glow reads and writes: outside it
+     * (such as cutscene letterbox bars) the work page is ignored and no bloom or light is added. */
+    float rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
 };
 
 /* The copies of zr_fx_add_copies: the page drawn into, the picture copied, and the parameters of
@@ -60,6 +63,9 @@ bool glow(ZrGpuDevice *gpu, State *state, const GlowInputs &in);
 /* Records the pass of the copies: their sum in whole levels added to the target. False when it could
  * not run (the device cannot build the program). */
 bool copies(ZrGpuDevice *gpu, State *state, const CopiesInputs &in);
+/* Box-downsamples source into target (RGBA8) using a multi-tap bilinear grid over each destination
+ * texel's footprint (glow_down in encoded RGB space). False when it could not run. */
+bool downsample(ZrGpuDevice *gpu, State *state, ZrGpuTexture *source, ZrGpuTexture *target);
 /* What the anti-aliasing at the frame's point reads: the game target (drawn into in place), its
  * depth, the motion output (null: none), the kind and its level (ZR_ANTIALIASING_, zr.h). */
 struct AntialiasInputs {
@@ -73,6 +79,10 @@ struct AntialiasInputs {
     bool view_valid = false;
     int space_width = ZR_GAME_WIDTH;
     uint64_t frame = 0;
+    /* Optional pointer to the caller's target slot: when non-null (and equal to target), SMAA
+     * blends directly from target into an internal target-compatible texture and swaps it into
+     * *target_swap, avoiding a full-frame copy. */
+    ZrGpuTexture **target_swap = nullptr;
 };
 /* Records the passes of the anti-aliasing of the scene drawn so far (SMAA or TAA) into the target.
  * False when they could not run. */
@@ -103,10 +113,12 @@ ZrGpuTexture *area_reduce(ZrGpuDevice *gpu, State *state, ZrGpuTexture *source, 
 /* Frees what the passes keep (their textures and history) once their option is off. */
 void release_occlusion(ZrGpuDevice *gpu, State *state);
 /* What the occlusion's last run multiplied the picture by, for a later pass of the same frame that
- * takes it into account (the contact shadows): the factor at half size in red, green and blue, and the
- * half-size texture whose green holds the distance each texel's factor was taken at, as occlusion_apply
- * reads them. False when the occlusion keeps none. */
-bool occlusion_result(State *state, ZrGpuTexture **factor, ZrGpuTexture **distance);
+ * takes it into account (the contact shadows and post-occlusion translucent draws): the factor at
+ * half size in red, green and blue, the half-size texture whose green holds the distance each
+ * texel's factor was taken at, and optionally the depth mapping (k, c) and half-size cell step d as
+ * occlusion_apply reads them. False (clearing outputs) when the occlusion keeps none. */
+bool occlusion_result(State *state, ZrGpuTexture **factor, ZrGpuTexture **distance, float *k = nullptr,
+                      float *c = nullptr, float *d = nullptr);
 void release_glow(ZrGpuDevice *gpu, State *state);
 
 /* The source of a program of picture.wgsl by its name: the part every program shares and the

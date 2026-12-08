@@ -340,6 +340,9 @@ void x2_menuUmnImageReset(void) {
     sequenceSlot = menuUmnImageBuffers;
     sequenceSlot += 7;
     for (i = 0; i < 8; i++) {
+        if (*sequenceSlot != 0) {
+            x2_picture_release(*sequenceSlot);
+        }
         *sequenceSlot = 0;
         sequenceSlot -= 1;
     }
@@ -361,6 +364,12 @@ void x2_menuUmnImageLoad(int count) {
 
     if (count > 0) {
         if (count < 9) {
+            for (remaining = 0; remaining < 8; remaining++) {
+                if (menuUmnImageBuffers[remaining] != 0) {
+                    x2_picture_release(menuUmnImageBuffers[remaining]);
+                    menuUmnImageBuffers[remaining] = 0;
+                }
+            }
             menuUmnImageSourceBuffer = x2_xglCdBufferReserve(0xE000);
             if (count > 0) {
                 remaining = count;
@@ -1275,6 +1284,7 @@ void x2_menuSceneLoadAssets(void) {
 }
 
 void x2_menuSceneUnloadAssets(void) {
+    x2_menuUmnImageReset();
     x2_xglCdBufferClear();
     x2_bgLayerResetState();
     x2_fontObjClearSlots();
@@ -4369,10 +4379,10 @@ static void menuConfigWrap(char *text, int width) {
                 p = space;
             } else {
                 /* A word longer than a line breaks before this character. */
-                memmove(p + 1, p, strlen(p) + 1);
-                if (strlen(text) >= MENU_CONFIG_HELP - 1) {
-                    text[MENU_CONFIG_HELP - 1] = 0;
+                if (strlen(text) >= MENU_CONFIG_HELP - 2) {
+                    break;
                 }
+                memmove(p + 1, p, strlen(p) + 1);
                 *p = '\n';
             }
             line = p + 1;
@@ -4395,7 +4405,7 @@ static void menuConfigHelpShow(void) {
     for (; *p != 0 && line < first + MENU_CONFIG_HELP_LINES; p++) {
         if (*p == '\n') {
             line++;
-            if (line > first && line < first + MENU_CONFIG_HELP_LINES) {
+            if (line > first && line < first + MENU_CONFIG_HELP_LINES && n < MENU_CONFIG_HELP - 1) {
                 out[n++] = '\n';
             }
             continue;
@@ -4504,11 +4514,15 @@ static void menuConfigTabRefresh(void) {
  * for another option. */
 static void menuConfigTabSync(void) {
     ZcfgOption *at = menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0;
+    ZcfgOption *now;
 
     menuConfigTabRefresh();
+    now = menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0;
+    if (now != at || menuConfigTabCount <= 0) {
+        menuConfigChoiceOpen = 0;
+    }
     /* The help is laid out again for another option, or when the picture's shape changed the bar's width. */
-    if ((menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0) != at ||
-        menuConfigHelpWiden != x2_frame_span_widening()) {
+    if (now != at || menuConfigHelpWiden != x2_frame_span_widening()) {
         menuConfigHelpSet();
     }
 }
@@ -5021,9 +5035,10 @@ void x2_menuConfigTitleRun(void) {
             x2_StepLoopDrawRun(menuConfigTitleDraw);
             continue;
         }
-        if ((x2_PadData[0].directionPressed & PAD_START) != 0 &&
-            (x2_PadData[0].held & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD) {
-            x2_gameWork.control |= 0x10000000;
+        if (((x2_PadData[0].directionPressed & PAD_START) != 0 &&
+             (x2_PadData[0].held & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD) ||
+            (x2_gameWork.control & CONTROL_SOFT_RESET) != 0) {
+            x2_gameWork.control |= CONTROL_SOFT_RESET;
             break;
         }
         if (menuConfigTitleDone) {

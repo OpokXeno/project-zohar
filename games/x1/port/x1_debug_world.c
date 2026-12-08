@@ -28,6 +28,7 @@
 #include "x1_debug_content.h"
 #include "x1_debug_actions.h"
 #include "x1_files.h"
+#include "x1_frame.h"
 #include "x1_freecam.h"
 #include "x1_overlay.h"
 #include "x1_script_debug.h"
@@ -204,13 +205,17 @@ static bool view_source(void *user, ZdbgWorldView *out) {
     }
     if (camera == 0)
         return false;
-    memcpy(out->m, &camera->viewMatrix[0][0], sizeof(out->m));
-    out->scale[0] = camera->screenScale.x;
-    out->scale[1] = camera->screenScale.y;
-    out->offset[0] = camera->screenOffset.x - (2048.0f - ZR_GAME_WIDTH / 2);
-    out->offset[1] = camera->screenOffset.y - (2048.0f - ZR_GAME_HEIGHT / 2);
-    out->width = ZR_GAME_WIDTH;
-    out->height = ZR_GAME_HEIGHT;
+    {
+        const int picture_width = x1_frame_picture_width();
+
+        memcpy(out->m, &camera->viewMatrix[0][0], sizeof(out->m));
+        out->scale[0] = camera->screenScale.x;
+        out->scale[1] = camera->screenScale.y;
+        out->offset[0] = camera->screenOffset.x - (2048.0f - (float)(picture_width / 2));
+        out->offset[1] = camera->screenOffset.y - (2048.0f - ZR_GAME_HEIGHT / 2);
+        out->width = (float)picture_width;
+        out->height = ZR_GAME_HEIGHT;
+    }
     return true;
 }
 

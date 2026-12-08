@@ -3,6 +3,7 @@
 #include "zohar/zlog.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -201,9 +202,15 @@ struct State {
     bool replaying = false;
     bool replay_info_valid = false;
     ZiReplayInfo replay_info = {};
+    /* Button symbols (zi_button_symbols): the setting, and whether auto follows the devices. */
+    int symbols_choice = ZI_SYMBOLS_AUTO;
+    bool symbols_follow = true;
 };
 
 State g;
+/* The answer of zi_button_symbols, worked out under the mutex whenever something it depends on
+ * changes, so that reading it takes no lock. */
+std::atomic<int> g_symbols{ZI_SYMBOLS_ORIGINAL};
 
 ZiPadState rest_state(bool connected) {
     ZiPadState s = {};
@@ -795,6 +802,30 @@ bool binding_valid(const ZiBinding &b, bool keyboard) {
     return source_valid(b.source, b.code, keyboard);
 }
 
+/* ---- Button symbols ---- */
+
+int symbols_of_family(int family) {
+    return family == ZI_FAMILY_XBOX || family == ZI_FAMILY_GENERIC ? ZI_SYMBOLS_XBOX : ZI_SYMBOLS_ORIGINAL;
+}
+
+/* Works out the answer of zi_button_symbols again. Called with the mutex held after every change
+ * that it depends on. */
+void symbols_update() {
+    int symbols = ZI_SYMBOLS_ORIGINAL;
+    if (g.symbols_choice != ZI_SYMBOLS_AUTO) {
+        symbols = g.symbols_choice;
+    } else if (!g.replaying && g.symbols_follow) {
+        /* The gamepad that drives pad 1 decides, whether or not the keyboard is used beside it. */
+        for (const Gamepad &pad : g.pads) {
+            if (pad.port == 0) {
+                symbols = symbols_of_family(pad.family);
+                break;
+            }
+        }
+    }
+    g_symbols.store(symbols, std::memory_order_relaxed);
+}
+
 } // namespace
 
 int zi_profile_defaults(bool keyboard, ZiBinding *out, int max, ZiTuning *tuning) {
@@ -895,6 +926,9 @@ void zi_shutdown(void) {
     g.replay.clear();
     g.replay_pos = 0;
     g.replaying = false;
+    g.symbols_choice = ZI_SYMBOLS_AUTO;
+    g.symbols_follow = true;
+    symbols_update();
 }
 
 void zi_handle_event(const ZpEvent *event) {
@@ -981,6 +1015,7 @@ void zi_handle_event(const ZpEvent *event) {
         break;
     default: break;
     }
+    symbols_update();
 }
 
 void zi_set_blocked(bool blocked) {
@@ -1009,6 +1044,7 @@ void zi_frame_advance(void) {
         }
         if (g.replay_pos + 34 > g.replay.size()) {
             g.replaying = false;
+            symbols_update();
             zlog_write(zlog_channel("input"), ZLOG_INFO, "the replay ended after %llu frames",
                        static_cast<unsigned long long>(g.frames));
         }
@@ -1228,6 +1264,22 @@ int zi_model_family(const char *model) {
     }
 }
 
+int zi_button_symbols(void) {
+    return g_symbols.load(std::memory_order_relaxed);
+}
+
+void zi_set_button_symbols(int choice) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.symbols_choice = choice == ZI_SYMBOLS_ORIGINAL || choice == ZI_SYMBOLS_XBOX ? choice : ZI_SYMBOLS_AUTO;
+    symbols_update();
+}
+
+void zi_set_symbols_follow_devices(bool follow) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.symbols_follow = follow;
+    symbols_update();
+}
+
 int zi_gamepad_list(ZiDeviceInfo *out, int max) {
     std::lock_guard<std::mutex> lock(g.mutex);
     for (int i = 0; out && i < max && i < static_cast<int>(g.pads.size()); i++) {
@@ -1243,6 +1295,7 @@ int zi_gamepad_list(ZiDeviceInfo *out, int max) {
 void zi_keyboard_set_port(int port) {
     std::lock_guard<std::mutex> lock(g.mutex);
     g.keyboard_port = port >= 0 && port < ZI_PORTS ? port : -1;
+    symbols_update();
 }
 
 int zi_keyboard_port(void) {
@@ -1260,6 +1313,7 @@ int zi_port_set_gamepad(int port, const char *rule) {
     for (Gamepad &pad : g.pads)
         pad.port = -1;
     place_unassigned();
+    symbols_update();
     return Z_OK;
 }
 
@@ -1381,6 +1435,7 @@ int zi_replay_start(const char *path) {
     g.replay.assign(data.begin() + static_cast<std::ptrdiff_t>(kHeaderSize), data.end());
     g.replay_pos = 0;
     g.replaying = g.replay.size() >= 34;
+    symbols_update();
     return Z_OK;
 }
 

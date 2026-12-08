@@ -30,7 +30,10 @@ enum {
     ZR_GPU_FORMAT_DEPTH24_STENCIL8 = 1,
     ZR_GPU_FORMAT_RG16F = 2,   /* two half floats */
     ZR_GPU_FORMAT_RGBA16F = 3, /* four half floats */
-    ZR_GPU_FORMAT_RG32UI = 4   /* two 32-bit unsigned integers */
+    ZR_GPU_FORMAT_RG32UI = 4,  /* two 32-bit unsigned integers */
+    ZR_GPU_FORMAT_RGB10A2 = 5, /* three 10-bit and one 2-bit unsigned normalised */
+    ZR_GPU_FORMAT_RG8 = 6,     /* two 8-bit unsigned normalised */
+    ZR_GPU_FORMAT_R16UI = 7    /* one 16-bit unsigned integer */
 };
 /* Bytes of one pixel of a format. */
 int zr_gpu_format_bytes(int format);
@@ -43,24 +46,28 @@ enum {
     /* RG16F: where the pixel's surface was in the frame before less where it is now, in target
      * pixels. 0 for no motion and where nothing told where the surface was. */
     ZR_GPU_OUTPUT_MOTION = 0,
-    /* RGBA16F: the surface's normal in the world in xyz, a unit vector facing out of the surface,
-     * and in w where it came from: 1 the normals of the surface's vertices, interpolated and
-     * brought to length 1, 0.5 the directions of a normal table its vertices name, 0.25 the plane
-     * of the triangle itself (from the world positions of the pixel's neighbours, facing the
-     * camera) where the vertices have none, 0 no surface data. */
+    /* RGB10A2: the surface's normal in the world mapped to 0..1 (n * 0.5 + 0.5) in xyz, a unit
+     * vector facing out of the surface, and in the 2-bit w where it came from: 1 (3/3) the normals
+     * of the surface's vertices, interpolated and brought to length 1, 2/3 the directions of a
+     * normal table its vertices name, 1/3 the plane of the triangle itself (from the world
+     * positions of the pixel's neighbours, facing the camera) where the vertices have none, 0 no
+     * surface data. */
     ZR_GPU_OUTPUT_NORMAL = 1,
     /* RGBA8: the surface's color before light: the texel through the draw's texture function with
      * the vertices' color before light in place of their lit color, red, green and blue on the
      * scale of the picture, alpha 1 where a surface wrote it and 0 where none did. */
     ZR_GPU_OUTPUT_BASE_COLOR = 2,
     ZR_GPU_OUTPUT_ID = 3, /* RG32UI: a 64-bit identity of the surface's object, low word first, 0 for none */
-    /* RGBA8: how much the surface mirrors the scene, in red: the share of its reflection strip that
+    /* RG8: how much the surface mirrors the scene, in red: the share of its reflection strip that
      * the original added over it (ZrGpuDrawParams.reflect / 255), 0 for a surface without one; in
      * green its class: 1 lit by the scene's lights, 0.5 its light painted (as the base color's alpha
      * tells them); 0 in both where no surface wrote it. Drawn only for the screen-space reflections
      * (zr_reflect.h). */
     ZR_GPU_OUTPUT_REFLECT = 4,
-    ZR_GPU_OUTPUT_KINDS = 5
+    /* R16UI: packed contact-shadow receiver data (kind in bits 0..1, object class in bits 2..3,
+     * shadow map caster owner in bits 4..15; 0 for non-receiver), written from ZrGpuDrawParams.contact. */
+    ZR_GPU_OUTPUT_CONTACT = 5,
+    ZR_GPU_OUTPUT_KINDS = 6
 };
 /* The ZR_GPU_FORMAT_ of an output kind. */
 int zr_gpu_output_format(int kind);
@@ -73,7 +80,8 @@ enum {
     ZR_GPU_USAGE_SAMPLED = 1 << 0,
     ZR_GPU_USAGE_TARGET = 1 << 1,
     ZR_GPU_USAGE_COPY_SOURCE = 1 << 2,
-    ZR_GPU_USAGE_COPY_DEST = 1 << 3
+    ZR_GPU_USAGE_COPY_DEST = 1 << 3,
+    ZR_GPU_USAGE_STORAGE = 1 << 4
 };
 
 /* Blend selectors, with the original's meaning: color = (A - B) * C + D. */
@@ -129,6 +137,10 @@ typedef struct ZrGpuPipelineDesc {
      * smooth gradient does not round into bands in the 8-bit target (video.dither). Not for the
      * debug views. */
     uint8_t dither;
+    /* 1: the fragment stage reads the frame's ambient occlusion (zr_gpu_set_occlusion) and
+     * multiplies the pixel's color before the blend by its factor at the pixel's depth, for
+     * translucent scene draws after the occlusion passes. Not for the debug views. */
+    uint8_t occlude;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -261,6 +273,9 @@ typedef struct ZrGpuDrawParams {
     uint8_t premultiply; /* ZR_PREMULTIPLY_: scale the source color by alpha / 128 or FIX / 128 */
     /* 1: the texture function and the premultiplication in whole levels rounded down (ZrState.integer_color) */
     uint8_t integer_color;
+    /* When any weight is non-zero on a textured draw, sampled RGB becomes
+     * min((R * w0 + G * w1 + B * w2) / 128, 255) on all three channels before the texture function. */
+    uint8_t luma_weights[3];
     uint8_t scissor_enable;
     int scissor_x, scissor_y, scissor_w, scissor_h;
     /* The texture is a target, which stores alpha with 1.0 for the original's 128 (an image
@@ -299,6 +314,8 @@ typedef struct ZrGpuDrawParams {
     /* For a draw that writes ZR_GPU_OUTPUT_REFLECT from its vertices: the share of the surface's
      * reflection strip, 255 for all of it, which the output holds. 0 for a surface without one. */
     uint8_t reflect;
+    /* For a draw that writes ZR_GPU_OUTPUT_CONTACT: packed 16-bit receiver word (kind | obj<<2 | owner<<4). */
+    uint16_t contact;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -347,7 +364,11 @@ enum {
      * vk = max(0, n . direction_more k), Kk = color_more k, and the light program is (U c + P) + V c.
      * D is U + V for the other programs. M takes no part in the light. The highlight program is the
      * routine of ZR_MATERIAL_PROGRAM_HIGHLIGHT: ((H (c S)) + P) + min(D c, 255). */
-    ZR_GPU_LIGHT_SIX_SPLIT = 1 << 6
+    ZR_GPU_LIGHT_SIX_SPLIT = 1 << 6,
+    /* The field program (ZR_LIGHT_PROGRAM_FIELD of zr_scene.h) in place of D: D = W + A with
+     * W = (w0 C0 + w1 C1) + w2 C2, no point lights, and M takes no part in the light. The light
+     * program is D c, the highlight program H (c S) + min(D c, 255). */
+    ZR_GPU_LIGHT_FIELD = 1 << 7
 };
 typedef struct ZrGpuLighting {
     float direction[3][4]; /* unit vectors from a surface toward each directional light */
@@ -715,7 +736,14 @@ bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p);
  * (ZR_GPU_IMAGE_). Each pass is timed as the kind given (ZR_GPU_TIMED_).
  * Null when the device cannot build the program, with a line in the log. */
 enum { ZR_GPU_IMAGE_INPUTS = 6, ZR_GPU_IMAGE_UNIFORM_BYTES = 256 };
-enum { ZR_GPU_IMAGE_FLOAT = 0, ZR_GPU_IMAGE_UNFILTERED = 1, ZR_GPU_IMAGE_DEPTH = 2, ZR_GPU_IMAGE_UINT = 3 };
+enum {
+    ZR_GPU_IMAGE_FLOAT = 0,
+    ZR_GPU_IMAGE_UNFILTERED = 1,
+    ZR_GPU_IMAGE_DEPTH = 2,
+    ZR_GPU_IMAGE_UINT = 3,
+    ZR_GPU_IMAGE_STORAGE_RGBA16F = 4,
+    ZR_GPU_IMAGE_SRGB = 5
+};
 enum { ZR_GPU_IMAGE_REPLACE = 0, ZR_GPU_IMAGE_ADD = 1, ZR_GPU_IMAGE_MULTIPLY = 2, ZR_GPU_IMAGE_SCREEN = 3 };
 typedef struct ZrGpuImageProgram ZrGpuImageProgram;
 ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *source, const char *entry, int format,
@@ -739,6 +767,17 @@ bool zr_gpu_image_pass(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *targe
  * within it. Nothing is recorded for an empty one. */
 bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *target, ZrGpuTexture *const *inputs,
                             const void *uniform, int bytes, const int rect[4]);
+
+/* Image compute passes: compute shaders over sampled and storage textures, sharing the image pass
+ * uniform block at group 0 binding 0 and linear clamp sampler at binding 1, with textures at
+ * bindings 2 on (each a ZR_GPU_IMAGE_ kind, including ZR_GPU_IMAGE_STORAGE_RGBA16F for write-only
+ * storage outputs). Consecutive dispatches share one compute pass encoder. */
+typedef struct ZrGpuImageCompute ZrGpuImageCompute;
+ZrGpuImageCompute *zr_gpu_image_compute_create(ZrGpuDevice *d, const char *source, const char *entry,
+                                               const int *textures, int texture_count, int timed_kind);
+void zr_gpu_image_compute_destroy(ZrGpuDevice *d, ZrGpuImageCompute *p);
+bool zr_gpu_image_compute_dispatch(ZrGpuDevice *d, ZrGpuImageCompute *p, ZrGpuTexture *const *textures,
+                                   const void *uniform, int bytes, uint32_t gx, uint32_t gy, uint32_t gz);
 
 /* Runs the recorded work. This and zr_gpu_present end a frame: they wait until the device
  * has finished the frame two frames back, so that queued work stays bounded. */
@@ -829,6 +868,9 @@ enum {
 };
 void zr_gpu_set_phase_timing(bool on);
 void zr_gpu_phase_ns(uint64_t out[ZR_GPU_PHASES]);
+/* Controls GPU pass timestamp queries: 0 disables pass timestamps (zero overhead during normal
+ * play); N > 0 samples 1 out of every N frames. Safe from any thread. */
+void zr_gpu_set_pass_timing(uint32_t every_n_frames);
 /* The time spent in the larger uploads (vertex, index and parameter streams, buffers and
  * textures, each write of at least ZR_GPU_TIMED_UPLOAD_BYTES), summed over every device since
  * the start. Running totals, read by differences. Safe from any thread. The time of a write is
@@ -1035,6 +1077,10 @@ void zr_gpu_shadow_tiles(ZrGpuDevice *d, ZrGpuShadowMap *map, int layers);
 /* The map and its parameters that the lit draws read from now on, through every flush, until the
  * next call, or null for none. */
 void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShadowReceive *receive);
+/* The ambient occlusion factor and half-size distance textures (zr_picture::occlusion_result) and
+ * depth mapping (k, c, half-size cell step) that draws with ZrGpuPipelineDesc.occlude read from
+ * now on, until the next call, or null for none. */
+void zr_gpu_set_occlusion(ZrGpuDevice *d, ZrGpuTexture *factor, ZrGpuTexture *distance, float k, float c, float cell);
 
 ZOHAR_EXTERN_C_END
 

@@ -3,6 +3,7 @@
 #include "main/xgl_cd_arena.h"
 #include "main/xgl_tick.h"
 #include "main/font_obj.h"
+#include "x2_symbols.h"
 #include "main/gr_screen.h"
 #include "main/cursor_buffer.h"
 #include "main/xgl_camera.h"
@@ -408,6 +409,8 @@ static ZrImage *fontObjGlyphImage(const struct FontGlyphDraw *glyph, int *width,
     image = zgs_texture_set_image(set, session->render, glyph->textureBase - region, glyph->textureBufferWidth,
                                   format, 1, glyph->clutBase - region, width, height);
     if (image != 0) {
+        x2_symbols_note(image, set, glyph->textureBase - region, glyph->textureBufferWidth, format, 1,
+                        glyph->clutBase - region);
         return image;
     }
     for (i = 0; i < reportedCount; i++) {

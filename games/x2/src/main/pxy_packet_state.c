@@ -47,6 +47,7 @@
 #include "main/gr_screen.h"
 #include "main/nml_model_set.h"
 #include "main/xenoActor.h"
+#include "main/ytachi_test.h"
 #include "main/xgl_2.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_light.h"
@@ -65,6 +66,7 @@
 #include "zohar/zdbg_freecam.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
+#include "x2_options.h"
 
 /* The reflection matrix and the words packed into its last column and row. */
 typedef union PxyBreakMatrix {
@@ -553,7 +555,13 @@ void x2_pxyUploadViewMatrices(void) {
         x2_xglMatrixMul(world.rows, packet->worldMatrix.rows, world.rows);
     }
     memset(&draw.lights, 0, sizeof(draw.lights));
-    draw.lights.program = ZR_LIGHT_PROGRAM_SIX_SPLIT;
+    /* The field models (mode 3) had the field program: the lights 0 to 2 and the ambient, without
+     * point lights. Its LIGHT routine fades the alpha by the plane with the length in place of the
+     * plane's z factor, which is kept (ZR_LIGHT_FIX_FADE_PLANE corrects it). The battle (mode 4)
+     * had the program of six lights without the point lights, the fade by the plane and the fade
+     * factor of the highlight strip. */
+    draw.lights.program = x2_xglPacketMode == 3 ? ZR_LIGHT_PROGRAM_FIELD : ZR_LIGHT_PROGRAM_SIX_SPLIT;
+    draw.lights.flags = x2_option(X2_OPTION_FIX_FIELD_FADE_PLANE) ? ZR_LIGHT_FIX_FADE_PLANE : 0u;
     light = packet->light;
     if (light != 0) {
         for (i = 0; i < 3; i++) {
@@ -825,7 +833,7 @@ static void material_key(u32 key[24], const PxyPassValues *pass) {
 
     memset(key, 0, 24 * sizeof(u32));
     memcpy(key, draw.test, sizeof(draw.test));
-    key[6] = (u32)draw.depth_mask[4] | (u32)draw.depth_mask[5] << 1 | (u32)pass->depth_masked << 2 |
+    key[6] = (u32)draw.depth_mask[4] | (u32)draw.depth_mask[5] << 1 | (u32)(x2_pxyDrawWork.unk28 & 1) << 2 |
              (u32)pass->alpha_correction << 3 | (u32)x2_pxyCurrentDrawPass << 4 | (u32)work_pass << 6 |
              (u32)draw.lit_only << 7 | (u32)second->alpha_test << 8 | (u32)second->alpha_method << 9 |
              (u32)second->dest_test << 12 | (u32)second->dest_mode << 13 | (u32)second->depth_test << 14 |
@@ -860,8 +868,7 @@ static int draw_fog(void) {
  * only, with the material's own blend register, and fog when the model has fog and the material
  * has no flag 0x400.
  */
-static void material_state(ZrState *state, const ZrModelMaterialInfo *info, const PxyPassValues *pass,
-                           const ZrState *base) {
+static void material_state(ZrState *state, const ZrModelMaterialInfo *info, const ZrState *base) {
     u32 flags = info->flags;
     int pick = (flags & 0x1000) ? 2 : 0;
     u32 test;
@@ -877,8 +884,10 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
         if (flags & 0x200)
             mask = 1;
     }
+    if (x2_pxyDrawWork.unk28 & 1)
+        mask = 0;
     x2_draw_test_word(state, test);
-    x2_draw_depth_write(state, !mask && !pass->depth_masked);
+    x2_draw_depth_write(state, !mask);
     if (draw.flag_bits & 0x10) {
         u32 blend = stencil_blend(info->blend);
 
@@ -969,6 +978,7 @@ static void emboss_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *in
     out->second_state.color_mask =
         (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                   ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    out->second_state.mask_write = ZR_MASK_KEEP;
     x2_draw_test(&out->second_state, second->alpha_test, second->alpha_method, second->alpha_reference,
                  second->alpha_fail, second->dest_test, second->dest_mode, second->depth_test, second->depth_method);
     x2_draw_depth_write(&out->second_state, 0);
@@ -990,6 +1000,8 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     memset(out, 0, sizeof(*out));
     out->program = ZR_MATERIAL_PROGRAM_LIGHT;
     out->second_scale[0] = out->second_scale[1] = 1.0f;
+    out->keep_beyond = (flags & 0x800) != 0 || work_pass ||
+                       ((draw.flag_bits & 0x10) != 0 && (stencil_blend(info->blend) & 0xCFu) == 0x48u);
     /* The vertex colour program's distance fade (material flag 0x4000): the alpha of a vertex past
      * the material's start distance from the camera fades over its range. */
     if (vertex_color && (flags & 0x4000) && info->fade_range != 0.0f) {
@@ -1044,7 +1056,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     case 5:
     case 6:
         out->program = ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP;
-        out->fade_specular = 1;
+        out->fade_specular = x2_xglPacketMode != 4;
         out->second_scale[0] = info->window[0];
         out->second_scale[1] = info->window[1];
         break;
@@ -1076,6 +1088,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     out->second_state.color_mask =
         (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                   ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    out->second_state.mask_write = ZR_MASK_KEEP;
     x2_draw_test(&out->second_state, second->alpha_test, second->alpha_method, second->alpha_reference,
                  second->alpha_fail, second->dest_test, second->dest_mode, second->depth_test, second->depth_method);
     x2_draw_depth_write(&out->second_state, 0);
@@ -1128,11 +1141,11 @@ static int material_tables(ZrModel *model, const ZrModelInfo *info, const PxyPas
             material.alpha_scale = keep;
             material.value1 *= keep;
         }
-        material_state(&materials.states[i], &material, pass, base);
+        material_state(&materials.states[i], &material, base);
         material_program(&materials.programs[i], &material, base, vertex_color);
         materials.flags[i] = material.flags;
         materials.opacity[i] = material.alpha_scale;
-        if (material.alpha_scale != 1.0f)
+        if (material.alpha_scale != 1.0f || material.alpha_scale != materials.file_opacity[i])
             materials.translucent = 1;
         for (k = 0; k < 4; k++) {
             materials.scroll_slot[i][k] = (u8)(material.scroll_slot[k] < 32 ? material.scroll_slot[k] : 0);
@@ -1157,7 +1170,7 @@ static int material_tables(ZrModel *model, const ZrModelInfo *info, const PxyPas
  * colour plus the point lights, which the black fog switch cleared as well. The break-up program's
  * routine had no such case.
  */
-static const ZrLightParams **material_lights(int black) {
+static const ZrLightParams **material_lights(int black, const ZrLightParams *base_lights, int vertex_color) {
     const ZrLightParams **lights;
     ZrLightParams *unlit = 0, *unlit_dark = 0, *dark = 0;
     uint32_t i;
@@ -1169,14 +1182,14 @@ static const ZrLightParams **material_lights(int black) {
     for (i = 0; i < materials.count; i++) {
         u32 flags = materials.flags[i];
         int cleared = black && !(flags & 0x400);
-        int unlit_kind = (flags & 1) && x2_xglPacketMode != 2;
+        int unlit_kind = !vertex_color && (flags & 1) && x2_xglPacketMode != 2;
         ZrLightParams **slot = unlit_kind ? (cleared ? &unlit_dark : &unlit) : &dark;
 
         lights[i] = 0;
         if (!unlit_kind && !cleared)
             continue;
         if (*slot == 0) {
-            ZrLightParams *made = x2_nml_frame_copy(&draw.lights, sizeof(draw.lights));
+            ZrLightParams *made = x2_nml_frame_copy(base_lights, sizeof(*base_lights));
 
             if (made == 0)
                 return 0;
@@ -1284,7 +1297,7 @@ static struct {
     int view;  /* the casters' view is open */
     int ready; /* the texture page holds the shadow of this pass */
     const PxyShadow *shadow;
-    u32 blend; /* the receivers' blend register */
+    u64 blend; /* the receivers' blend register */
 } shadow_pass;
 
 /* The shadow level of a model: 128 times the strength, the scale and the camera's fog value. */
@@ -1446,7 +1459,7 @@ void x2_pxySoftenShadow(u32 frameBase, PxyPacket *packet) {
     shadow_page_sprite(frame, -1, 0, 255, 0, 256, 256, 0, 0, 0, 0, 0x80000000u);
     x2_gsPageDone();
     shadow_pass.shadow = packet->shadow;
-    shadow_pass.blend = (u32)packet->shadow->alphaData;
+    shadow_pass.blend = packet->shadow->alphaData;
     shadow_pass.ready = 1;
 }
 
@@ -1468,7 +1481,7 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
     ZrProjectionParams projection;
     ZrDrawItem item;
     float *matrix;
-    u32 blend = shadow_pass.blend;
+    u64 blend = shadow_pass.blend;
     int slot;
 
     if (!shadow_pass.ready || shadow == 0)
@@ -1499,7 +1512,8 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
     item.state.anchor = ZR_ANCHOR_PICTURE;
     item.state.color_mask = (uint8_t)(((pass->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                       ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
-    item.state.mask_write = pass->alpha_correction ? ZR_MASK_SET : ZR_MASK_KEEP;
+    item.state.mask_write =
+        (pass->alpha_correction && (pass->write_mask & 0x80000000u) == 0) ? ZR_MASK_SET : ZR_MASK_KEEP;
     x2_draw_test(&item.state, pass->alpha_test, pass->alpha_method, pass->alpha_reference, pass->alpha_fail,
                  pass->dest_test, pass->dest_mode, pass->depth_test, pass->depth_method);
     x2_draw_depth_write(&item.state, !pass->depth_masked);
@@ -1536,6 +1550,26 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
      * shadow's centre, except in the vertex colour program with pxyFlags 0x20000. */
     if (!(draw.receiver_all && (packet->header->flags & 1)))
         item.facing_drop = x2_nml_frame_copy(draw.receiver_drop, sizeof(draw.receiver_drop));
+    /* Flag 0x200 (renderStatus & 0x4000): drop triangles outside the shadow clip planes. */
+    if (draw.flag_bits & 0x200) {
+        const PxyClipPlanes *planes = packet->planes != 0 ? packet->planes
+                                      : x2_pxyUploadedPacket != 0 ? x2_pxyUploadedPacket->planes
+                                                                  : 0;
+
+        if (planes != 0) {
+            float drop[8];
+
+            drop[0] = planes->plane[0].x;
+            drop[1] = planes->plane[0].y;
+            drop[2] = planes->plane[0].z;
+            drop[3] = planes->plane[0].w;
+            drop[4] = planes->plane[1].x;
+            drop[5] = planes->plane[1].y;
+            drop[6] = planes->plane[1].z;
+            drop[7] = planes->plane[1].w;
+            item.plane_drop = x2_nml_frame_copy(drop, sizeof(drop));
+        }
+    }
     zr_scene_draw(frame, &item, 1);
 }
 
@@ -1550,7 +1584,8 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
  * picture draws names its model as its object, so that a model casts nothing on itself.
  */
 #define CASTER_MARKS 64
-#define X2_SHADOW_SCALE 5.0f
+#define X2_SHADOW_SCALE 1.0f
+#define X2_SHADOW_SCALE_ES 5.0f
 static const PxyHeader *caster_marks[CASTER_MARKS];
 static int caster_mark_count;
 static int casters_on;
@@ -1567,7 +1602,15 @@ void x2_pxyMarkShadowCaster(const void *modelPack) {
         caster_marks[caster_mark_count++] = modelPack;
 }
 
-/* The model pack a model belongs to: one of the marked packs that holds its header, or the header. */
+/* The root submitted packet of the current batch (identical for the model, its sub-packs and
+ * attached children across both the shadow pass and the main pass). */
+static const PxyPacket *batch_root_packet(const PxyPacket *packet) {
+    if (x2_pxyDrawWork.batch != 0 && x2_pxyDrawWork.batch->packet != 0)
+        return x2_pxyDrawWork.batch->packet;
+    return packet;
+}
+
+/* The model pack a model belongs to: one of the marked packs that holds its header, or null. */
 static const void *packet_pack(const PxyPacket *packet) {
     const u8 *header = (const u8 *)packet->header;
     int i;
@@ -1582,7 +1625,15 @@ static const void *packet_pack(const PxyPacket *packet) {
 }
 
 static int packet_casts(const PxyPacket *packet) {
-    if (packet->header->flags & 1)
+    const PxyPacket *root = batch_root_packet(packet);
+
+    if ((packet->header->flags & 1) || (root->header->flags & 1))
+        return 0;
+    return packet->drawMode != 0 || root->drawMode != 0 || packet_pack(packet) != 0 || packet_pack(root) != 0;
+}
+
+int x2_pxyPacketIsShadowCaster(const PxyPacket *packet) {
+    if (packet == 0 || packet->header == 0 || (packet->header->flags & 1))
         return 0;
     return packet->drawMode != 0 || packet_pack(packet) != 0;
 }
@@ -1593,27 +1644,28 @@ extern int x2_XenoActorPoolCount;
 
 /* Whether a model is the model of an actor of the pool (a character, an enemy or a mech). */
 static int packet_is_actor(const PxyPacket *packet) {
+    const PxyPacket *root = batch_root_packet(packet);
     int i;
 
     for (i = 0; x2_XenoActorActiveTable != 0 && i < x2_XenoActorPoolCount; i++) {
         const XenoActor *actor = x2_XenoActorActiveTable[i];
 
-        if (actor != 0 && actor->rsrc[XAct_Rsrc_MDL] == (const void *)packet->header)
+        if (actor != 0 && (actor->rsrc[XAct_Rsrc_MDL] == (const void *)packet->header ||
+                           actor->rsrc[XAct_Rsrc_MDL] == (const void *)root->header))
             return 1;
     }
     return 0;
 }
 
-/* The object of a model's parts for the shadows: its pack (an actor) or its header, 0 for the map. */
+/* The object of a model's parts for the shadows: the batch's root instance packet so distinct
+ * instances sharing one model file get separate owners while sub-packs and attached children
+ * share their parent's owner, 0 for the map. */
 static uint32_t packet_owner(const PxyPacket *packet) {
-    const void *pack;
+    const PxyPacket *root = batch_root_packet(packet);
 
-    if (packet->header->flags & 1)
+    if ((packet->header->flags & 1) || (root->header->flags & 1))
         return 0;
-    pack = packet_pack(packet);
-    if (pack == 0)
-        pack = packet->header;
-    return (uint32_t)(((uintptr_t)pack >> 4) & 0x7FFFFFFFu) | 1u;
+    return (uint32_t)(((uintptr_t)root >> 4) & 0x7FFFFFFFu) | 1u;
 }
 
 /*
@@ -1629,15 +1681,21 @@ int x2_pxyShadowCastersBegin(const XglLightSet *light, int fieldRise) {
     ZrSceneLightSet set;
     ZrViewParams view;
     float direction[3];
+    float shadow_scale = X2_SHADOW_SCALE;
     uint32_t number;
     int i;
 
     casters_on = 0;
     if (frame == 0 || camera == 0 || light == 0 || !x2_frame_dynamic_shadows())
         return 0;
-    /* The characters stand some X2_SHADOW_SCALE times farther from the cameras than Episode I's, in
-     * the units of the game. */
-    zr_scene_set_shadow_scale(x2_frame_session()->render, X2_SHADOW_SCALE);
+    /* On foot 1 unit is 1 metre as in Episode I. E.S. battles and E.S. field maps scale the world
+     * by X2_SHADOW_SCALE_ES. */
+    if (x2_xglPacketMode4Flag ||
+        (x2_uwamonoCurrentIndex >= 0 && x2_uwamonoCurrentIndex < MAP_RECORD_COUNT &&
+         x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor != 0 &&
+         x2_uwamonoRecords[x2_uwamonoCurrentIndex].form > 1.0f))
+        shadow_scale = X2_SHADOW_SCALE_ES;
+    zr_scene_set_shadow_scale(x2_frame_session()->render, shadow_scale);
     memset(&set, 0, sizeof(set));
     for (i = 0; i < 3; i++) {
         memcpy(set.direction[i], light->directions[i], 3 * sizeof(float));
@@ -1648,14 +1706,18 @@ int x2_pxyShadowCastersBegin(const XglLightSet *light, int fieldRise) {
     set.ambient[2] = light->ambientColor.z;
     set.key_light = 0;
     number = zr_scene_add_light_set(frame, &set);
-    if (light->shadows[0].w == 0.0f) {
-        direction[0] = light->directions[0][0];
-        direction[1] = fieldRise ? light->directions[0][1] : 2.0f;
-        direction[2] = light->directions[0][2];
-    } else {
-        direction[0] = light->shadows[0].x;
-        direction[1] = light->shadows[0].y;
-        direction[2] = light->shadows[0].z;
+    {
+        float s0 = light->shadows[0].x * light->shadows[0].x + light->shadows[0].y * light->shadows[0].y +
+                   light->shadows[0].z * light->shadows[0].z;
+        if (light->shadows[0].w != 0.0f && s0 > 1e-6f) {
+            direction[0] = light->shadows[0].x;
+            direction[1] = light->shadows[0].y;
+            direction[2] = light->shadows[0].z;
+        } else {
+            direction[0] = light->directions[0][0];
+            direction[1] = fieldRise ? light->directions[0][1] : 2.0f;
+            direction[2] = light->directions[0][2];
+        }
     }
     memset(&view, 0, sizeof(view));
     x2_xglCameraViewParams(camera, 1u, &view);
@@ -1912,8 +1974,10 @@ void x2_pxyDrawSoftOutline(void) {
     /* The picture in the texture page, whose draws share the picture's mask, with its alpha made
      * from the mask: 0x80 on the batch's pixels, 0 elsewhere. */
     x2_gsPageCopy(X2_GS_PAGE_FRAME, X2_GS_PAGE_TEXTURE);
-    if (!x2_gsPageTarget(X2_GS_PAGE_TEXTURE))
+    if (!x2_gsPageTarget(X2_GS_PAGE_TEXTURE)) {
+        x2_gsPageDone();
         return;
+    }
     x2_gsPageState(&state, -1, 1, 0);
     state.color_mask = ZR_WRITE_A;
     state.mask_test = ZR_MASKTEST_WHERE_SET;
@@ -1922,8 +1986,10 @@ void x2_pxyDrawSoftOutline(void) {
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, 0, 0, 0);
     /* What the steps read: a copy of that page. */
     slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE);
-    if (slot < 0)
+    if (slot < 0) {
+        x2_gsPageDone();
         return;
+    }
     /* The picture with its alpha cleared. */
     x2_gsPageState(&state, slot, 1, 0);
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x00808080u);
@@ -1948,8 +2014,10 @@ void x2_pxyDrawSoftOutline(void) {
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x80808080u);
     /* The page back over the picture where it is marked and the picture's mask is clear, which
      * sets it. */
-    if (!x2_gsPageTarget(X2_GS_PAGE_FRAME) || (slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE)) < 0)
+    if (!x2_gsPageTarget(X2_GS_PAGE_FRAME) || (slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE)) < 0) {
+        x2_gsPageDone();
         return;
+    }
     x2_gsPageState(&state, slot, 1, 1);
     x2_draw_test(&state, 1, 5, 0x80, 0, 1, 0, 1, 1);
     state.mask_write = ZR_MASK_SET;
@@ -1995,7 +2063,7 @@ static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValu
     item.variant = ZR_VARIANT_LIGHT;
     item.role = ZR_ROLE_FAKE_SHADOW;
     item.pass = (uint16_t)x2_pxyCurrentDrawPass;
-    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_BACK : ZR_SIDES_FRONT;
+    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_FRONT : ZR_SIDES_BACK;
     x2_draw_state(&item.state);
     item.state.color_mask = (uint8_t)(((pass->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                       ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
@@ -2005,6 +2073,13 @@ static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValu
     item.state.blend = ZR_BLEND_NONE;
     item.flags |= ZR_ITEM_FLAT_COLOR | ZR_ITEM_NO_CONTACT_CAST;
     item.flat_color = 0x808080u | alpha << 24;
+    {
+        ZrLightParams lights;
+
+        memset(&lights, 0, sizeof(lights));
+        memcpy(lights.camera, draw.lights.camera, sizeof(lights.camera));
+        item.lights = x2_nml_frame_copy(&lights, sizeof(lights));
+    }
     item.part_matrix = matrix;
     item.world_matrix = world;
     item.bone_matrices = draw.bones;
@@ -2144,10 +2219,6 @@ void x2_pxyDrawPartData(void) {
     if (pass->target != x2_sRender.display_buffer_base &&
         !(work_pass && pass->target == x2_sRender.vram.work_buffer_base))
         return;
-    /* A pass that writes no colour at all draws nothing the picture shows, except the depth of
-     * style 2. */
-    if (pass->write_mask == 0xFFFFFFFFu && x2_pxyPartStyle != 2)
-        return;
     model = x2_model_twin(packet->header);
     if (model == 0)
         return;
@@ -2155,7 +2226,7 @@ void x2_pxyDrawPartData(void) {
     if ((u32)part->entryIndex >= info.block_count)
         return;
     if (casters_on) {
-        if (!packet_casts(packet))
+        if (!packet_casts(packet) || pass->write_mask == 0xFFFFFFFFu)
             return;
         frame = x2_frame_session() != 0 ? x2_frame_current() : 0;
     } else {
@@ -2179,14 +2250,19 @@ void x2_pxyDrawPartData(void) {
     item.key = ((uint64_t)(uintptr_t)packet->header << 16) ^ (uint64_t)(part - packet->parts);
     item.variant = vertex_color ? ZR_VARIANT_VERTEX_COLOR : ZR_VARIANT_LIGHT;
     item.pass = (uint16_t)x2_pxyCurrentDrawPass;
-    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_BACK : ZR_SIDES_FRONT;
+    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_FRONT : ZR_SIDES_BACK;
+    if (draw.flag_bits & 0x400)
+        item.flags |= ZR_ITEM_NORMALIZE;
+    if (pass->write_mask == 0xFFFFFFFFu)
+        item.role = ZR_ROLE_DEPTH_PREPASS;
 
     /* The state the materials start from: the picture's write masks of the pass, its alpha
      * correction and the camera's window. */
     x2_draw_state(&base);
     base.color_mask = (uint8_t)(((pass->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                 ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
-    base.mask_write = pass->alpha_correction ? ZR_MASK_SET : ZR_MASK_KEEP;
+    base.mask_write =
+        (pass->alpha_correction && (pass->write_mask & 0x80000000u) == 0) ? ZR_MASK_SET : ZR_MASK_KEEP;
     base.anchor = ZR_ANCHOR_PICTURE;
     if (x2_xglStudioSelectedCamera != 0) {
         const Vector4 *window = &x2_xglStudioSelectedCamera->screen.window;
@@ -2201,16 +2277,37 @@ void x2_pxyDrawPartData(void) {
     }
     item.state = base;
     x2_draw_test_word(&item.state, draw.test[0]);
-    x2_draw_depth_write(&item.state, !draw.depth_mask[4] && !pass->depth_masked);
+    x2_draw_depth_write(&item.state, !draw.depth_mask[4] || (x2_pxyDrawWork.unk28 & 1));
     item.state.blend = ZR_BLEND_NONE;
     item.state.fog = draw_fog();
-    if (material_tables(model, &info, pass, &base, vertex_color)) {
-        item.material_states = materials.states;
-        item.material_count = materials.count;
-        item.material_programs = materials.programs;
-        if (!vertex_color)
-            item.material_lights = material_lights(black);
-        item.material_scroll = material_scroll();
+    {
+        ZrLightParams part_lights;
+
+        if (vertex_color) {
+            memset(&part_lights, 0, sizeof(part_lights));
+            part_lights.program = ZR_LIGHT_PROGRAM_SIX_SPLIT;
+            part_lights.flags = draw.lights.flags;
+            memcpy(part_lights.camera, draw.lights.camera, sizeof(part_lights.camera));
+            /* The embossed routine of kind 4 moves its coordinates along light 0. */
+            memcpy(part_lights.direction[0], draw.lights.direction[0], sizeof(part_lights.direction[0]));
+            part_lights.point_count = draw.lights.point_count;
+            memcpy(part_lights.point_position, draw.lights.point_position, sizeof(part_lights.point_position));
+            memcpy(part_lights.point_color, draw.lights.point_color, sizeof(part_lights.point_color));
+        } else {
+            part_lights = draw.lights;
+            part_lights.program = x2_xglPacketMode == 3 ? ZR_LIGHT_PROGRAM_FIELD : ZR_LIGHT_PROGRAM_SIX_SPLIT;
+            if (x2_xglPacketMode == 3 || x2_xglPacketMode == 4)
+                part_lights.point_count = 0;
+        }
+        item.lights = x2_nml_frame_copy(&part_lights, sizeof(part_lights));
+        if (material_tables(model, &info, pass, &base, vertex_color)) {
+            item.material_states = materials.states;
+            item.material_count = materials.count;
+            item.material_programs = materials.programs;
+            if (!vertex_color || (black && part_lights.point_count > 0))
+                item.material_lights = material_lights(black, &part_lights, vertex_color);
+            item.material_scroll = material_scroll();
+        }
     }
 
     /* Fog: the colour register, and the value of the model's sphere (lit programs) or the model's
@@ -2248,24 +2345,13 @@ void x2_pxyDrawPartData(void) {
             if (item.material_multiply == 0 && black)
                 item.multiply_color[0] = item.multiply_color[1] = item.multiply_color[2] = 0.0f;
         }
-        /* The program takes no light: the camera alone, for the face test. */
-        {
-            ZrLightParams lights;
-
-            memset(&lights, 0, sizeof(lights));
-            memcpy(lights.camera, draw.lights.camera, sizeof(lights.camera));
-            /* The embossed routine of kind 4 moves its coordinates along light 0. */
-            memcpy(lights.direction[0], draw.lights.direction[0], sizeof(lights.direction[0]));
-            item.lights = x2_nml_frame_copy(&lights, sizeof(lights));
-        }
     } else {
-        item.lights = x2_nml_frame_copy(&draw.lights, sizeof(draw.lights));
         if (item.material_states != 0 && materials.translucent)
             item.material_multiply = material_multiply(item.multiply_color, vertex_color, black);
         /* Flag 0x200 of the lit programs: the vertex alpha faded in by the distance from the model's
          * first clip plane, over the depth and range of its first angle row (pxyUploadPacketState sent
          * the plane, the start, the length and its reciprocal). */
-        if ((draw.flag_bits & 0x200) && packet->planes != 0 && x2_xglPacketMode != 2) {
+        if ((draw.flag_bits & 0x200) && packet->planes != 0 && x2_xglPacketMode != 2 && x2_xglPacketMode != 4) {
             const PxyClipPlanes *planes = packet->planes;
             float fade[7];
 
@@ -2301,22 +2387,32 @@ void x2_pxyDrawPartData(void) {
         return;
     if (casters_on) {
         ZrCullBlock cull;
-        Vector4 centre;
 
-        /* The part's sphere in the world. */
-        centre.x = part->sphere.x;
-        centre.y = part->sphere.y;
-        centre.z = part->sphere.z;
-        centre.w = 1.0f;
-        x2_xglVectorMulMat(&centre, (float (*)[4])matrix, &centre);
-        cull.sphere[0] = centre.x;
-        cull.sphere[1] = centre.y;
-        cull.sphere[2] = centre.z;
-        cull.sphere[3] = part->sphere.w;
+        if (packet->header->nJointMatrix != 0 && packet->matrixTable != 0 && packet->center.w > 0.0f) {
+            /* Skinned models animate away from bind-pose part->sphere, so use the animated world sphere. */
+            cull.sphere[0] = packet->center.x;
+            cull.sphere[1] = packet->center.y;
+            cull.sphere[2] = packet->center.z;
+            cull.sphere[3] = packet->center.w;
+        } else {
+            Vector4 centre;
+            float scale = packet->modelScaleMax > 0.0f ? packet->modelScaleMax : 1.0f;
+
+            /* The part's sphere in the world. */
+            centre.x = part->sphere.x;
+            centre.y = part->sphere.y;
+            centre.z = part->sphere.z;
+            centre.w = 1.0f;
+            x2_xglVectorMulMat(&centre, (float (*)[4])matrix, &centre);
+            cull.sphere[0] = centre.x;
+            cull.sphere[1] = centre.y;
+            cull.sphere[2] = centre.z;
+            cull.sphere[3] = part->sphere.w * scale;
+        }
         cull.caller = 0;
         if (zr_scene_shadow_cull(frame, &cull))
             zr_scene_shadow_draw(frame, &item, cull.sphere);
-            return;
+        return;
     }
     zr_scene_draw(frame, &item, 1);
 }

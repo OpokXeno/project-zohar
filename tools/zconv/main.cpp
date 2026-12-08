@@ -4,6 +4,11 @@
 #include "x1_convert.h"
 #include "x2_convert.h"
 #include "x2_pxy.h"
+#include "x2_txy.h"
+#include "x2_effect_twin.h"
+#include "x3_convert.h"
+#include "x3_font_twin.h"
+#include "x3_xc.h"
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
 #include "x1_model_twin.h"
@@ -107,12 +112,13 @@ static int cmd_hash(const char *path, const char *file) {
 
 /* The games whose discs the tool converts, by their converters (zgame.h). */
 static const std::vector<const ZGameConverter *> &games() {
-    static const std::vector<const ZGameConverter *> list = {&x1_game_converter, &x2_game_converter};
+    static const std::vector<const ZGameConverter *> list = {&x1_game_converter, &x2_game_converter,
+                                                             &x3_game_converter};
     return list;
 }
-static const char *const kGameIds[] = {"x1", "x2"};
+static const char *const kGameIds[] = {"x1", "x2", "x3"};
 
-/* The game a disc belongs to: "x1", "x2" or null. */
+/* The game a disc belongs to: "x1", "x2", "x3" or null. */
 static const char *disc_game(ZdDisc *disc) {
     for (size_t i = 0; i < games().size(); i++) {
         ZGameDiscIdentity identity;
@@ -128,10 +134,12 @@ static int cmd_list(const char *path, bool totals_only) {
         return 1;
     int status = 0;
     const char *game = disc_game(disc);
-    bool second = game && !std::strcmp(game, "x2");
+    /* The later games name their files as changes of the name before, one story group per disc. */
+    bool second = game && (!std::strcmp(game, "x2") || !std::strcmp(game, "x3"));
     for (int group = 0; group < 3; group++) {
         zgc::ArchiveGroup archive;
-        int result = second ? x2::open_group(disc, group, archive)
+        int result = second ? (!std::strcmp(game, "x3") ? x3::open_group(disc, group, archive)
+                                                         : x2::open_group(disc, group, archive))
                             : archive.open(disc, group, zgc::ArchiveNames::Whole, "data\\");
         if (second && result == Z_ERROR_NOT_FOUND)
             continue; /* each disc of the game holds one of the two story groups */
@@ -215,6 +223,22 @@ static int cmd_identify(const char *path) {
         return 1;
     }
     std::printf("game:             %s\n", game);
+    if (!std::strcmp(game, "x3")) {
+        x3::DiscIdentity id;
+        int result = x3::identify(disc, id);
+        if (result == Z_OK) {
+            std::printf("boot file:        %s\n", id.boot_file.c_str());
+            std::printf("boot hash:        %s\n", x3::hash_text(id.boot_hash).c_str());
+            std::printf("directory 00:     %s (%zu files)\n", x3::hash_text(id.directory_hash[0]).c_str(), id.file_count[0]);
+            std::printf("directory %d0:     %s (%zu files)\n", id.story_group, x3::hash_text(id.directory_hash[1]).c_str(),
+                        id.file_count[1]);
+            print_release(id, std::string(x3::kProgram));
+        } else {
+            std::fprintf(stderr, "zconv: the disc could not be identified\n");
+        }
+        zd_close(disc);
+        return result == Z_OK && id.complete ? 0 : 1;
+    }
     if (!std::strcmp(game, "x2")) {
         x2::DiscIdentity id;
         int result = x2::identify(disc, id);
@@ -1011,6 +1035,221 @@ static int cmd_texturepng(int argc, char **argv) {
     return write_png(out_path, image.rgba, image.width, image.height, opaque) ? 0 : 1;
 }
 
+/* The render pack of a pack of Episode III: render.zpk from the common pack, render1.zpk or render2.zpk
+ * from the pack of a disc (x3_convert.h). */
+static int cmd_twins_x3(const char *pack_path, const char *output) {
+    x3::ConvertOptions options;
+    options.output_dir = output;
+    x3::RenderPackReport report;
+    const std::string name = std::string(pack_path).substr(std::string(pack_path).find_last_of("/\\") + 1);
+    const bool disc = name == x3::pack_name(1) || name == x3::pack_name(2);
+    int result = disc ? x3::build_disc_render_pack(pack_path, options, report)
+                      : x3::build_render_pack(pack_path, options, report);
+    for (const std::string &note : report.notes)
+        std::fprintf(stderr, "zconv: no twin: %s\n", note.c_str());
+    if (result != Z_OK) {
+        std::fprintf(stderr, "zconv: %s\n", report.error.c_str());
+        return 1;
+    }
+    auto n = [](uint64_t v) { return static_cast<unsigned long long>(v); };
+    std::printf("%s: %llu twins written, %llu paths, %llu files not in the pack, %llu files, sets or models "
+                "without a twin\n",
+                report.pack_path.c_str(), n(report.twins_written), n(report.paths_written), n(report.sources_missing),
+                n(report.failed));
+    std::printf("fonts: %llu. Picture sheets: %llu files, %llu twins\n", n(report.fonts), n(report.sheet_files),
+                n(report.sheet_twins));
+    std::printf("texture sets: %llu loose files, %llu containers, %llu containers inside other files, %llu found "
+                "at multiples of 16 bytes; %llu sets read, %llu set twins with %llu images, %llu of them with %llu "
+                "smaller levels; %llu mipmapped materials asking other levels than one before them\n",
+                n(report.texture_files), n(report.texture_containers), n(report.texture_embedded),
+                n(report.scanned_texture_files), n(report.texture_sets_read), n(report.texture_sets),
+                n(report.texture_images), n(report.texture_mipmapped), n(report.texture_levels),
+                n(report.mipmap_conflicts));
+    const x3::PxyForms &f = report.forms;
+    std::printf("models: %llu loose files, %llu container sections, %llu event packs, %llu found at multiples of 16 "
+                "bytes; %llu read, %llu twins (%.1f MiB), %llu without a twin (%llu for their vertex-format word)\n",
+                n(report.model_files), n(report.model_containers), n(report.event_packs), n(report.scanned_models),
+                n(report.models_read), n(report.model_twins), static_cast<double>(report.model_bytes) / 1048576.0,
+                n(report.model_failed), n(report.model_unknown_format));
+    std::printf("model forms: %llu models (%llu map models, %llu second models, %llu without water), %llu "
+                "materials, %llu with a texture animation; %llu batches: %llu float with normals, %llu fixed point, "
+                "%llu without normals (%llu in map models, %llu in lit models)\n",
+                n(f.models), n(f.map_models), n(f.second_models), n(f.no_water), n(f.materials), n(f.frame_materials),
+                n(f.batches), n(f.float_batches), n(f.fixed_point_batches), n(f.no_normal_batches),
+                n(f.no_normal_map_batches), n(f.no_normal_lit_batches));
+    for (const auto &v : f.vertex_format)
+        std::printf("  vertex-format word 0x%x: %llu materials\n", v.first, n(v.second));
+    std::printf("effect files: %llu files and %llu sections of motion containers (%llu empty), %llu twins with %llu "
+                "pictures, %.1f MiB (%llu images, %llu palettes; pictures of images by script pairs %llu, by names "
+                "%llu, guessed %llu; %llu without a picture, %llu common pairs refused, %llu out of reach)\n",
+                n(report.effect_files), n(report.effect_sections), n(report.effect_empty), n(report.effect_twins),
+                n(report.effect_pictures), static_cast<double>(report.effect_bytes) / 1048576.0,
+                n(report.effect_images), n(report.effect_palettes), n(report.effect_images_from_scripts),
+                n(report.effect_images_from_names), n(report.effect_images_guessed), n(report.effect_images_failed),
+                n(report.effect_pairs_refused), n(report.effect_unreachable));
+    return 0;
+}
+
+/* Every Xc container of the packs of Episode III unpacked and checked: the files that start with
+ * one, and the containers inside other files at a multiple of 16 bytes. */
+static int cmd_xc(int argc, char **argv) {
+    struct Count {
+        uint64_t files = 0, stored = 0, unpacked = 0;
+    };
+    std::map<std::string, Count> by_version, by_kind, embedded, types, inside_events, episode2_readers;
+    uint64_t failed = 0, scanned = 0;
+    std::vector<uint8_t> data, out;
+    auto extension = [](const std::string &path) {
+        size_t dot = path.rfind('.');
+        std::string e = dot == std::string::npos ? std::string("(none)") : path.substr(dot);
+        for (char &c : e)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return e;
+    };
+    auto version_name = [](uint16_t v) {
+        char text[16];
+        std::snprintf(text, sizeof(text), "0x%04x", v);
+        return std::string(text);
+    };
+    for (int a = 2; a < argc; a++) {
+        int error = 0;
+        ZpkPack *pack = zpk_open(argv[a], &error);
+        if (!pack) {
+            std::fprintf(stderr, "zconv: cannot open the pack '%s' (%d)\n", argv[a], error);
+            return 1;
+        }
+        for (uint64_t index = 0; index < zpk_entry_count(pack); index++) {
+            ZpkEntryInfo info;
+            if (zpk_entry_info(pack, index, &info) != Z_OK || info.key[0] == '.')
+                continue;
+            const std::string path = info.key, ext = extension(path);
+            Count &type = types[ext];
+            type.files++;
+            type.stored += info.size;
+            /* Which of Episode II's readers read the files of the same kind. */
+            if (ext == ".esd" || ext == ".esp" || ext == ".pxy") {
+                data.resize(static_cast<size_t>(info.size));
+                if (zpk_read(pack, index, 0, data.data(), data.size()) == Z_OK) {
+                    bool read = false;
+                    if (ext == ".pxy") {
+                        x2::PxyFile model;
+                        read = model.parse(data.data(), data.size());
+                    } else {
+                        read = x2::is_effect_file(data.data(), data.size());
+                    }
+                    Count &c = episode2_readers[ext + (read ? " read" : " not read")];
+                    c.files++;
+                    c.stored += data.size();
+                }
+            }
+            /* Streams hold no container. */
+            if (ext == ".sfd" || ext == ".adx" || ext == ".jpg" || ext == ".png" || ext == ".bmp")
+                continue;
+            data.resize(static_cast<size_t>(info.size));
+            if (zpk_read(pack, index, 0, data.data(), data.size()) != Z_OK) {
+                std::fprintf(stderr, "zconv: cannot read '%s'\n", path.c_str());
+                failed++;
+                continue;
+            }
+            scanned++;
+            std::string why;
+            x3::XcHeader header;
+            if (x3::is_xc(data.data(), data.size())) {
+                bool ok = x3::xc_unpack(data.data(), data.size(), out, why, &header);
+                if (ok && header.header_size + header.stored_size != data.size())
+                    ok = false, why = "the header and the stored size are not the length of the file";
+                std::vector<x3::XcSection> sections;
+                if (ok && !x3::xc_sections(header, out.data(), out.size(), sections, why))
+                    ok = false;
+                if (!ok) {
+                    std::printf("%s: %s\n", path.c_str(), why.c_str());
+                    failed++;
+                    continue;
+                }
+                /* The models and texture sets inside the unpacked event packs, at multiples of 16 bytes. */
+                if (header.version == x3::kXcLz16) {
+                    for (size_t at = 0; at + 0x90 <= out.size(); at += 16) {
+                        size_t length = 0;
+                        if (x2::is_txy(out.data() + at, out.size() - at, length)) {
+                            inside_events["texture sets (txy)"].files++;
+                            inside_events["texture sets (txy)"].stored += length;
+                        } else if (!std::memcmp(out.data() + at, "pxy", 4)) {
+                            inside_events["models (pxy)"].files++;
+                        }
+                    }
+                }
+                for (Count *c : {&by_version[version_name(header.version)],
+                                 &by_kind[ext + " " + version_name(header.version)]}) {
+                    c->files++;
+                    c->stored += data.size();
+                    c->unpacked += out.size();
+                }
+                continue;
+            }
+            for (size_t at = 16; at + x3::kXcShortHeaderSize <= data.size(); at += 16) {
+                if (data[at] != 'X' || data[at + 1] != 'c')
+                    continue;
+                const size_t length = x3::xc_length(data.data() + at, data.size() - at);
+                if (length == 0 || !x3::xc_unpack(data.data() + at, length, out, why, &header))
+                    continue;
+                Count &c = embedded[path + " " + version_name(header.version)];
+                c.files++;
+                c.stored += length;
+                c.unpacked += out.size();
+                at += ((length + 15) & ~static_cast<size_t>(15)) - 16;
+            }
+        }
+        zpk_close(pack);
+    }
+    auto print = [](const char *title, const std::map<std::string, Count> &counts) {
+        std::printf("%s\n", title);
+        for (const auto &c : counts)
+            std::printf("  %-28s %6llu files %13llu bytes stored %13llu unpacked\n", c.first.c_str(),
+                        static_cast<unsigned long long>(c.second.files), static_cast<unsigned long long>(c.second.stored),
+                        static_cast<unsigned long long>(c.second.unpacked));
+    };
+    print("by version:", by_version);
+    print("by extension and version:", by_kind);
+    print("inside other files:", embedded);
+    print("inside the unpacked event packs (count, bytes):", inside_events);
+    print("every entry by extension (count, bytes):", types);
+    print("Episode II's readers on the files of the same kind (count, bytes):", episode2_readers);
+    std::printf("%llu files read, %llu failed\n", static_cast<unsigned long long>(scanned),
+                static_cast<unsigned long long>(failed));
+    return failed ? 1 : 0;
+}
+
+/* The four sheets of a font twin of Episode III as one picture, two sheets in a row. */
+static int cmd_x3font(const char *pack_path, const char *key, const char *out_path) {
+    std::vector<uint8_t> file, twin;
+    if (!load_entry(pack_path, key, file))
+        return 1;
+    std::string error;
+    zgc::FontTwinView view;
+    if (!x3::build_font_twin(file.data(), file.size(), twin, error) ||
+        !zgc::parse_font_twin(twin.data(), twin.size(), view, error)) {
+        std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
+        return 1;
+    }
+    const uint32_t columns = 2, rows = (view.sheet_count + 1) / 2;
+    const uint32_t width = view.sheet_width * columns, height = view.sheet_height * rows;
+    std::vector<uint8_t> picture(static_cast<size_t>(width) * height, 0);
+    for (uint32_t s = 0; s < view.sheet_count; s++)
+        for (uint32_t y = 0; y < view.sheet_height; y++)
+            std::memcpy(&picture[static_cast<size_t>(s / columns * view.sheet_height + y) * width +
+                                 s % columns * view.sheet_width],
+                        view.sheet(s) + static_cast<size_t>(y) * view.sheet_width, view.sheet_width);
+    if (!stbi_write_png(out_path, static_cast<int>(width), static_cast<int>(height), 1, picture.data(),
+                        static_cast<int>(width))) {
+        std::fprintf(stderr, "zconv: cannot write '%s'\n", out_path);
+        return 1;
+    }
+    std::printf("%s: %u sheets, %u width pairs, proportional from cell %u, marks from cell %u, %zu bytes\n", key,
+                view.sheet_count, view.width_entries, view.first_proportional_cell, view.first_small_cell,
+                twin.size());
+    return 0;
+}
+
 static int usage() {
     std::fprintf(stderr,
                  "usage:\n"
@@ -1042,8 +1281,11 @@ static int usage() {
                  "        an image and a palette), a model path with #set for an embedded set, or 32 digits\n"
                  "  zconv modeltex <pack> <model key> <out-folder> [--opaque]\n"
                  "                               write the image of every material of a model as a picture\n"
-                 "  zconv twins <main.zpk> <folder> [--game x1|x2] [--verbose] [--threads <n>]\n"
-                 "                               rebuild the render pack from a main pack\n"
+                 "  zconv twins <main.zpk> <folder> [--game x1|x2|x3] [--verbose] [--threads <n>]\n"
+                 "                               rebuild the render pack from a main pack (for x3 also\n"
+                 "                               from disc1.zpk or disc2.zpk: render1.zpk, render2.zpk)\n"
+                 "  zconv xc <pack>...           unpack and check every Xc container of Episode III's packs\n"
+                 "  zconv x3font <pack> <key> <out.png>  write the sheets of an Episode III font twin\n"
                  "%s%s",
                  zconv_glyphs_usage, zconv_saves_usage);
     return 2;
@@ -1081,6 +1323,10 @@ int main(int argc, char **argv) {
         return cmd_fonttwin(argv[2], argv[3], argv[4]);
     if (argc >= 5 && !std::strcmp(argv[1], "fontpng"))
         return cmd_fontpng(argc, argv);
+    if (argc >= 3 && !std::strcmp(argv[1], "xc"))
+        return cmd_xc(argc, argv);
+    if (argc >= 5 && !std::strcmp(argv[1], "x3font"))
+        return cmd_x3font(argv[2], argv[3], argv[4]);
     if (argc >= 3 && !std::strcmp(argv[1], "pxycensus"))
         return cmd_pxycensus(argv[2], argc >= 4 ? argv[3] : nullptr);
     if (argc >= 5 && !std::strcmp(argv[1], "entry")) {
@@ -1104,7 +1350,7 @@ int main(int argc, char **argv) {
     if (argc >= 5 && !std::strcmp(argv[1], "modeltex"))
         return cmd_modeltex(argc, argv);
     if (argc >= 4 && !std::strcmp(argv[1], "twins")) {
-        bool verbose = false, second_game = false;
+        bool verbose = false, second_game = false, third_game = false;
         unsigned threads = 0;
         for (int i = 4; i < argc; i++) {
             if (!std::strcmp(argv[i], "--verbose"))
@@ -1113,6 +1359,8 @@ int main(int argc, char **argv) {
                 i++;
             else if (!std::strcmp(argv[i], "--game") && i + 1 < argc && !std::strcmp(argv[i + 1], "x2"))
                 second_game = true, i++;
+            else if (!std::strcmp(argv[i], "--game") && i + 1 < argc && !std::strcmp(argv[i + 1], "x3"))
+                third_game = true, i++;
             else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc)
                 threads = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
             else
@@ -1120,6 +1368,8 @@ int main(int argc, char **argv) {
         }
         if (second_game)
             return cmd_twins_x2(argv[2], argv[3]);
+        if (third_game)
+            return cmd_twins_x3(argv[2], argv[3]);
         return cmd_twins(argv[2], argv[3], verbose, threads);
     }
     return usage();

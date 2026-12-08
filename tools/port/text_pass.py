@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Moves the visible text of the ported game files into the text tables.
 
-  text_pass.py [--game x1|x2] report        classifies every string literal and prints the summary
-  text_pass.py [--game x1|x2] apply         rewrites the files and writes the text tables and identifiers
-  text_pass.py [--game x1|x2] list [class]  prints every literal with its place, class and reason
+  text_pass.py [--game x1|x2|x3] report        classifies every string literal and prints the summary
+  text_pass.py [--game x1|x2|x3] apply         rewrites the files and writes the text tables and identifiers
+  text_pass.py [--game x1|x2|x3] list [class]  prints every literal with its place, class and reason
 
 The pass works on one game (x1 unless --game says another; the examples below are Episode I's,
 and the other games have the same names with their own prefix). It reads the files listed in
@@ -59,6 +59,7 @@ CLASSES = ("text", "debug", "ident")
 GAMES = {
     "x1": {"units": ("main", "ov01", "ov02", "ov10", "ov11", "ov12", "ssd"), "title": "Episode I"},
     "x2": {"units": ("main", "ov01", "ov02"), "title": "Episode II"},
+    "x3": {"units": ("main", "ov01", "ov02", "ov04"), "title": "Episode III"},
 }
 
 
@@ -633,6 +634,7 @@ class Rules:
         self.macro = []     # (file glob, macro glob, class)
         self.where = []     # (where glob, class)
         self.content = []   # (sink function glob, regex, class): for sinks that take any string
+        self.file = []      # (file glob, class): what no other rule decides in a file
         self.string = {}    # (file, function, text literal) -> class
         self.used = collections.Counter()
         self.lines = set()
@@ -669,6 +671,8 @@ class Rules:
                     self.macro.append((file_glob or "*", name, cls, number))
                 elif kind == "where":
                     self.where.append((" ".join(fields[:-1]), cls, number))
+                elif kind == "file":
+                    self.file.append((fields[0], cls, number))
                 elif kind == "content":
                     m = re.match(r"(\S+)\s+/(.*)/\s+(\w+)$", rest)
                     if not m:
@@ -718,6 +722,13 @@ class Rules:
             if fnmatch.fnmatchcase(where, glob):
                 self.used[number] += 1
                 return cls, f"place {glob} (rule line {number})"
+        return None, None
+
+    def classify_file(self, rel):
+        for glob, cls, number in self.file:
+            if any(fnmatch.fnmatchcase(rel, g) for g in glob.split("|")):
+                self.used[number] += 1
+                return cls, f"file {glob} (rule line {number})"
         return None, None
 
     def override(self, lit):
@@ -1355,6 +1366,8 @@ class Tree:
                     cls, why = "ident", "used as a name"
                 else:
                     cls, why = "debug", "used in diagnostics"
+            if not cls:
+                cls, why = self.rules.classify_file(named.rel)
             named.cls, named.reason = cls, why
         self.literals = []
         for rel in self.files:
@@ -1369,6 +1382,8 @@ class Tree:
                     cls, why = self.rules.override(lit)
                     if not cls:
                         cls, why = self.classify_place(lit, lit.data)
+                    if not cls:
+                        cls, why = self.rules.classify_file(lit.rel)
                     lit.cls, lit.reason = cls, why
                 if lit.cls == "text" and lit.mixed:
                     lit.cls, lit.reason = None, "text joined with a macro"
@@ -1816,7 +1831,8 @@ class Planner:
                     end += 1
                 self.edits[rel].add(t.start, end, "")
             if not stars and drop:
-                name = next(t.text for t in reversed(head) if t.kind == "ident")
+                bracket = next((k for k, t in enumerate(head) if t.text == "["), len(head))
+                name = next(t.text for t in reversed(head[:bracket]) if t.kind == "ident")
                 self.unconst_declarations(name, rel)
 
     def finish_file(self, rel):
@@ -1881,18 +1897,20 @@ def write_ids(tables):
              " * from the tables: do not edit. An identifier names an entry of the table of its unit. */",
              f"#ifndef {GU}_TEXT_IDS_H", f"#define {GU}_TEXT_IDS_H", "", f"typedef enum {GU}TextId {{"]
     keys = []
-    for unit in UNITS:
+    # A unit that holds no text has no table, and the program does not look for one.
+    units = [unit for unit in UNITS if tables[unit].entries]
+    for unit in units:
         for key in sorted(tables[unit].entries):
             lines.append(f"    {enum_name(unit, key)},")
             keys.append((unit, key, tables[unit].data(key)))
     lines += [f"    {GU}_TEXT_COUNT", f"}} {GU}TextId;", "", f"#ifdef {GU}_TEXT_KEYS",
               f"/* For each identifier: its unit (an index into {G}_text_units), the FNV-1a hash of",
               " * \"<unit>.<key>\" and the conversions of the string when it is a format. */",
-              f"static const char *const {G}_text_units[] = {{" + ", ".join(f'"{u}"' for u in UNITS) + "};",
+              f"static const char *const {G}_text_units[] = {{" + ", ".join(f'"{u}"' for u in units) + "};",
               f"static const {GU}TextKey {G}_text_keys[{GU}_TEXT_COUNT] = {{"]
     for unit, key, data in keys:
         spec = conversions(data)
-        lines.append(f"    {{{UNITS.index(unit)}, 0x{fnv1a64(f'{unit}.{key}'.encode()):016x}ull, \"{spec}\"}},")
+        lines.append(f"    {{{units.index(unit)}, 0x{fnv1a64(f'{unit}.{key}'.encode()):016x}ull, \"{spec}\"}},")
     lines += ["};", "#endif", "", "#endif", ""]
     return "\n".join(lines)
 

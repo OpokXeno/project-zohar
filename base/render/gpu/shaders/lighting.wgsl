@@ -44,10 +44,9 @@ struct ShadowReceive {
 // owner of the casters.
 @group(2) @binding(5) var shadow_tiles: texture_2d_array<f32>;
 @group(2) @binding(6) var shadow_tile_owners: texture_2d_array<u32>;
+@group(2) @binding(7) var shadow_compare: sampler_comparison;
 
-// The texels of a tile of a layer along a side, and the owner of casters of several objects, as
-// shadow_tiles.wgsl makes them.
-const SHADOW_TILE: u32 = 8u;
+// The owner of casters of several objects, as shadow_tiles.wgsl makes it.
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 // The objects whose ground the parameters hold (ZR_GPU_SHADOW_FLOORS of zr_gpu.h).
 const SHADOW_FLOORS: u32 = 256u;
@@ -65,9 +64,11 @@ const LIGHT_FRONT: u32 = 8u;
 const LIGHT_SHADOW: u32 = 16u;
 const LIGHT_SHADOW_SHARE: u32 = 32u;
 const LIGHT_SIX_SPLIT: u32 = 64u;
+const LIGHT_FIELD: u32 = 128u;
 // The weights of the filter's rows and columns of samples, at -1.5, -0.5, 0.5 and 1.5 spacings from
 // the point: a Gaussian of a deviation of one spacing.
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
+const SHADOW_WEIGHT_TOTAL: f32 = 7.485696; // (0.368 + 1.0 + 1.0 + 0.368)^2
 
 // The pixel's normal: the interpolated normal of its vertices brought to length 1, or none.
 fn lit_normal(in: VertexOutputs) -> vec3f {
@@ -86,7 +87,7 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
 // of the tiles around it, when those texels, with one more on each side, lie there. When they do
 // not, x and z are false and y is true for an owner.
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = SHADOW_TILE;
+    let tile = u32(size) / max(textureDimensions(shadow_tiles).x, 1u);
     let centre = uv * size - vec2f(0.5);
     let reach = vec2f(1.5 * spacing);
     let last = vec2f(size - 1.0);
@@ -96,7 +97,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
         return vec3<bool>(false, true, false);
     }
-    let depths = textureLoad(shadow_tiles, middle, layer, 0).rg;
+    let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
         return vec3<bool>(true, false, false);
     }
@@ -105,11 +106,22 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
-    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep): the
-    // filter reads their owners. One object's ground settles it here.
+    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
+    // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
+    // scenery pixels above every caster's floor fade still take the fast hardware-compare and
+    // full-shadow early-out paths instead of reading shadow_owner per texel.
     if (casters == SHADOW_MIXED) {
-        whole = false;
-        read = true;
+        if (depths.w > -1e20) {
+            let keep_worst = shadow_floor_keep_ground(depths.w, height);
+            let keep_best = select(1.0, shadow_floor_keep_ground(depths.z, height),
+                                   depths.z > -1e20 && depths.z < 1e20);
+            if (keep_best <= 0.0) {
+                lit = true;
+            } else if (keep_worst < 1.0) {
+                whole = false;
+                read = true;
+            }
+        }
     } else if (casters != 0u) {
         let keep = shadow_floor_keep(casters, height);
         if (keep <= 0.0) {
@@ -122,6 +134,11 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     return vec3<bool>(lit, read, whole);
 }
 
+fn shadow_floor_keep_ground(ground: f32, height: f32) -> f32 {
+    let below = (ground - height) * shadow.params.w;
+    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+}
+
 // How much of the shadow of a caster of the object owner a receiver at height keeps: all of it down to
 // fade.z below the object's ground (ZrGpuShadowReceive.floors of zr_gpu.h), none from fade.w lower
 // still. The original's shadows lie on the ground their object stands on, never on a floor below it.
@@ -130,8 +147,7 @@ fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
         return 1.0;
     }
     let ground = shadow.floors[(owner - 1u) / 4u][(owner - 1u) % 4u];
-    let below = (ground - height) * shadow.params.w;
-    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+    return shadow_floor_keep_ground(ground, height);
 }
 
 // The share of the shadow at the point p of a surface facing n, from 0 (lit) to 1: the
@@ -147,9 +163,15 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
     if (away <= 0.0) {
         return 0.0;
     }
+    let ndotl = dot(n, shadow.direction.xyz);
+    let lit_side = smoothstep(0.0, 0.15, ndotl);
+    if (lit_side <= 0.0) {
+        return 0.0;
+    }
+    let weight_scale = away * lit_side;
     let count = min(u32(shadow.params.y), 4u);
     let size = shadow.params.z;
-    let facing = clamp(dot(n, shadow.direction.xyz), 0.0, 1.0);
+    let facing = clamp(ndotl, 0.0, 1.0);
     let turned = sqrt(max(1.0 - facing * facing, 0.0));
     for (var k = 0u; k < count; k = k + 1u) {
         let texel = shadow.texel[k];
@@ -168,34 +190,50 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         }
         // Every texel of the samples below shadows the point: it lies in the shadow.
         if (tiles.z) {
-            return away;
+            return weight_scale;
         }
         var cover = 0.0;
-        var total = 0.0;
+        let inv_size = 1.0 / size;
+        if (!tiles.y) {
+            let step = texel.w * inv_size;
+            for (var j = 0; j < 4; j = j + 1) {
+                let wy = SHADOW_WEIGHTS[j];
+                let oy = (f32(j) - 1.5) * step;
+                for (var i = 0; i < 4; i = i + 1) {
+                    let sample_uv = uv + vec2f((f32(i) - 1.5) * step, oy);
+                    cover = cover + (SHADOW_WEIGHTS[i] * wy) *
+                            textureSampleCompareLevel(shadow_map, shadow_compare, sample_uv, k, depth);
+                }
+            }
+            return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
+        }
+        let base_at = uv * size - vec2f(0.5);
         for (var j = 0; j < 4; j = j + 1) {
+            let wy = SHADOW_WEIGHTS[j];
+            let oy = (f32(j) - 1.5) * texel.w;
             for (var i = 0; i < 4; i = i + 1) {
-                let weight = SHADOW_WEIGHTS[i] * SHADOW_WEIGHTS[j];
-                total = total + weight;
-                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(1.5)) * texel.w;
+                let at = base_at + vec2f((f32(i) - 1.5) * texel.w, oy);
                 let corner = floor(at);
-                let f = at - corner;
                 // The 2 x 2 texels from corner on, gathered at the point they share: x (0, 1), y (1, 1),
                 // z (1, 0) and w (0, 0).
-                let point = (corner + vec2f(1.0)) / size;
+                let point = (corner + vec2f(1.0)) * inv_size;
                 let stored = textureGather(shadow_map, shadow_sampler, point, k);
-                var words = vec4u(0u);
-                if (tiles.y) {
-                    words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
                 }
+                let weight = SHADOW_WEIGHTS[i] * wy;
+                let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+                let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
                 for (var c = 0; c < 4; c = c + 1) {
-                    if (depth > stored[c] && (owner == 0u || words[c] != owner)) {
+                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
                         cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
                     }
                 }
             }
         }
-        return (cover / total) * away;
+        return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
     }
     return 0.0;
 }
@@ -219,6 +257,11 @@ fn key_share(i: u32, n: vec3f) -> vec3f {
                      v.z * lighting[i].color_more[2].rgb) + h * lighting[i].ambient.rgb;
         m = vec3f(1.0);
         all = upper + sum + (1.0 - h) * lighting[i].ambient_lower.rgb;
+    }
+    // The field program (LIGHT_FIELD): the three lights and the ambient, without M.
+    if ((lighting[i].modes.y & LIGHT_FIELD) != 0u) {
+        m = vec3f(1.0);
+        all = sum + lighting[i].ambient.rgb;
     }
     let key = w[min(lighting[i].shadow.y, 2u)] * lighting[i].color[min(lighting[i].shadow.y, 2u)].rgb * m;
     return select(vec3f(0.0), clamp(key / max(all, vec3f(1e-6)), vec3f(0.0), vec3f(1.0)), all > vec3f(0.0));
@@ -263,6 +306,10 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
         }
         diffuse = upper + lower;
     }
+    // The field program: D = W + A without M, no point lights (the record has none).
+    if ((flags & LIGHT_FIELD) != 0u) {
+        diffuse = sum + lighting[i].ambient.rgb;
+    }
     if (program == LIGHT_PROGRAM_LIGHT) {
         return points + diffuse * c;
     }
@@ -287,7 +334,7 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
                 power.z * lighting[i].color[2].rgb;
     let s = lighting[i].specular.rgb;
-    if ((flags & LIGHT_SIX_SPLIT) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
+    if ((flags & (LIGHT_SIX_SPLIT | LIGHT_FIELD)) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
         // The highlight routine of the six-light program: ((H (c S)) + P) + min(L c + U c, 255).
         return (shine * (c * s) + points) + min(diffuse * c, vec3f(255.0));
     }
@@ -334,34 +381,42 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
 // that of the second layer's light where the second layer has a record of its own.
 fn lit_vertex(in: VertexOutputs) -> VertexOut {
     var rgb = in.color.rgb * 255.0;
-    let n = lit_normal(in);
-    let c = in.base.rgb * 255.0;
-    if (lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE) {
-        rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
+    let lit_first = lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE;
+    let lit_second = SECOND_LAYER && draw.light.z != 0u;
+    var color2 = in.color2;
+    if (lit_first || lit_second) {
+        let n = lit_normal(in);
+        let c = in.base.rgb * 255.0;
+        if (lit_first) {
+            rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
+        }
+        if (lit_second) {
+            color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0,
+                           in.color2.a);
+        }
     }
     let color = vec4f(rgb / 255.0, in.color.a);
-    var color2 = in.color2;
-    if (SECOND_LAYER && draw.light.z != 0u) {
-        color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0, in.color2.a);
-    }
     return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2, in.q);
 }
 
-// The finished color of a pixel with a lighting record: draw_color of lit_vertex, its color multiplied
-// before the blend's factors by the shadow (LIGHT_SHADOW) looked up at the surface's own normal, or where the vertices have none at
-// the plane of the triangle, which faces the camera: 1 - c d, with c the shadow's cover and d the
-// darkness, or with the key light's share s at that normal 1 - c d s (LIGHT_SHADOW_SHARE).
-fn lit_color(in: VertexOutputs) -> vec4f {
-    // The plane of the triangle, outside the branches, where the derivatives are defined.
-    let plane = cross(dpdy(in.world), dpdx(in.world));
+struct LitShades {
+    shade: vec3f,
+    shade2: vec3f,
+}
+
+// The shadow attenuation of a surviving lit pixel (LIGHT_SHADOW) looked up at the surface's own
+// normal, or where the vertices have none at the plane of the triangle, which faces the camera:
+// 1 - c d, with c the shadow's cover and d the darkness, or with the key light's share s at that
+// normal 1 - c d s (LIGHT_SHADOW_SHARE).
+fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
     let record = lighting[draw.light.x];
     // The second layer's record, when it has one: its light is shaded by the same shadow.
     var second_shadow = false;
     if (SECOND_LAYER && draw.light.z != 0u) {
         second_shadow = (lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW) != 0u;
     }
-    if ((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) {
-        return draw_color(lit_vertex(in));
+    if (((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) || shadow.params.x <= 0.0 || shadow.params.y < 1.0) {
+        return LitShades(vec3f(1.0), vec3f(1.0));
     }
     var n = lit_normal(in);
     let square = dot(plane, plane);
@@ -389,7 +444,24 @@ fn lit_color(in: VertexOutputs) -> vec4f {
         }
         shade2 = vec3f(1.0) - cover * share;
     }
-    return shaded_color(lit_vertex(in), shade, shade2);
+    return LitShades(shade, shade2);
+}
+
+// The finished color of a pixel with a lighting record, taking a pre-sampled first-layer texel and
+// pre-computed triangle plane so fs_outputs never samples tex or differentiates world twice.
+fn lit_color_pre(in: VertexOutputs, texel: vec4f, plane: vec3f) -> vec4f {
+    let v = lit_vertex(in);
+    let stage = prepare_layered_texel(v, texel);
+    let shades = lit_shades(in, plane);
+    return finish_shaded(v, stage, shades.shade, shades.shade2);
+}
+
+// The finished color of a pixel with a lighting record: derivatives and alpha-test discard run
+// before shadow evaluation so discarded pixels skip shadow map sampling.
+fn lit_color(in: VertexOutputs) -> vec4f {
+    // The plane of the triangle, outside the branches and before discard, where derivatives are defined.
+    let plane = cross(dpdy(in.world), dpdx(in.world));
+    return lit_color_pre(in, texel_of(in.uv, in.position.w), plane);
 }
 
 // The color before light of a pixel lit here (the base color output): c times M. A record of the

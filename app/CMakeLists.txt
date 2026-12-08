@@ -81,6 +81,11 @@ foreach(_unit port main ov01 ov02)
         target_link_libraries(zohar PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
     endif()
 endforeach()
+foreach(_unit port main ov01 ov02 ov04)
+    if(TARGET zohar_x3_${_unit})
+        target_link_libraries(zohar PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x3_${_unit}>")
+    endif()
+endforeach()
 # The shader compiler of Direct3D 12, which the program loads from its own folder.
 if(ZOHAR_DXC_DLL)
     add_custom_command(TARGET zohar POST_BUILD

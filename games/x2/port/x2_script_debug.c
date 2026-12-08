@@ -2,6 +2,7 @@
 #include "x2_script_debug.h"
 
 #include "x2_detectors.h"
+#include "x2_sb_ref.h"
 #include "x2_script_flags.h"
 #include "x2_script_hooks.h"
 #include "ov01/sb_vm.h"
@@ -81,6 +82,8 @@ static int sIgnorePosition = -1;
 static unsigned int sHits, sPasses, sHeld;
 static unsigned long sNativeCalls, sSteps;
 static const struct SbImageHeader *sImages[IMAGE_MAX];
+static unsigned int sImageUsed[IMAGE_MAX];
+static unsigned int sImageClock;
 static int sImageCount;
 static const struct SbThread *sLastRun;
 static unsigned long sRunSteps;
@@ -120,23 +123,65 @@ int x2_script_thread_valid(const struct SbThread *thread) {
     return x2_script_thread_index(thread) >= 0 && thread->image != 0;
 }
 
+static int image_is_live(const struct SbImageHeader *image) {
+    const SbThread *thread;
+
+    if (image == 0)
+        return 0;
+    for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread)) {
+        if (thread->image == image)
+            return 1;
+    }
+    return 0;
+}
+
 int x2_script_image_number(const struct SbImageHeader *image) {
-    int i;
+    int i, free_slot = -1, dead_slot = -1, oldest_slot = 0;
 
     if (image == 0)
         return 0;
     for (i = 0; i < sImageCount; i++) {
-        if (sImages[i] == image)
+        if (sImages[i] == image) {
+            sImageUsed[i] = ++sImageClock;
             return i + 1;
+        }
+        if (sImages[i] == 0 && free_slot < 0)
+            free_slot = i;
     }
-    if (sImageCount >= IMAGE_MAX)
-        return 0;
-    sImages[sImageCount++] = image;
-    return sImageCount;
+    if (free_slot >= 0) {
+        sImages[free_slot] = image;
+        sImageUsed[free_slot] = ++sImageClock;
+        return free_slot + 1;
+    }
+    if (sImageCount < IMAGE_MAX) {
+        sImages[sImageCount] = image;
+        sImageUsed[sImageCount] = ++sImageClock;
+        return ++sImageCount;
+    }
+    /* Full: reclaim a slot whose image no live thread uses, or the oldest one. */
+    for (i = 0; i < IMAGE_MAX; i++) {
+        if (!image_is_live(sImages[i])) {
+            sImages[i] = 0;
+            if (dead_slot < 0)
+                dead_slot = i;
+        }
+        if (sImageUsed[i] < sImageUsed[oldest_slot])
+            oldest_slot = i;
+    }
+    i = dead_slot >= 0 ? dead_slot : oldest_slot;
+    sImages[i] = image;
+    sImageUsed[i] = ++sImageClock;
+    return i + 1;
 }
 
 struct SbImageHeader *x2_script_image_by_number(int number) {
-    return number >= 1 && number <= sImageCount ? (struct SbImageHeader *)sImages[number - 1] : 0;
+    if (number < 1 || number > sImageCount || sImages[number - 1] == 0)
+        return 0;
+    if (!image_is_live(sImages[number - 1])) {
+        sImages[number - 1] = 0;
+        return 0;
+    }
+    return (struct SbImageHeader *)sImages[number - 1];
 }
 
 static const unsigned char *code_of(const struct SbImageHeader *image) {
@@ -169,9 +214,18 @@ int x2_script_opcode_at(const struct SbThread *thread, int position) {
 }
 
 void x2_script_position_text(const struct SbImageHeader *image, int position, char *text, size_t size) {
-    const SbNameEntry *entries = (const SbNameEntry *)((const char *)image + image->name_offset);
-    const char *base = (const char *)entries;
+    const SbNameEntry *entries;
+    const char *base;
     int best = -1, i;
+
+    if (text == 0 || size == 0)
+        return;
+    if (image == 0) {
+        snprintf(text, size, "0x%x", (unsigned int)position);
+        return;
+    }
+    entries = (const SbNameEntry *)((const char *)image + image->name_offset);
+    base = (const char *)entries;
 
     for (i = 0; i < image->name_count; i++) {
         if (entries[i].value <= position && (best < 0 || entries[i].value > entries[best].value))
@@ -712,7 +766,10 @@ const char *x2_script_last_fault(void) {
 
 void x2_script_debug_reset(void) {
     memset(sImages, 0, sizeof(sImages));
+    memset(sImageUsed, 0, sizeof(sImageUsed));
+    sImageClock = 0;
     sImageCount = 0;
+    x2_sb_ref_reset();
     x2_script_trace_clear();
     sPendingOpen = 0;
     sStopped = 0;

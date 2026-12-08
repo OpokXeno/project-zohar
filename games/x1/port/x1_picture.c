@@ -108,10 +108,14 @@ void x1_picture_transfer_state(ZrState *state) {
 }
 
 void x1_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32_t depth, const ZrState *state) {
+    ZrFrame *frame;
     ZrState drawn;
     Zr2dVertex corners[2];
 
     if (!image || !render_context())
+        return;
+    frame = x1_frame_current();
+    if (!frame)
         return;
     if (state)
         drawn = *state;
@@ -137,8 +141,8 @@ void x1_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32
     corners[0].q = corners[1].q = 1.0f;
     corners[0].fog = corners[1].fog = 255;
 
-    zr_2d_set_state(x1_frame_current(), &drawn);
-    zr_2d_sprite(x1_frame_current(), corners);
+    zr_2d_set_state(frame, &drawn);
+    zr_2d_sprite(frame, corners);
 }
 
 void x1_picture_area_set(int base, const void *rgba, int width, int height) {

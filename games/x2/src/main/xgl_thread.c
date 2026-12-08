@@ -7,6 +7,7 @@
 #include "main/cfePlugIn.h"
 #include "main/m_se_obj.h"
 #include "main/step_loop.h"
+#include "x2_step_audit.h"
 #include "zohar/zrt.h"
 #include "x2_battle_pilot.h"
 
@@ -129,6 +130,13 @@ int x2_xglStepFinishPiece(void) {
         return -1;
     }
     x2_Step = pieces[count - 1];
+    if (x2_step_freeze()) {
+        x2_Step.dt = 0.0f;
+        x2_StepFrameDt = 0.0f;
+        x2_StepReached = 1.0f;
+        x2_StepShown = 1.0f;
+        return zstep_next_ticks();
+    }
     x2_StepPhase += pieces[0].dt;
     x2_StepReached += x2_Step.dt;
     /* The picture before the one that holds the next logic frame's start shows all of it. */
@@ -140,7 +148,9 @@ int x2_xglStepFinishPiece(void) {
 }
 
 void x2_xglSleepFinish(void (*drawAgain)(void)) {
-    if (sWholeLoop || !zstep_active() || x2_StepDrawRun || x2_StepReached >= 1.0f || drawAgain == 0) {
+    const int done = x2_step_freeze() ? zstep_next_ticks() : x2_StepReached >= 1.0f;
+
+    if (sWholeLoop || !zstep_active() || x2_StepDrawRun || done || drawAgain == 0) {
         x2_xglSleep();
         return;
     }
@@ -150,7 +160,9 @@ void x2_xglSleepFinish(void (*drawAgain)(void)) {
 }
 
 void x2_xglStepFinishRest(void (*drawAgain)(void)) {
-    if (sWholeLoop || !zstep_active() || x2_StepDrawRun || x2_StepReached >= 1.0f || drawAgain == 0) {
+    const int done = x2_step_freeze() ? x2_xglStepRoundTick() : x2_StepReached >= 1.0f;
+
+    if (sWholeLoop || !zstep_active() || x2_StepDrawRun || done || drawAgain == 0) {
         return;
     }
     for (;;) {

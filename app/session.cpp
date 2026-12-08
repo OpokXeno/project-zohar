@@ -379,9 +379,17 @@ Picture read_output_picture(ZrContext *render, int kind) {
     if (zr_target_read_output(render, kind, nullptr, nullptr, raw.data()) != Z_OK)
         return p;
     p.rgba.assign(pixels * 4, 255);
-    if (kind == ZR_GPU_OUTPUT_BASE_COLOR || kind == ZR_GPU_OUTPUT_REFLECT) {
+    if (kind == ZR_GPU_OUTPUT_BASE_COLOR) {
         for (size_t i = 0; i < pixels * 4; i++)
             p.rgba[i] = (i % 4 == 3) ? 255 : raw[i];
+        return p;
+    }
+    if (kind == ZR_GPU_OUTPUT_REFLECT) {
+        for (size_t i = 0; i < pixels; i++) {
+            p.rgba[i * 4] = raw[i * 2];
+            p.rgba[i * 4 + 1] = raw[i * 2 + 1];
+            p.rgba[i * 4 + 2] = 0;
+        }
         return p;
     }
     if (kind == ZR_GPU_OUTPUT_ID) {
@@ -408,11 +416,13 @@ Picture read_output_picture(ZrContext *render, int kind) {
     };
     if (kind == ZR_GPU_OUTPUT_NORMAL) {
         for (size_t i = 0; i < pixels; i++) {
-            const bool written = half(lanes[i * 4 + 3]) > 0.0f;
-            for (int k = 0; k < 3; k++)
-                p.rgba[i * 4 + k] =
-                    written ? static_cast<uint8_t>(std::clamp(half(lanes[i * 4 + k]), -1.0f, 1.0f) * 127.0f + 127.5f)
-                            : 0;
+            uint32_t w = 0;
+            std::memcpy(&w, &raw[i * 4], 4);
+            const bool written = ((w >> 30) & 3u) != 0;
+            for (int k = 0; k < 3; k++) {
+                const float n = static_cast<float>((w >> (k * 10)) & 1023u) / 1023.0f * 2.0f - 1.0f;
+                p.rgba[i * 4 + k] = written ? static_cast<uint8_t>(std::clamp(n, -1.0f, 1.0f) * 127.0f + 127.5f) : 0;
+            }
         }
         return p;
     }
@@ -537,6 +547,8 @@ bool handle_event(Session *s, ZpEvent &event) {
     bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
     if (event.type == ZP_EVENT_RESIZED)
         zr_context_resize(s->render, event.a, event.b);
+    if (event.type == ZP_EVENT_DISPLAY_CHANGED && s->display)
+        display_on_display_changed(s->display);
     /* The program's own controls (program_controls.h): the overlay, the settings page, the window mode,
      * the tester tools' speed keys and the free camera, and whatever else is registered there. A press
      * that one of them uses goes no further. */
@@ -795,7 +807,7 @@ bool service(void *user) {
     settings_autosave_flush(s->autosave);
     /* The game's logic reads the pads once per logic frame: they are latched for the frames
      * that begin one. */
-    if (zstep_frame_span().ticks || s->replay_every_frame)
+    if (zstep_frame_span().ticks || (s->replay_every_frame && zi_replay_active()))
         zi_frame_advance();
     else
         zi_frame_refresh();
@@ -1302,12 +1314,48 @@ int app_run_session(const AppArgs &args) {
     detectors_start(detector_start);
     /* The automatic save, with its debug action, before the actions of the command line are queued. */
     s.game_autosave = autosave_start(game, autosave_options, detector_start.deterministic, autosave_notify, &s, s.log);
-    if (!debug_submit_command_line(s.debug, args.debug_actions))
+    /* Early exit after background threads (watchdog, render) have started: stop and join them
+     * before returning and tearing down stack state they reference. */
+    auto abort_start = [&]() {
+        detectors_end();
+        speed_stop();
+        if (s.input)
+            input_stop(s.input);
+        zdbg_freecam_set_platform(nullptr, nullptr);
+        if (s.render)
+            zr_context_finish(s.render);
+        if (s.overlay) {
+            zdbg_overlay_destroy(s.overlay);
+            s.overlay = nullptr;
+        }
+        if (s.render) {
+            zr_context_destroy(s.render);
+            s.render = nullptr;
+        }
+        if (s.window) {
+            zp_window_destroy(s.window);
+            s.window = nullptr;
+        }
+        if (s.disc_packs) {
+            disc_packs_destroy(s.disc_packs);
+            s.disc_packs = nullptr;
+        }
+        if (s.picture_hashes) {
+            std::fclose(s.picture_hashes);
+            s.picture_hashes = nullptr;
+        }
+        display_restore_overrides(&overridden);
+    };
+    if (!debug_submit_command_line(s.debug, args.debug_actions)) {
+        abort_start();
         return Z_EXIT_ERROR;
+    }
     /* The interface language and the overlay's font, followed from now on. */
     ui_start(ui_options, s.overlay, s.log);
     zi_init();
     zi_set_blocked(args.no_input);
+    /* The button symbols of a run whose pads stay at rest do not follow what is plugged in. */
+    zi_set_symbols_follow_devices(!args.no_input);
     /* The free camera's relative mouse, and the game's input for the sticks it gives back. */
     zdbg_freecam_set_platform(s.window, zi_handle_event);
     /* The profiles and pad assignments, followed from now on. A replay replaces the devices
@@ -1332,6 +1380,7 @@ int app_run_session(const AppArgs &args) {
         if (why) {
             zlog_write(s.log, ZLOG_ERROR, "the input recording '%s' cannot be played: %s (game '%s' at %u mHz)",
                        args.replay.c_str(), why, recorded.game_id, recorded.rate_millihertz);
+            abort_start();
             return Z_EXIT_ERROR;
         }
         zlog_write(s.log, ZLOG_INFO, "playing the input recording '%s', %llu frames", args.replay.c_str(),

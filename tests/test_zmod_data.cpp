@@ -1,11 +1,11 @@
-/* zmod on the user's converted data of both games: a few paths extracted, with --raw for their
+/* zmod on the user's converted data of all three games: a few paths extracted, with --raw for their
  * members, into the kind folders of a mod's layout, one picture and one member edited, the edit made into a mod by
  * "zmod diff", the mod checked, and then mounted with its generated layer, where the file system gives the edited
  * member inside the recomposed container and the edited picture by its path.
  *
- *   test_zmod_data <output folder> [<folder of Episode I's packs> [<folder of Episode II's packs>]]
+ *   test_zmod_data <output folder> [<x1 packs> [<x2 packs> [<x3 packs>]]]
  *
- * A game whose packs are absent is skipped; with neither, the test exits with 77. */
+ * A game whose packs are absent is skipped; with none, the test exits with 77. */
 #include "zmod_games.h"
 #include "zmod_tool.h"
 
@@ -26,6 +26,9 @@
 #endif
 #ifndef ZOHAR_X2_DATA_DIR
 #define ZOHAR_X2_DATA_DIR "out/x2"
+#endif
+#ifndef ZOHAR_X3_DATA_DIR
+#define ZOHAR_X3_DATA_DIR "out/x3"
 #endif
 
 namespace fs = std::filesystem;
@@ -136,9 +139,12 @@ void run_case(const ZGameModule *const *games, int count, const ZGameModule &gam
     ZTEST_CHECK(job.needed);
     ZfsSystem *files_view = zfs_create(1);
     zfs_mount_pack(files_view, main_pack.c_str(), 0, nullptr);
-    for (int d = 0; d < game.disc_count; d++)
+    for (int d = 0; d < game.disc_count; d++) {
         if (game.discs[d].pack)
             zfs_mount_pack(files_view, (k.folder + "/" + game.discs[d].pack).c_str(), 0, nullptr);
+        if (game.discs[d].render_pack)
+            zfs_mount_pack(files_view, (k.folder + "/" + game.discs[d].render_pack).c_str(), 0, nullptr);
+    }
     zfs_mount_pack(files_view, (k.folder + "/render.zpk").c_str(), 0, nullptr);
     zfs_set_disc(files_view, ZFS_DISC_ALL);
     ZTEST_CHECK_EQ(zmod_mount(files_view, list, zlog_channel("test")), 1);
@@ -176,6 +182,8 @@ int main(int argc, char **argv) {
          "data\\scene\\cf2030.a#8.edit\\01.png"},
         {"x2", argc > 3 ? argv[3] : ZOHAR_X2_DATA_DIR, "yajima\\titlebg2.bin", 4,
          "model\\robo\\pc_robo\\pcr05.txy#0.edit\\00.png"},
+        {"x3", argc > 4 ? argv[4] : ZOHAR_X3_DATA_DIR, "ef\\esd\\ee100\\ee109_010.esd", 3,
+         "mdl\\chr\\npc\\C3virhelm00.txy#0.edit\\00.png"},
     };
     int ran = 0;
     for (const Case &k : cases) {

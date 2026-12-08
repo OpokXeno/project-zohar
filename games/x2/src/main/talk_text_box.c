@@ -4,6 +4,9 @@
 #include "main/msg_slot_core.h"
 #include "main/msg_text_draw.h"
 #include "main/xgl_font.h"
+#include "x2_symbols.h"
+
+#include <string.h>
 
 /* Returns talkBoxContentX(box) plus the box's bias. */
 int x2_talkGetBoxLayoutX(MsgSlot *box) {
@@ -22,6 +25,7 @@ int x2_talkGetBoxLayoutY(MsgSlot *box) {
 #define TALK_TEXT_INDENT 0x20       /* x of the text and of the name plate, from the box origin */
 #define TALK_NAME_RISE 0x12         /* the name plate sits this far above the box origin */
 #define TALK_TEXT_Z_BIAS 7          /* depth of the text relative to box->z */
+#define TALK_SHOWN_BYTES 2048       /* the longest text drawn with the Xbox names of the buttons */
 
 /*
  * Draws one talk text box. When it is visible: the speaker name plate first
@@ -43,9 +47,22 @@ void x2_talkDrawTextBox(MsgSlot *box) {
         }
         x2_xglFontPrintExtFunc(box->z, x2_talkBoxScissorCallback, box);
         row_y = x2_textSlotFirstRowY(box);
-        x2_talkStashPrefix(box);
-        x2_fontPrintIntRow(box->x + TALK_TEXT_INDENT, row_y, box->z + TALK_TEXT_Z_BIAS, body->start, body->args);
-        x2_talkRestorePrefix(box);
+        if (x2_symbols_xbox() && strlen(body->start) < TALK_SHOWN_BYTES) {
+            /* PORT: the Xbox names of the buttons (x2_symbols.h). The text is drawn from a copy that
+             * shows as much of it as the reveal has reached; the reveal, the lines and the pages
+             * stay those of the original text. */
+            static char shownText[TALK_SHOWN_BYTES];
+            size_t shown = 0;
+
+            x2_symbols_words_shown(body->start, strlen(body->start), (size_t)(body->reveal - body->start), shownText,
+                                   sizeof(shownText), &shown);
+            shownText[shown] = 0;
+            x2_fontPrintIntRow(box->x + TALK_TEXT_INDENT, row_y, box->z + TALK_TEXT_Z_BIAS, shownText, body->args);
+        } else {
+            x2_talkStashPrefix(box);
+            x2_fontPrintIntRow(box->x + TALK_TEXT_INDENT, row_y, box->z + TALK_TEXT_Z_BIAS, body->start, body->args);
+            x2_talkRestorePrefix(box);
+        }
         x2_xglFontFlush();
         x2_xglFontPrintExtFunc(0, x2_talkBoxScissorCallback, (void *)1);
     }

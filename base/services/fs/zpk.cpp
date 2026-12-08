@@ -600,9 +600,10 @@ ZpkPack *zpk_open(const char *path, int *error) {
         uint64_t key_offset = get_u32(r + 8), key_length = get_u32(r + 12);
         uint64_t chunk_offset = get_u64(r + 24), chunk_count = get_u32(r + 32);
         uint64_t size = get_u64(r + 16);
+        uint64_t expected_chunks = size == 0 ? 0 : (size - 1) / ZPK_CHUNK_SIZE + 1;
         if (key_offset + key_length + 1 > blob_size || pack->index[key_offset + key_length] != 0 ||
             chunk_offset > blob_size || chunk_count * kChunkRecordSize > blob_size - chunk_offset ||
-            chunk_count != (size + ZPK_CHUNK_SIZE - 1) / ZPK_CHUNK_SIZE)
+            chunk_count != expected_chunks)
             return fail(Z_ERROR_CORRUPT);
     }
     *error = Z_OK;

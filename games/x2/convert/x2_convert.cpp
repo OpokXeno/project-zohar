@@ -230,6 +230,7 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
         if (result != Z_OK) {
             if (report.error.empty())
                 report.error = "cannot convert " + f.path;
+            zpk_writer_suspend(writer);
             return result; /* the journal keeps what was complete */
         }
         report.files_written++;
@@ -246,14 +247,17 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
             result = zpk_writer_add(writer, piece_name.c_str(), directory.data(), directory.size(), tag, 0);
         if (result != Z_OK) {
             report.error = "cannot convert " + piece_name;
+            zpk_writer_suspend(writer);
             return result;
         }
     }
     std::string manifest = manifest_text(id, group, archive.files().size() + 1);
     if (!zpk_writer_has(writer, ".manifest", 0)) {
         result = zpk_writer_add(writer, ".manifest", manifest.data(), manifest.size(), 0, 0);
-        if (result != Z_OK)
+        if (result != Z_OK) {
+            zpk_writer_suspend(writer);
             return result;
+        }
     }
     result = zpk_writer_finish(writer);
     if (result != Z_OK)
@@ -438,57 +442,6 @@ std::string lower_text(const std::string &text) {
     return lower;
 }
 
-/* Adds the levels the mipmapped materials of a model ask of its textures (TxyLevelRequest) to
- * requests, once per base window. Returns the number of materials that ask other levels of a
- * window than a material before them, which keep the first's. */
-uint64_t model_level_requests(const PxyFile &model, std::vector<TxyLevelRequest> &requests) {
-    uint64_t conflicts = 0;
-    for (const PxyMesh &mesh : model.meshes) {
-        for (const PxyMaterial &m : mesh.materials) {
-            if (!(m.flags & kPxyMaterialMipmaps) || !(m.flags & kPxyMaterialTextured) || m.tex0 == 0)
-                continue;
-            zgc::ModelTwinTexture texture;
-            zgc::TextureWindow base;
-            std::string why;
-            if (!zgc::model_twin_texture(texture, m.tex0, m.tex1, m.clamp, kPxyTextureAreaBlock, why) ||
-                !zgc::model_texture_window(texture, base))
-                continue;
-            TxyLevelRequest request;
-            request.base = base;
-            const uint32_t levels = std::min<uint32_t>((m.tex1 >> 2) & 7u, zgc::kTextureTwinMaxLevels);
-            for (uint32_t level = 1; level <= levels; level++) {
-                const uint64_t registers = level <= 3 ? m.miptbp1 : m.miptbp2;
-                const uint32_t shift = ((level - 1) % 3) * 20;
-                const uint32_t block = static_cast<uint32_t>((registers >> shift) & 0x3FFF);
-                if (block < kPxyTextureAreaBlock)
-                    break;
-                zgc::TextureWindow w = base;
-                w.base_block = block - kPxyTextureAreaBlock;
-                w.buffer_width = static_cast<uint32_t>((registers >> (shift + 14)) & 0x3F);
-                w.x = w.y = 0;
-                zgc::texture_twin_level_size(base.width, base.height, level, w.width, w.height);
-                request.levels.push_back(w);
-            }
-            if (request.levels.empty())
-                continue;
-            bool known = false;
-            for (const TxyLevelRequest &before : requests) {
-                if (!zgc::texture_window_equal(before.base, base))
-                    continue;
-                known = true;
-                bool same = before.levels.size() == request.levels.size();
-                for (size_t n = 0; same && n < request.levels.size(); n++)
-                    same = zgc::texture_window_equal(before.levels[n], request.levels[n]);
-                conflicts += same ? 0 : 1;
-                break;
-            }
-            if (!known)
-                requests.push_back(std::move(request));
-        }
-    }
-    return conflicts;
-}
-
 std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_count, uint64_t entry_count) {
     std::string text;
     text += "format = \"zohar render pack\"\n";
@@ -498,6 +451,7 @@ std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_
     text += "font_twin_version = " + std::to_string(zgc::kFontTwinVersion) + "\n";
     text += "texture_twin_version = " + std::to_string(zgc::kTextureTwinVersionLevels) + "\n";
     text += "model_twin_version = " + std::to_string(zgc::kModelTwinVersionEmboss) + "\n";
+    text += "pxy_twin_revision = " + std::to_string(zgc::kPxyTwinRevision) + "\n";
     text += "main_pack_identity = \"" + hash_text(main_identity) + "\"\n";
     text += "twin_count = " + std::to_string(twin_count) + "\n";
     text += "entry_count = " + std::to_string(entry_count) + "\n";
@@ -666,7 +620,7 @@ int build_twins(const zgc::TwinSource &source, const zgc::TwinScope &scope, ZpkW
         PxyFile model;
         if (!model.parse(bytes.data(), bytes.size()))
             continue;
-        report.mipmap_conflicts += model_level_requests(model, level_requests[texture_path]);
+        report.mipmap_conflicts += zgc::model_level_requests(model, level_requests[texture_path]);
     }
     /* The texture files of the models: one twin per set, with a window for every texture the
      * file's records name in it, and the levels of mipmapped textures. */

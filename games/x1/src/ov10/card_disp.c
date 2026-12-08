@@ -1089,7 +1089,8 @@ void x1_CardHelpProc(CardGameWork *work) {
             work->helpState = CARD_HELP_STATE_TOPICS;
         }
         x1_xglFontPrint(0, 0, 0, "\031\003");
-        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r");
+        /* PORT: the font code 0x0D reads one byte after it. The original's string had padding there. */
+        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r\000");
         x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_DISP_HELP_INDEX));
         x1_xglFontPrint(HELP_TOPICS_X, HELP_HEADER_Y, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_DISP_TOPICS));
         x1_CardStrListDisp(&cld0_17, x1_CardBookMarkTxtLst, cld0_17.x1_cursor);
@@ -1123,7 +1124,8 @@ void x1_CardHelpProc(CardGameWork *work) {
         x1_CardStrListDisp(&cld0_17, x1_CardBookMarkTxtLst, cld0_17.x1_cursor);
         x1_CardStrListDisp(&cld1_18, &x1_CardSkipTitleTxtLst[x1_SkipStartList[cld0_17.x1_cursor]], cld1_18.x1_cursor);
         x1_xglFontPrint(0, 0, 0, "\031\003");
-        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r");
+        /* PORT: the font code 0x0D reads one byte after it. The original's string had padding there. */
+        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r\000");
         x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_DISP_HELP_INDEX));
         x1_xglFontPrint(HELP_TOPICS_X, HELP_HEADER_Y, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_DISP_TOPICS));
         CHPMenuBackDispSub(matrix);

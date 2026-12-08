@@ -232,6 +232,29 @@ static inline Vector4 zgs_vec_apply(const Matrix4 m, Vector4 v) {
     return r;
 }
 
+/* zgs_vec_apply with the console's numbers (zgs_console_float.h), for a vector with a word that the host reads as an
+ * infinity or a NaN and the console as a number beyond the host's range. The products are summed in the order of
+ * zgs_vec_apply, each step clamped and rounded as the unit does, and a lane beyond the host's range is FLT_MAX with
+ * its sign. */
+static inline Vector4 zgs_vec_apply_console(const Matrix4 m, Vector4 v) {
+    const float in[4] = {v.x, v.y, v.z, v.w};
+    float out[4];
+
+    for (int lane = 0; lane < 4; lane++) {
+        double sum = zgs_console_wide_mul(zgs_console_value(m[0][lane]), zgs_console_value(in[0]));
+
+        for (int row = 1; row < 4; row++)
+            sum = zgs_console_wide_add(sum,
+                                       zgs_console_wide_mul(zgs_console_value(m[row][lane]), zgs_console_value(in[row])));
+        out[lane] = zgs_console_narrow(sum);
+    }
+    v.x = out[0];
+    v.y = out[1];
+    v.z = out[2];
+    v.w = out[3];
+    return v;
+}
+
 /* m applied to the point (v.x, v.y, v.z, 1) on all four lanes. */
 static inline Vector4 zgs_vec_apply_point(const Matrix4 m, Vector4 v) {
     Vector4 r;

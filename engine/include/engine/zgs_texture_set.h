@@ -37,6 +37,15 @@ int zgs_texture_set_count(const ZgsTextureSet *set);
 ZrImage *zgs_texture_set_image(ZgsTextureSet *set, ZrContext *context, unsigned int base_block,
                                unsigned int buffer_width, unsigned int pixel_format, int match_palette,
                                unsigned int palette_block, int *width, int *height);
+/* A copy of the pixels of the image that zgs_texture_set_image finds for the same values, in
+ * rows of RGBA as the twin holds them, read from the twin. index, width and height receive the
+ * image's place in the set and its size when they are not null. The caller frees the copy. Null
+ * when the set has no such image or it cannot be read (logged). */
+unsigned char *zgs_texture_set_pixels(ZgsTextureSet *set, unsigned int base_block, unsigned int buffer_width,
+                                      unsigned int pixel_format, int match_palette, unsigned int palette_block,
+                                      int *index, int *width, int *height);
+/* The game path the set was opened with, or null. */
+const char *zgs_texture_set_path(const ZgsTextureSet *set);
 /* Destroys the images that belong to context and releases the twin. Images of another
  * context went with it. Null does nothing. */
 void zgs_texture_set_close(ZgsTextureSet *set, ZrContext *context);

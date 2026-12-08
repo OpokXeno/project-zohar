@@ -12,6 +12,7 @@
 
 #include "x1_module.h"
 #include "x2_module.h"
+#include "x3_module.h"
 #include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
 #include "zohar/zi.h"
@@ -24,7 +25,7 @@
 #include <cstring>
 
 const std::vector<const ZGameModule *> &app_games() {
-    static const std::vector<const ZGameModule *> games = {&x1_game_module, &x2_game_module};
+    static const std::vector<const ZGameModule *> games = {&x1_game_module, &x2_game_module, &x3_game_module};
     return games;
 }
 
@@ -109,7 +110,7 @@ const char *display_option_key(const char *flag) {
 const char kHelp[] = "Usage: zohar [options]\n"
                      "Without --game the launcher opens.\n"
                      "\n"
-                     "  --game ID              run the game ID (x1, x2) instead of the launcher\n"
+                     "  --game ID              run the game ID (x1, x2, x3) instead of the launcher\n"
                      "  --pack FILE            mount this main pack instead of the one in the data folder\n"
                      "  --start-unsupported    start the game from data of a release whose program the game's\n"
                      "                         code does not follow (a Japanese disc, for one), which is\n"

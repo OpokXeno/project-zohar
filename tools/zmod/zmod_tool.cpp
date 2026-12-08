@@ -142,11 +142,27 @@ bool write_disk(const fs::path &path, const void *data, size_t size) {
     {
         std::ofstream out(part, std::ios::binary);
         out.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
-        if (!out)
+        out.flush();
+        if (!out) {
+            out.close();
+            fs::remove(part, ec);
             return false;
+        }
     }
     fs::rename(part, path, ec);
-    return !ec;
+    if (ec) {
+        std::error_code rm_ec;
+        fs::remove(part, rm_ec);
+        return false;
+    }
+    return true;
+}
+
+fs::path trim_trailing_slash(const fs::path &path) {
+    fs::path n = path.lexically_normal();
+    while (n.has_relative_path() && (n.filename().empty() || n.filename() == "."))
+        n = n.parent_path();
+    return n;
 }
 
 /* The XXH3-128 hash of a file on disk, as the packs store their entries' hashes. */
@@ -257,15 +273,24 @@ std::string mods_folder(const Context &c) {
     return user_folder(ZP_PATH_MODS, c.game->id, "/");
 }
 
-/* The game's packs: the main pack, the pack of each disc that has one and the render pack. */
-std::vector<std::string> game_packs(const Context &c, bool with_render) {
-    std::vector<std::string> packs = {c.main_pack};
+struct GamePack {
+    std::string path;
+    bool render;
+};
+
+/* The game's packs: the main pack, the pack of each disc that has one, and the render packs. */
+std::vector<GamePack> game_packs(const Context &c, bool with_render) {
+    std::vector<GamePack> packs = {{c.main_pack, false}};
     const fs::path folder = folder_of(c.main_pack);
     for (int d = 0; d < c.game->disc_count; d++)
         if (c.game->discs[d].pack)
-            packs.push_back((folder / c.game->discs[d].pack).string());
-    if (with_render)
-        packs.push_back((folder / "render.zpk").string());
+            packs.push_back({(folder / c.game->discs[d].pack).string(), false});
+    if (with_render) {
+        packs.push_back({(folder / "render.zpk").string(), true});
+        for (int d = 0; d < c.game->disc_count; d++)
+            if (c.game->discs[d].render_pack && std::strcmp(c.game->discs[d].render_pack, "render.zpk") != 0)
+                packs.push_back({(folder / c.game->discs[d].render_pack).string(), true});
+    }
     return packs;
 }
 
@@ -365,20 +390,19 @@ void layer_progress(void *user, const ZGameConvertProgress *p) {
 bool open_view(const Context &c, bool with_mods, View &view) {
     view.files = zfs_create(1);
     std::map<std::string, std::string> seen; /* path -> content hash */
-    const std::vector<std::string> packs = game_packs(c, true);
+    const std::vector<GamePack> packs = game_packs(c, true);
     for (size_t k = 0; k < packs.size(); k++) {
         ZpkPack *pack = nullptr;
-        const int result = zfs_mount_pack(view.files, packs[k].c_str(), 0, &pack);
+        const int result = zfs_mount_pack(view.files, packs[k].path.c_str(), 0, &pack);
         if (result != Z_OK) {
             if (k == 0) {
-                std::fprintf(stderr, "zmod: cannot open the main pack %s (%d); give --pack or --data-dir\n",
-                             packs[k].c_str(), result);
+                std::fprintf(stderr, "zmod: cannot open the main pack %s (%d), give --pack or --data-dir\n",
+                             packs[k].path.c_str(), result);
                 return false;
             }
             continue;
         }
-        const bool render = k + 1 == packs.size();
-        if (render) {
+        if (packs[k].render) {
             add_twin_names(view, pack);
             continue;
         }
@@ -394,7 +418,7 @@ bool open_view(const Context &c, bool with_mods, View &view) {
                 view.paths.push_back(entry.key);
                 view.sizes[entry.key] = entry.size;
             } else if (known->second != hash) {
-                view.notes.push_back(std::string(entry.key) + ": " + fs::path(packs[k]).filename().string() +
+                view.notes.push_back(std::string(entry.key) + ": " + fs::path(packs[k].path).filename().string() +
                                      " holds another file of this path than the pack before it, whose file is "
                                      "taken");
             }
@@ -1367,7 +1391,7 @@ struct Owners {
 
 /* ---- diff ---- */
 
-void write_manifest(const Context &c, const fs::path &folder, const std::string &default_id) {
+bool write_manifest(const Context &c, const fs::path &folder, const std::string &default_id) {
     std::string id = c.options.id;
     if (id.empty()) {
         for (char ch : lower_text(default_id))
@@ -1393,7 +1417,7 @@ void write_manifest(const Context &c, const fs::path &folder, const std::string 
         text += "author = " + quoted(c.options.author) + "\n";
     if (!c.options.description.empty())
         text += "description = " + quoted(c.options.description) + "\n";
-    write_disk(folder / kManifestName, text.data(), text.size());
+    return write_disk(folder / kManifestName, text.data(), text.size());
 }
 
 /* A file below a tree: its path below it and on disk. */
@@ -1600,8 +1624,12 @@ int command_diff(const Context &c) {
         by_kind[it.kind]++;
     }
     progress.show(files.size(), files.size(), 0, "", true);
-    if (!fs::exists(mod / kManifestName, ec))
-        write_manifest(c, mod, fs::absolute(mod).filename().string());
+    if (!fs::exists(mod / kManifestName, ec)) {
+        if (!write_manifest(c, mod, trim_trailing_slash(fs::absolute(mod)).filename().string())) {
+            std::fprintf(stderr, "zmod: cannot write %s\n", (mod / kManifestName).string().c_str());
+            return 1;
+        }
+    }
     for (const std::string &place : left_out)
         std::printf("note: %s is not a file of the game, a member or a form of one in its kind folder: left out\n",
                     place.c_str());
@@ -1991,7 +2019,10 @@ int command_new(const Context &c) {
         return 1;
     }
     fs::create_directories(folder, ec);
-    write_manifest(with_id, folder, with_id.options.id);
+    if (!write_manifest(with_id, folder, with_id.options.id)) {
+        std::fprintf(stderr, "zmod: cannot write %s\n", (folder / kManifestName).string().c_str());
+        return 1;
+    }
     ZmodInfo info;
     zmod_read(folder.string().c_str(), c.game->id, &info);
     if (!info.valid) {
@@ -2007,7 +2038,7 @@ int command_pack(const Context &c) {
         std::fprintf(stderr, "zmod: pack needs a mod folder\n");
         return 2;
     }
-    const fs::path folder = fs::absolute(c.options.words[1]);
+    const fs::path folder = trim_trailing_slash(fs::absolute(c.options.words[1]));
     ZmodInfo info;
     zmod_read(folder.string().c_str(), c.game->id, &info);
     if (!info.valid) {
@@ -2081,14 +2112,14 @@ int command_info(const Context &c) {
     }
     std::printf("%s: %s of %s, at %s with --raw\n", path.c_str(), is_member ? "a member" : "a file",
                 size_text(data.size()).c_str(), place_of(path).c_str());
-    for (const std::string &pack : game_packs(c, false)) {
+    for (const GamePack &pack : game_packs(c, false)) {
         int error = 0;
-        ZpkPack *p = zpk_open(pack.c_str(), &error);
+        ZpkPack *p = zpk_open(pack.path.c_str(), &error);
         if (!p)
             continue;
         const int64_t index = zpk_find(p, (is_member ? container : path).c_str(), ZFS_DISC_ALL);
         if (index >= 0)
-            std::printf("  in %s\n", fs::path(pack).filename().string().c_str());
+            std::printf("  in %s\n", fs::path(pack.path).filename().string().c_str());
         zpk_close(p);
     }
     if (!is_member && c.modding && c.modding->is_container && c.modding->is_container(path.c_str())) {
@@ -2285,17 +2316,21 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
     c.main_pack = !o.pack.empty() ? o.pack : user_folder(ZP_PATH_USER_DATA, c.game->id, "/") + c.game->main_pack;
     /* The program's data pack: given, beside zmod (a release), or beside the program of the build
      * zmod belongs to (build/<preset>/app/). */
-    char program_folder[1024] = "";
-    zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder));
-    const std::string project_name = std::string(c.game->id) + ".project.zpk";
     std::error_code ec;
-    for (const fs::path &candidate : {fs::path(o.project_pack), fs::path(program_folder) / project_name,
-                                      fs::path(program_folder) / ".." / "app" / project_name})
-        if (c.project_pack.empty() && !candidate.empty() && fs::is_regular_file(candidate, ec))
-            c.project_pack = candidate.string();
-    if (!o.project_pack.empty() && c.project_pack.empty()) {
-        std::fprintf(stderr, "zmod: no file %s\n", o.project_pack.c_str());
-        return 1;
+    if (!o.project_pack.empty()) {
+        if (!fs::is_regular_file(fs::path(o.project_pack), ec)) {
+            std::fprintf(stderr, "zmod: no file %s\n", o.project_pack.c_str());
+            return 1;
+        }
+        c.project_pack = o.project_pack;
+    } else {
+        char program_folder[1024] = "";
+        zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder));
+        const std::string project_name = std::string(c.game->id) + ".project.zpk";
+        for (const fs::path &candidate :
+             {fs::path(program_folder) / project_name, fs::path(program_folder) / ".." / "app" / project_name})
+            if (c.project_pack.empty() && fs::is_regular_file(candidate, ec))
+                c.project_pack = candidate.string();
     }
     const std::string &command = o.words[0];
     if (command == "extract")

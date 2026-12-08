@@ -4,13 +4,13 @@
 cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
 add_executable(zconv zconv/main.cpp zconv/saves.cpp zconv/glyphs.cpp)
-target_link_libraries(zconv PRIVATE zohar_utf8 zohar_base zohar_app_convert zohar_x1_convert zohar_x2_convert zohar_x1_saves zohar_stb zohar_warnings)
+target_link_libraries(zconv PRIVATE zohar_utf8 zohar_base zohar_app_convert zohar_x1_convert zohar_x2_convert zohar_x3_convert zohar_x1_saves zohar_x2_saves zohar_x3_saves zohar_stb zohar_warnings)
 
 add_library(zohar_imgcmp STATIC zimgcmp/compare.cpp)
 target_include_directories(zohar_imgcmp PUBLIC zimgcmp)
 target_link_libraries(zohar_imgcmp PRIVATE zohar_warnings)
 add_executable(zimgcmp zimgcmp/main.cpp)
-target_link_libraries(zimgcmp PRIVATE zohar_imgcmp zohar_stb)
+target_link_libraries(zimgcmp PRIVATE zohar_imgcmp zohar_stb zohar_warnings)
 
 add_library(zohar_audcmp STATIC zaudcmp/audcmp.cpp)
 target_include_directories(zohar_audcmp PUBLIC zaudcmp)
@@ -43,7 +43,8 @@ target_include_directories(zohar_zmod_tool PUBLIC zmod)
 target_link_libraries(zohar_zmod_tool PUBLIC zohar_base PRIVATE zohar_engine_convert zohar_xxhash zohar_warnings)
 add_library(zohar_zmod_games STATIC zmod/zmod_games.cpp)
 target_include_directories(zohar_zmod_games PUBLIC zmod)
-target_link_libraries(zohar_zmod_games PUBLIC zohar_base zohar_x1_convert zohar_x2_convert PRIVATE zohar_warnings)
+target_link_libraries(zohar_zmod_games PUBLIC zohar_base zohar_x1_convert zohar_x2_convert zohar_x3_convert PRIVATE
+    zohar_warnings)
 add_executable(zmod zmod/main.cpp)
 target_link_libraries(zmod PRIVATE zohar_zmod_tool zohar_zmod_games zohar_warnings)
 
@@ -52,7 +53,7 @@ target_link_libraries(zpack PRIVATE zohar_base zohar_warnings)
 
 # The project data pack of each game beside the program: the game text tables.
 # The session mounts it below the user's packs.
-foreach(_game x1 x2)
+foreach(_game x1 x2 x3)
     if(TARGET zohar_${_game}_port)
         file(GLOB _text_tables CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/games/${_game}/text/*.txt")
         # Beside the program: the folder the program is built in (it sets no output folder of its own).

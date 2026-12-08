@@ -26,6 +26,7 @@
 #include "main/nml_model_set.h"
 #include "main/res_get_path.h"
 #include "main/gr_screen.h"
+#include "main/step_loop.h"
 
 #include "main/xgl_2.h"
 #include "x2_frame.h"
@@ -621,6 +622,16 @@ extern char x2_yg2PathSubjectTitleText[];
 extern char x2_yg2PathMessageTitleText[];
 extern char x2_yg2PathClientTitleText[];
 
+/* PORT: portrait fade values kept across draw runs so portrait fades interpolate smoothly without
+ * advancing fade state or restarting CD reads on draw runs. */
+static unsigned char yg2PathImagePrevSprite;
+static unsigned char yg2PathImagePrevFrame;
+static unsigned char yg2PathImageSpriteFrom;
+static unsigned char yg2PathImageSpriteTo;
+static unsigned char yg2PathImageFrameFrom;
+static unsigned char yg2PathImageFrameTo;
+static unsigned char yg2PathImageDrawn;
+
 /* Message page: the current path's quest message record and its
    questFlags byte (low nibble: availability, bit 0x10: flag). */
 void x2_yg2PathDrawMessagePage(int scroll) {
@@ -715,37 +726,53 @@ void x2_yg2PathDrawMessagePage(int scroll) {
         break;
     }
 
-    if (x2_yg2PathImageFade != 0 && x2_xglCdServiceIfPending() == 0) {
+    if (!x2_StepDrawRun) {
+        yg2PathImageDrawn = 0;
+        if (x2_yg2PathImageFade != 0 && x2_xglCdServiceIfPending() == 0) {
+            yg2PathImageSpriteFrom = yg2PathImagePrevSprite;
+            yg2PathImageSpriteTo = x2_yg2PathImageFade;
+            fadeNext = x2_yg2PathImageFade + 0x10;
+            if ((fadeNext & 0xFF) >= 0x81) {
+                x2_yg2PathImageFade = -0x80;
+            } else {
+                x2_yg2PathImageFade = fadeNext;
+            }
+            yg2PathImageFrameFrom = yg2PathImagePrevFrame;
+            yg2PathImageFrameTo = x2_yg2PathImageFade;
+            yg2PathImagePrevSprite = yg2PathImageSpriteTo;
+            yg2PathImagePrevFrame = yg2PathImageFrameTo;
+            yg2PathImageDrawn = 1;
+        } else if (x2_xglCdServiceIfPending() == 0) {
+            if (x2_yg2PathPortraitIndexTable[yg2PathCurrentPath] + 1 >= 10) {
+                fileRequest.prefix.first = x2_yg2PathPortraitPathPrefix.first;
+                fileRequest.prefix.second = x2_yg2PathPortraitPathPrefix.second;
+                fileRequest.prefix.third = x2_yg2PathPortraitPathPrefix.third;
+            } else {
+                fileRequest.prefix.first = x2_yg2PathPortraitPathPrefixPadded[0].first;
+                fileRequest.prefix.second = x2_yg2PathPortraitPathPrefixPadded[0].second;
+                fileRequest.prefix.third = x2_yg2PathPortraitPathPrefixPadded[0].third;
+                fileRequest.prefix.fourth = x2_yg2PathPortraitPathPrefixPadded[0].fourth;
+            }
+            /* The original passes the buffer as both the destination and the %s argument; the host's sprintf does not
+             * allow the two to overlap, so the prefix is copied out first (same result). */
+            strcpy(filePrefix, fileRequest.path);
+            sprintf(fileRequest.path, x2_yg2PathPortraitFormat, filePrefix,
+                    x2_yg2PathPortraitIndexTable[yg2PathCurrentPath] + 1);
+            x2_ysegfReadFile(&x2_yg2PathPortraitBuffer, fileRequest.path, 0, 1);
+            x2_yg2PathImageFade = 0x10;
+            yg2PathImagePrevSprite = 0;
+            yg2PathImagePrevFrame = 0;
+        }
+    }
+    if (yg2PathImageDrawn != 0) {
+        const int spriteAlpha = x2_StepShownBetween(yg2PathImageSpriteFrom, yg2PathImageSpriteTo, x2_StepShown);
+
         x2_xglPacketTextureTrans(x2_yg2PathCitizenAlphaBuffer);
-        x2_renderSpriteClutAlpha(63, 159, 112, 127, 32, x2_yg2PathImageFade);
+        x2_renderSpriteClutAlpha(63, 159, 112, 127, 32, spriteAlpha);
         x2_xglPacketTextureTrans(x2_yg2PathPortraitBuffer);
         x2_renderSpriteClut(63, 159, 112, 127, 32);
         x2_fontObjBuildBaseVifPacket();
-        fadeNext = x2_yg2PathImageFade + 0x10;
-        if ((fadeNext & 0xFF) >= 0x81) {
-            x2_yg2PathImageFade = -0x80;
-        } else {
-            x2_yg2PathImageFade = fadeNext;
-        }
         x2_panelDrawNineSlice(x2_yg2PathFrameImage, 63, 159, 112, 127);
-    } else if (x2_xglCdServiceIfPending() == 0) {
-        if (x2_yg2PathPortraitIndexTable[yg2PathCurrentPath] + 1 >= 10) {
-            fileRequest.prefix.first = x2_yg2PathPortraitPathPrefix.first;
-            fileRequest.prefix.second = x2_yg2PathPortraitPathPrefix.second;
-            fileRequest.prefix.third = x2_yg2PathPortraitPathPrefix.third;
-        } else {
-            fileRequest.prefix.first = x2_yg2PathPortraitPathPrefixPadded[0].first;
-            fileRequest.prefix.second = x2_yg2PathPortraitPathPrefixPadded[0].second;
-            fileRequest.prefix.third = x2_yg2PathPortraitPathPrefixPadded[0].third;
-            fileRequest.prefix.fourth = x2_yg2PathPortraitPathPrefixPadded[0].fourth;
-        }
-        /* The original passes the buffer as both the destination and the %s argument; the host's sprintf does not
-         * allow the two to overlap, so the prefix is copied out first (same result). */
-        strcpy(filePrefix, fileRequest.path);
-        sprintf(fileRequest.path, x2_yg2PathPortraitFormat, filePrefix,
-                x2_yg2PathPortraitIndexTable[yg2PathCurrentPath] + 1);
-        x2_ysegfReadFile(&x2_yg2PathPortraitBuffer, fileRequest.path, 0, 1);
-        x2_yg2PathImageFade = 0x10;
     }
     x2_fontObjResetOpacity();
 }
@@ -803,37 +830,54 @@ void x2_yg2PathDrawCitizenProfile(int scroll) {
         x2_textDrawSegment(0x112, 0x8A, yg2PathCitizenRecords[yg2PathCurrentCitizen].age, 0);
         x2_textDrawSegment(0x112, 0xA2, yg2PathCitizenRecords[yg2PathCurrentCitizen].hobby, 0);
         x2_textDrawSegment(0x52, 0x105, yg2PathCitizenRecords[yg2PathCurrentCitizen].profile, 0);
-        if (x2_yg2PathImageFade != 0 && x2_xglCdServiceIfPending() == 0) {
+        if (!x2_StepDrawRun) {
+            yg2PathImageDrawn = 0;
+            if (x2_yg2PathImageFade != 0 && x2_xglCdServiceIfPending() == 0) {
+                yg2PathImageSpriteFrom = yg2PathImagePrevSprite;
+                yg2PathImageSpriteTo = x2_yg2PathImageFade;
+                fadeNext = x2_yg2PathImageFade + 0x10;
+                if ((fadeNext & 0xFF) >= 0x81) {
+                    x2_yg2PathImageFade = -0x80;
+                } else {
+                    x2_yg2PathImageFade = fadeNext;
+                }
+                yg2PathImageFrameFrom = yg2PathImagePrevFrame;
+                yg2PathImageFrameTo = x2_yg2PathImageFade;
+                yg2PathImagePrevSprite = yg2PathImageSpriteTo;
+                yg2PathImagePrevFrame = yg2PathImageFrameTo;
+                yg2PathImageDrawn = 1;
+            } else if (x2_xglCdServiceIfPending() == 0) {
+                if (yg2PathCurrentCitizen + 1 >= 10) {
+                    fileRequest.prefix.first = x2_yg2PathPortraitPathPrefix.first;
+                    fileRequest.prefix.second = x2_yg2PathPortraitPathPrefix.second;
+                    fileRequest.prefix.third = x2_yg2PathPortraitPathPrefix.third;
+                } else {
+                    fileRequest.prefix.first = x2_yg2PathPortraitPathPrefixPadded[0].first;
+                    fileRequest.prefix.second = x2_yg2PathPortraitPathPrefixPadded[0].second;
+                    fileRequest.prefix.third = x2_yg2PathPortraitPathPrefixPadded[0].third;
+                    fileRequest.prefix.fourth = x2_yg2PathPortraitPathPrefixPadded[0].fourth;
+                }
+                /* As in yg2PathDrawMessagePage: the prefix is copied out of the buffer before the sprintf. */
+                strcpy(filePrefix, fileRequest.path);
+                sprintf(fileRequest.path, x2_yg2PathPortraitFormat, filePrefix, yg2PathCurrentCitizen + 1);
+                x2_ysegfReadFile(&x2_yg2PathPortraitBuffer, fileRequest.path, 0, 1);
+                x2_yg2PathImageFade = 0x10;
+                yg2PathImagePrevSprite = 0;
+                yg2PathImagePrevFrame = 0;
+            }
+        }
+        if (yg2PathImageDrawn != 0) {
+            const int spriteAlpha = x2_StepShownBetween(yg2PathImageSpriteFrom, yg2PathImageSpriteTo, x2_StepShown);
+            const int frameAlpha = x2_StepShownBetween(yg2PathImageFrameFrom, yg2PathImageFrameTo, x2_StepShown);
+
             x2_xglPacketTextureTrans(x2_yg2PathCitizenAlphaBuffer);
-            x2_renderSpriteClutAlpha(0x4B, 0x50, 0x70, 0x7F, 0x20, x2_yg2PathImageFade);
+            x2_renderSpriteClutAlpha(0x4B, 0x50, 0x70, 0x7F, 0x20, spriteAlpha);
             x2_xglPacketTextureTrans(x2_yg2PathPortraitBuffer);
             x2_renderSpriteClut(0x4B, 0x50, 0x70, 0x7F, 0x20);
             x2_fontObjBuildBaseVifPacket();
-            fadeNext = x2_yg2PathImageFade + 0x10;
-            if ((fadeNext & 0xFF) >= 0x81) {
-                x2_yg2PathImageFade = -0x80;
-            } else {
-                x2_yg2PathImageFade = fadeNext;
-            }
-            x2_fontObjSetOpacity(x2_yg2PathImageFade);
+            x2_fontObjSetOpacity(frameAlpha);
             x2_panelDrawNineSlice(x2_yg2PathFrameImage, 0x4B, 0x50, 0x70, 0x7F);
             x2_fontObjSetOpacity(scroll);
-        } else if (x2_xglCdServiceIfPending() == 0) {
-            if (yg2PathCurrentCitizen + 1 >= 10) {
-                fileRequest.prefix.first = x2_yg2PathPortraitPathPrefix.first;
-                fileRequest.prefix.second = x2_yg2PathPortraitPathPrefix.second;
-                fileRequest.prefix.third = x2_yg2PathPortraitPathPrefix.third;
-            } else {
-                fileRequest.prefix.first = x2_yg2PathPortraitPathPrefixPadded[0].first;
-                fileRequest.prefix.second = x2_yg2PathPortraitPathPrefixPadded[0].second;
-                fileRequest.prefix.third = x2_yg2PathPortraitPathPrefixPadded[0].third;
-                fileRequest.prefix.fourth = x2_yg2PathPortraitPathPrefixPadded[0].fourth;
-            }
-            /* As in yg2PathDrawMessagePage: the prefix is copied out of the buffer before the sprintf. */
-            strcpy(filePrefix, fileRequest.path);
-            sprintf(fileRequest.path, x2_yg2PathPortraitFormat, filePrefix, yg2PathCurrentCitizen + 1);
-            x2_ysegfReadFile(&x2_yg2PathPortraitBuffer, fileRequest.path, 0, 1);
-            x2_yg2PathImageFade = 0x10;
         }
     } else {
         x2_textDrawSegment(0x12C, 0x5A, x2_yg2PathNoDataText, 0);
@@ -1257,6 +1301,45 @@ const char x2_yg2PathBgmName[24] = "201_menu";
 
 void x2_yg2PathLoadScene(void);
 
+/* PORT: camera window parameters from the logic frame so intermediate frames resize the model
+ * viewport in lockstep with the interpolated x2_yg2PathScroll. */
+static struct {
+    int active;
+    int x;
+    int yFull;
+    int w;
+    int hFull;
+    float yBase;
+    float ySpan;
+    float hSpan;
+} yg2PathCamWindow;
+
+static void yg2PathApplyCameraWindow(void) {
+    if (!yg2PathCamWindow.active) {
+        return;
+    }
+    if (x2_yg2PathScroll >= YG2PATH_SCROLL_FULL) {
+        x2_yg2PathUpdateCamera(yg2PathCamWindow.x, yg2PathCamWindow.yFull, yg2PathCamWindow.w, yg2PathCamWindow.hFull);
+    } else {
+        const float fraction = (float)x2_yg2PathScroll * 0.0078125f;
+
+        x2_yg2PathUpdateCamera(yg2PathCamWindow.x, (int)(yg2PathCamWindow.yBase - fraction * yg2PathCamWindow.ySpan),
+                               yg2PathCamWindow.w, (int)(fraction * yg2PathCamWindow.hSpan));
+    }
+}
+
+static void yg2PathSetCameraWindow(int x, int yFull, int w, int hFull, float yBase, float ySpan, float hSpan) {
+    yg2PathCamWindow.active = 1;
+    yg2PathCamWindow.x = x;
+    yg2PathCamWindow.yFull = yFull;
+    yg2PathCamWindow.w = w;
+    yg2PathCamWindow.hFull = hFull;
+    yg2PathCamWindow.yBase = yBase;
+    yg2PathCamWindow.ySpan = ySpan;
+    yg2PathCamWindow.hSpan = hSpan;
+    yg2PathApplyCameraWindow();
+}
+
 void x2_yg2PathRun(void) {
     int exitRequest;
     int frames;
@@ -1265,9 +1348,27 @@ void x2_yg2PathRun(void) {
     x2_seBgmPlay(1, x2_yg2PathBgmName, 0x19000);
     x2_sRender.menu_callback = 0;
     x2_yg2PathLoadScene();
+    yg2PathImagePrevSprite = 0;
+    yg2PathImagePrevFrame = 0;
+    yg2PathImageDrawn = 0;
+    yg2PathCamWindow.active = 0;
     x2_sRender.menu_callback = (XglRenderPacketCallback)x2_yg2PathDrawFrame;
     exitRequest = 0;
     while (1) {
+        int scrollBefore;
+        float cursorBeforeX;
+        float cursorBeforeY;
+        float cursorEasedX;
+        float cursorEasedY;
+
+        if (!x2_StepLoopFrameBegin()) {
+            x2_StepLoopDrawRunBegin();
+            yg2PathApplyCameraWindow();
+            x2_XenoActorDrawAgainBegin();
+            x2_XenoActorDisp();
+            x2_StepLoopDrawRunEnd();
+            continue;
+        }
         if ((x2_PadData[0].pressed & PAD_START) != 0) {
             if ((x2_PadData[0].held & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD) {
                 x2_gameWork.control |= CONTROL_SOFT_RESET;
@@ -1281,6 +1382,7 @@ void x2_yg2PathRun(void) {
         if (exitRequest != 0) {
             break;
         }
+        scrollBefore = x2_yg2PathScroll;
         x2_yg2PathScroll += YG2PATH_SCROLL_STEP;
         if (x2_yg2PathScroll > YG2PATH_SCROLL_FULL) {
             x2_yg2PathScroll = YG2PATH_SCROLL_FULL;
@@ -1289,15 +1391,15 @@ void x2_yg2PathRun(void) {
         if (x2_yg2PathModelHandles.actor != 0) {
             x2_yg2PathModelHandles.actor->drawFlags &= ~0x2;
         }
+        cursorBeforeX = yg2PathCursorBox[0];
+        cursorBeforeY = yg2PathCursorBox[1];
         x2_yg2PathEaseCursor();
+        cursorEasedX = yg2PathCursorBox[0];
+        cursorEasedY = yg2PathCursorBox[1];
+        yg2PathCamWindow.active = 0;
         x2_pxySetCameraEnable(1, 0);
         if (yg2PathDetailOpen != 0) {
-            if (x2_yg2PathScroll >= YG2PATH_SCROLL_FULL) {
-                x2_yg2PathUpdateCamera(0x115, 0x57, 0xD8, 0xFE);
-            } else {
-                x2_yg2PathUpdateCamera(0x115, (int)(214.0f - (float)x2_yg2PathScroll * 0.0078125f * 127.0f), 0xD8,
-                                       (int)((float)x2_yg2PathScroll * 0.0078125f * 254.0f));
-            }
+            yg2PathSetCameraWindow(0x115, 0x57, 0xD8, 0xFE, 214.0f, 127.0f, 254.0f);
             if ((x2_PadData[0].pressed & PAD_CROSS) != 0) {
                 yg2PathDetailOpen = 0;
                 x2_seVoiceStartDefault(YG2PATH_SE_CANCEL);
@@ -1307,45 +1409,51 @@ void x2_yg2PathRun(void) {
             switch (yg2PathMode) {
             case YG2PATH_PAGE_MENU:
                 exitRequest = x2_yg2PathHandleMenuInput();
-                if (x2_yg2PathScroll >= YG2PATH_SCROLL_FULL) {
-                    x2_yg2PathUpdateCamera(0x28, 0x50, 0xD8, 0xFE);
-                } else {
-                    x2_yg2PathUpdateCamera(0x28, (int)(207.0f - (float)x2_yg2PathScroll * 0.0078125f * 127.0f), 0xD8,
-                                           (int)((float)x2_yg2PathScroll * 0.0078125f * 254.0f));
-                }
+                yg2PathSetCameraWindow(0x28, 0x50, 0xD8, 0xFE, 207.0f, 127.0f, 254.0f);
                 break;
             case YG2PATH_PAGE_GRID:
                 yg2PathMode = x2_yg2PathHandleGridInput();
-                if (x2_yg2PathScroll >= YG2PATH_SCROLL_FULL) {
-                    x2_yg2PathUpdateCamera(0x13D, 0x61, 0xB2, 0xDD);
-                } else {
-                    x2_yg2PathUpdateCamera(0x13D, (int)(207.0f - (float)x2_yg2PathScroll * 0.0078125f * 110.0f), 0xB2,
-                                           (int)((float)x2_yg2PathScroll * 0.0078125f * 221.0f));
-                }
+                yg2PathSetCameraWindow(0x13D, 0x61, 0xB2, 0xDD, 207.0f, 110.0f, 221.0f);
                 break;
             case YG2PATH_PAGE_MESSAGE: yg2PathMode = x2_yg2PathHandlePathInput(); break;
             case YG2PATH_PAGE_PROFILE: x2_yg2PathHandleCitizenInput(); break;
             }
         }
+        if (x2_yg2PathScroll > scrollBefore) {
+            x2_StepShownMoved(&x2_yg2PathScroll, X2_STEP_SHOWN_INT, &scrollBefore);
+        }
+        if (yg2PathCursorBox[0] == cursorEasedX && yg2PathCursorBox[1] == cursorEasedY) {
+            x2_StepShownMoved(&yg2PathCursorBox[0], X2_STEP_SHOWN_FLOAT, &cursorBeforeX);
+            x2_StepShownMoved(&yg2PathCursorBox[1], X2_STEP_SHOWN_FLOAT, &cursorBeforeY);
+        }
         x2_pxyRequestOverlayPass();
         x2_bgLayerClearAllFlags();
         x2_XenoActorDoit();
+        x2_StepLoopShownForPicture();
+        if (x2_StepShown < 1.0f && yg2PathCamWindow.active) {
+            yg2PathApplyCameraWindow();
+        }
         x2_XenoActorDisp();
-        x2_xglSleep();
+        x2_StepLoopFrameEnd();
     }
+    x2_StepLoopLeave();
     x2_yg2PathUnload();
     if ((x2_gameWork.control & CONTROL_SOFT_RESET) != 0) {
         return;
     }
     frames = 9;
     do {
+        while (!x2_StepLoopFrameBegin()) {
+            x2_StepLoopDrawRun(0);
+        }
         x2_pxyRequestOverlayPass();
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearAllFlags();
         x2_XenoActorDoit();
         x2_XenoActorDisp();
-        x2_xglSleep();
+        x2_StepLoopFrameEnd();
     } while (--frames >= 0);
+    x2_StepLoopLeave();
     x2_seStateRestoreDefault();
 }
 

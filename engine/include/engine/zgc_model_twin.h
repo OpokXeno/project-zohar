@@ -164,7 +164,9 @@ struct ModelTwinMaterial {
      * scroll's), 0xFF for none: the opacity is 1 less that value. */
     uint8_t opacity_slot = 0xFF;
     uint8_t padding[3] = {};
-    uint32_t reserved_fade = 0; /* +0x15C */
+    /* +0x15C the vertex-format word of an Episode III material (engine/zgc_pxy.h, kPxyVertex
+     * bits), 0 for the other games. */
+    uint32_t vertex_format = 0;
 };
 
 struct ModelTwinRun {

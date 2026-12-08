@@ -86,6 +86,8 @@ void x2_xglStudioDrawnCamerasSwap(void);
 void x2_xglStudioCameraMoved(const struct XglCamera *camera);
 void x2_xglStudioStepKeep(unsigned long long logic);
 void x2_xglStudioStepShow(float r);
+/* 1 when studio_index's last kept camera move was unpaired (cut or discontinuity). */
+int x2_xglStudioStepCut(int studio_index);
 /* 1 when a camera's move from `from` to `to` (place x, y, z, turn x, y, z, field of view) is a cut
  * after its move from `before` to `from`, by the rule of x2_xglStudioStepKeep. */
 int x2_xglStudioStepCuts(const float before[7], const float from[7], const float to[7]);

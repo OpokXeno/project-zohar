@@ -14,6 +14,7 @@
 #include "main/fade_ctrl.h"
 #include "main/xgl_flags.h"
 #include "main/res_get_path.h"
+#include "main/step_loop.h"
 #include "x2_text.h"
 #include "x2_files.h"
 
@@ -273,12 +274,23 @@ void x2_GameSynopsis(void) {
     x2_xglRenderClearDepth();
 }
 
+static void gameSynopsisCrossfadeDraw(int from, int to) {
+    const int shown = x2_StepShownBetween(from, to, x2_StepShown);
+
+    x2_DrawImage(GameSynopsisPanels.framebuffer);
+    x2_GameSynopsisDrawPanel(&GameSynopsisPanels.outgoing, 0x200 - GameSynopsisPanels.outgoing.width,
+                             0x1C0 - GameSynopsisPanels.outgoing.height, 128 - shown);
+    x2_GameSynopsisDrawPanel(&GameSynopsisPanels.incoming, 0x200 - GameSynopsisPanels.incoming.width,
+                             0x1C0 - GameSynopsisPanels.incoming.height, shown);
+}
+
 /* Cross-fades the synopsis panels (the outgoing panel fades out while the
  * incoming one fades in) and waits for decide. Returns 1 when the soft-reset
  * button combination was pressed (and sets CONTROL_SOFT_RESET for it), else
  * 0; does nothing for MAP_ID_DEBUG_START and MAP_ID_NEW_GAME. */
 int x2_GameSynopsisCrossfadeWait(void) {
     int alpha;
+    int shownFrom;
 
     alpha = 0;
     if (x2_gameWork.nextMap == MAP_ID_DEBUG_START) {
@@ -288,24 +300,30 @@ int x2_GameSynopsisCrossfadeWait(void) {
         return 0;
     }
     x2_seVoiceStartDefault(SE_SYNOPSIS_OPEN);
+    shownFrom = alpha;
     for (;;) {
+        if (!x2_StepLoopFrameBegin()) {
+            x2_StepLoopDrawRunBegin();
+            gameSynopsisCrossfadeDraw(shownFrom, alpha);
+            x2_StepLoopDrawRunEnd();
+            continue;
+        }
+        shownFrom = alpha;
         alpha += 4;
-        x2_DrawImage(GameSynopsisPanels.framebuffer);
         if (alpha > 128) {
             alpha = 128;
         }
-        x2_GameSynopsisDrawPanel(&GameSynopsisPanels.outgoing, 0x200 - GameSynopsisPanels.outgoing.width,
-                              0x1C0 - GameSynopsisPanels.outgoing.height, 128 - alpha);
-        x2_GameSynopsisDrawPanel(&GameSynopsisPanels.incoming, 0x200 - GameSynopsisPanels.incoming.width,
-                              0x1C0 - GameSynopsisPanels.incoming.height, alpha);
+        gameSynopsisCrossfadeDraw(shownFrom, alpha);
         if ((x2_PadData[0].heldAndPressed & PAD_SOFT_RESET) == PAD_SOFT_RESET) {
+            x2_StepLoopLeave();
             x2_gameWork.control |= CONTROL_SOFT_RESET;
             return 1;
         }
         if (!(x2_PadData[0].pressed & PAD_CIRCLE)) {
-            x2_xglSleep();
+            x2_StepLoopFrameEnd();
             continue;
         }
+        x2_StepLoopLeave();
         x2_seVoiceStartDefault(SE_DECIDE);
         x2_xglSleep();
         x2_DrawImage(GameSynopsisPanels.framebuffer);

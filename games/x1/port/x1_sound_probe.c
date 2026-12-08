@@ -554,11 +554,15 @@ static void sweep_run(void) {
             size = read_file(path, x1_WorkEnd);
             count = size > 8 ? header[0] / 2 : 0;
             for (pair = 0; pair < count; pair++) {
-                const u32 sed_at = header[2 + pair * 2];
-                const u32 swd_at = header[2 + pair * 2 + 1];
+                u32 sed_at;
+                u32 swd_at;
 
                 /* Reread: a load of the previous pair may have used the work area. */
-                read_file(path, x1_WorkEnd);
+                size = read_file(path, x1_WorkEnd);
+                if (size <= 0 || (size_t)size < (size_t)(2 + pair * 2 + 2) * sizeof(u32))
+                    continue;
+                sed_at = header[2 + pair * 2];
+                swd_at = header[2 + pair * 2 + 1];
                 if (swd_at >= (u32)size || sed_at >= swd_at || swd_at - sed_at > sizeof(sweep_sed))
                     continue;
                 memcpy(sweep_sed, x1_WorkEnd + sed_at, swd_at - sed_at);

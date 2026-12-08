@@ -6091,13 +6091,12 @@ void x1_objDispCurSubEn(GrPacket *packet, CursorObject *x1_cursor, int outOfLine
 static GrFT4STQVertices cur1;
 
 /*
- * The turn of the cursor's ring in degrees: a degree per logic frame. The frame counter counts
- * at the end of the frame that holds the start of a logic frame, so the logic frame being drawn
- * has the count itself on that frame and the count less one after it. The picture shows the
- * turn part of the way from the logic frame before.
+ * The turn of the cursor's ring in degrees: a degree per logic frame. The frame counter has
+ * already been incremented for the logic frame being drawn before x1_xglSleepFrame(), so every
+ * picture inside that logic frame interpolates smoothly from count - 1 toward count.
  */
 static float curRingDegrees(void) {
-    const unsigned int count = (unsigned int)x1_frameCntGet() - (x1_StepDrawTick ? 0u : 1u);
+    const unsigned int count = (unsigned int)x1_frameCntGet();
     const float reached = x1_StepPhase;
     float degrees = (float)(count % 360);
 

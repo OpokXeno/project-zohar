@@ -33,13 +33,17 @@ const float kThickness = 1.5f;
 const int kSteps = 12;
 const float kLongest = 0.05f;
 
-/* What the contact shadows of a frame read: the game target, its depth, the id output, the frame's
- * main scene view, the target's size and drawing space, the frame's shadow (its parameters, the light
- * set of its pass and its receivers) and the dither. */
+/* What the contact shadows of a frame read: the game target, its depth, the packed contact-id
+ * output (R16UI, preferred) and/or the legacy id output (RG32UI), the frame's main scene view,
+ * the target's size, base height (without supersampling) and drawing space, the frame's shadow
+ * (its parameters, the light set of its pass and its receivers) and the dither. */
 struct Inputs {
-    ZrGpuTexture *target = nullptr, *depth = nullptr, *ids = nullptr;
+    ZrGpuTexture *target = nullptr, *depth = nullptr, *ids = nullptr, *contact_ids = nullptr;
     ZrViewParams view = {};
     int width = 0, height = 0, space_width = ZR_GAME_WIDTH;
+    /* Target height without supersampling (defaults to height when <= 0), used to keep contact
+     * tracing at half the base resolution under SSAA. */
+    int base_height = 0;
     const zr_shadow::Frame *shadow = nullptr;
     bool dither = false;
     /* The occlusion's factor of the same frame and the distances it was taken at (zr_picture::

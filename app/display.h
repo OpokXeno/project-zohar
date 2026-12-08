@@ -147,6 +147,8 @@ void display_set_line_blend(DisplayRuntime *d, int mode);       /* ZR_LINE_BLEND
 void display_set_resolution(DisplayRuntime *d, int value);      /* DISPLAY_RESOLUTION_ */
 /* The next window mode: windowed, borderless, exclusive (the F11 key). */
 void display_cycle_window_mode(DisplayRuntime *d);
+/* Refreshes the display-matched frame rate and picture options after a display change event. */
+void display_on_display_changed(DisplayRuntime *d);
 /* Gives the graphics driver a folder of the program's own for the shaders it has compiled, where
  * the driver keeps all programs' shaders in one of limited size: once that is full it stores no
  * more, and every run compiles its shaders again as they are first used. Before the first context.

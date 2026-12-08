@@ -9,6 +9,7 @@
 
 const ZgsSaveHome zgs_save_home_x1 = {"x1", "SLUS-20469", 99};
 const ZgsSaveHome zgs_save_home_x2 = {"x2", "SLUS-20892", 100};
+const ZgsSaveHome zgs_save_home_x3 = {"x3", "SLUS-21389", 100};
 
 static const char *program_of(const ZgsSaveHome *home, const char *program) {
     return program && program[0] ? program : home->own_program;

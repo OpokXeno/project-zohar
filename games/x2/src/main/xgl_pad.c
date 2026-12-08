@@ -121,6 +121,12 @@ static int padRead(int port, int slot, unsigned char *packet) {
 
 /* PORT: 1 while x2_xglPadReadNow reads: the motors keep what the logic frame's read gave them. */
 static int padReadingNow;
+/* PORT: button presses seen on non-tick rendered frames between two logic ticks, so a brief tap
+ * pressed and released between 30 Hz logic ticks is not lost. */
+static unsigned short sPressedBetween[PAD_PORT_COUNT];
+static unsigned short sDirectionPressedBetween[PAD_PORT_COUNT];
+static unsigned short sBetweenHeld[PAD_PORT_COUNT];
+static unsigned short sBetweenDirectionHeld[PAD_PORT_COUNT];
 
 /* With the alignment set at setup, byte 0 switches the small motor and byte 1 is the large motor's strength. */
 static int padSetActDirect(int port, int slot, unsigned char *actuator) {
@@ -176,6 +182,11 @@ void x2_xglPadInitial(void) {
         x2_PadData[1].axisDeadZone[sizeof(x2_PadData[1].axisDeadZone) - 1 - dead_zone_remaining] = axis_threshold;
         --dead_zone_remaining;
     } while (dead_zone_remaining >= 0);
+
+    memset(sPressedBetween, 0, sizeof(sPressedBetween));
+    memset(sDirectionPressedBetween, 0, sizeof(sDirectionPressedBetween));
+    memset(sBetweenHeld, 0, sizeof(sBetweenHeld));
+    memset(sBetweenDirectionHeld, 0, sizeof(sBetweenDirectionHeld));
 }
 
 void x2_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval) {
@@ -560,6 +571,82 @@ void x2_xglPadRead(void) {
                 pad->repeatWait = 0;
             }
         }
+        if (!padReadingNow) {
+            if (sPressedBetween[port] != 0) {
+                pad->pressed |= sPressedBetween[port];
+                pad->repeated |= sPressedBetween[port];
+                sPressedBetween[port] = 0;
+            }
+            if (sDirectionPressedBetween[port] != 0) {
+                pad->directionPressed |= sDirectionPressedBetween[port];
+                pad->directionRepeated |= sDirectionPressedBetween[port];
+                sDirectionPressedBetween[port] = 0;
+            }
+            sBetweenHeld[port] = pad->held;
+            sBetweenDirectionHeld[port] = pad->directionHeld;
+        }
+    }
+}
+
+void x2_xglPadLatchBetween(void) {
+    int port;
+
+    if (zi_replay_active() || zi_record_active()) {
+        return;
+    }
+    for (port = 0; port < PAD_PORT_COUNT; ++port) {
+        const PadRecord *pad = &x2_PadData[port];
+        unsigned char packet[32];
+        int buttons;
+        int directions;
+        signed char horizontal;
+        signed char vertical;
+        unsigned char button_bits;
+        unsigned char direction_bits;
+        int button_index;
+
+        if (pad->setupState != PAD_SETUP_READY || !padGetState(port, 0)) {
+            sPressedBetween[port] = 0;
+            sDirectionPressedBetween[port] = 0;
+            sBetweenHeld[port] = 0;
+            sBetweenDirectionHeld[port] = 0;
+            continue;
+        }
+        padRead(port, 0, packet);
+        buttons = ~(packet[3] + (packet[2] << 8)) & 0xffff;
+        directions = buttons;
+        horizontal = (signed char)(packet[6] + PAD_ANALOG_CENTER);
+        if (horizontal < -pad->horizontalDeadZone) {
+            directions = (buttons | PAD_LEFT) & 0xffff;
+        }
+        if (horizontal > pad->horizontalDeadZone) {
+            directions = (directions | PAD_RIGHT) & 0xffff;
+        }
+        vertical = (signed char)(packet[7] + PAD_ANALOG_CENTER);
+        if (vertical < -pad->verticalDeadZone) {
+            directions = (directions | PAD_UP) & 0xffff;
+        }
+        if (vertical > pad->verticalDeadZone) {
+            directions = (directions | PAD_DOWN) & 0xffff;
+        }
+        button_bits = buttons & 0xff;
+        buttons &= 0xff00;
+        direction_bits = directions & 0xff;
+        directions &= 0xff00;
+        for (button_index = 0; button_index < (int)sizeof(pad->buttonMap); ++button_index) {
+            if (button_bits & 1) {
+                buttons = (buttons | pad->buttonMap[button_index]) & 0xffff;
+            }
+            button_bits >>= 1;
+            if (direction_bits & 1) {
+                directions = (directions | pad->buttonMap[button_index]) & 0xffff;
+            }
+            direction_bits >>= 1;
+        }
+        sPressedBetween[port] |= (unsigned short)(buttons & ~sBetweenHeld[port]);
+        sDirectionPressedBetween[port] |= (unsigned short)(directions & ~sBetweenDirectionHeld[port]);
+        sBetweenHeld[port] = (unsigned short)buttons;
+        sBetweenDirectionHeld[port] = (unsigned short)directions;
     }
 }
 

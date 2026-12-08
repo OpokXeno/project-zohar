@@ -21,6 +21,7 @@
 #include "main/face_point.h"
 #include "main/cur_matrix_asm.h"
 #include "main/model_calc_clip.h"
+#include <stdint.h>
 
 
 /* Quadword helpers of the end of this file. */
@@ -4394,35 +4395,87 @@ void x2_nmlModelFlushSub(void) {
     }
 }
 
+extern int x2_pxyPacketIsShadowCaster(const PxyPacket *packet);
+
+static int pxy_light_has_direction(const XglLightSet *l) {
+    float d0, s0;
+
+    if (l == 0)
+        return 0;
+    if (l->shadows[0].w != 0.0f) {
+        s0 = l->shadows[0].x * l->shadows[0].x + l->shadows[0].y * l->shadows[0].y +
+             l->shadows[0].z * l->shadows[0].z;
+        if (s0 > 1e-6f)
+            return 1;
+    }
+    d0 = l->directions[0][0] * l->directions[0][0] + l->directions[0][1] * l->directions[0][1] +
+         l->directions[0][2] * l->directions[0][2];
+    return d0 > 1e-6f;
+}
+
+static int pxy_shadow_batch_better(const PxyPacket *cand, const PxyPacket *best) {
+    if (best == 0)
+        return 1;
+    if ((uintptr_t)cand->header != (uintptr_t)best->header)
+        return (uintptr_t)cand->header < (uintptr_t)best->header;
+    return (uintptr_t)cand < (uintptr_t)best;
+}
+
 /*
  * The shadow pass of the render services' own shadows (video.shadows = dynamic), before the cameras:
  * the opaque batches of the main camera drawn as in its draw mode 0, of which the parts of the
- * casters go into the pass (x2_pxyShadowCastersBegin, pxy_packet_state.c). The light is that of the
- * first model lit by lights.
+ * casters go into the pass (x2_pxyShadowCastersBegin, pxy_packet_state.c). The scene shadow light
+ * is chosen deterministically from visible casting non-map models with a valid light direction.
  */
 static void pxy_draw_shadow_casters(void) {
     const XglLightSet *light = 0;
+    const PxyPacket *bestCaster = 0;
+    const PxyPacket *bestFallback = 0;
     PxyBatchTable *table;
     PxyBatch *batch;
     int i;
 
-    for (i = 0; i < pxyOverlayBatchCount && light == 0; i++) {
-        if (!(pxyState.overlayBatches[i]->packet->header->flags & 1))
-            light = pxyState.overlayBatches[i]->packet->light;
-    }
-    table = &pxyBatchTables[0];
-    batch = pxyFirstBatch;
-    while (light == 0 && pxyFirstBatch != 0) {
-        if (!(batch->packet->header->flags & 1))
-            light = batch->packet->light;
-        if (batch->next < 0)
-            break;
-        batch = &table->batches[batch->next];
-    }
     pxyCurrentCamera = 0;
     pxyActiveCamera = x2_xglStudioSelectGetActiveCamera(0);
     if (pxyActiveCamera == 0 || x2_pxyCameraEnable[0] == 0)
         return;
+
+    table = &pxyBatchTables[0];
+    for (i = 0; i < pxyOverlayBatchCount; i++) {
+        const PxyPacket *pkt = pxyState.overlayBatches[i]->packet;
+        if ((x2_pxyCameraEnable[0] == 1 || pkt->camera == 0) && pkt->cameraMask[0] != 0 &&
+            !(pkt->header->flags & 1) && pxy_light_has_direction(pkt->light)) {
+            if (x2_pxyPacketIsShadowCaster(pkt)) {
+                if (pxy_shadow_batch_better(pkt, bestCaster))
+                    bestCaster = pkt;
+            } else if (pxy_shadow_batch_better(pkt, bestFallback)) {
+                bestFallback = pkt;
+            }
+        }
+    }
+    batch = pxyFirstBatch;
+    while (pxyFirstBatch != 0) {
+        const PxyPacket *pkt = batch->packet;
+        if ((x2_pxyCameraEnable[0] == 1 || pkt->camera == 0) && pkt->cameraMask[0] != 0 &&
+            !(pkt->renderStatus & 0x10) && !(pkt->header->flags & 1) && pxy_light_has_direction(pkt->light)) {
+            if (x2_pxyPacketIsShadowCaster(pkt)) {
+                if (pxy_shadow_batch_better(pkt, bestCaster))
+                    bestCaster = pkt;
+            } else if (pxy_shadow_batch_better(pkt, bestFallback)) {
+                bestFallback = pkt;
+            }
+        }
+        if (batch->next < 0)
+            break;
+        batch = &table->batches[batch->next];
+    }
+    if (bestCaster != 0)
+        light = bestCaster->light;
+    else if (bestFallback != 0)
+        light = bestFallback->light;
+    else if (pxy_light_has_direction(&pxyState.light))
+        light = &pxyState.light;
+
     x2_xglStudioSelect(0);
     if (!x2_pxyShadowCastersBegin(light, (pxyFlags & 0x10) != 0))
         return;

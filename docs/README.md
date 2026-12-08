@@ -124,7 +124,7 @@ The modding pages are written for players and modders. They explain in plain wor
 
 ## Episode I
 
-The game module of Episode I is `games/x1/`. Episode III will get its own folder here, `x3/`, when its work starts.
+The game module of Episode I is `games/x1/`.
 
 | Page | Subjects |
 | --- | --- |
@@ -174,3 +174,28 @@ The game module of Episode II is `games/x2/`.
 | [Options and the defect register](x2/options-and-defects.md) | The game's setting, the register and the places where the code departs from the original |
 | [Automated runs of Episode II](x2/automated-runs.md) | The game's arguments and the report's section |
 | [Debug tools of Episode II](x2/debug-tools.md) | The module's panels, actions, world layers, free camera, script debugger and detectors |
+
+## Episode III
+
+The game module of Episode III is `games/x3/`.
+
+| Page | Subjects |
+| --- | --- |
+| [Episode III](x3/README.md) | Overview of the game module: layout, units, how it differs from Episodes I and II, where each subsystem is |
+| [Start-up, the frame and code overlays](x3/start-up-and-code-overlays.md) | How the game starts, the one thread, the frame, the three code overlays |
+| [Files and resources](x3/files-and-resources.md) | The file layer, the two discs and their packs, key tables, Xc compression and place resource lists |
+| [Disc conversion](x3/conversion.md) | Release identification, the data and render packs, twins and modding hooks |
+| [Text](x3/text.md) | Episode III's text tables for mods, characters and limits |
+| [Data tables](x3/tables.md) | The battle data file and the shops as tables of mods, and the glyph patches of the font |
+| [The script machine](x3/script-machine.md) | The byte-addressed SB machine: images, 99 opcodes, tagged stacks, threads and engine calls |
+| [Field](x3/field.md) | The field loop, places, map units, collision, lighting, effects, filters and cameras |
+| [Battle](x3/battle.md) | Character battles, E.S. battles, the battle interface and wide-picture anchors |
+| [Menus](x3/menus.md) | The main menu, shops, Database, message windows, Data mode, HaKox and embedded settings tabs |
+| [Movies](x3/movies.md) | Story movies with captions, title movies and replacement video forms |
+| [Sound](x3/sound.md) | The SNDF driver on the voice bank, DTPK banks, sequences, ADX streams and WAV forms |
+| [Saves](x3/saves.md) | Save slots, computer-worded messages, automatic saves, Episode II clear data and console save import/export |
+| [The save block](x3/save-block.md) | The format and checksum of the saved image |
+| [Button symbols](x3/button-symbols.md) | The console's or the Xbox buttons in the menu atlas, the font and the words of the texts |
+| [Options and the defect register](x3/options-and-defects.md) | System and fix settings, the register of defects and the float pass |
+| [Automated runs of Episode III](x3/automated-runs.md) | The game's arguments, the battle pilot, probes and the run report |
+| [Debug tools of Episode III](x3/debug-tools.md) | Panels, typed actions, world layers, free camera, picking, script debugger and detectors |

@@ -2,7 +2,8 @@
 # conversion that do not depend on one game, built with every compiler.
 add_library(zohar_engine_convert STATIC convert/zgc_arx.cpp convert/zgc_archive.cpp convert/zgc_gsmem.cpp
     convert/zgc_font_twin.cpp convert/zgc_xtx.cpp convert/zgc_texture_twin.cpp
-    convert/zgc_model_twin.cpp convert/zgc_container.cpp convert/zgc_glyph_patch.cpp
+    convert/zgc_model_twin.cpp convert/zgc_pxy.cpp convert/zgc_pxy_twin.cpp convert/zgc_txy.cpp convert/zgc_effect_twin.cpp
+    convert/zgc_container.cpp convert/zgc_glyph_patch.cpp
     convert/zgc_game_text.cpp convert/zgc_text_table.cpp convert/zgc_sound.cpp convert/zgc_json.cpp
     convert/zgc_model_gltf.cpp convert/zgc_release.cpp convert/zgc_data_table.cpp)
 target_include_directories(zohar_engine_convert PUBLIC include)

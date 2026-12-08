@@ -2,8 +2,11 @@
  * its halo against the original glow's 8-bit pyramid, the dither of a draw, and the visibility of
  * the occlusion's main pass on depths made here. */
 #include "zohar/zlog.h"
+#include "zohar/zr.h"
 #include "zohar/zr_gpu.h"
 #include "zr_picture.h"
+#include "zr_views_internal.h"
+#include "zr_vstage.h"
 #include "ztest.h"
 
 #include <algorithm>
@@ -394,6 +397,267 @@ void test_occlusion_main() {
     zr_gpu_image_program_destroy(dev, program);
 }
 
+/* Post-occlusion ambient occlusion on translucent draws:
+ *  - zr_picture::occlusion_result returns false and nulls outputs before AO runs / after release.
+ *  - Normal-blended (ZR_BLEND_NORMAL, depth_write = 0) scene draws (unlit and per-pixel lit) at
+ *    the opaque floor's depth receive the same AO darkening as the opaque floor (zero seam).
+ *  - Additive (ZR_BLEND_ADD, depth_write = 0) scene draws are NOT darkened by AO.
+ *  - Normal-blended translucent draws floating far in front of the background fade to unoccluded. */
+void test_occlusion_translucent() {
+    /* 1. occlusion_result before AO runs: false with cleared outputs. */
+    {
+        zr_picture::State *state = zr_picture::create();
+        ZrGpuTexture *f = reinterpret_cast<ZrGpuTexture *>(1);
+        ZrGpuTexture *dist = reinterpret_cast<ZrGpuTexture *>(1);
+        float k = 1.0f, c = 1.0f, d = 1.0f;
+        ZTEST_CHECK(!zr_picture::occlusion_result(state, &f, &dist, &k, &c, &d));
+        ZTEST_CHECK(f == nullptr);
+        ZTEST_CHECK(dist == nullptr);
+        ZTEST_CHECK(k == 0.0f && c == 0.0f && d == 0.0f);
+        zr_picture::destroy(dev, state);
+    }
+
+    /* 2. Direct GPU check with known constant AO factor (0.5, 0.6, 0.7) at z = 5.0: exact pixel
+     *    match on coplanar normal-blended quad, untouched additive quad, and foreground falloff. */
+    {
+        const int w = 64, h = 64, hw = w / 2, hh = h / 2;
+        const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+        ZrGpuTexture *color = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA8, usage);
+        ZrGpuTexture *depth = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET);
+        ZrGpuTexture *occ_f = zr_gpu_texture_create(dev, hw, hh, ZR_GPU_FORMAT_RGBA16F, usage);
+        ZrGpuTexture *occ_d = zr_gpu_texture_create(dev, hw, hh, ZR_GPU_FORMAT_RGBA16F, usage);
+        ZTEST_CHECK(color && depth && occ_f && occ_d);
+        std::vector<uint16_t> f_data(static_cast<size_t>(hw) * hh * 4);
+        std::vector<uint16_t> d_data(static_cast<size_t>(hw) * hh * 4);
+        for (int i = 0; i < hw * hh; i++) {
+            f_data[static_cast<size_t>(i) * 4 + 0] = to_half(0.5f);
+            f_data[static_cast<size_t>(i) * 4 + 1] = to_half(0.6f);
+            f_data[static_cast<size_t>(i) * 4 + 2] = to_half(0.7f);
+            f_data[static_cast<size_t>(i) * 4 + 3] = to_half(1.0f);
+            d_data[static_cast<size_t>(i) * 4 + 0] = to_half(0.5f);
+            d_data[static_cast<size_t>(i) * 4 + 1] = to_half(5.0f);
+            d_data[static_cast<size_t>(i) * 4 + 2] = to_half(0.5f);
+            d_data[static_cast<size_t>(i) * 4 + 3] = to_half(1.0f);
+        }
+        zr_gpu_texture_write_packed(dev, occ_f, 0, 0, hw, hh, f_data.data());
+        zr_gpu_texture_write_packed(dev, occ_d, 0, 0, hw, hh, d_data.data());
+        /* Depth mapping: k = 16777216, c = 0, cell = 2 -> stored z = 16777216 / dist. */
+        zr_gpu_set_occlusion(dev, occ_f, occ_d, 16777216.0f, 0.0f, 2.0f);
+        const float z_floor = 16777216.0f / 5.0f;
+        const float z_front = 16777216.0f / 2.0f;
+        ZrGpuClear clear = {true, true, true, 100.0f / 255.0f, 120.0f / 255.0f, 140.0f / 255.0f, 1.0f, 0, 0, false};
+        zr_gpu_pass_begin(dev, color, depth, &clear);
+        auto draw_box = [&](float x0, float y0, float x1, float y1, float z, uint8_t r, uint8_t g, uint8_t b, uint8_t a,
+                            const ZrGpuPipelineDesc &pdesc, uint8_t premultiply) {
+            ZrGpuVertex v[6] = {{x0, y0, z, 1, 0, 0, r, g, b, a, 1}, {x1, y0, z, 1, 0, 0, r, g, b, a, 1},
+                                {x0, y1, z, 1, 0, 0, r, g, b, a, 1}, {x0, y1, z, 1, 0, 0, r, g, b, a, 1},
+                                {x1, y0, z, 1, 0, 0, r, g, b, a, 1}, {x1, y1, z, 1, 0, 0, r, g, b, a, 1}};
+            uint32_t first = zr_gpu_vertices(dev, v, 6);
+            ZrGpuDrawParams p = {};
+            p.tfx = ZR_TFX_MODULATE;
+            p.alpha_test = ZR_ATEST_ALWAYS;
+            p.fix = 128;
+            p.premultiply = premultiply;
+            zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &pdesc), nullptr, 0, first, 6, &p);
+        };
+        /* Top-left: normal-blended occluded quad at z = 5.0 with RGB (200, 200, 200) -> (100, 120, 140). */
+        ZrGpuPipelineDesc norm = {};
+        norm.blend_enable = 1;
+        norm.blend_a = ZR_SEL_CS;
+        norm.blend_b = ZR_SEL_CD;
+        norm.blend_c = ZR_SEL_AS;
+        norm.blend_d = ZR_SEL_CD;
+        norm.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
+        norm.has_depth = 1;
+        norm.depth_test = ZR_DEPTH_GEQUAL;
+        norm.depth_write = 0;
+        norm.occlude = 1;
+        draw_box(0, 0, 32, 32, z_floor, 200, 200, 200, 128, norm, ZR_PREMULTIPLY_NONE);
+        /* Top-right: floating foreground normal-blended occluded quad at z = 2.0 -> fades to unoccluded (200,200,200). */
+        draw_box(32, 0, 64, 32, z_front, 200, 200, 200, 128, norm, ZR_PREMULTIPLY_NONE);
+        /* Bottom-left: additive non-occluded quad at z = 5.0 with RGB (40, 40, 40) -> (140, 160, 180). */
+        ZrGpuPipelineDesc add = norm;
+        add.blend_b = ZR_SEL_ZERO;
+        add.blend_c = ZR_SEL_ONE;
+        add.occlude = 0;
+        draw_box(0, 32, 32, 64, z_floor, 40, 40, 40, 128, add, ZR_PREMULTIPLY_ALPHA);
+        zr_gpu_pass_end(dev);
+        std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
+        ZTEST_CHECK_EQ(zr_gpu_read(dev, color, 0, 0, w, h, pixels.data()), Z_OK);
+        const size_t coplanar = static_cast<size_t>(16 * w + 16) * 4;
+        const size_t floating = static_cast<size_t>(16 * w + 48) * 4;
+        const size_t additive = static_cast<size_t>(48 * w + 16) * 4;
+        std::printf("occlusion translucent (synthetic): coplanar (%u,%u,%u) floating (%u,%u,%u) additive (%u,%u,%u)\n",
+                    pixels[coplanar], pixels[coplanar + 1], pixels[coplanar + 2], pixels[floating],
+                    pixels[floating + 1], pixels[floating + 2], pixels[additive], pixels[additive + 1],
+                    pixels[additive + 2]);
+        /* Coplanar quad matches AO-darkened clear color (100, 120, 140) with zero seam. */
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[coplanar + 0]) - 100) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[coplanar + 1]) - 120) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[coplanar + 2]) - 140) <= 1);
+        /* Floating foreground quad fades to unoccluded (200, 200, 200). */
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[floating + 0]) - 200) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[floating + 1]) - 200) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[floating + 2]) - 200) <= 1);
+        /* Additive quad adds full +40 without AO darkening. */
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[additive + 0]) - 140) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[additive + 1]) - 160) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(pixels[additive + 2]) - 180) <= 1);
+        zr_gpu_set_occlusion(dev, nullptr, nullptr, 0.0f, 0.0f, 0.0f);
+        ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
+        zr_gpu_texture_destroy(dev, color);
+        zr_gpu_texture_destroy(dev, depth);
+        zr_gpu_texture_destroy(dev, occ_f);
+        zr_gpu_texture_destroy(dev, occ_d);
+    }
+}
+
+/* End-to-end ZrContext test: opaque floor beside a closer wall step runs real AO at
+ * occlusion_point; subsequent normal-blended (unlit & lit) scene quads at floor depth match the
+ * AO-darkened opaque floor seamlessly while additive scene quads are untouched. */
+void test_occlusion_translucent_frame() {
+    {
+        ZrContextDesc cdesc = {};
+        ZrContext *ctx = zr_context_create(&cdesc);
+        ZTEST_CHECK(ctx != nullptr);
+        if (!ctx)
+            return;
+        ZrPictureOptions opt = {};
+        opt.occlusion = 1;
+        opt.occlusion_map = 1.0f;
+        opt.occlusion_object = 1.0f;
+        opt.occlusion_radius = 1.0f;
+        opt.picture_rate = 30;
+        zr_context_set_picture_options(ctx, &opt);
+
+        ZrViewParams view = {};
+        view.camera.flags = ZR_VIEW_CAMERA_VALID;
+        view.camera.guard = 1.0f;
+        view.camera.tan_half_fov = 0.5f;
+        view.camera.aspect = 4.0f / 3.0f;
+        view.camera.view[0] = view.camera.view[5] = view.camera.view[10] = view.camera.view[15] = 1.0f;
+        view.clip_matrix[0] = view.clip_matrix[5] = 1.0f;
+        view.clip_matrix[10] = -1.0f;
+        view.clip_matrix[11] = -1.0f;
+        view.clip_matrix[14] = -2.0f;
+        view.screen_scale[0] = 256.0f;
+        view.screen_scale[1] = -224.0f;
+        view.screen_scale[2] = -8388608.0f;
+        view.screen_offset[0] = 256.0f;
+        view.screen_offset[1] = 224.0f;
+        view.screen_offset[2] = 8388608.0f;
+
+        auto draw_scene_quad = [](ZrFrame *f, int x0, int y0, int x1, int y1, float dist, uint8_t r, uint8_t g,
+                                  uint8_t b, uint8_t a) {
+            const uint32_t z = static_cast<uint32_t>(std::lround(16777216.0 / static_cast<double>(dist)));
+            const uint32_t rgba = static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) |
+                                  (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(a) << 24);
+            Zr2dVertex v[4] = {{x0 * 16, y0 * 16, z, rgba, 0, 0, 1.0f, 255},
+                               {x1 * 16, y0 * 16, z, rgba, 1, 0, 1.0f, 255},
+                               {x0 * 16, y1 * 16, z, rgba, 0, 1, 1.0f, 255},
+                               {x1 * 16, y1 * 16, z, rgba, 1, 1, 1.0f, 255}};
+            ZrGpuSurface s[4] = {};
+            for (ZrGpuSurface &sv : s) {
+                sv.normal[2] = 32767;
+                sv.normal[3] = ZR_GPU_NORMAL_VERTEX;
+                sv.base_color[0] = r;
+                sv.base_color[1] = g;
+                sv.base_color[2] = b;
+                sv.base_color[3] = 0; /* painted map surface */
+            }
+            const uint32_t idx[6] = {0, 1, 2, 2, 1, 3};
+            zr_frame_scene_indexed(f, v, 4, idx, 6, nullptr, s);
+        };
+
+        ZrFrame *f = zr_frame_begin(ctx);
+        zr_clear(f, true, true, 0xff000000u);
+        zr_frame_note_view(f, &view);
+        zr_frame_scene_surface_outputs(f, true);
+
+        /* Opaque floor (left half, z = 15.0) beside a closer step (right half, z = 14.5). */
+        ZrState opaque = {};
+        zr_state_default(&opaque);
+        opaque.depth_test = ZR_DEPTH_GEQUAL;
+        opaque.depth_write = 1;
+        opaque.color_mask = ZR_WRITE_RGB | ZR_WRITE_A;
+        zr_frame_scene_state(f, &opaque);
+        draw_scene_quad(f, 0, 0, 256, 448, 15.0f, 200, 200, 200, 128);
+        draw_scene_quad(f, 256, 0, 512, 448, 14.5f, 200, 200, 200, 128);
+
+        /* Post-occlusion normal-blended translucent quads (depth_write = 0, ZR_ROLE_MAIN). */
+        ZrState normal = opaque;
+        normal.blend = ZR_BLEND_NORMAL;
+        normal.depth_write = 0;
+        zr_frame_scene_state(f, &normal);
+        /* 50% alpha coplanar skirt over AO-darkened strip. */
+        draw_scene_quad(f, 232, 120, 255, 160, 15.0f, 200, 200, 200, 64);
+        /* 100% alpha coplanar skirt over AO-darkened strip (replaces floor RGB completely). */
+        draw_scene_quad(f, 232, 180, 255, 220, 15.0f, 200, 200, 200, 128);
+        /* Floating foreground normal-blended quad far in front of floor (z = 5.0 vs 15.0). */
+        draw_scene_quad(f, 232, 360, 255, 400, 5.0f, 200, 200, 200, 128);
+
+        /* Per-pixel lit normal-blended coplanar quad (exercises lit_occlude_shader). */
+        ZrGpuLighting shade_rec = {};
+        shade_rec.program = ZR_GPU_LIGHT_PROGRAM_SHADE;
+        const uint32_t lit_id = zr_frame_scene_lighting(f, &shade_rec);
+        zr_frame_scene_lighting_number(f, lit_id);
+        draw_scene_quad(f, 232, 240, 255, 280, 15.0f, 200, 200, 200, 128);
+        zr_frame_scene_lighting_number(f, 0);
+
+        /* Post-occlusion additive translucent quad (ZR_BLEND_ADD, depth_write = 0): must NOT be darkened. */
+        ZrState additive = opaque;
+        additive.blend = ZR_BLEND_ADD;
+        additive.depth_write = 0;
+        zr_frame_scene_state(f, &additive);
+        draw_scene_quad(f, 232, 300, 255, 340, 15.0f, 40, 40, 40, 128);
+        zr_frame_scene_surface_outputs(f, false);
+
+        zr_frame_submit(f);
+
+        std::vector<uint8_t> pixels(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+        ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
+        auto band_mean = [&](int x0, int x1, int y0, int y1) {
+            double sum = 0.0;
+            int n = 0;
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) {
+                    sum += pixels[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4];
+                    n++;
+                }
+            return sum / std::max(n, 1);
+        };
+        const double open_floor = band_mean(24, 40, 60, 100);
+        const double occ_opaque = band_mean(244, 252, 60, 100);
+        const double occ_norm50 = band_mean(244, 252, 124, 156);
+        const double occ_norm100 = band_mean(244, 252, 184, 216);
+        const double occ_lit100 = band_mean(244, 252, 244, 276);
+        const double occ_add = band_mean(244, 252, 304, 336);
+        const double occ_float = band_mean(244, 252, 364, 396);
+        std::printf("occlusion translucent (frame): open %.1f, opaque %.1f, norm50 %.1f, norm100 %.1f, lit100 %.1f, "
+                    "add %.1f, float %.1f\n",
+                    open_floor, occ_opaque, occ_norm50, occ_norm100, occ_lit100, occ_add, occ_float);
+        /* Opaque floor beside the step is genuinely darkened by AO relative to open floor. */
+        ZTEST_CHECK(open_floor > 196.0);
+        ZTEST_CHECK(occ_opaque < open_floor - 15.0);
+        /* Normal-blended coplanar quads (unlit 50%, unlit 100%, lit 100%) match opaque floor AO seamlessly. */
+        ZTEST_CHECK(std::fabs(occ_norm50 - occ_opaque) < 3.0);
+        ZTEST_CHECK(std::fabs(occ_norm100 - occ_opaque) < 3.0);
+        ZTEST_CHECK(std::fabs(occ_lit100 - occ_opaque) < 3.0);
+        /* Additive quad adds the full +40 without AO darkening. */
+        ZTEST_CHECK(std::fabs(occ_add - (occ_opaque + 40.0)) < 3.0);
+        /* Floating foreground normal-blended quad fades back to unoccluded (~200). */
+        ZTEST_CHECK(occ_float > 196.0);
+
+        /* Turning AO off cleanly releases occlusion state on the next frame without errors. */
+        opt.occlusion = 0;
+        zr_context_set_picture_options(ctx, &opt);
+        ZrFrame *f2 = zr_frame_begin(ctx);
+        zr_clear(f2, true, true, 0xff000000u);
+        zr_frame_submit(f2);
+        zr_context_destroy(ctx);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -406,7 +670,9 @@ int main() {
     }
     test_dither();
     test_occlusion_main();
+    test_occlusion_translucent();
     test_glow_profile();
     zr_gpu_destroy(dev);
+    test_occlusion_translucent_frame();
     ZTEST_END();
 }

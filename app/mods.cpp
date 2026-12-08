@@ -516,8 +516,13 @@ int copy_tree(const fs::path &from, const fs::path &to, ModsCopyState &state, st
     }
     fs::recursive_directory_iterator it(from, ec), end;
     for (; !ec && it != end; it.increment(ec)) {
-        const fs::path destination = to / fs::relative(it->path(), from);
         std::error_code entry_ec;
+        const fs::path rel = fs::relative(it->path(), from, entry_ec);
+        if (entry_ec) {
+            error = "cannot read " + it->path().string() + ": " + entry_ec.message();
+            return MODS_COPY_FAILED;
+        }
+        const fs::path destination = to / rel;
         if (it->is_directory(entry_ec)) {
             fs::create_directories(destination, entry_ec);
             if (entry_ec) {

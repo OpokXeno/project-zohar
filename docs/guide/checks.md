@@ -112,13 +112,13 @@ A game module keeps a register of the defects and limits of the original game th
 
 ## The text pass report
 
-The visible text of the game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report` for Episode I and, with `--game x2`, as `x2_text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of `tools/port/x1_text_rules.txt` or `x2_text_rules.txt`, and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
+The visible text of the game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report` for Episode I and, with `--game x2` and `--game x3`, as `x2_text_pass_report` and `x3_text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of the game's file (`tools/port/x1_text_rules.txt`, `x2_text_rules.txt`, `x3_text_rules.txt`), and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
 
 ## The float checks
 
 The console's float units have no infinity and no not-a-number, saturate where IEEE arithmetic overflows or leaves a conversion undefined, and round toward zero, while double precision was computed in software with rounding to nearest. [Math](../x1/math.md) lists the rules. Game logic that meets such a case on a PC takes another path than on the console: a value that is not a number fails every comparison, spreads to everything computed from it, and never goes away. Two tools look for these cases, and neither depends on one game.
 
-`tools/port/float_pass.py --game GAME report` reads the compiler's syntax tree of every game code file in the build and lists the operations whose result can differ. CTest runs it as `x1_float_pass_report` and `x2_float_pass_report`, and it fails when one is left.
+`tools/port/float_pass.py --game GAME report` reads the compiler's syntax tree of every game code file in the build and lists the operations whose result can differ. CTest runs it as `x1_float_pass_report`, `x2_float_pass_report` and `x3_float_pass_report`, and it fails when one is left.
 
 | Class | What it lists |
 | --- | --- |
@@ -126,7 +126,7 @@ The console's float units have no infinity and no not-a-number, saturate where I
 | `sqrt` | A square root whose argument is not shown to be zero or more |
 | `libm` | `asinf`, `acosf` and `fmodf`, outside whose domain the console gave the largest float |
 | `double` | Arithmetic in double precision, and its conversion to float, outside `ZGS_DOUBLE` |
-| `convert` | A float converted to an unsigned or a narrow integer in one step |
+| `convert` | A float converted to an unsigned or a narrow integer in one step. One of 64 bits goes through `zgs_console_to_ulong`, the routine of the console's library |
 
 A divisor is shown to be other than zero by being a constant, by a test around the division or before it, or by a rule with a reason in `tools/port/GAME_float_rules.txt`. `rewrite` puts the functions of `engine/zgs_console_float.h` and the macros of `engine/zgs_compat.h` in, `list` prints the safe operations as well. An operation inside the text of a macro, or an expression that mixes float and double arithmetic, is listed with "by hand" and left. The pass is part of bringing a game's code into the build: it is run with `rewrite` when the files compile, and the report keeps later changes to the same rule.
 

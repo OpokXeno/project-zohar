@@ -122,11 +122,16 @@ int x1_grBufferTexture(ZrState *state, int buffer) {
         state->texture.slot = GR_CAPTURE_BACK;
         return 0;
     case GR_BUFFER_SHOWN:
-    case GR_BUFFER_DRAWN:
-        zr_target_capture(x1_frame_current(), GR_CAPTURE_WORK);
+    case GR_BUFFER_DRAWN: {
+        ZrFrame *frame = x1_frame_current();
+
+        if (frame != 0) {
+            zr_target_capture(frame, GR_CAPTURE_WORK);
+        }
         state->texture.kind = ZR_TEXTURE_CAPTURE;
         state->texture.slot = GR_CAPTURE_WORK;
         return 0;
+    }
     default: return -1;
     }
 }
@@ -235,6 +240,9 @@ void x1_grVramCopy(GrVramCopyParams *params) {
     int whole = params->source_x == 0 && params->source_y == 0 && params->destination_x == 0 &&
                 params->destination_y == 0 && params->width >= ZR_GAME_WIDTH && params->height >= ZR_GAME_HEIGHT;
 
+    if (frame == 0) {
+        return;
+    }
     switch (params->destination) {
     case GR_BUFFER_BACK:
         if (params->source == GR_BUFFER_BACK) {
@@ -265,6 +273,9 @@ void x1_grVramCopy(GrVramCopyParams *params) {
 static void grSendState(GrPacket *packet, int textured) {
     ZrState state;
 
+    if (packet->frame == 0) {
+        return;
+    }
     if (textured) {
         if (!packet->stateSent) {
             zr_2d_set_state(packet->frame, &packet->state);
@@ -379,8 +390,14 @@ void x1_grPutF2(GrPacket *packet, GrF2Vertices *line, const Matrix4 matrix) {
     Zr2dVertex vertices[2];
     int i;
 
+    if (packet->frame == 0) {
+        return;
+    }
     for (i = 0; i < 2; i++) {
         grPoint(&vertices[i], &line->points[i], matrix, &clipFlags, grColor(line->color), 0);
+    }
+    if ((clipFlags & GR_VERTEX_OUT_OF_FRUSTUM) != 0) {
+        return;
     }
     grSendState(packet, 0);
     zr_2d_lines(packet->frame, vertices, 2);
@@ -394,8 +411,14 @@ void x1_grPutF4(GrPacket *packet, GrF4Vertices *quad, const Matrix4 matrix) {
     Zr2dVertex vertices[4];
     int i;
 
+    if (packet->frame == 0) {
+        return;
+    }
     for (i = 0; i < 4; i++) {
         grPoint(&vertices[i], &quad->points[i], matrix, &clipFlags, grColor(quad->color), 0);
+    }
+    if ((clipFlags & GR_VERTEX_OUT_OF_FRUSTUM) != 0) {
+        return;
     }
     grSendState(packet, 0);
     zr_2d_strip(packet->frame, vertices, 4);
@@ -412,6 +435,9 @@ void x1_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix)
     int height;
     int i;
 
+    if (packet->frame == 0) {
+        return;
+    }
     grTextureSize(packet, &width, &height);
     for (i = 0; i < 4; i++) {
         const Vector4 *point = &quad->points[i];
@@ -427,6 +453,9 @@ void x1_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix)
             grTexel((float)(unsigned int)zgs_console_to_uint(quad->s[i] * 16.0f) / 16.0f, packet->textureLeft, width);
         vertices[i].t =
             grTexel((float)(unsigned int)zgs_console_to_uint(quad->t[i] * 16.0f) / 16.0f, packet->textureTop, height);
+    }
+    if ((clipFlags & GR_VERTEX_OUT_OF_FRUSTUM) != 0) {
+        return;
     }
     grSendState(packet, 1);
     zr_2d_strip(packet->frame, vertices, 4);
@@ -446,12 +475,18 @@ void x1_grPutFT4STQ(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matr
     float q;
     int i;
 
+    if (packet->frame == 0) {
+        return;
+    }
     grTextureSize(packet, &width, &height);
     for (i = 0; i < 4; i++) {
         grPoint(&vertices[i], &quad->points[i], matrix, &clipFlags, grColor(quad->color), &q);
         vertices[i].s = grTexelNormalised(quad->s[i], packet->textureWidth, packet->textureLeft, width);
         vertices[i].t = grTexelNormalised(quad->t[i], packet->textureHeight, packet->textureTop, height);
         vertices[i].q = q;
+    }
+    if ((clipFlags & GR_VERTEX_OUT_OF_FRUSTUM) != 0) {
+        return;
     }
     grSendState(packet, 1);
     zr_2d_strip(packet->frame, vertices, 4);
@@ -469,6 +504,9 @@ void x1_grPutSpr(GrPacket *packet, GrSpr *prim, int flag) {
     int height;
     int i;
 
+    if (packet->frame == 0) {
+        return;
+    }
     grTextureSize(packet, &width, &height);
     for (i = 0; i < 2; i++) {
         const Vector4 *v = &prim->vertex[i];

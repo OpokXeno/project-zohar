@@ -48,6 +48,8 @@ StudioCamera *x1_xglStudioGetActiveCamera(void) {
     int camera_index = 0;
     StudioCamera *camera;
 
+    if (pCurrentStudio == 0)
+        return 0;
     for (;;) {
         camera = x1_xglStudioGetCamera2(camera_index);
         camera_index++;
@@ -198,8 +200,17 @@ void x1_xglStudioEntry(void *argument) {
     x1_xglStudioMainCameraInit();
     for (;;) {
         if (x1_StudioEntrySkip == 0 && x1_xglStepRoundTick()) {
+            const float frame_dt = x1_StepFrameDt;
+            const int draw_tick = x1_StepDrawTick;
+
+            /* Studio entry runs once per logic frame before the control thread updates the
+             * frame globals for this round: advance travel cameras by one whole logic frame. */
+            x1_StepFrameDt = 1.0f;
+            x1_StepDrawTick = 1;
             x1_xglStudioMainCameraMove();
             x1_xglStudioMove();
+            x1_StepFrameDt = frame_dt;
+            x1_StepDrawTick = draw_tick;
         }
         x1_xglYield();
     }

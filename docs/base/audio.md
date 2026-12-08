@@ -15,7 +15,7 @@ A bank (`ZaBank`) is made by `za_bank_create(sound_memory_size, voice_count)` an
 - a **sound memory**, an array of bytes of the given size (a multiple of 16). `ZA_SOUND_MEMORY_SIZE` is 2 MiB, the size of the chip's memory, and Episode I's driver uses it. The driver writes sample data into it with `za_bank_write` and may read it back with `za_bank_read`. Addresses are byte offsets and wrap at the end, as they did on the chip.
 - up to 48 **voices**, each a player that reads one sample from the sound memory.
 - two **cores**, groups of 24 voices with their own switches, master volume and reverb. Voice v belongs to core v / 24 and is bit v % 24 in that core's switch masks.
-- two **PCM streams**, inputs for sound that is already mixed.
+- eight **PCM streams** (`ZA_PCM_STREAMS`), inputs for sound that is already mixed.
 - callbacks the driver installs: two address callbacks and a tick.
 
 A new bank has every voice idle, master volumes at full, every voice in its core's dry mix, and noise, pitch modulation, reverb sends and reverb off.
@@ -67,7 +67,7 @@ The driver reads back `za_voice_envelope`, the current envelope level (0 for an 
 
 ## The signal path
 
-The two cores are chained, as on the chip. Core 0's output is the external input of core 1, and core 1's output is the output of the bank. The two PCM streams enter core 1 too.
+The two cores are chained, as on the chip. Core 0's output is the external input of core 1, and core 1's output is the output of the bank. The PCM streams enter core 1 too.
 
 ```mermaid
 flowchart LR
@@ -124,7 +124,7 @@ The shortcut is on in a new bank. `za_bank_set_reverb_shortcut` turns it off and
 
 ## Inputs for mixed sound
 
-The two PCM streams are the chip's input for sound that a program has already mixed. They are 48 kHz stereo 16-bit signals added to core 1's dry sum, so core 1's master volume applies to them and the reverb does not.
+The PCM streams take sound that a program has already mixed. The chip has one such input for each core. The bank has eight, so that a game with several music and voice players at once, as Episode III with its four stream slots and the movie sound, gives each player a stream with its own volume and mix group. They are 48 kHz stereo 16-bit signals added to core 1's dry sum, so core 1's master volume applies to them and the reverb does not.
 
 A stream is fed in one of two ways. A caller can push frames into its ring buffer of 32768 frames (`ZA_PCM_STREAM_CAPACITY`) with `za_pcm_stream_write`, which returns how many it took. Or the caller sets a pull callback with `za_pcm_stream_set_pull`, which the mixer calls for the frames it needs. While a pull callback is set the ring buffer is not played. A stream without data is silent. `za_pcm_stream_set_volume` takes -0x8000 to 0x8000, with `ZA_PCM_VOLUME_UNITY` (0x8000) passing samples unchanged. `za_pcm_stream_queued`, `za_pcm_stream_clear` and `za_pcm_stream_info` serve the caller and the debug panels.
 

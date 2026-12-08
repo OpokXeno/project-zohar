@@ -91,6 +91,22 @@ fn contact_find(table: texture_2d<u32>, key: vec2u, count: u32) -> vec3u {
     return vec3u(select(KIND_WHOLE, KIND_SHARE, (entry.y & 1u) != 0u), entry.x, select(0u, object, (entry.y & 3u) != 0u));
 }
 
+// The packed 16-bit receiver word (ZR_GPU_OUTPUT_CONTACT): kind in bits 0..1, object class in
+// bits 2..3 (0 place, 1 object casting contact shadow, 2 character / ZR_ITEM_NO_CONTACT_CAST),
+// shadow map caster owner in bits 4..15. Matches contact_find's vec3u(kind, owner, object).
+fn contact_unpack(word: u32) -> vec3u {
+    let kind = word & 3u;
+    let obj = (word >> 2u) & 3u;
+    let owner = word >> 4u;
+    return vec3u(kind, owner, obj);
+}
+
+// The distance of a pixel in a depth texture along the view, clamped to texture bounds.
+fn depth_at_tex(depth_tex: texture_2d<f32>, t: vec2i) -> f32 {
+    let size = vec2i(textureDimensions(depth_tex)) - vec2i(1);
+    return view_distance(textureLoad(depth_tex, clamp(t, vec2i(0), size), 0).r, u.p[0].x, u.p[0].y);
+}
+
 // The point of the view at a position in pixels of the target and a distance: x right, y up, the camera
 // looking along -z. centre: the view's centre; pixel: the size of a pixel at distance 1 along x and y.
 fn view_point(t: vec2f, z: f32, centre: vec2f, pixel: vec2f) -> vec3f {
@@ -118,7 +134,7 @@ fn view_pixel(v: vec3f, centre: vec2f, pixel: vec2f) -> vec2f {
 //   the steps, the longest ray in pixels of the target.
 // p[4]: the region of the view in pixels of the target (x0, y0, x1, y1).
 // p[5]: k of the view's depth as a magnitude (a step of the stored depth at distance z is z^2 / k), the
-//   entries of the table.
+//   entries of the table, the cell step in pixels of the target (0 or <= 1.5 defaults to 2).
 @group(0) @binding(2) var depth_full: texture_2d<f32>;
 @group(0) @binding(3) var ids: texture_2d<u32>;
 @group(0) @binding(4) var table: texture_2d<u32>;
@@ -132,7 +148,8 @@ fn depth_at(t: vec2i) -> f32 {
 fn contact_trace(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
     let size = vec2i(u.p[0].zw);
-    let at = min(q * 2, size - vec2i(1));
+    let step = select(2, i32(u.p[5].z), u.p[5].z > 1.5);
+    let at = min(q * step, size - vec2i(1));
     let z = depth_at(at);
     let t = vec2f(at) + 0.5;
     if (z <= 0.0 || t.x < u.p[4].x || t.y < u.p[4].y || t.x > u.p[4].z || t.y > u.p[4].w) {
@@ -158,7 +175,12 @@ fn contact_trace(in: ImageOut) -> @location(0) vec4f {
     if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
         dy = p - view_point(t - vec2f(0.0, 1.0), zu, centre, pixel);
     }
-    var n = normalize(cross(dy, dx));
+    let raw_n = cross(dy, dx);
+    let n2 = dot(raw_n, raw_n);
+    if (!(n2 > 1e-20)) {
+        return vec4f(0.0, z, f32(found.z), 0.0);
+    }
+    var n = raw_n * inverseSqrt(n2);
     if (dot(n, -p) < 0.0) {
         n = -n;
     }
@@ -231,48 +253,141 @@ fn contact_trace(in: ImageOut) -> @location(0) vec4f {
     return vec4f(shadow * near_fade, z, f32(found.z), 0.0);
 }
 
-// ---- program contact_apply
-// The factor of the picture at the target's size: the share of the contact shadow taken from the
-// half-size texels around the pixel at its own depth (a filter of 3 x 3 texels), the shadow map's share at the same point, and the
-// larger of the two in place of the shadow map's, so that a pixel already in the map's shadow is not
-// darkened twice: (1 - max(c, m) d s) / (1 - m d s), with d the darkness of the shadows and s the key
-// light's share of the surface's light (1 on the places), multiplied into the picture by the blend.
-// p[0]: k, c of the view's depth, the strength, the dither (1 on).
-// p[1]: the view's centre and the size of a pixel at distance 1, in pixels of the target.
-// p[2] to p[4]: the rows of the matrix from the camera to the world.
-// p[5]: the key light of the light set toward the light, in the world, the darkness of the shadows.
-// p[6] to p[8]: the light set's three directions toward each light, in the world.
-// p[9] to p[11]: their colors. p[12]: the ambient color, the entries of the table.
-// p[13]: the key light (0 to 2), the debug view (1 on), the occlusion (1: it ran at the same point,
-//   its factor and distances are bound).
-// Where the occlusion darkened the pixel too, the darker of the two factors is kept: the picture,
-// already multiplied by the occlusion's factor o, is multiplied by min(1, f / o) per lane.
-@group(0) @binding(2) var factor: texture_2d<f32>;
-@group(0) @binding(3) var target_depth: texture_2d<f32>;
-@group(0) @binding(4) var target_ids: texture_2d<u32>;
-@group(0) @binding(5) var receivers: texture_2d<u32>;
-@group(0) @binding(6) var occlusion: texture_2d<f32>;
-@group(0) @binding(7) var occlusion_depth: texture_2d<f32>;
+// ---- program contact_trace_packed
+// Packed 16-bit R16Uint contact-id version of contact_trace: reads ZR_GPU_OUTPUT_CONTACT directly
+// without a receiver table or binary search.
+@group(0) @binding(2) var depth_full: texture_2d<f32>;
+@group(0) @binding(3) var contact_ids: texture_2d<u32>;
 
-// The occlusion's factor at a pixel at distance z, from its half-size texels as occlusion_apply of
-// picture.wgsl takes it.
-fn occlusion_at(position: vec2f, z: f32) -> vec3f {
-    let size = vec2i(textureDimensions(occlusion)) - vec2i(1);
-    let h = (position - 1.0) * 0.5;
-    let base = vec2i(floor(h));
-    let t = h - floor(h);
-    var sum = vec3f(0.0);
+@fragment
+fn contact_trace_packed(in: ImageOut) -> @location(0) vec4f {
+    let q = vec2i(in.position.xy);
+    let size = vec2i(u.p[0].zw);
+    let step = select(2, i32(u.p[5].z), u.p[5].z > 1.5);
+    let at = min(q * step, size - vec2i(1));
+    let z = depth_at_tex(depth_full, at);
+    let t = vec2f(at) + 0.5;
+    if (z <= 0.0 || t.x < u.p[4].x || t.y < u.p[4].y || t.x > u.p[4].z || t.y > u.p[4].w) {
+        return vec4f(0.0, z, 2.0, 0.0);
+    }
+    let found = contact_unpack(textureLoad(contact_ids, at, 0).r);
+    if (found.x == KIND_NONE) {
+        return vec4f(0.0, z, 2.0, 0.0);
+    }
+    let centre = u.p[1].xy;
+    let pixel = u.p[1].zw;
+    let p = view_point(t, z, centre, pixel);
+    // The plane of the surface from the depth around it: on each axis the side nearer in depth.
+    let zl = depth_at_tex(depth_full, at - vec2i(1, 0));
+    let zr = depth_at_tex(depth_full, at + vec2i(1, 0));
+    let zu = depth_at_tex(depth_full, at - vec2i(0, 1));
+    let zd = depth_at_tex(depth_full, at + vec2i(0, 1));
+    var dx = view_point(t + vec2f(1.0, 0.0), zr, centre, pixel) - p;
+    if (zr <= 0.0 || (zl > 0.0 && abs(zl - z) < abs(zr - z))) {
+        dx = p - view_point(t - vec2f(1.0, 0.0), zl, centre, pixel);
+    }
+    var dy = view_point(t + vec2f(0.0, 1.0), zd, centre, pixel) - p;
+    if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
+        dy = p - view_point(t - vec2f(0.0, 1.0), zu, centre, pixel);
+    }
+    let raw_n = cross(dy, dx);
+    let n2 = dot(raw_n, raw_n);
+    if (!(n2 > 1e-20)) {
+        return vec4f(0.0, z, f32(found.z), 0.0);
+    }
+    var n = raw_n * inverseSqrt(n2);
+    if (dot(n, -p) < 0.0) {
+        n = -n;
+    }
+    let light = u.p[2].xyz;
+    // A surface turned away from the light is in its own shade: nothing to find.
+    if (dot(n, light) <= 0.0) {
+        return vec4f(0.0, z, f32(found.z), 0.0);
+    }
+    // The ray in the world, held to the longest on the screen.
+    let object = found.z != 0u;
+    var length_world = select(u.p[2].w, u.p[3].x, object);
+    let end = view_pixel(p + light * length_world, centre, pixel);
+    let on_screen = length(end - t);
+    if (on_screen > u.p[3].w) {
+        length_world = length_world * u.p[3].w / on_screen;
+    }
+    // On a character's or an object's own surface close to the camera, where the ray would reach
+    // farther on the screen than half the longest, the shadow fades out, gone at the longest: the
+    // shadow maps draw such a surface's shadows at their finest, and the creases of a face are not
+    // the contacts these shadows are for. The places keep theirs at every distance.
+    let near_fade = select(1.0, 1.0 - smoothstep(0.5, 1.0, on_screen / u.p[3].w), object);
+    if (near_fade <= 0.0) {
+        return vec4f(0.0, z, f32(found.z), 0.0);
+    }
+    let steps = u32(u.p[3].z);
+    let thickness = length_world * u.p[3].y;
+    let jitter = gradient_noise(vec2f(q));
+    // The surface's own tolerance: the step of its depth across a pixel, two steps of the stored depth,
+    // and a small share of the distance.
+    let slope = max(abs(zr - zl), abs(zd - zu)) * 0.5;
+    let depth_step = select(0.0, z * z / u.p[5].x, u.p[5].x > 0.0);
+    let pixel_world = z * max(pixel.x, pixel.y);
+    var shadow = 0.0;
+    for (var i = 0u; i < steps; i = i + 1u) {
+        // Denser near the surface, where the contacts are.
+        let f = (f32(i) + jitter) / f32(steps);
+        let s = f * f;
+        let x = p + light * (length_world * s);
+        let at_x = view_pixel(x, centre, pixel);
+        if (at_x.x < u.p[4].x || at_x.y < u.p[4].y || at_x.x > u.p[4].z || at_x.y > u.p[4].w) {
+            break;
+        }
+        let pixel_x = vec2i(floor(at_x));
+        if (all(pixel_x == at)) {
+            continue;
+        }
+        let zs = depth_at_tex(depth_full, pixel_x);
+        if (zs <= 0.0) {
+            continue;
+        }
+        let zx = -x.z;
+        let gap = zx - zs;
+        let tolerance = slope * 1.5 + 2.0 * depth_step + 0.002 * zx;
+        if (gap > tolerance && gap < thickness + tolerance) {
+            // The surface found must stand off the receiver's plane: a sample of the receiver's own
+            // surface, seen at a grazing angle, lies in that plane.
+            let found_point = view_point(vec2f(pixel_x) + 0.5, zs, centre, pixel);
+            if (dot(found_point - p, n) > pixel_world * 1.5 + tolerance) {
+                // Only objects cast here: the places hold their own shadows in their paint, characters,
+                // enemies and mechs cast in the shadow maps alone (ZR_ITEM_NO_CONTACT_CAST), and a place or
+                // a character that hides the light ends the ray.
+                let caster = contact_unpack(textureLoad(contact_ids, pixel_x, 0).r);
+                if (caster.z == 1u) {
+                    shadow = 1.0 - smoothstep(0.5, 1.0, s);
+                }
+                break;
+            }
+        }
+    }
+    return vec4f(shadow * near_fade, z, f32(found.z), 0.0);
+}
+
+// ---- shared contact_shadow
+// Shared shadow-map sampling, tent filtering, occlusion lookup and shading helpers used by
+// contact_apply, contact_apply_packed and contact_apply_occlusion_packed (which bind group 1).
+
+// Bilateral depth-aware lookup of the reduced occlusion factor (rgb) and picture brightness (a)
+// from 4 pre-loaded 2 x 2 texels around the pixel at distance z.
+fn occlusion_bilateral(occ_depth: texture_2d<f32>, coords: array<vec2i, 4>, factors: array<vec4f, 4>,
+                       t: vec2f, z: f32) -> vec4f {
+    let inv_sigma = 1.44269504 / (0.02 * z);
+    var sum = vec4f(0.0);
     var weights = 0.0;
-    var nearest = vec3f(1.0);
+    var nearest = vec4f(1.0);
     var nearest_gap = 1e30;
     for (var i = 0; i < 4; i = i + 1) {
         let o = vec2i(i & 1, i >> 1);
-        let c = clamp(base + o, vec2i(0), size);
-        let d = textureLoad(occlusion_depth, c, 0).g;
-        let f = textureLoad(occlusion, c, 0).rgb;
+        let d = textureLoad(occ_depth, coords[i], 0).g;
+        let f = factors[i];
         let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
         let gap = abs(d - z);
-        let w = (bilinear + 1e-3) * exp(-gap / (0.02 * z));
+        let w = (bilinear + 1e-3) * exp2(-gap * inv_sigma);
         sum = sum + f * w;
         weights = weights + w;
         if (gap < nearest_gap) {
@@ -281,6 +396,34 @@ fn occlusion_at(position: vec2f, z: f32) -> vec3f {
         }
     }
     return select(nearest, sum / weights, weights > 1e-4);
+}
+
+// The occlusion's factor (rgb) and picture brightness (a) at a pixel at distance z, from its
+// reduced texels as occlusion_apply of picture.wgsl takes them.
+fn occlusion_at_rgba(occ: texture_2d<f32>, occ_depth: texture_2d<f32>, depth_tex: texture_2d<f32>,
+                     position: vec2f, z: f32) -> vec4f {
+    let occ_dim = textureDimensions(occ);
+    let depth_dim = textureDimensions(depth_tex);
+    let size = vec2i(occ_dim) - vec2i(1);
+    let cell = max(1.0, round(f32(depth_dim.y) / f32(occ_dim.y)));
+    let h = position / cell - 0.5;
+    let base = vec2i(floor(h));
+    var coords: array<vec2i, 4>;
+    var factors: array<vec4f, 4>;
+    for (var i = 0; i < 4; i = i + 1) {
+        let o = vec2i(i & 1, i >> 1);
+        let c = clamp(base + o, vec2i(0), size);
+        coords[i] = c;
+        factors[i] = textureLoad(occ, c, 0);
+    }
+    return occlusion_bilateral(occ_depth, coords, factors, h - floor(h), z);
+}
+
+// The occlusion's factor at a pixel at distance z, from its reduced texels as occlusion_apply of
+// picture.wgsl takes it.
+fn occlusion_at(occ: texture_2d<f32>, occ_depth: texture_2d<f32>, depth_tex: texture_2d<f32>,
+                position: vec2f, z: f32) -> vec3f {
+    return occlusion_at_rgba(occ, occ_depth, depth_tex, position, z).rgb;
 }
 
 // The shadow map of the key light, as the lit draws read it (lighting.wgsl).
@@ -299,16 +442,33 @@ struct ShadowReceive {
 @group(1) @binding(4) var shadow_sampler: sampler;
 @group(1) @binding(5) var shadow_tiles: texture_2d_array<f32>;
 @group(1) @binding(6) var shadow_tile_owners: texture_2d_array<u32>;
+@group(1) @binding(7) var shadow_compare: sampler_comparison;
 
-const SHADOW_TILE: u32 = 8u;
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 // The objects whose ground the parameters hold (ZR_GPU_SHADOW_FLOORS of zr_gpu.h).
 const SHADOW_FLOORS: u32 = 256u;
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
+const SHADOW_WEIGHT_TOTAL: f32 = 7.485696; // (0.368 + 1.0 + 1.0 + 0.368)^2
+
+fn shadow_floor_keep_ground(ground: f32, height: f32) -> f32 {
+    let below = (ground - height) * shadow.params.w;
+    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+}
+
+// How much of the shadow of a caster of the object owner a receiver at height keeps: all of it down to
+// fade.z below the object's ground (ZrGpuShadowReceive.floors of zr_gpu.h), none from fade.w lower
+// still. The original's shadows lie on the ground their object stands on, never on a floor below it.
+fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
+    if (owner == 0u || owner > SHADOW_FLOORS) {
+        return 1.0;
+    }
+    let ground = shadow.floors[(owner - 1u) / 4u][(owner - 1u) % 4u];
+    return shadow_floor_keep_ground(ground, height);
+}
 
 // shadow_tiles_read of lighting.wgsl.
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = SHADOW_TILE;
+    let tile = max(u32(size) / max(textureDimensions(shadow_tiles).x, 1u), 1u);
     let centre = uv * size - vec2f(0.5);
     let reach = vec2f(1.5 * spacing);
     let last = vec2f(size - 1.0);
@@ -318,7 +478,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
         return vec3<bool>(false, true, false);
     }
-    let depths = textureLoad(shadow_tiles, middle, layer, 0).rg;
+    let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
         return vec3<bool>(true, false, false);
     }
@@ -327,11 +487,22 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
-    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep): the
-    // filter reads their owners. One object's ground settles it here.
+    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
+    // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
+    // scenery pixels above every caster's floor fade still take the fast hardware-compare and
+    // full-shadow early-out paths instead of reading shadow_owner per texel.
     if (casters == SHADOW_MIXED) {
-        whole = false;
-        read = true;
+        if (depths.w > -1e20) {
+            let keep_worst = shadow_floor_keep_ground(depths.w, height);
+            let keep_best = select(1.0, shadow_floor_keep_ground(depths.z, height),
+                                   depths.z > -1e20 && depths.z < 1e20);
+            if (keep_best <= 0.0) {
+                lit = true;
+            } else if (keep_worst < 1.0) {
+                whole = false;
+                read = true;
+            }
+        }
     } else if (casters != 0u) {
         let keep = shadow_floor_keep(casters, height);
         if (keep <= 0.0) {
@@ -344,18 +515,6 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     return vec3<bool>(lit, read, whole);
 }
 
-// How much of the shadow of a caster of the object owner a receiver at height keeps: all of it down to
-// fade.z below the object's ground (ZrGpuShadowReceive.floors of zr_gpu.h), none from fade.w lower
-// still. The original's shadows lie on the ground their object stands on, never on a floor below it.
-fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
-    if (owner == 0u || owner > SHADOW_FLOORS) {
-        return 1.0;
-    }
-    let ground = shadow.floors[(owner - 1u) / 4u][(owner - 1u) % 4u];
-    let below = (ground - height) * shadow.params.w;
-    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
-}
-
 // shadow_cover of lighting.wgsl: the share of the shadow map's shadow at the point p of a surface facing
 // n, of an object owner (0 for none), 0 to 1.
 fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
@@ -364,9 +523,15 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
     if (away <= 0.0) {
         return 0.0;
     }
+    let ndotl = dot(n, shadow.direction.xyz);
+    let lit_side = smoothstep(0.0, 0.15, ndotl);
+    if (lit_side <= 0.0) {
+        return 0.0;
+    }
+    let weight_scale = away * lit_side;
     let count = min(u32(shadow.params.y), 4u);
     let size = shadow.params.z;
-    let facing = clamp(dot(n, shadow.direction.xyz), 0.0, 1.0);
+    let facing = clamp(ndotl, 0.0, 1.0);
     let turned = sqrt(max(1.0 - facing * facing, 0.0));
     for (var k = 0u; k < count; k = k + 1u) {
         let texel = shadow.texel[k];
@@ -382,32 +547,48 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
             return 0.0;
         }
         if (tiles.z) {
-            return away;
+            return weight_scale;
         }
         var cover = 0.0;
-        var total = 0.0;
-        for (var j = 0; j < 4; j = j + 1) {
-            for (var i = 0; i < 4; i = i + 1) {
-                let weight = SHADOW_WEIGHTS[i] * SHADOW_WEIGHTS[j];
-                total = total + weight;
-                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(1.5)) * texel.w;
-                let corner = floor(at);
-                let f = at - corner;
-                let point = (corner + vec2f(1.0)) / size;
-                let stored = textureGather(shadow_map, shadow_sampler, point, k);
-                var words = vec4u(0u);
-                if (tiles.y) {
-                    words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+        let inv_size = 1.0 / size;
+        if (!tiles.y) {
+            let step = texel.w * inv_size;
+            for (var j = 0; j < 4; j = j + 1) {
+                let wy = SHADOW_WEIGHTS[j];
+                let oy = (f32(j) - 1.5) * step;
+                for (var i = 0; i < 4; i = i + 1) {
+                    let sample_uv = uv + vec2f((f32(i) - 1.5) * step, oy);
+                    cover = cover + (SHADOW_WEIGHTS[i] * wy) *
+                            textureSampleCompareLevel(shadow_map, shadow_compare, sample_uv, k, depth);
                 }
+            }
+            return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
+        }
+        let base_at = uv * size - vec2f(0.5);
+        for (var j = 0; j < 4; j = j + 1) {
+            let wy = SHADOW_WEIGHTS[j];
+            let oy = (f32(j) - 1.5) * texel.w;
+            for (var i = 0; i < 4; i = i + 1) {
+                let at = base_at + vec2f((f32(i) - 1.5) * texel.w, oy);
+                let corner = floor(at);
+                let point = (corner + vec2f(1.0)) * inv_size;
+                let stored = textureGather(shadow_map, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
+                }
+                let weight = SHADOW_WEIGHTS[i] * wy;
+                let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+                let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
                 for (var c = 0; c < 4; c = c + 1) {
-                    if (depth > stored[c] && (owner == 0u || words[c] != owner)) {
+                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
                         cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
                     }
                 }
             }
         }
-        return (cover / total) * away;
+        return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
     }
     return 0.0;
 }
@@ -423,52 +604,29 @@ fn contact_share(n: vec3f) -> vec3f {
     return select(vec3f(0.0), clamp(term / max(all, vec3f(1e-6)), vec3f(0.0), vec3f(1.0)), all > vec3f(0.0));
 }
 
-fn target_distance(t: vec2i) -> f32 {
-    let size = vec2i(textureDimensions(target_depth)) - vec2i(1);
-    return view_distance(textureLoad(target_depth, clamp(t, vec2i(0), size), 0).r, u.p[0].x, u.p[0].y);
-}
-
-@fragment
-fn contact_apply(in: ImageOut) -> @location(0) vec4f {
-    let p = vec2i(in.position.xy);
-    // The 3 x 3 half-size texels around the pixel: where none holds a shadow, as on most of the
-    // picture, the pixel is left as it is without reading anything more.
-    let size = vec2i(textureDimensions(factor)) - vec2i(1);
-    let h = in.position.xy * 0.5;
-    let centre_texel = vec2i(floor(h));
-    var texels: array<vec4f, 9>;
-    var any_shadow = false;
-    for (var i = 0; i < 9; i = i + 1) {
-        let c = clamp(centre_texel + vec2i(i % 3 - 1, i / 3 - 1), vec2i(0), size);
-        texels[i] = vec4f(textureLoad(factor, c, 0).rg, vec2f(c));
-        any_shadow = any_shadow || texels[i].r > 0.0;
-    }
-    if (!any_shadow && u.p[13].y < 0.5) {
-        return vec4f(1.0);
-    }
-    let z = target_distance(p);
-    if (z <= 0.0) {
-        return vec4f(1.0);
-    }
-    // The share of the contact shadow from those texels, weighted by a tent of one and a half texels
-    // around the pixel's place and by how near their distance is to its own: the filter that spreads
-    // the jitter of the steps and brings the shadow to the target's size.
+// The share of the contact shadow from the 3 x 3 reduced-size texels around h, weighted by a tent
+// of 1.5 texels and depth proximity. Reads directly from factor_tex (hot in L1 after the 4-tap
+// early-out) so no 9-element array occupies live registers across pixels without contact shadows.
+fn contact_tent(factor_tex: texture_2d<f32>, centre_texel: vec2i, size: vec2i, h: vec2f, z: f32,
+                step_f: f32) -> f32 {
+    let inv_sigma = 1.44269504 / (0.02 * z);
+    let sample_offset = vec2f(0.5 / step_f);
     var sum = 0.0;
     var weights = 0.0;
     var nearest = 0.0;
     var nearest_gap = 1e30;
     for (var y = -1; y <= 1; y = y + 1) {
         for (var x = -1; x <= 1; x = x + 1) {
-            let s = texels[(y + 1) * 3 + x + 1];
-            let c = s.ba;
+            let c = clamp(centre_texel + vec2i(x, y), vec2i(0), size);
+            let s = textureLoad(factor_tex, c, 0).rg;
             if (s.g <= 0.0) {
                 continue;
             }
-            // The texel's sample lies at the top left pixel of its 2 x 2 (contact_trace).
-            let d = abs(c + vec2f(0.25) - h);
+            // The texel's sample lies at the top left pixel of its step x step cell (contact_trace).
+            let d = abs(vec2f(c) + sample_offset - h);
             let tent = max(1.5 - d.x, 0.0) * max(1.5 - d.y, 0.0);
             let gap = abs(s.g - z);
-            let w = tent * exp(-gap / (0.02 * z));
+            let w = tent * exp2(-gap * inv_sigma);
             sum = sum + s.r * w;
             weights = weights + w;
             if (gap < nearest_gap) {
@@ -477,31 +635,43 @@ fn contact_apply(in: ImageOut) -> @location(0) vec4f {
             }
         }
     }
-    let contact = clamp(select(nearest, sum / weights, weights > 1e-4) * u.p[0].z, 0.0, 1.0);
-    // The debug view of ZOHAR_CONTACT_VIEW: the receivers tinted by kind (green the places, blue
-    // characters and objects) and the contact shadow in red.
-    if (u.p[13].y > 0.5) {
-        let kind = contact_find(receivers, textureLoad(target_ids, p, 0).rg, u32(u.p[12].w)).x;
-        let tint = select(select(vec3f(1.0), vec3f(0.85, 1.0, 0.85), kind == KIND_WHOLE), vec3f(0.85, 0.85, 1.0),
-                          kind == KIND_SHARE);
-        return vec4f(mix(tint, vec3f(1.0, 0.1, 0.1), contact), 1.0);
-    }
-    if (contact < 1.0 / 512.0) {
-        return vec4f(1.0);
-    }
-    let found = contact_find(receivers, textureLoad(target_ids, p, 0).rg, u32(u.p[12].w));
-    if (found.x == KIND_NONE) {
-        return vec4f(1.0);
-    }
+    return clamp(select(nearest, sum / weights, weights > 1e-4) * u.p[0].z, 0.0, 1.0);
+}
+
+// Fast 4-tap bilinear check covering all 9 texels of the 3 x 3 neighborhood around centre_texel:
+// since factor.r >= 0 everywhere, their sum is > 0 iff at least one of the 9 texels holds a shadow.
+fn contact_any_shadow(factor_tex: texture_2d<f32>, centre_texel: vec2i) -> bool {
+    let fdim = vec2f(textureDimensions(factor_tex));
+    let inv_f = 1.0 / fdim;
+    let c0 = clamp(vec2f(centre_texel), vec2f(0.5), fdim - vec2f(0.5)) * inv_f;
+    let c1 = clamp(vec2f(centre_texel) + vec2f(1.0), vec2f(0.5), fdim - vec2f(0.5)) * inv_f;
+    let s00 = textureSampleLevel(factor_tex, linear_clamp, vec2f(c0.x, c0.y), 0.0).r;
+    let s10 = textureSampleLevel(factor_tex, linear_clamp, vec2f(c1.x, c0.y), 0.0).r;
+    let s01 = textureSampleLevel(factor_tex, linear_clamp, vec2f(c0.x, c1.y), 0.0).r;
+    let s11 = textureSampleLevel(factor_tex, linear_clamp, vec2f(c1.x, c1.y), 0.0).r;
+    return (s00 + s10 + s01 + s11) > 0.0;
+}
+
+// The debug view of ZOHAR_CONTACT_VIEW: the receivers tinted by kind (green the places, blue
+// characters and objects) and the contact shadow in red.
+fn contact_debug_color(kind: u32, contact: f32) -> vec4f {
+    let tint = select(select(vec3f(1.0), vec3f(0.85, 1.0, 0.85), kind == KIND_WHOLE), vec3f(0.85, 0.85, 1.0),
+                      kind == KIND_SHARE);
+    return vec4f(mix(tint, vec3f(1.0, 0.1, 0.1), contact), 1.0);
+}
+
+// Evaluates the contact shadow's RGB multiplier against the shadow map (returns vec3f(1.0) when
+// the depth plane is degenerate so fused occlusion mode keeps its occlusion factor).
+fn contact_shadow_rgb(depth_tex: texture_2d<f32>, p: vec2i, z: f32, contact: f32, found: vec3u) -> vec3f {
     // The point in the world and the plane of its surface from the depth around it.
     let centre = u.p[1].xy;
     let pixel = u.p[1].zw;
     let tc = vec2f(p) + 0.5;
     let v = view_point(tc, z, centre, pixel);
-    let zl = target_distance(p - vec2i(1, 0));
-    let zr = target_distance(p + vec2i(1, 0));
-    let zu = target_distance(p - vec2i(0, 1));
-    let zd = target_distance(p + vec2i(0, 1));
+    let zl = depth_at_tex(depth_tex, p - vec2i(1, 0));
+    let zr = depth_at_tex(depth_tex, p + vec2i(1, 0));
+    let zu = depth_at_tex(depth_tex, p - vec2i(0, 1));
+    let zd = depth_at_tex(depth_tex, p + vec2i(0, 1));
     var dx = view_point(tc + vec2f(1.0, 0.0), zr, centre, pixel) - v;
     if (zr <= 0.0 || (zl > 0.0 && abs(zl - z) < abs(zr - z))) {
         dx = v - view_point(tc - vec2f(1.0, 0.0), zl, centre, pixel);
@@ -510,7 +680,12 @@ fn contact_apply(in: ImageOut) -> @location(0) vec4f {
     if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
         dy = v - view_point(tc - vec2f(0.0, 1.0), zu, centre, pixel);
     }
-    var nv = normalize(cross(dy, dx));
+    let raw_nv = cross(dy, dx);
+    let nv2 = dot(raw_nv, raw_nv);
+    if (!(nv2 > 1e-20)) {
+        return vec3f(1.0);
+    }
+    var nv = raw_nv * inverseSqrt(nv2);
     if (dot(nv, -v) < 0.0) {
         nv = -nv;
     }
@@ -524,16 +699,122 @@ fn contact_apply(in: ImageOut) -> @location(0) vec4f {
         share = contact_share(n);
     }
     let both = max(contact * darkness, map);
-    var rgb = (vec3f(1.0) - both * share) / max(vec3f(1.0) - map * share, vec3f(1e-3));
-    rgb = clamp(rgb, vec3f(0.0), vec3f(1.0));
+    let rgb = (vec3f(1.0) - both * share) / max(vec3f(1.0) - map * share, vec3f(1e-3));
+    return clamp(rgb, vec3f(0.0), vec3f(1.0));
+}
+
+// Evaluates the shadow-map overlap, optional occlusion floor, and dither for a contact-shadow pixel.
+fn contact_shade_pixel(depth_tex: texture_2d<f32>, occ: texture_2d<f32>, occ_depth: texture_2d<f32>,
+                       pos: vec2f, p: vec2i, z: f32, contact: f32, found: vec3u) -> vec4f {
+    var rgb = contact_shadow_rgb(depth_tex, p, z, contact, found);
+    if (all(rgb >= vec3f(1.0))) {
+        discard;
+    }
     if (u.p[13].z > 0.5) {
-        let o = max(occlusion_at(in.position.xy, z), vec3f(1e-3));
+        let o = max(occlusion_at(occ, occ_depth, depth_tex, pos, z), vec3f(1e-3));
         rgb = min(vec3f(1.0), rgb / o);
+    }
+    if (all(rgb >= vec3f(1.0))) {
+        discard;
     }
     if (u.p[0].w > 0.5) {
         // Noise of half a level of a mid grey either way.
-        let noise = (gradient_noise(in.position.xy) - 0.5) / 255.0;
+        let noise = (gradient_noise(pos) - 0.5) / 255.0;
         rgb = clamp(rgb + vec3f(noise), vec3f(0.0), vec3f(1.0));
     }
     return vec4f(rgb, 1.0);
+}
+
+// ---- program contact_apply
+// The factor of the picture at the target's size: the share of the contact shadow taken from the
+// reduced-size texels around the pixel at its own depth (a filter of 3 x 3 texels), the shadow map's share at the same point, and the
+// larger of the two in place of the shadow map's, so that a pixel already in the map's shadow is not
+// darkened twice: (1 - max(c, m) d s) / (1 - m d s), with d the darkness of the shadows and s the key
+// light's share of the surface's light (1 on the places), multiplied into the picture by the blend.
+// p[0]: k, c of the view's depth, the strength, the dither (1 on).
+// p[1]: the view's centre and the size of a pixel at distance 1, in pixels of the target.
+// p[2] to p[4]: the rows of the matrix from the camera to the world.
+// p[5]: the key light of the light set toward the light, in the world, the darkness of the shadows.
+// p[6] to p[8]: the light set's three directions toward each light, in the world.
+// p[9] to p[11]: their colors. p[12]: the ambient color, the entries of the table.
+// p[13]: the key light (0 to 2), the debug view (1 on), the occlusion (1: it ran at the same point,
+//   its factor and distances are bound), the trace cell step (0 or <= 1.5 defaults to 2).
+// Where the occlusion darkened the pixel too, the darker of the two factors is kept: the picture,
+// already multiplied by the occlusion's factor o, is multiplied by min(1, f / o) per lane.
+@group(0) @binding(2) var factor: texture_2d<f32>;
+@group(0) @binding(3) var target_depth: texture_2d<f32>;
+@group(0) @binding(4) var target_ids: texture_2d<u32>;
+@group(0) @binding(5) var receivers: texture_2d<u32>;
+@group(0) @binding(6) var occlusion: texture_2d<f32>;
+@group(0) @binding(7) var occlusion_depth: texture_2d<f32>;
+
+@fragment
+fn contact_apply(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(in.position.xy);
+    // 4-tap bilinear probe over the 3 x 3 reduced-size texels: where none holds a shadow, as on
+    // most of the picture, discard without reading full-resolution depth or ids.
+    let step_f = select(2.0, u.p[13].w, u.p[13].w > 1.5);
+    let size = vec2i(textureDimensions(factor)) - vec2i(1);
+    let h = in.position.xy / step_f;
+    let centre_texel = vec2i(floor(h));
+    if (u.p[13].y < 0.5 && !contact_any_shadow(factor, centre_texel)) {
+        discard;
+    }
+    let z = depth_at_tex(target_depth, p);
+    if (z <= 0.0) {
+        discard;
+    }
+    let contact = contact_tent(factor, centre_texel, size, h, z, step_f);
+    if (u.p[13].y > 0.5) {
+        let kind = contact_find(receivers, textureLoad(target_ids, p, 0).rg, u32(u.p[12].w)).x;
+        return contact_debug_color(kind, contact);
+    }
+    if (contact < 1.0 / 512.0) {
+        discard;
+    }
+    let found = contact_find(receivers, textureLoad(target_ids, p, 0).rg, u32(u.p[12].w));
+    if (found.x == KIND_NONE) {
+        discard;
+    }
+    return contact_shade_pixel(target_depth, occlusion, occlusion_depth, in.position.xy, p, z, contact, found);
+}
+
+// ---- program contact_apply_packed
+// Packed 16-bit R16Uint contact-id version of contact_apply: reads ZR_GPU_OUTPUT_CONTACT directly
+// without a receiver table or binary search.
+@group(0) @binding(2) var factor: texture_2d<f32>;
+@group(0) @binding(3) var target_depth: texture_2d<f32>;
+@group(0) @binding(4) var contact_ids: texture_2d<u32>;
+@group(0) @binding(5) var occlusion: texture_2d<f32>;
+@group(0) @binding(6) var occlusion_depth: texture_2d<f32>;
+
+@fragment
+fn contact_apply_packed(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(in.position.xy);
+    // 4-tap bilinear probe over the 3 x 3 reduced-size texels: where none holds a shadow, as on
+    // most of the picture, discard without reading full-resolution depth or contact ids.
+    let step_f = select(2.0, u.p[13].w, u.p[13].w > 1.5);
+    let size = vec2i(textureDimensions(factor)) - vec2i(1);
+    let h = in.position.xy / step_f;
+    let centre_texel = vec2i(floor(h));
+    if (u.p[13].y < 0.5 && !contact_any_shadow(factor, centre_texel)) {
+        discard;
+    }
+    let z = depth_at_tex(target_depth, p);
+    if (z <= 0.0) {
+        discard;
+    }
+    let contact = contact_tent(factor, centre_texel, size, h, z, step_f);
+    if (u.p[13].y > 0.5) {
+        let kind = contact_unpack(textureLoad(contact_ids, p, 0).r).x;
+        return contact_debug_color(kind, contact);
+    }
+    if (contact < 1.0 / 512.0) {
+        discard;
+    }
+    let found = contact_unpack(textureLoad(contact_ids, p, 0).r);
+    if (found.x == KIND_NONE) {
+        discard;
+    }
+    return contact_shade_pixel(target_depth, occlusion, occlusion_depth, in.position.xy, p, z, contact, found);
 }

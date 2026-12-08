@@ -92,6 +92,7 @@ void x2_talkWindowCursorPos(int *x, int *y, MsgSlot *window) {
     const char *end = x2_textSkipLineBreaksBack(text->reveal, text->start);
 
     x2_textBoxMeasure(&width, &height, text->start, text->args, end);
-    *x = window->x + width;
+    /* PORT: beside the last word as drawn with the Xbox names of the buttons. */
+    *x = window->x + width - x2_textBoxXboxNarrowing(text->start, text->args, end);
     *y = window->y + height - text->scroll_y + TALK_CURSOR_Y_OFFSET;
 }

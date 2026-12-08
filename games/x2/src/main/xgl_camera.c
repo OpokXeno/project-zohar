@@ -887,20 +887,40 @@ void x2_xglCameraViewParams(const XglCamera *camera, unsigned int id, ZrViewPara
 /*
  * The picture's width changed from before to now. A camera laid out for the picture takes the
  * new width: a window over the whole picture covers the new one, and a smaller window keeps its
- * place about the picture's middle. The camera's next move computes its projection from them.
+ * place about the picture's middle. The projection and, for active cameras, the screen/travel/
+ * volume matrices are updated immediately so non-tick interpolated frames stay centered without
+ * waiting for the next logic move.
  */
 void x2_xglCameraPictureWidth(XglCamera *camera, int before, int now) {
     XglCameraScreen *screen = &camera->screen;
     const float shift = (float)(now - before) * 0.5f;
+    float scale;
 
     if (screen->resolution.x != (float)before) {
         return;
     }
+    scale = zgs_console_div(135.0f / 11.0f,
+                            zgs_console_div(54.0f, (float)(((int)(x2_DispEnv.display1.value >> 23) & 0xF) + 1)));
     screen->resolution.x = screen->resolution.z = (float)now;
+    screen->projection.x = screen->projection.z = (float)now * scale;
+    if (screen->projection.y == 0.0f) {
+        screen->projection.y = screen->resolution.y;
+        screen->projection.w = screen->resolution.w;
+    }
     if (screen->window.x == 0.0f && screen->window.z == (float)before) {
         screen->window.z = (float)now;
     } else {
         screen->window.x += shift;
         screen->window.z += shift;
+    }
+    if (camera->active != 0) {
+        XglMatrixStack saved;
+        Vector4 offset = {0, 0, 0, 0};
+
+        memcpy(&saved, &x2_xglMatrixStack, sizeof(saved));
+        x2_xglCameraViewScreen(camera, &offset);
+        x2_xglCameraViewTravel(camera, &offset);
+        x2_xglCameraViewVolume(camera, &offset);
+        memcpy(&x2_xglMatrixStack, &saved, sizeof(saved));
     }
 }

@@ -547,7 +547,8 @@ void x1_FCV2_setBetween(int between) {
 }
 
 static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 frame) {
-    const f32 step = __builtin_fabsf(pack->step);
+    /* x1_FCV2_setStep stores half the logic-frame step in pack->step. */
+    const f32 step = __builtin_fabsf(pack->step) * 2.0f;
 
     if (fcv2Between && step > 0.0f) {
         const f32 steps = frame / step;

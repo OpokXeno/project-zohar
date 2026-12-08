@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """The fixed-size text cells of the games, and a check of a text table against them.
 
-    text_cells.py [--game x1|x2] list                      every table entry that the program copies
-                                                           into a character array, with its size
-    text_cells.py [--game x1|x2] check <table.en.txt>...   the entries of the tables that do not fit
-    text_cells.py [--game x1|x2] inc [--check]             writes games/<game>/convert/<game>_text_cells.inc,
-                                                           the sizes the text hooks of mods check;
-                                                           --check only compares it
+    text_cells.py [--game x1|x2|x3] list                    every table entry that the program copies
+                                                            into a character array, with its size
+    text_cells.py [--game x1|x2|x3] check <table.en.txt>... the entries of the tables that do not fit
+    text_cells.py [--game x1|x2|x3] inc [--check]           writes games/<game>/convert/<game>_text_cells.inc,
+                                                            the sizes the text hooks of mods check,
+                                                            --check only compares it
 
 Most texts reach the program as pointers and may have any length. Some go into character
 arrays of the original's size (X1_TEXT_ARRAY_CELL in games/x1/src, X2_TEXT_ARRAY_CELL in
-games/x2/src): a text may fill such an array to its last byte, and a longer one is cut to the
-size minus one at mount time, with an error line on the log channel x1.text or x2.text. The
-unit of a table is the start of its file name (ov01.en.txt is the unit ov01). The game is x1
-unless --game says otherwise. Run from the root of the repository.
+games/x2/src, X3_TEXT_ARRAY_CELL in games/x3/src): a text may fill such an array to its last byte,
+and a longer one is cut to the size minus one at mount time, with an error line on the log channel
+x1.text, x2.text or x3.text. The unit of a table is the start of its file name (ov01.en.txt is the
+unit ov01). The game is x1 unless --game says otherwise. Run from the root of the repository.
 """
 import os
 import re
@@ -22,6 +22,7 @@ import sys
 UNITS = {
     'x1': ('MAIN', 'OV01', 'OV02', 'OV10', 'OV11', 'OV12', 'SSD'),
     'x2': ('MAIN', 'OV01', 'OV02'),
+    'x3': ('MAIN', 'OV01', 'OV02', 'OV03', 'OV04'),
 }
 
 

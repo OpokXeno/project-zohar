@@ -202,6 +202,33 @@ ZrImage *zgs_texture_set_image(ZgsTextureSet *set, ZrContext *context, unsigned 
     return 0;
 }
 
+unsigned char *zgs_texture_set_pixels(ZgsTextureSet *set, unsigned int base_block, unsigned int buffer_width,
+                                      unsigned int pixel_format, int match_palette, unsigned int palette_block,
+                                      int *index, int *width, int *height) {
+    unsigned int i;
+
+    if (!set)
+        return 0;
+    for (i = 0; i < set->count; i++) {
+        const TextureSetImage *image = &set->images[i];
+        if (image->base_block != base_block || image->buffer_width != buffer_width ||
+            image->pixel_format != pixel_format || (match_palette && image->palette_block != palette_block))
+            continue;
+        if (index)
+            *index = (int)i;
+        if (width)
+            *width = image->width;
+        if (height)
+            *height = image->height;
+        return read_pixels(set, image);
+    }
+    return 0;
+}
+
+const char *zgs_texture_set_path(const ZgsTextureSet *set) {
+    return set ? set->path : 0;
+}
+
 void zgs_texture_set_close(ZgsTextureSet *set, ZrContext *context) {
     unsigned int i;
 

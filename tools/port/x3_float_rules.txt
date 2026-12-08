@@ -1,0 +1,4 @@
+# Float operations of Episode III that cannot meet the cases float_pass.py looks for.
+# nonzero FILE FUNCTION DIVISOR-REGEX # reason        skip FILE FUNCTION # reason
+
+# Episode III has no rule so far: every site the pass found follows the console's rules in the code.

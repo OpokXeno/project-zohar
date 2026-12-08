@@ -364,7 +364,7 @@ std::vector<double> window_levels(const std::vector<float> &x, size_t begin, siz
 int64_t align(const std::vector<float> &reference, const std::vector<float> &port, int rate, int64_t search,
               double *correlation) {
     /* Coarse: 10 ms RMS envelopes every millisecond. */
-    const size_t hop = static_cast<size_t>(rate / 1000);
+    const size_t hop = static_cast<size_t>(std::max(1, rate / 1000));
     const size_t window = hop * 10;
     const std::vector<double> er = rms_envelope(reference, window, hop);
     const std::vector<double> ep = rms_envelope(port, window, hop);
@@ -467,7 +467,7 @@ void onsets_with_candidates(const std::vector<float> &x, size_t begin, size_t co
                             std::vector<double> *onsets_out, std::vector<double> *candidates) {
     /* Log-magnitude spectral flux: 10 ms Hann frames every millisecond, compared with the frame
      * 5 ms before, positive changes only. */
-    const size_t hop = static_cast<size_t>(rate / 1000);
+    const size_t hop = static_cast<size_t>(std::max(1, rate / 1000));
     const size_t frame = hop * 10, n = 512 < frame ? 1024 : 512;
     const size_t lag = 5;
     const std::vector<double> w = hann(frame);

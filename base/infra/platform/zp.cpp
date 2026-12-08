@@ -29,6 +29,9 @@
 
 struct ZpWindow {
     SDL_Window *window = nullptr;
+#if defined(SDL_PLATFORM_MACOS)
+    SDL_MetalView metal_view = nullptr;
+#endif
     int mode = ZP_WINDOWED;
     int windowed_width = 0, windowed_height = 0;
     bool windowed_placed = false; /* windowed_x and windowed_y hold a place */
@@ -251,6 +254,12 @@ ZpWindow *zp_window_create(const ZpWindowDesc *desc) {
 void zp_window_destroy(ZpWindow *w) {
     if (!w)
         return;
+#if defined(SDL_PLATFORM_MACOS)
+    if (w->metal_view) {
+        SDL_Metal_DestroyView(w->metal_view);
+        w->metal_view = nullptr;
+    }
+#endif
     SDL_DestroyWindow(w->window);
     delete w;
 }
@@ -338,8 +347,9 @@ int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out) {
     if (out->a)
         out->kind = ZP_NATIVE_WIN32;
 #elif defined(SDL_PLATFORM_MACOS)
-    SDL_MetalView view = SDL_Metal_CreateView(w->window);
-    out->a = view ? SDL_Metal_GetLayer(view) : nullptr;
+    if (!w->metal_view)
+        w->metal_view = SDL_Metal_CreateView(w->window);
+    out->a = w->metal_view ? SDL_Metal_GetLayer(w->metal_view) : nullptr;
     if (out->a)
         out->kind = ZP_NATIVE_METAL;
 #else

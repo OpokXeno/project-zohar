@@ -698,13 +698,13 @@ static unsigned char nml_blend_of(u64 word) {
         return d == 0 ? ZR_BLEND_NONE : d == 1 ? ZR_BLEND_KEEP : ZR_BLEND_ZERO;
     }
     if (a == 0 && b == 1 && d == 1) {
-        return c == 2 ? ZR_BLEND_FIXED : ZR_BLEND_NORMAL;
+        return c == 2 ? ZR_BLEND_FIXED : c == 1 ? ZR_BLEND_BY_DEST_ALPHA : ZR_BLEND_NORMAL;
     }
     if (a == 0 && b == 2 && d == 1) {
-        return c == 2 ? ZR_BLEND_FIXED_ADD : ZR_BLEND_ADD;
+        return c == 2 ? ZR_BLEND_FIXED_ADD : c == 1 ? ZR_BLEND_ADD_BY_DEST_ALPHA : ZR_BLEND_ADD;
     }
     if (a == 2 && b == 0 && d == 1) {
-        return c == 2 ? ZR_BLEND_FIXED_SUBTRACT : ZR_BLEND_SUBTRACT;
+        return c == 2 ? ZR_BLEND_FIXED_SUBTRACT : c == 1 ? ZR_BLEND_SUBTRACT_BY_DEST_ALPHA : ZR_BLEND_SUBTRACT;
     }
     if (a == 1 && b == 2 && d == 2) {
         return c == 2 ? ZR_BLEND_DARKEN_FIXED : ZR_BLEND_DARKEN;
@@ -1384,13 +1384,15 @@ static void nml_emit_reflection_rotation(NmlModelBlock *block, LayoutStore *layo
     if (type == 2) {
         x1_xglMatrixStackUnit();
         float angleY = s_inReflRotY;
+        float angleX = s_inReflRotX;
         float reached = nmlShownReached();
 
         if (reached < 1.0f && (x1_GameLoopState.flags & 1) == 0) {
             angleY -= x1_inReflRotYStep * (1.0f - reached);
+            angleX = x1_xglSin(angleY - x1_inReflRotYStep);
         }
         x1_xglMatrixStackRotY(angleY);
-        x1_xglMatrixStackRotX(s_inReflRotX);
+        x1_xglMatrixStackRotX(angleX);
         x1_xglMatrixStackSave(matrix);
     } else {
         x1_xglMatrixUnit(matrix);
@@ -2252,48 +2254,111 @@ static int nml_emit_direct(const NmlDirectRecord *record) {
     return 0;
 }
 
-/* The circle shadow texture as an image of the render services: the 64 x 64 palette
- * indices through the palette, black with the alpha of the ramp. Made on first use and
- * filled again when the ramp changes. s_circleImage is declared with the flush's state. */
-static int s_circleImageRamp[16];
-static int s_circleImageFilled;
+/* The circle shadow texture as images of the render services: the 64 x 64 palette
+ * indices through the palette, black with the alpha of the ramp. The render services
+ * write an image's pixels before any draw of the frame they were given in, so an image
+ * that a draw of this frame used is not given another ramp before the next frame: every
+ * draw shows the ramp that was sent just before it, as the original's did. A new ramp
+ * takes an image that no draw of this frame used, the one used longest ago first, or a
+ * new image. s_circleImage is declared with the flush's state and holds the image of the
+ * last ramp sent. */
+#define NML_CIRCLE_IMAGES 64
+
+typedef struct NmlCircleImage {
+    ZrImage *image;
+    ZrContext *context; /* the render services the image belongs to */
+    u8 alpha[16];
+    int filled;
+    uint32_t used; /* the frame (x1_frame_flips) that drew with it last */
+} NmlCircleImage;
+
+static NmlCircleImage s_circleImages[NML_CIRCLE_IMAGES];
+static int s_circleImageCount;
+
+/* The image for a new ramp: one from an ended context, one that no draw of this frame
+ * used (the one used longest ago first), or a new one; when every image is in use in
+ * this frame, the one used first in it. */
+static NmlCircleImage *nml_circle_take(ZrContext *context, uint32_t frame) {
+    NmlCircleImage *oldest = 0;
+    int i;
+
+    for (i = 0; i < s_circleImageCount; i++) {
+        NmlCircleImage *c = &s_circleImages[i];
+
+        if (c->context != context) {
+            return c;
+        }
+        if (c->filled && c->used == frame) {
+            continue;
+        }
+        if (oldest == 0 || (uint32_t)(frame - c->used) > (uint32_t)(frame - oldest->used)) {
+            oldest = c;
+        }
+    }
+    if (oldest != 0) {
+        return oldest;
+    }
+    if (s_circleImageCount < NML_CIRCLE_IMAGES) {
+        return &s_circleImages[s_circleImageCount++];
+    }
+    return &s_circleImages[0];
+}
 
 /* nmlPacketSendCircleTexture: uploaded the 64 x 64 circle shadow texture and
  * its palette (with the alpha ramp of circleShadowRatioTable) to the texture
  * area, for the projected circle shadow and the drop circle that follow. Here
- * the image of the render services that stands for it is filled. */
+ * an image of the render services that stands for this ramp is chosen or filled. */
 static void nml_emit_circle_texture(const struct NmlShadowTexture *shadow, const int *alphaRamp) {
     static u32 rgba[NML_CIRCLE_SHADOW_SIZE * NML_CIRCLE_SHADOW_SIZE];
-    int ramp[16];
+    ZrContext *context;
+    uint32_t frame;
+    NmlCircleImage *c;
+    u8 alpha[16];
     int index;
 
+    s_circleImage = 0;
     if (s_flush.frame == 0) {
         return;
     }
+    context = zr_frame_context(s_flush.frame);
+    if (context == 0) {
+        return;
+    }
+    frame = x1_frame_flips();
     s_flush.projectedTexture = NML_PROJECTED_CIRCLE;
     /* The ramp's 16 colors in palette order: the original's table has them in the
      * console's order, entries 0 to 7 and 16 to 23. */
     for (index = 0; index < 16; index++) {
-        ramp[index] = alphaRamp[index < 8 ? index : index + 8];
+        alpha[index] = (u8)((u32)alphaRamp[index < 8 ? index : index + 8] >> 24);
     }
-    if (s_circleImage == 0) {
-        s_circleImage = zr_image_create(zr_frame_context(s_flush.frame), NML_CIRCLE_SHADOW_SIZE,
-                                        NML_CIRCLE_SHADOW_SIZE);
-        if (s_circleImage == 0) {
+    for (index = 0; index < s_circleImageCount; index++) {
+        c = &s_circleImages[index];
+        if (c->filled && c->context == context && memcmp(alpha, c->alpha, sizeof(alpha)) == 0) {
+            c->used = frame;
+            s_circleImage = c->image;
             return;
         }
     }
-    if (s_circleImageFilled && memcmp(ramp, s_circleImageRamp, sizeof(ramp)) == 0) {
+    c = nml_circle_take(context, frame);
+    if (c->image == 0 || c->context != context) {
+        /* An image of a session that ended went with its render services. */
+        c->image = zr_image_create(context, NML_CIRCLE_SHADOW_SIZE, NML_CIRCLE_SHADOW_SIZE);
+        c->context = context;
+        c->filled = 0;
+    }
+    if (c->image == 0) {
         return;
     }
     for (index = 0; index < NML_CIRCLE_SHADOW_SIZE * NML_CIRCLE_SHADOW_SIZE; index++) {
         unsigned int pixel = shadow->pixels[index / NML_CIRCLE_SHADOW_SIZE][index % NML_CIRCLE_SHADOW_SIZE] & 15;
 
-        rgba[index] = (u32)ramp[pixel] & 0xff000000u;
+        rgba[index] = (u32)alpha[pixel] << 24;
     }
-    zr_image_update(s_circleImage, rgba);
-    memcpy(s_circleImageRamp, ramp, sizeof(ramp));
-    s_circleImageFilled = 1;
+    zr_image_update(c->image, rgba);
+    memcpy(c->alpha, alpha, sizeof(alpha));
+    c->filled = 1;
+    c->used = frame;
+    s_circleImage = c->image;
 }
 
 /* nmlPacketMakeCircleTexture: projected four corners of a square around the
@@ -4473,9 +4538,12 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
                 /* The steps are per logic frame: a drawn frame scrolls by its share of one. */
                 float scrollDt = x1_StepFrameDt;
 
-                /* In a loop of passes a pass scrolls the part of the logic frame it shows and a
-                 * draw run its frame's length, so a logic frame scrolls one step in all. */
-                if (!x1_StepDrawRun && x1_StepDrawReached < 1.0f) {
+                /* In a drawable pass loop the pass sets x1_StepFrameDt to 1.0 for logic; scroll
+                 * by the rendered frame's full length (including pieces[0].dt on two-piece tick
+                 * frames). */
+                if (!x1_StepDrawRun && x1_StepDrawDt > 0.0f) {
+                    scrollDt = x1_StepDrawDt;
+                } else if (!x1_StepDrawRun && x1_StepDrawReached < 1.0f && scrollDt == 1.0f) {
                     scrollDt = x1_StepDrawReached;
                 }
                 block->translationX += block->translationStepX * scrollDt;

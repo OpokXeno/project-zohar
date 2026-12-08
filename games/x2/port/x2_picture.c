@@ -7,6 +7,7 @@
 
 #include "x2_files.h"
 #include "x2_frame.h"
+#include "x2_symbols.h"
 #include "zohar/zlog.h"
 
 /* Pictures alive at the same time: the title picture, a logo, the thumbnails of a save
@@ -103,10 +104,11 @@ void x2_picture_transfer_state(ZrState *state) {
 }
 
 void x2_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32_t depth, const ZrState *state) {
+    ZrFrame *frame = x2_frame_current();
     ZrState drawn;
     Zr2dVertex corners[2];
 
-    if (!image || !render_context())
+    if (!frame || !image || !render_context())
         return;
     if (state)
         drawn = *state;
@@ -132,8 +134,8 @@ void x2_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32
     corners[0].q = corners[1].q = 1.0f;
     corners[0].fog = corners[1].fog = 255;
 
-    zr_2d_set_state(x2_frame_current(), &drawn);
-    zr_2d_sprite(x2_frame_current(), corners);
+    zr_2d_set_state(frame, &drawn);
+    zr_2d_sprite(frame, corners);
 }
 
 void x2_picture_black(int x0, int y0, int x1, int y1) {
@@ -260,6 +262,7 @@ int x2_picture_read(int base, int x, int y, int width, int height, void *rgba_ou
 /* ---- Texture sets read to a buffer of the game ---- */
 
 int x2_picture_set_load(const void *buffer, const char *game_path) {
+    x2_symbols_forget();
     return zgs_texture_buffer_load(x2_files_system(), render_context(), buffer, game_path);
 }
 
@@ -269,20 +272,50 @@ ZrImage *x2_picture_set_image(const void *buffer, unsigned int base_block, unsig
                                  ZGS_TEXTURE_FORMAT_32, 0, 0, width, height);
 }
 
-void x2_picture_set_release(const void *buffer) {
-    zgs_texture_buffer_release(render_context(), buffer);
-}
-
-void x2_picture_set_release_range(const void *start, size_t size) {
-    zgs_texture_buffer_release_range(render_context(), start, size);
-}
-
 /* ---- The texture sets uploaded ---- */
 
 #define UPLOAD_SLOTS 16
 
 /* The buffers of the sets uploaded, the last one first. */
 static const void *uploads[UPLOAD_SLOTS];
+
+static void uploads_remove(const void *buffer) {
+    int i, out = 0;
+
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i]; i++) {
+        if (uploads[i] != buffer)
+            uploads[out++] = uploads[i];
+    }
+    while (out < UPLOAD_SLOTS)
+        uploads[out++] = 0;
+}
+
+static void uploads_remove_range(const void *start, size_t size) {
+    const unsigned char *low = start;
+    int i, out = 0;
+
+    if (!start || size == 0)
+        return;
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i]; i++) {
+        const unsigned char *address = uploads[i];
+        if (!(address >= low && (size_t)(address - low) < size))
+            uploads[out++] = uploads[i];
+    }
+    while (out < UPLOAD_SLOTS)
+        uploads[out++] = 0;
+}
+
+void x2_picture_set_release(const void *buffer) {
+    uploads_remove(buffer);
+    x2_symbols_forget();
+    zgs_texture_buffer_release(render_context(), buffer);
+}
+
+void x2_picture_set_release_range(const void *start, size_t size) {
+    uploads_remove_range(start, size);
+    x2_symbols_forget();
+    zgs_texture_buffer_release_range(render_context(), start, size);
+}
 
 void x2_picture_set_uploaded(const void *buffer) {
     int i, at = UPLOAD_SLOTS - 1;
@@ -313,8 +346,10 @@ ZrImage *x2_picture_uploaded_image(unsigned int base_block, unsigned int buffer_
             continue;
         image = zgs_texture_set_image(set, context, base_block, buffer_width, pixel_format, match_palette,
                                       palette_block, width, height);
-        if (image)
+        if (image) {
+            x2_symbols_note(image, set, base_block, buffer_width, pixel_format, match_palette, palette_block);
             return image;
+        }
     }
     return 0;
 }

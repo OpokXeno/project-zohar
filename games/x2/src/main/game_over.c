@@ -348,6 +348,14 @@ static void gameOverFadeDrawRun(u8 *framebuffer, int from, int to, int back) {
     x2_StepLoopDrawRunEnd();
 }
 
+static u8 *gameOverFinishFramebuffer;
+static int gameOverFinishFrom;
+static int gameOverFinishTo;
+
+static void gameOverFadeFinishDraw(void) {
+    gameOverFadeDraw(gameOverFinishFramebuffer, gameOverFinishFrom, gameOverFinishTo, 0);
+}
+
 /* The ending screen: fade the ending image in, ask whether to save, and
  * either reset the scene for the save or (after a second confirmation)
  * fade out. */
@@ -463,7 +471,10 @@ void x2_GameEnd(void) {
                 break;
             }
         }
-        x2_StepLoopLeave();
+        gameOverFinishFramebuffer = framebuffer;
+        gameOverFinishFrom = shownFrom;
+        gameOverFinishTo = drawn;
+        x2_StepLoopFinish(gameOverFadeFinishDraw);
     }
     x2_GameCopyFrame();
     x2_xglSleep();
@@ -549,7 +560,10 @@ void x2_GameOver(void) {
                 break;
             }
         }
-        x2_StepLoopLeave();
+        gameOverFinishFramebuffer = framebuffer;
+        gameOverFinishFrom = shownFrom;
+        gameOverFinishTo = drawn;
+        x2_StepLoopFinish(gameOverFadeFinishDraw);
         x2_seBgmPlay(1, 0, 0x19000);
         x2_GameCopyFrame();
         x2_xglSleep();

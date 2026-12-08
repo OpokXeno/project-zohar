@@ -469,15 +469,19 @@ void compare_variant(Context *c, Frame *f, Outputs &out, ZrVertexStageDiff (*dif
             if (g_clip != e_clip) {
                 delta[ZR_VSTAGE_CLIP] = 1;
             } else if (!g_clip) {
-                delta[ZR_VSTAGE_X] = static_cast<uint64_t>(
-                    std::llabs(std::llround(static_cast<double>(float_of(g[0])) * 16.0) -
-                               std::llround(static_cast<double>(float_of(e[0])) * 16.0)));
-                delta[ZR_VSTAGE_Y] = static_cast<uint64_t>(
-                    std::llabs(std::llround(static_cast<double>(float_of(g[1])) * 16.0) -
-                               std::llround(static_cast<double>(float_of(e[1])) * 16.0)));
+                auto scaled_delta = [](uint32_t ga, uint32_t ea, double scale) -> uint64_t {
+                    if (ga == ea)
+                        return 0;
+                    const double a = static_cast<double>(float_of(ga)) * scale;
+                    const double b = static_cast<double>(float_of(ea)) * scale;
+                    if (!(std::fabs(a) < 1e17 && std::fabs(b) < 1e17))
+                        return static_cast<uint64_t>(std::min(std::fabs(a - b), 1e18));
+                    return static_cast<uint64_t>(std::llabs(std::llround(a) - std::llround(b)));
+                };
+                delta[ZR_VSTAGE_X] = scaled_delta(g[0], e[0], 16.0);
+                delta[ZR_VSTAGE_Y] = scaled_delta(g[1], e[1], 16.0);
                 delta[ZR_VSTAGE_XY] = std::max(delta[ZR_VSTAGE_X], delta[ZR_VSTAGE_Y]);
-                delta[ZR_VSTAGE_Z] = static_cast<uint64_t>(std::llabs(std::llround(static_cast<double>(float_of(g[2]))) -
-                                                                      std::llround(static_cast<double>(float_of(e[2])))));
+                delta[ZR_VSTAGE_Z] = scaled_delta(g[2], e[2], 1.0);
                 delta[ZR_VSTAGE_Q] = static_cast<uint64_t>(std::llabs(float_order(g[3]) - float_order(e[3])));
                 /* s and t in 1/65536 of the texture, rounded up: units in the last place say
                  * little near 0, where most coordinates of a repeated texture lie. */

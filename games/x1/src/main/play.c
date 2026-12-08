@@ -3,6 +3,7 @@
 #include "main/xgl_thread.h"
 #include "play.h"
 #include "main/jni.h"
+#include "x1_frame.h"
 #include "x1_script_mem.h"
 #include "main/fcv2.h"
 
@@ -125,34 +126,57 @@ void x1_PLAY_loadCamera(void) {}
  * logic frame that has passed. A time that wraps, is scrubbed back or starts over jumps as
  * in the original. A frame of the original rate samples at the play's time itself.
  */
+#define PLAY_CAMERA_CUT_DISTANCE 2.0f
+#define PLAY_CAMERA_CUT_TURN 0.5f
+#define PLAY_CAMERA_CUT_RATIO 3.0f
+
 static struct {
     const Play *play; /* the play sampled on the tick before, 0 for none */
     uint64_t logic_frame; /* the logic frame of that tick */
     float from;
     float to;
+    Vector4 last_position;
+    Vector4 last_rotation;
+    float last_moved;
+    float last_turned;
+    int has_last;
+    int cut;
 } playCamera;
+
+static float PlayCameraAngleDiff(float a, float b) {
+    float diff = b - a;
+
+    while (diff > 3.1415927f) {
+        diff -= 6.2831855f;
+    }
+    while (diff < -3.1415927f) {
+        diff += 6.2831855f;
+    }
+    return diff;
+}
+
+static void PlayCameraSample(const Play *play, StudioCamera *camera, float time, int between) {
+    if (play->source->formatTag == PLAY_SOURCE_FORMAT_MAC) {
+        x1_FCV2_setStep(play->frameStep);
+        x1_FCV2_setBetween(between);
+        x1_TCAMERA_transMPack2(camera, play->source, time);
+        x1_FCV2_setBetween(0);
+    } else {
+        x1_TCAMERA_transMPack(camera, play->source, time);
+    }
+}
 
 /* Moves the play's camera to the sampled time of the piece being advanced. */
 static void PlayCameraMove(Play *play) {
     StudioCamera *camera;
     /* The part of the logic frame that has passed at the end of the piece. */
     const float phase = x1_StepPhase + x1_Step.dt;
-    float time = phase >= 1.0f ? playCamera.to : playCamera.from + (playCamera.to - playCamera.from) * phase;
+    const int between = phase < 1.0f && playCamera.from != playCamera.to && !playCamera.cut;
+    const float time = !between ? playCamera.to : playCamera.from + (playCamera.to - playCamera.from) * phase;
 
     x1_xglStudioGetCamera(&camera, play->cameraIndex);
     if (camera->state != 2 && play->source != 0) {
-        if (play->source->formatTag == PLAY_SOURCE_FORMAT_MAC) {
-            /* The pack takes a key within half of its step for the key itself: the step shrinks
-             * with the piece, so a time between two keys is not drawn to one of them, and comes
-             * back for the next reader. */
-            x1_FCV2_setStep(play->frameStep * x1_Step.dt);
-            x1_TCAMERA_transMPack2(camera, play->source, time);
-            if (x1_Step.dt != 1.0f) {
-                x1_FCV2_setStep(play->frameStep);
-            }
-        } else {
-            x1_TCAMERA_transMPack(camera, play->source, time);
-        }
+        PlayCameraSample(play, camera, time, between);
     }
 }
 
@@ -166,10 +190,7 @@ void x1_PLAY_cameraPiece(void) {
     if (!(play->flags & PLAY_FLAG_ENABLED) || play->cameraIndex < 0) {
         return;
     }
-    /* The camera's curves are read between two of their steps as the poses are (fcv2.c). */
-    x1_FCV2_setBetween(1);
     PlayCameraMove(play);
-    x1_FCV2_setBetween(0);
 }
 
 /*
@@ -203,27 +224,78 @@ void x1_PLAY_ctrl(void) {
     play = playControl;
     if (play == 0 || !x1_script_ptr_ok(play, sizeof(Play))) {
         playCamera.play = 0;
+        playCamera.has_last = 0;
+        playCamera.cut = 0;
         return;
     }
     pad_data = &x1_PadData;
     if (!(play->flags & PLAY_FLAG_ENABLED)) {
         playCamera.play = 0;
+        playCamera.has_last = 0;
+        playCamera.cut = 0;
     }
 
     if (play->flags & PLAY_FLAG_ENABLED) {
         if (play->cameraIndex >= 0) {
+            StudioCamera *camera;
+            const int same_play = playCamera.play == play;
+
             current_time = play->currentTime;
             start_time = playCamera.to;
-            if (playCamera.play != play || !(start_time <= current_time && current_time - start_time <= play->frameStep * 1.5f)) {
+            playCamera.cut = 0;
+            if (!same_play || !(start_time <= current_time && current_time - start_time <= play->frameStep * 1.5f)) {
                 start_time = current_time;
+                playCamera.has_last = 0;
+                playCamera.last_moved = 0.0f;
+                playCamera.last_turned = 0.0f;
+                if (same_play) {
+                    playCamera.cut = 1;
+                    x1_frame_camera_cut();
+                }
             }
             playCamera.play = play;
             playCamera.from = start_time;
             playCamera.to = current_time;
             playCamera.logic_frame = x1_xglStepLogicFrame();
-            PlayCameraMove(play);
+            x1_xglStudioGetCamera(&camera, play->cameraIndex);
+            if (camera->state != 2 && play->source != 0) {
+                const float phase = x1_StepPhase + x1_Step.dt;
+
+                PlayCameraSample(play, camera, current_time, 0);
+                if (playCamera.has_last && start_time != current_time) {
+                    const float dx = camera->position.vector.x - playCamera.last_position.x;
+                    const float dy = camera->position.vector.y - playCamera.last_position.y;
+                    const float dz = camera->position.vector.z - playCamera.last_position.z;
+                    const float rx = PlayCameraAngleDiff(playCamera.last_rotation.x, camera->rotation.vector.x);
+                    const float ry = PlayCameraAngleDiff(playCamera.last_rotation.y, camera->rotation.vector.y);
+                    const float rz = PlayCameraAngleDiff(playCamera.last_rotation.z, camera->rotation.vector.z);
+                    const float moved = __builtin_sqrtf(dx * dx + dy * dy + dz * dz);
+                    const float turned = __builtin_sqrtf(rx * rx + ry * ry + rz * rz);
+
+                    if ((moved > PLAY_CAMERA_CUT_DISTANCE && moved > playCamera.last_moved * PLAY_CAMERA_CUT_RATIO) ||
+                        (turned > PLAY_CAMERA_CUT_TURN && turned > playCamera.last_turned * PLAY_CAMERA_CUT_RATIO)) {
+                        playCamera.cut = 1;
+                        playCamera.last_moved = 0.0f;
+                        playCamera.last_turned = 0.0f;
+                        x1_frame_camera_cut();
+                    } else {
+                        playCamera.last_moved = moved;
+                        playCamera.last_turned = turned;
+                    }
+                }
+                playCamera.last_position = camera->position.vector;
+                playCamera.last_rotation = camera->rotation.vector;
+                playCamera.has_last = 1;
+                if (phase < 1.0f && start_time != current_time && !playCamera.cut) {
+                    PlayCameraSample(play, camera, start_time + (current_time - start_time) * phase, 1);
+                }
+            } else {
+                playCamera.has_last = 0;
+            }
         } else {
             playCamera.play = 0;
+            playCamera.has_last = 0;
+            playCamera.cut = 0;
         }
 
         /* Manual time: the stick scrubs the time, and the frame readout is printed while it is pushed or the show-frame

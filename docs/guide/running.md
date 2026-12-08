@@ -234,7 +234,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.bounce_light_strength` | 1 | 0 to 2. Used while the bounce light is on |
 | `video.bounce_light_radius` | 3 | 1 to 6, in heights of a character. Used while the bounce light is on |
 | `video.reflections` | `false` | `true` or `false`. Acts in Episode II |
-| `video.reflection_strength` | 1 | 0 to 2. Used while the reflections are on |
+| `video.reflection_strength` | 0.3 | 0 to 2. Used while the reflections are on |
 | `video.antialiasing` | `off` | `off`, `ssaa`, `smaa` or `taa` |
 | `video.antialiasing_level` | `4x` | `2x`, `4x` or `8x`. Used while the anti-aliasing is on |
 | `video.mipmaps` | `original` | `original` or `scenery` |
@@ -328,7 +328,7 @@ Five additions to the original picture are off by default, so that the picture s
 - `video.glow` acts in the games that mark their glowing parts, Episode II: their glow is drawn again smoothly at the picture's full resolution, with the halo of the original glow (its size, its strength and how it fades) at a `video.glow_bloom` of 1, and the same share of the picture at every size and shape of it. And neon signs, lamps and screens cast their colour on the surfaces near them (`video.glow_light`), less on places that are already bright. The painted light of the places is kept and only added to. Episode I marks no glowing parts, and the setting changes nothing there.
 - `video.dither` adds a fine noise of less than one step of brightness to the scene's surfaces, to the two additions above and to the picture in the window, so that smooth dark gradients show no bands. The noise is the same at every frame.
 - `video.bounce_light` lets characters, enemies, mechs and objects pick up the colour of the scenery around them, worked out from the picture, so only scenery on the screen counts. `video.bounce_light_scenery` lets the places take a tint of the colours around them too (a red floor on the grey wall beside it, a character's clothes on a wall), without darkening their painted light. `video.bounce_light_strength` scales both and `video.bounce_light_radius` is how far from a character the scenery still counts, in heights of a character.
-- `video.reflections` acts in Episode II: the surfaces the game draws with a reflection map (polished floors, metal, glass, the armour of mechs) also mirror the scene around them as it is on the screen, over the original's reflection, which stays. Only what the picture shows can be reflected, and a reflection fades out toward the edges of the picture. `video.reflection_strength` is the strength, 1 as much as the original gave each surface's reflection map. Episode I's reflection maps are too faint for it to show them, so it changes nothing there.
+- `video.reflections` acts in Episode II: the surfaces the game draws with a reflection map (polished floors, metal, glass, the armour of mechs) also mirror the scene around them as it is on the screen, over the original's reflection, which stays. Only what the picture shows can be reflected, and a reflection fades out toward the edges of the picture. `video.reflection_strength` is the strength, 0.3 by default and 1 as much as the original gave each surface's reflection map. Episode I's reflection maps are too faint for it to show them, so it changes nothing there.
 
 [Rendering](../base/render.md#improvements-of-the-picture) describes how they are made.
 
@@ -380,11 +380,25 @@ The game sees the console's pads, two of them. The program maps the computer's d
 | `input.keyboard.pad` | `pad1` | The pad that the keyboard and mouse drive: `pad1`, `pad2` or `none` |
 | `input.pad1.gamepad` | `auto` | The gamepad that drives pad 1: `auto` for the first connected one that pad 2 does not have, `none`, or a model id such as `pad-045e-028e` for the first gamepad of that model |
 | `input.pad2.gamepad` | `auto` | The gamepad that drives pad 2, by default the second one connected |
+| `input.button_symbols` | `auto` | The button symbols and names the games show: `auto`, `original` or `xbox`, see below |
 | `input.active_profile` | `default` | The control profile for all games |
 | `input.game.GAME.profile` | empty | One game's control profile, for example `input.game.x2.profile`. Empty means the one for all games |
 | `input.program.NAME` | per control | The sources of a program control, see below |
 
 A gamepad keeps its pad while it stays connected, and a pad that loses its gamepad takes the next one.
+
+### Button symbols
+
+The games name and draw the console controller's buttons: cross, circle, square, triangle, L1 to R3, select and start. They can show the Xbox buttons in their place, A, B, X, Y, LB, RB, LT, RT, LS, RS, back and start, drawn in the same style. The Xbox symbols follow the default gamepad layout, which goes by position, so A stands where cross is, B where circle is, X where square is and Y where triangle is.
+
+`input.button_symbols` chooses them. `original` always shows the console's symbols and `xbox` always the Xbox ones. `auto`, the default, goes by the gamepad that drives pad 1:
+
+- An Xbox gamepad or a gamepad of any other make that the program does not know shows the Xbox symbols.
+- A gamepad with cross and circle buttons and a Nintendo gamepad (whose letters sit in other places) show the console's symbols.
+- With no gamepad on pad 1 the console's symbols are shown.
+- The keyboard used beside a gamepad changes nothing. Plugging a gamepad in or out changes the symbols at that moment.
+
+The symbols change at once, also in the middle of a screen, and only what is shown changes: the controls, saves and input recordings stay the same. A recording played with `--replay` and a run with `--no-input` show the console's symbols unless the setting names a set. The choice is also on the Controls screen, under Profiles and gamepads, as Button symbols.
 
 ### Profiles
 

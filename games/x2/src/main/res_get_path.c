@@ -2162,6 +2162,13 @@ void x2_soundRestart(void) {
     x2_soundDriverReset();
 }
 
+/* PORT: like x2_soundRestart, except an active skip confirmation SFX (0x2000011) is left playing. */
+void x2_soundRestartKeepSkipSe(void) {
+    x2_soundSlotsRestart();
+    x2_snd_sequence_pause(1, 1);
+    x2_soundDriverResetKeepSkipSe();
+}
+
 void x2_soundReset(void) {
     x2_soundRestart();
     x2_seSetMuted(1, 0);

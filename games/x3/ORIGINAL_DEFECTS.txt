@@ -1,0 +1,590 @@
+# Defects and limits of the original game that the port has met
+#
+# The rules: the default of every option is the original's behaviour, each optional fix is its
+# own option, and fixes of crashes and memory corruption are not options but always on and
+# listed here. Sites report themselves at run time with the entry's id: X3_ORIGINAL_DEFECT(B1, text)
+# for a defect, X3_ORIGINAL_LIMIT(D1, text) for a limit (include/x3_original_defect.h; counted in the
+# --report file, and each id is a problem of its own, original.B1 or limit.D1). The line "Reported:"
+# of each entry says whether the code has such a site ("at run time") or not ("no run-time site");
+# tools/ci/check_defect_register.py checks both directions.
+#
+# Classes:
+#   a  reproduced, no option: the port gives what the console gives (harmless, or not
+#      observable, or behaviour the game depends on)
+#   b  always fixed: on the host the original's access would crash or corrupt memory, and no
+#      observable behaviour depends on it (or what is observable is listed)
+#   c  reproduced by default, with an option game.x3.fix.* that fixes it
+#   d  an original limit, kept by default, with an option game.x3.limit.* that raises it
+#
+# Each entry: the site (file under games/x3 and the function that holds it), what the original
+# does, what a player can observe, what the port does.
+#
+# ==============================================================================================
+# Options
+# ==============================================================================================
+#
+# game.x3.fix.field_fade_plane             class c     default false     next scene
+#
+# ==============================================================================================
+# Class a: reproduced
+# ==============================================================================================
+
+A1  The two texts of a door frame are never set
+    Reported: no run-time site
+    Site: src/main/segmentFile.c, x3_doorFrameLoadDoor.
+    Original: the frame of a door takes the limits of its two texts from the door record, and
+          nothing ever stores them, so both texts are set to no text.
+    Observable: the door frames show no text of their own.
+    Port: the same.
+
+A2  The reset of a minigame actor runs one round past its arrays of three
+    Reported: no run-time site
+    Site: src/ov04/actor.c, x3_actorTableReset.
+    Original: the loops that clear the three blend entries of an actor run four rounds, so the
+          fourth store of each lands in the first entry of the array after it.
+    Observable: nothing. Nothing in the minigame reads these values before they are set again.
+    Port: the loops run three rounds and the values the fourth round left are stored after them.
+
+A3  The script machine never returns from an image it cannot run
+    Reported: no run-time site
+    Site: src/main/sb_vm.c, x3_sbStartImage, x3_sbFatal, x3_sbLibraryLink and x3_sbImageLinkImports,
+          and src/ov02/scene_load.c, x3_battleStepSceneScript.
+    Original: an image that is not a script image, a library that is not a library image, a script
+          that breaks a rule of the machine and a battle script whose imports do not link each end
+          in an empty loop.
+    Observable: the game stops where it is. It does not happen with the disc's scripts.
+    Port: the same wait, which keeps giving the program its frame so that the window answers.
+
+# ==============================================================================================
+# Class b: always fixed
+# ==============================================================================================
+
+B1  Assertions of the original that fail
+    Reported: at run time
+    Site: include/debug_break.h, DEBUG_BREAK, used by the assertion macros of the game code.
+    Original: a failed assertion prints its text and runs a debugger trap. Without a debugger
+          the console's handler returns and the code goes on after the assertion.
+    Observable: nothing by itself. What follows depends on the site.
+    Port: the trap is reported and counted, and the code goes on as on the console.
+
+B2  Global collision tables written past their end
+    Reported: at run time
+    Site: src/main/TiGlobalColl.c, x3_tiGlobalCollBuildTables.
+    Original: the spheres, planes and cylinders of a collision set are sampled into tables of 10,
+          10 and 12 records that lie one after another, with no check of the counts. An eleventh
+          sphere lands in the plane table, an eleventh plane in the cylinder table and a
+          thirteenth cylinder past the state block.
+    Observable: not known to happen with the disc's collision sets. If it did, cloth and hair
+          would collide with a shape made of another record's numbers.
+    Port: an entry that finds its table full is left out and reported.
+
+B3  Resource keys that name no entry of their table
+    Reported: at run time
+    Site: src/main/xc_decode.c, xcKeyEntry (used by the functions that build a file path from a
+          key) and the search of all key tables by name.
+    Original: a key whose index equals the table's count reads the pointer after the table's
+          last name. The tables of the test and check folders hold no names until
+          xcLoadTablesReset fills them, and a key or a search that meets such an entry reads the
+          bytes at address 0 as a name.
+    Observable: nothing in the released game. The console reads zeros or another table's
+          name and the file is then not found.
+    Port: such a key gives no name, a search skips the empty entry, and both are reported.
+
+B4  The screen filters of an event send records shorter than a slot's send block
+    Reported: no run-time site
+    Site: src/main/XenoActorEvent.c, x3_xevApplyScreenFilters, and src/main/filter.c, x3_slotSetupRecord.
+    Original: a filter slot copies a send block of 15 words. The event's filter pass gives it records of three to
+          eight words, so the slot also takes the words that follow the record on the stack.
+    Observable: nothing. Each filter reads only the words of its own record.
+    Port: the words after the record are zero.
+
+B5  Slope record numbers outside the slope table
+    Reported: at run time
+    Site: src/main/undulatePoints.c, x3_slopeSetSpeedMode, x3_slopeSetConstantMode,
+          x3_slopeSetStreamActors and x3_slopeApplyPush.
+    Original: the slope natives of a place script index the 16 slope records with the number the
+          script gives, with no check. A number outside 0 to 15 writes or reads the data beside
+          the table.
+    Observable: not known to happen with the disc's scripts.
+    Port: such a number sets nothing, a push leaves the vector as it was, and it is reported.
+
+B6  Keep-off flag and camera area numbers outside their tables
+    Reported: at run time
+    Site: src/main/undulate.c, x3_undulateFlagQuery, x3_undulateFlagActive and
+          x3_undulateMaskTestBit.
+    Original: the keep-off flag of a block is read at any number, so a keep id of 0 or above 32
+          reads the bytes beside the 32 flags. The camera area test shifts by any bit number,
+          which the console takes modulo 32.
+    Observable: not known to happen with the disc's maps.
+    Port: a number outside the table gives 0 and is reported.
+
+B7  Database data that does not fit the Database's tables
+    Reported: at run time
+    Site: src/main/databaseData.c, x3_databaseBanksRescan, x3_databaseBankScan and
+          x3_databaseRecordLoad.
+    Original: the bank count, the entry numbers and the bank asked for are taken from the data
+          file and from the caller as they come. More banks than the context holds or an entry
+          number beyond the flag table write past the tables, a bank outside the file reads an
+          unset offset, and a file without records divides by zero.
+    Observable: nothing with the disc's Database file, which fits.
+    Port: the bank count is cut to the context's, a record with such an entry number is counted
+          and skipped, a record of a bank the file lacks is not loaded, a file without records
+          shows 0 percent, and each is reported.
+
+B8  Map unit setters on a unit without an actor
+    Reported: at run time
+    Site: src/main/spawnSlotSetters.c, slotActor (the position, rotation and scale setters of a
+          map unit).
+    Original: the setters write the vectors of the unit's actor with no test of the pointer. A
+          unit whose creator left it without an actor is written through address 0.
+    Observable: nothing on the console, where low memory takes the write.
+    Port: the setters leave such a unit alone and report it.
+
+B9  Text tags without their closing character
+    Reported: at run time
+    Site: src/main/textPacketWrite.c, textFindCharOrEnd, and src/main/keywordLabel.c,
+          textCopyTagValue.
+    Original: a tag is read up to its closing ']' or '>' with strchr, and the result is used with
+          no test. A text that ends inside a tag is read from address 0 on.
+    Observable: not known to happen with the disc's texts.
+    Port: the tag ends where the text ends, and it is reported.
+
+B10 Reveal speeds of 9 and more
+    Reported: at run time
+    Site: src/main/textPacketWrite.c, packetTableGet.
+    Original: the speed of a <s> tag indexes a table of nine window steps. A speed of 9 or more
+          reads the words after the table.
+    Observable: not known to happen with the disc's texts.
+    Port: such a speed takes the table's last entry and is reported.
+
+B11 Line break search before the start of a text
+    Reported: at run time
+    Site: src/main/textStep.c, x3_textFindLineBreak.
+    Original: the search for the last line break steps back over \n escapes two bytes at a time
+          with no test of the text's start, so a text made only of such escapes is read before
+          its first byte.
+    Observable: nothing known. The bytes before a text are other text.
+    Port: the search stops at the start of the text and reports it.
+
+B12 Camera curve numbers outside the six curve kinds
+    Reported: at run time
+    Site: src/main/cameraTrack.c, cameraCurveKindOf.
+    Original: the curve number of a camera key, taken from the effect data, indexes the table of
+          six curve kinds with no check and reads the data after it.
+    Observable: not known to happen with the disc's camera data.
+    Port: such a number gives the first kind and is reported.
+
+B13 Camera falloff without the reference model
+    Reported: at run time
+    Site: src/main/cameraModule.c, x3_cameraActorFalloffUpdate.
+    Original: the falloff of the actors reads the actor of the display model with key 0 with no
+          test that the model exists.
+    Observable: nothing on the console, which reads low memory.
+    Port: the update does nothing without the model and reports it.
+
+B14 Camera numbers without a camera entry
+    Reported: at run time
+    Site: src/main/cameraModule.c, x3_cameraEntryChanged.
+    Original: the kinds of the current and the previous camera entry are compared with no test of
+          the entries. A camera number of 40 or more has no entry and is read through address 0.
+    Observable: nothing known.
+    Port: such a pair counts as changed and is reported.
+
+B15 Effect groups released without an image list
+    Reported: at run time
+    Site: src/main/sefEffectTable.c, x3_sefEffectInstanceRelease.
+    Original: the release of a group gives back the files of its effect's image list, which it
+          finds with the list's number. A group whose effect has no list indexes the list table
+          with a negative number.
+    Observable: nothing known.
+    Port: such a group gives no files back, is cleared like the others and is reported.
+
+B16 Emissions of an emitter whose group is gone
+    Reported: at run time
+    Site: src/main/sefEffectTable.c, x3_sefEffectPoolAddNode.
+    Original: an emission placed at an actor takes the source actor from the emitter's group
+          with no test that the group is still in use.
+    Observable: nothing on the console, which reads the actor of a cleared group as none.
+    Port: the emission is placed as with no actor, and it is reported.
+
+B17 Random point of an empty triangle list
+    Reported: at run time
+    Site: src/main/walkMesh.c, x3_walkMeshRandomCentroid.
+    Original: the pick takes a random number modulo the count of the list's triangles, which
+          divides by zero for an empty list. The console's division gives a number and goes on.
+    Observable: nothing known. The disc's lists hold triangles.
+    Port: an empty list gives no point and is reported.
+
+B18 tecParaGet with a value that names no command record
+    Reported: at run time
+    Site: src/ov02/batNativesUnit.c, x3_batTecParaGet.
+    Original: the native takes the command record a battle script hands back and reads a field
+          of it with no test.
+    Observable: not known to happen with the disc's battle scripts.
+    Port: such a value gives 0 and is reported.
+
+B19 Battle script natives called on an empty unit slot
+    Reported: at run time
+    Site: src/ov02/batNativesUnit.c (x3_batThinkG, x3_batThinkDmgG, x3_batThinkSet, x3_batTgtGet,
+          x3_batThinkChk, x3_batStatGet, x3_batStatSet, x3_batStatClr, x3_batBoostAct,
+          x3_batStatBadProtect), src/ov02/batNativesActor.c (x3_batFaceSet, x3_partsHide,
+          x3_partsShow, x3_batMotSet, x3_batMotGet) and src/ov02/battleSoundNatives.c (x3_batScale).
+    Original: these natives look up the unit in the slot the script names with unitTblEntryGet and
+          read or write its fields, stats or motion actor with no test that the slot holds a unit,
+          so an empty slot is accessed through address 0.
+    Observable: on the console the script reads or writes low memory. Seen in statGet during
+          battles started in a place with the party of a new game.
+    Port: an empty slot (or a missing actor or stats record) returns 0 for queries or does nothing
+          and returns 1 for setters, and is reported.
+
+B20 Message distances to an actor that does not exist
+    Reported: at run time
+    Site: src/main/messageRuntime.c, x3_sbNativeNpcDistance (the native NpclenGet) and
+          x3_balloonNearestSelect.
+    Original: both measure from the position of actor 0, the player's, and the second to the
+          speaker of each balloon too, with no test that the actors exist.
+    Observable: nothing on the console, which measures to a point made of low memory.
+    Port: the native gives 0, the balloon is passed over, and both are reported.
+
+B21 Face pictures that arrive after their row was cleared
+    Reported: at run time
+    Site: src/main/messageRuntime.c, x3_faceCacheSetPicture.
+    Original: the callback of a face read stores the picture in the row it finds by the read's
+          key. When the row was cleared while the read ran, the search gives -1 and the picture
+          is stored before the table.
+    Observable: nothing known.
+    Port: such a picture is dropped and reported.
+
+B22 Event pictures larger than their buffer
+    Reported: at run time
+    Site: src/main/messageRuntime.c, x3_eventPictureRequest.
+    Original: the picture of an event is read into a fixed address with no limit.
+    Observable: nothing with the disc's pictures, which fit.
+    Port: a larger picture is not read, the event shows none, and it is reported.
+
+B23 Path agents that touch something without a triangle
+    Reported: at run time
+    Site: src/main/pathAgent.c, x3_pathAgentAvoid.
+    Original: the detour of an agent keeps the number of the triangle of its nearest contact,
+          which it computes from the triangle's pointer with no test. A contact without a
+          triangle gives a number made of a null pointer.
+    Observable: nothing known.
+    Port: such a contact stores 30000, the game's own value for no triangle, and is reported.
+
+B24 A party leader that names no character
+    Reported: at run time
+    Site: src/main/playerSpawner.c, x3_playerRebuild and x3_playerSlotCreate.
+    Original: the rebuild of the player's model and the creation of the field's player read
+          the resource entry of the leader's character with no test. A leader number outside
+          the characters gives no entry.
+    Observable: nothing in a game played from its start. It happens in a place started with
+          the party of a new game where the story has another leader, and in place 7310
+          entered directly when its event ends with no character chosen.
+    Port: the player is not rebuilt, the created player has the model key 0, and it is
+          reported.
+
+B25 memPoolFree of no block
+    Reported: at run time
+    Site: src/main/memPool.c, x3_memPoolFree.
+    Original: the free of a block reads and writes the header before it with no test of the address.
+          The menu pad frees a block whose allocation failed, which reads and writes below address
+          0.
+    Observable: nothing on the console.
+    Port: such a free does nothing and is reported.
+
+B26 A pool larger than the memory left for it
+    Reported: at run time
+    Site: src/main/poolBlock.c, x3_poolInit.
+    Original: the pool takes the size its caller gives. The movie list asks for 0xFEE50000 bytes,
+          which reaches past the end of the console's memory.
+    Observable: nothing. The pool is never filled that far.
+    Port: the size is cut to the end of the upper memory area, and it is reported.
+
+B27 The pool report scans before an effect name without a folder
+    Reported: no run-time site
+    Site: src/main/poolBlock.c, x3_poolBlockWalkReport.
+    Original: the report looks for the last backslash of an effect's file name from its end
+          backwards with no test of the start, so a name without a folder is read before its first
+          byte.
+    Observable: nothing. The report is a debug listing.
+    Port: the scan stops at the start of the name.
+
+B28 Position curves with two keys at one time
+    Reported: no run-time site
+    Site: src/main/sefRibbon.c, x3_sefUpdateCurveObject.
+    Original: when two keys of an emission's position curve share a time, no branch of the
+          interpolation sets the value, and the position is what the register held before.
+    Observable: not known to happen with the disc's effects.
+    Port: the position is the second key's point.
+
+B29 Ribbons with a blend, a group or a transform that does not exist
+    Reported: no run-time site
+    Site: src/main/sefRibbon.c, sefBuildDrawPacket and x3_sefRibbonDraw.
+    Original: the blend of a ribbon is the header of its colour track, which indexes the four blends
+          of sdvAlphaBlendTable with no check. The draw reads the emitter's group and the colour of
+          the group's transform with no test that either exists.
+    Observable: nothing on the console, which reads the word after the table or low memory.
+    Port: a blend past the table blends as the first, an emitter whose group is gone is not drawn,
+          and a group without a transform keeps its colour unscaled. The draw runs every frame, so
+          these are not reported.
+
+B30 Flare images and palettes that their list does not hold
+    Reported: at run time
+    Site: src/main/sdvFlareTable.c, x3_sdvFlareEncodeImagePair.
+    Original: the texture word of a flare is built from the list entries of its image and its
+          palette with no test of the entries. An index the list does not hold gives no entry, which
+          is read at address 0.
+    Observable: nothing known.
+    Port: such a pair gives the texture word 0, no picture, and is reported.
+
+B31 Flare heads with all 16 images claimed
+    Reported: no run-time site
+    Site: src/main/sdvFlare.c, x3_sdvFlareBlockDraw.
+    Original: the draw walks the images of a head up to the first null entry. A head with all 16
+          claimed has none, and the walk reads the word after the array.
+    Observable: nothing known.
+    Port: the walk ends at the end of the array.
+
+B32 Texts formatted with no bound
+    Reported: no run-time site
+    Site: src/main/gs_packet_setup.c, x3_xglFontDebugPrintAt, src/main/idModule.c, x3_debugPrintf,
+          and src/main/sbSoundNatives.c, x3_soundSlotLoadTrack.
+    Original: the debug print at a position sizes its buffer by the length of the format plus 10,
+          the debug printf formats into 256 bytes, and the track path of a sound slot is written
+          into 64 bytes, each with no bound on the formatted text.
+    Observable: nothing with the texts and track names of the disc.
+    Port: the first buffer has the size of the formatted text, and the other two texts are cut at
+          the end of their buffers.
+
+B33 Map part numbers outside the visibility words and the weight table
+    Reported: at run time
+    Site: src/main/find_native_method.c, x3_sbNativeSetMapPartVisible and
+          x3_sbNativeSetMapPartTransparency.
+    Original: the visibility native writes the word of any bit number a script gives. The
+          transparency native accepts the number 0x100, one past both of its tables, whose flag byte
+          is the first byte of the weights and whose weight is the word after the block.
+    Observable: not known to happen with the disc's scripts.
+    Port: such a number changes nothing and is reported.
+
+B34 Calls of a native that was not found
+    Reported: at run time
+    Site: src/main/sb_vm.c, x3_sbOpCallNative.
+    Original: an import that names no native is kept as -1 when the state word allows it, and a call
+          of it goes through a word outside the table of native owners.
+    Observable: not known to happen with the disc's scripts.
+    Port: the call is skipped, its arguments are dropped, its result is 0, and it is reported.
+
+B35 Field AI steps without the player's actor or model
+    Reported: no run-time site
+    Site: src/main/fieldAiSlots.c, x3_fieldAiBindWorkBlock and x3_npcSenseCheck.
+    Original: the bind of the work block reads the collision mesh of the player's actor, and the
+          sense check the flags of the player's model, with no test that they exist yet.
+    Observable: nothing on the console, which reads 0 from low memory.
+    Port: the mesh is none and the sense check ends. Both run every frame, so they are not reported.
+
+B36 The follow request of an NPC aims inside its own record
+    Reported: no run-time site
+    Site: src/main/fieldAiSlots.c, x3_npcRequestFollowTarget.
+    Original: the request passes the address of the word at +0x24 of its record as the actor to
+          follow, so the walk reads an actor's fields from inside the record.
+    Observable: on the console the NPC walks toward a point made of the record's own words.
+    Port: the request follows nobody.
+
+B37 Plane glyphs beyond the glyph tables
+    Reported: no run-time site
+    Site: src/main/njPlane.c, njFontCellGet.
+    Original: the cell of a plane's glyph is read from the table of its cell group with no check of
+          the group or of the glyph number.
+    Observable: nothing known.
+    Port: such a glyph has no cell and is not drawn. The draw runs every frame, so it is not
+          reported.
+
+B38 Roster entry numbers outside the list of entry ids
+    Reported: no run-time site
+    Site: src/main/partyRoster.c, x3_battleRosterEntryIdGet, x3_battleCurrentRosterEntryIdGet and
+          x3_battleRosterEntrySwap.
+    Original: an id the roster lacks gives the index -1, which the readers and the swap use as it
+          is, on the byte before the list. The reader of the current roster has no range check at
+          all.
+    Observable: nothing known.
+    Port: a read outside the list gives 0 and a swap at a negative index does nothing.
+
+B39 Effect records that name a direction slot not in use
+    Reported: at run time
+    Site: src/main/seft.c, x3_sefClaimDirectionSlots, and src/main/sefGeometry.c,
+          sefTableSlotsMissing and x3_sefGetMatrixPoint.
+    Original: the matrices of the direction table are read through the slot a record names with no
+          test. When the table has no free slot, or the slot was given back, or the second child of
+          a request has no effect entry, the matrix is read through address 0.
+    Observable: nothing known. The console reads rows of low memory.
+    Port: the claim leaves the row as it is and reports it. The point functions, which run every
+          frame, leave the point at the origin or as it was and do not report.
+
+B40 Spawn items for a slot of 40 or more
+    Reported: at run time
+    Site: src/main/seft.c, x3_sefSpawnRecordItems.
+    Original: the link value of a spawned item is stored in the effect record with the number of the
+          slot, and there are 40 records for more slots. A slot of 40 or more writes into the slot
+          pool behind the records.
+    Observable: nothing known.
+    Port: only the 40 records are written, and such a slot is reported.
+
+B41 More text in a frame than the text queue holds
+    Reported: at run time
+    Site: src/main/xgl_font.c, fontQueueRoom.
+    Original: the font queues the text of a frame with no test of the queue's end, and a frame with
+          more text writes on into the font texture behind it.
+    Observable: on the console the font's picture is damaged. It is not known to happen in the
+          released game.
+    Port: the units of text that do not fit are left out whole, and the first time is reported.
+
+B42 The line layout of a plane text reads the byte before its text
+    Reported: no run-time site
+    Site: src/main/njString.c, njLineBreakBefore, used by x3_njStringLayoutLine.
+    Original: the test for a line break looks two bytes back from the cursor, also when the cursor
+          is on the second byte of the line, which is one byte before the text.
+    Observable: nothing. The byte before a text is not a break in the game's data.
+    Port: a line has no break before its second byte.
+
+B43 Script event kinds outside the seven handler words
+    Reported: at run time
+    Site: src/main/sbNativeOwners.c, x3_sbEventHandlerSet.
+    Original: the native runtime.event stores a handler under the kind the script gives, with no
+          bound.
+    Observable: not known to happen with the disc's scripts.
+    Port: such a kind stores nothing and is reported.
+
+B44 The message scans of the minigames run one round past the table
+    Reported: no run-time site
+    Site: src/ov04/minigame_main.c, x3_messageCloseKind and x3_messageFindKind.
+    Original: both scan 33 messages of 32. In the round past the table the kind is the actor of
+          message 0 and the flag a byte of the kind of message 0, and a match there closes or finds
+          a message made of the tables' own bytes.
+    Observable: nothing known.
+    Port: the scans end with the table.
+
+B45 Sound channel numbers outside the 64 channel states
+    Reported: at run time
+    Site: src/main/sound_driver.c, x3_soundChannelMarkStop and x3_soundCueStart.
+    Original: the stop mark is written to any channel number. A sound id that names a channel above
+          63 reads and writes past the states, and with all 63 channels busy the state of channel 64
+          is written over the first sound slot record and the cue is sent to a channel the driver
+          does not have.
+    Observable: nothing known. The game's data names channels 1 to 63.
+    Port: such a mark is ignored, such a sound is not started, and each is reported.
+
+B46 Reverb preset numbers above 7
+    Reported: at run time
+    Site: src/main/sound_driver.c, soundReturnPreset.
+    Original: the return level of a preset is read from eight bytes with no check of the number.
+    Observable: nothing known.
+    Port: such a preset gives the level 0 and is reported.
+
+B47 Ripple and refract rings with more vertices than the work area holds
+    Reported: no run-time site
+    Site: src/main/filter.c, x3_xglObjectRippleDraw and x3_filterRefractDraw.
+    Original: both filters build their rings in the 16 KB work area with no count of the vertices. A
+          refract wider than 4064 pixels and a ripple with as many rings write past it.
+    Observable: nothing at the original's picture size.
+    Port: the rings past the area's room are left out. The filters run every frame, so it is not
+          reported.
+
+B48 Costume models larger than the read area
+    Reported: at run time
+    Site: src/main/XenoActorEvent_ReadItem.c, x3_xevResourceIndexResolve.
+    Original: the costume model of an event is read into the read area at 0x980000 whatever its
+          size, and a model above 1 MiB overwrites the memory after the area.
+    Observable: nothing with the disc's models, which fit.
+    Port: a larger model is read into a buffer of its own size, and it is reported.
+
+B49 Select box polls on a channel outside 0 to 3
+    Reported: no run-time site
+    Site: src/main/messageRuntime.c, x3_selectBoxChoicePoll.
+    Original: the poll indexes the window table with its channel before the test of the channel's
+          range.
+    Observable: nothing. The words it reads are not used when the test fails.
+    Port: the test comes first.
+
+B50 The push of an elevator box adds an unset height
+    Reported: no run-time site
+    Site: src/main/elevator.c, x3_elevatorBoxPush.
+    Original: the displacement of the push has its x and z set, and its y and w are left as the
+          stack held them. The y is added to the result.
+    Observable: not known. On the console the y is what earlier work left on the stack.
+    Port: the y starts at zero and the w at the addend's.
+
+B51 Events that register more than 128 actors
+    Reported: at run time
+    Site: src/main/eventClusterRecords.c, x3_eventActorRegister.
+    Original: the actors of an event are appended to a table of 128 with no limit, and one more
+          writes into the effect groups after it.
+    Observable: not known to happen with the disc's events.
+    Port: an actor past the table is made but not registered, and it is reported.
+
+B52 Narration cuts that draw a picture never read
+    Reported: no run-time site
+    Site: src/main/NarrEv.c, x3_narrEvDrawEnvelopeSprite.
+    Original: a cut whose #IMG_READ slots leave a gap draws the picture of the empty slot, whose
+          pixels are at address 0.
+    Observable: nothing known.
+    Port: such a picture is not drawn. The draw runs every frame, so it is not reported.
+
+B53 The line header of a narration text has no terminator
+    Reported: no run-time site
+    Site: src/main/NarrEv.c, x3_narrEvCopyEntryText.
+    Original: the 4-byte header of a line is appended with strcat from a buffer of 4 bytes, so the
+          bytes of the stack after it are appended too, up to the first zero.
+    Observable: nothing known.
+    Port: the header has its terminator.
+
+B54 sbImageLinkImports called with one argument
+    Reported: no run-time site
+    Site: src/main/gameScene.c, x3_gameStartSbImage.
+    Original: the start of a place's script image links its imports with a call that sets only the
+          image, and the library is what the second argument register held.
+    Observable: nothing known.
+    Port: the call passes no library.
+
+B55 A contact battle without an enemy unit
+    Reported: at run time
+    Site: src/main/gameScene.c, x3_gameResetSlotAndResume.
+    Original: the return from a battle started by contact posts the key of the enemy unit to the
+          place script, read with no test that the request has a unit.
+    Observable: nothing known in a game played from its start.
+    Port: the message carries the key 0, and it is reported.
+
+B56 The isManual native on a unit that is not in the battle
+    Reported: at run time
+    Site: src/ov02/robo_param.c, x3_roboActorIsManual.
+    Original: the battle script asks whether a unit slot is under manual control with no test
+          that the slot has a battle actor, and the fields are read through the null pointer.
+    Observable: nothing known. Seen in the E.S. battles of places 6005 and 6010 entered directly.
+    Port: the answer is 0 (not manual), and it is reported.
+
+B57 A sound number used as a channel handle
+    Reported: at run time
+    Site: src/main/sound_driver.c, x3_soundHandleChannelState.
+    Original: the fades of a sound (the script natives seFade and sePan, the cue update) take
+          the channel from the low byte of a voice handle and read its state with no test. A
+          script that gives a sound number instead reads past the 64 channel states, into the
+          pool of the playlist's file keys, whose bytes there are zero: the fade record is
+          dropped at its first update.
+    Observable: the fade does nothing. Seen in places 8175, 8298 and 8525, whose scripts call
+          seFade with the sound number 201.
+    Port: the state read is zero, as in the original, and it is reported.
+
+# ==============================================================================================
+# Class c: reproduced by default, fixed by an option
+# ==============================================================================================
+
+C1  The plane fade of the field models takes the fade length for the plane's z factor
+    Reported: no run-time site
+    Site: src/main/pxy_packet_state.c, x3_pxyUploadViewMatrices (the flags of the lights), and the field light
+          program of the scene renderer (base/render/services/zr_scene.cpp, ZR_LIGHT_FIX_FADE_PLANE).
+    Original: the scene vertex program of the field models (draw mode 3), in the loop of its lit routine (material
+          kind 10) with the fade of flag 0x200, computes the distance from the clip plane as
+          a x + b y + l z + d - s, with the fade length l where the plane's c belongs. The loop of
+          the highlight routine uses c.
+    Observable: field models that fade in by a plane fade by a plane tilted toward z wherever
+          the length differs from the plane's z factor.
+    Port: reproduced by default. Option game.x3.fix.field_fade_plane computes the plane as meant.

@@ -15,7 +15,9 @@
 #include "main/xgl_cd.h"
 #include "main/xgl_timer0.h"
 #include "engine/zgs_loaded.h"
+#include "x2_models.h"
 #include "x2_picture.h"
+#include "x2_sb_ref.h"
 #include "x2_detectors.h"
 #include "main/control_entry.h"
 #include "x2_files.h"
@@ -648,6 +650,8 @@ int x2_xglCdReadFilePart(const char *name, void *buffer, int mode, CdCompletionC
         size_t name_length = strlen(LookupName);
 
         x2_picture_set_release_range(buffer, (size_t)read_bytes);
+        x2_models_release_range(buffer, (size_t)read_bytes);
+        x2_sb_ref_release_range(buffer, (size_t)read_bytes);
         if (name_length > 4 && strcmp(LookupName + name_length - 4, ".xtx") == 0)
             x2_picture_set_load(buffer, LookupName[0] == '\\' ? LookupName + 1 : LookupName);
     }
@@ -1055,6 +1059,8 @@ int x2_xglCdSifLoadModule(const char *path, const char *args) {
 void x2_xglCdLoadOverlay(int overlay) {
     if (overlay != loaded_overlay) {
         loaded_overlay = overlay;
+        x2_sb_ref_reset();
+        x2_models_release_all();
         x2_overlay_load(overlay);
     }
 }
@@ -1076,6 +1082,8 @@ void x2_xglCdInitial(void) {
     LW.disk_state = CD_DISK_STATE_UNKNOWN;
     LW.disk_flags = 0;
     x2_xglCdReset();
+    x2_sb_ref_reset();
+    x2_models_release_all();
     loaded_overlay = OVERLAY_TITLE;
     x2_files_refresh_discs();
 }

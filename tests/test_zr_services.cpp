@@ -282,6 +282,65 @@ static void services(bool threaded) {
             ZTEST_CHECK(
                 near(333, 111, std::min(255, 100 + p[0]), std::min(255, 100 + p[1]), std::min(255, 100 + p[2])));
         }
+
+        /* Luminance weights: pure luminance, tinted (with >128 overbright under integer_color),
+         * and tinted with ZR_BLEND_FIXED while verifying the prior 2D state is restored. */
+        const int luma_pts[3][2] = {{64, 64}, {333, 111}, {400, 300}};
+        auto expected_luma = [](int x, int y) {
+            int p[3];
+            pattern(x, y, p);
+            return std::min((p[0] * 0x26) / 128 + (p[1] * 0x4B) / 128 + (p[2] * 0x0F) / 128, 255);
+        };
+        f = zr_frame_begin(ctx);
+        zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+        zr_state_default(&state);
+        state.texture_alpha = 0;
+        state.integer_color = 1;
+        state.luma_weights[0] = 0x26;
+        state.luma_weights[1] = 0x4B;
+        state.luma_weights[2] = 0x0F;
+        zr_fx_draw_capture(f, 1, &state, nullptr, kNeutral);
+        zr_frame_submit(f);
+        read();
+        for (const auto &pt : luma_pts) {
+            const int luma = expected_luma(pt[0], pt[1]);
+            ZTEST_CHECK(near(pt[0], pt[1], luma, luma, luma, 1));
+        }
+
+        f = zr_frame_begin(ctx);
+        zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+        zr_fx_draw_capture(f, 1, &state, nullptr, rgba(200, 128, 64, 128));
+        zr_frame_submit(f);
+        read();
+        for (const auto &pt : luma_pts) {
+            const int luma = expected_luma(pt[0], pt[1]);
+            ZTEST_CHECK(near(pt[0], pt[1], std::min(luma * 200 / 128, 255), luma, luma * 64 / 128, 1));
+        }
+
+        f = zr_frame_begin(ctx);
+        zr_clear(f, 1, 1, rgba(100, 100, 100, 0));
+        ZrState saved;
+        zr_state_default(&saved);
+        saved.texture.kind = ZR_TEXTURE_CAPTURE;
+        saved.texture.slot = 1;
+        saved.texture_function = ZR_TFX_DECAL;
+        saved.texture_alpha = 0;
+        zr_2d_set_state(f, &saved);
+        state.blend = ZR_BLEND_FIXED;
+        state.fixed_alpha = 64;
+        zr_fx_draw_capture(f, 1, &state, nullptr, rgba(200, 128, 64, 128));
+        sprite(f, 0, 0, 32, 32, 0, kNeutral, 300.0f / ZR_GAME_WIDTH, 200.0f / ZR_GAME_HEIGHT,
+               332.0f / ZR_GAME_WIDTH, 232.0f / ZR_GAME_HEIGHT);
+        zr_frame_submit(f);
+        read();
+        for (const auto &pt : luma_pts) {
+            const int luma = expected_luma(pt[0], pt[1]);
+            const int tr = std::min(luma * 200 / 128, 255);
+            const int tg = luma;
+            const int tb = luma * 64 / 128;
+            ZTEST_CHECK(near(pt[0], pt[1], (100 + tr) / 2, (100 + tg) / 2, (100 + tb) / 2));
+        }
+        ZTEST_CHECK(near_pattern(10, 10, 310, 210, 0));
     }
 
     /* ---- The grid: the capture cut into cells with gaps, each cell with its own color ---- */

@@ -29,6 +29,7 @@
 #include "main/xgl_thread.h"
 #include "main/xgl_studio.h"
 #include "x2_step_audit.h"
+#include "x2_frame.h"
 #include "main/cfePlugIn.h"
 #include "main/control_entry.h"
 #include "main/xgl_font.h"
@@ -385,11 +386,12 @@ int x2_GameStepFrameBegin(void) {
 
     if (!pieces[count - 1].tick) {
         x2_Step = pieces[count - 1];
-        x2_StepPhase += pieces[0].dt;
         /* The developer's check X2_STEP_FREEZE: no time goes by on a frame without a logic frame. */
         if (x2_step_freeze()) {
             x2_Step.dt = 0.0f;
             x2_StepFrameDt = 0.0f;
+        } else {
+            x2_StepPhase += pieces[0].dt;
         }
         x2_StepReached += x2_Step.dt;
         return 0;
@@ -450,9 +452,14 @@ void x2_GameFieldDrawAgain(void) {
 }
 
 static void GameFieldDrawRun(void) {
+    const float shown = x2_cfeStepIsCut() ? 1.0f : x2_StepReached;
+
     x2_StepDrawRun = 1;
+    if (x2_cfeStepIsCut()) {
+        x2_StepShown = 1.0f;
+    }
     /* The cameras at the part of the logic frame that this picture shows. */
-    x2_xglStudioStepShow(x2_StepReached);
+    x2_xglStudioStepShow(shown);
     x2_pxyFrameSettingsAgain();
     x2_XenoActorDrawAgainBegin();
     /* The scripts run an event scene's frame, which draws. */
@@ -472,7 +479,9 @@ static void GameFieldDrawRun(void) {
     }
     if (!(x2_gameWork.control & 0x200) && x2_gameWork.encounterReaction == -1) {
         /* The player's own step for the part of the logic frame that this picture shows. */
-        x2_uwamonoPlayerStepShow(x2_StepShown);
+        if (!(x2_gameWork.control & 1)) {
+            x2_uwamonoPlayerStepShow(x2_StepShown);
+        }
         x2_XenoActorDisp();
     }
     x2_xglSleepFrame();
@@ -841,6 +850,13 @@ void x2_Game(void) {
                     if (!(x2_gameWork.control & 1)) {
                         x2_uwamonoPlayerStepShow(x2_StepShown);
                     }
+                    /* PORT: keep and apply the picture camera before XenoActorDisp so model/map
+                     * culling matches the camera pxyFlush draws with, and notify on camera cuts. */
+                    x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+                    if (x2_xglStudioStepCut(0)) {
+                        x2_frame_camera_cut();
+                    }
+                    x2_xglStudioStepShow(x2_StepShown);
                     x2_pxyProfileBegin("XenoActorDisp");
                     x2_XenoActorDisp();
                     x2_pxyProfileEnd("XenoActorDisp");
@@ -851,7 +867,7 @@ void x2_Game(void) {
                 x2_pxyFrameSettingsKeep();
                 /* PORT: the cameras that the logic frame left, and those of the picture. */
                 x2_xglStudioStepKeep(x2_xglStepLogicFrame());
-                x2_xglStudioStepShow(x2_StepReached);
+                x2_xglStudioStepShow(x2_StepShown);
                 x2_xglSleepFrame();
                 if (x2_gameWork.encounterReaction == -1) {
                     continue;

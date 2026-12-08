@@ -115,12 +115,13 @@ bool on() {
 void frame(uint64_t frame) {
     if (frame == state.frame)
         return;
-    const uint32_t logic = zstep_logic_millihertz(), picture = zstep_picture_millihertz();
+    const uint32_t millionths = zstep_frame_millionths();
     state.ticks = zstep_ticks();
     state.frame = frame;
     /* A logic frame of 4.8 pictures has 3 or 4 still ones. Nothing is found at the logic rate itself. */
-    state.still_least = logic != 0 && picture > logic ? static_cast<int>(picture / logic) - 1 : 1 << 30;
-    state.still_most = logic != 0 && picture > logic ? static_cast<int>((picture + logic - 1) / logic) - 1 : 0;
+    state.still_least = millionths > 0 && millionths < 1000000u ? static_cast<int>(1000000u / millionths) - 1 : 1 << 30;
+    state.still_most =
+        millionths > 0 && millionths < 1000000u ? static_cast<int>((1000000u + millionths - 1u) / millionths) - 1 : 0;
     if (state.still_least < 1)
         state.still_least = 1;
     /* What was not drawn for a while is forgotten. */

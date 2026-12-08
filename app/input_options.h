@@ -74,10 +74,16 @@ struct InputGame {
     std::string label; /* its neutral label, for the screen */
 };
 
+/* The choices of input.button_symbols, in the order of the option: auto follows the device in use
+ * (zi_button_symbols), original shows the console's own symbols always and xbox the Xbox ones. The
+ * settings file never names the console's maker: a released program must not hold that name. */
+enum InputSymbols { INPUT_SYMBOLS_AUTO, INPUT_SYMBOLS_ORIGINAL, INPUT_SYMBOLS_XBOX, INPUT_SYMBOLS_COUNT };
+
 struct InputOptions {
     ZcfgRegistry *registry = nullptr;
     ZcfgOption *keyboard_pad = nullptr;                         /* 0 pad 1, 1 pad 2, 2 none */
     ZcfgOption *pad_gamepad[ZI_PORTS] = {};                     /* "auto", "none" or a model */
+    ZcfgOption *button_symbols = nullptr;                       /* INPUT_SYMBOLS_: the button symbols the games show */
     ZcfgOption *active = nullptr;                               /* the scheme for all games */
     std::vector<InputGame> games;                               /* the game modules */
     std::vector<ZcfgOption *> game_scheme;                      /* by game: its scheme, "" for the one for all games */
@@ -212,6 +218,9 @@ int input_keyboard_pad(InputRuntime *rt);
 /* A pad's gamepad: "auto", "none" or a model. */
 int input_set_pad_gamepad(InputRuntime *rt, int port, const std::string &rule);
 std::string input_pad_gamepad(InputRuntime *rt, int port);
+/* The button symbols the games show: INPUT_SYMBOLS_. */
+int input_set_button_symbols(InputRuntime *rt, int choice);
+int input_button_symbols(InputRuntime *rt);
 
 /* ---- The program's controls ---- */
 

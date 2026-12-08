@@ -652,6 +652,24 @@ void x2_snd_all_sound_off(void) {
     x2_snd_unlock();
 }
 
+void x2_snd_all_sound_off_except_voice(int unit, int slot, int note) {
+    int voice;
+
+    if (x2_snd.bank == NULL)
+        return;
+    x2_snd_lock();
+    for (voice = 0; voice < X2_SND_VOICES; voice++) {
+        const X2SndVoice *v = &x2_snd.voices[voice];
+
+        if (!v->used)
+            continue;
+        if (v->player < 0 && v->unit == unit && v->slot == slot && v->note == note)
+            continue;
+        voice_silence(voice);
+    }
+    x2_snd_unlock();
+}
+
 /* ---- The tick ---- */
 
 static void voices_tick(void) {

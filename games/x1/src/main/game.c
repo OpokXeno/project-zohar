@@ -2093,6 +2093,7 @@ void x1_Game(void) {
     while (1) {
         ZstepPiece pieces[2];
         int piece_count = x1_xglStepPieces(pieces);
+        const uint64_t frame_start = zstep_frames();
         int piece;
         int leave = 0;
 
@@ -2159,9 +2160,18 @@ void x1_Game(void) {
         if (leave) {
             break;
         }
-        /* A loop that ran inside the mode slept whole logic frames and left this frame behind. */
-        x1_StepDrawTick = pieces[piece_count - 1].tick;
-        x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
+        if (zstep_frames() != frame_start) {
+            /* A loop that ran inside the mode slept whole frames: this frame is a whole one. */
+            x1_StepDrawTick = 1;
+            x1_StepFrameDt = 1.0f;
+        } else {
+            x1_StepDrawTick = pieces[piece_count - 1].tick;
+            if (x1_step_freeze()) {
+                x1_StepFrameDt = x1_StepDrawTick ? 1.0f : 0.0f;
+            } else {
+                x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
+            }
+        }
         /* The field and its events advance by pieces. The pause screen, which darkens the
          * picture before it at every draw, and the developer modes keep whole logic frames. */
         sFieldFrameSleep = (x1_GameLoopState.kind == GAME_MODE_CF_MAIN || x1_GameLoopState.kind == GAME_MODE_CF_EVENT) &&

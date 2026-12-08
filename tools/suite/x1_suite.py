@@ -387,9 +387,12 @@ def zimgcmp(tool, picture, reference, offset=(0, 0), mask=None, thresholds=None,
     if diff:
         command += ["--diff", diff]
     out = subprocess.run(command, capture_output=True, text=True)
-    if out.returncode == 2:
-        return {"error": out.stderr.strip() or "zimgcmp failed"}
-    return json.loads(out.stdout)
+    if out.returncode not in (0, 1):
+        return {"error": out.stderr.strip() or f"zimgcmp exited with status {out.returncode}"}
+    try:
+        return json.loads(out.stdout)
+    except json.JSONDecodeError:
+        return {"error": out.stderr.strip() or "zimgcmp produced invalid JSON"}
 
 
 def rank(result):
@@ -646,7 +649,9 @@ def main(argv=None):
     if args.list:
         return 0
     if args.write_baseline:
-        with open(os.path.join(args.suite, "baseline", "baseline.json"), "w") as handle:
+        baseline_dir = os.path.join(args.suite, "baseline")
+        os.makedirs(baseline_dir, exist_ok=True)
+        with open(os.path.join(baseline_dir, "baseline.json"), "w") as handle:
             json.dump({"written": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": git_head(),
                        "runs": runs}, handle, indent=1)
     text = write_reports(out_dir, entries, runs, time.time() - began)

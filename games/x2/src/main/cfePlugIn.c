@@ -45,6 +45,7 @@
 #include "main/xgl_cd_arena.h"
 #include "main/pxy_packet_state.h"
 #include "x2_step_audit.h"
+#include "x2_frame.h"
 
 /* The modes of cfeListSetKeyMode / cfeListSetAngleKeyMode: set the key plain or linear (CFE_TRACK_LINEAR), or
  * plain and mark the list's tail to reset its first, second or both direction pairs (CFE_TRACK_RESET_*). */
@@ -1453,6 +1454,19 @@ void x2_cfeStepShowSlots(void) {
     }
 }
 
+static float cfeWrapAngle(float angle) {
+    const float pi = 3.14159265f;
+    const float twoPi = 6.28318531f;
+
+    while (angle > pi) {
+        angle -= twoPi;
+    }
+    while (angle < -pi) {
+        angle += twoPi;
+    }
+    return angle;
+}
+
 void x2_cfeStepCameraCurve(const XglCamera *camera, float r, float position[3], float rotation[3], float *fov) {
     float time;
     int k;
@@ -1472,12 +1486,18 @@ void x2_cfeStepCameraCurve(const XglCamera *camera, float r, float position[3], 
         }
         before = x2_cfeTrackSampleAt(track, (float)(cfeStepTime - 1));
         now = x2_cfeTrackSampleAt(track, (float)cfeStepTime);
-        bend = x2_cfeTrackSampleAt(track, time) - (before * (1.0f - r) + now * r);
         if (k < 3) {
+            bend = x2_cfeTrackSampleAt(track, time) - (before * (1.0f - r) + now * r);
             position[k] += bend;
         } else if (k < 6) {
+            const float sample = x2_cfeTrackSampleAt(track, time);
+            const float step = cfeWrapAngle(now - before);
+            const float delta = cfeWrapAngle(sample - before);
+
+            bend = cfeWrapAngle(delta - step * r);
             rotation[k - 3] += bend;
         } else {
+            bend = x2_cfeTrackSampleAt(track, time) - (before * (1.0f - r) + now * r);
             *fov += bend;
         }
     }
@@ -1539,9 +1559,17 @@ void x2_cfeStepAudit(unsigned long long logic, float reached) {
     x2_step_pose_count(X2_STEP_POSE_EVENT, ++cfeStepChecks);
 }
 
+int x2_cfeStepIsCut(void) {
+    return (x2_gameWork.control & CONTROL_CFE_SCENE) != 0 &&
+           cfeStepFrameLogic == x2_xglStepLogicFrame() && !cfeStepPaired;
+}
+
 int x2_cfeDrawAgain(void) {
     if (cfeStepFrameLogic != x2_xglStepLogicFrame()) {
         return 0;
+    }
+    if (!cfeStepPaired) {
+        x2_StepShown = 1.0f;
     }
     x2_pxySetDefaultLight(&x2_cfeLightSet);
     if (x2_cfeFog.fogEnabled != 0) {
@@ -1656,9 +1684,11 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
         x2_soundSlotSetPause(0, 1);
         x2_soundSlotSetPause(1, 1);
         x2_seSetMuted(1, 1);
-        x2_pauseDrawScreen();
         if ((x2_PadData[0].pressed & PAD_TRIANGLE) && x2_cfeStartDelay == 0) {
             x2_PadData[0].pressed &= ~PAD_TRIANGLE;
+            x2_cfePaused = 0;
+            x2_XenoActorClearHoldFlag();
+            cfeStepFrameLogic = ~(uint64_t)0;
             time += CFE_SKIP_FRAMES;
             x2_soundSlotStop(0);
             x2_soundSlotStop(1);
@@ -1670,6 +1700,7 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
             x2_sefKillEffect(-1);
             return time;
         }
+        x2_pauseDrawScreen();
     } else {
         if (x2_PadData[0].pressed & PAD_START) {
             x2_soundSlotSetPause(0, 0);
@@ -1698,9 +1729,21 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
     }
     x2_cfeEntryTableUpdate(x2_cfePaused);
     x2_XenoActorDoit();
+    /* PORT: keep the logic frame's cameras before XenoActorDisp so model/map culling uses the
+     * exact picture camera that pxyFlush draws with, and snap camera and actors on CFE cuts. */
+    x2_xglStudioStepKeep(cfeStepFrameLogic);
+    if (!cfeStepPaired || x2_xglStudioStepCut(0)) {
+        cfeStepPaired = 0;
+        x2_frame_camera_cut();
+        x2_StepShown = 1.0f;
+    }
     /* PORT: the scene at the part of the logic frame that the picture shows. */
     x2_cfeStepShowPut();
+    x2_xglStudioStepShow(x2_StepShown);
     x2_XenoActorDisp();
+    /* PORT: restore the logic camera before x2_sefExecEffect and returning to the script VM / field
+     * loop; game_data.c re-applies the picture camera right before x2_xglSleepFrame. */
+    x2_xglStudioStepRestore();
     if (x2_cfePaused == 0) {
         x2_sefExecEffect();
     }
@@ -1733,12 +1776,10 @@ int x2_cfeCmdFadeOut(SbThread *handle) {
  * frame to the drawn one, clears the scene control bits and the current record's flag 0x2, frees the
  * message records, the group and entry buffers, the collision, wind, actors and resource slots, and
  * gives the player and part records new actors. */
-/* PORT: the frame that the end of a cut scene hands over, drawn again for each picture of the rest
- * of its logic frame (x2_xglSleepFinish): the scene's frame and the copy over it. */
+/* PORT: the frame that the end of a cut scene hands over, held as a frozen copy for each picture
+ * of the rest of its logic frame (x2_xglSleepFinish). Do not re-submit 3D models on top of SHOWN,
+ * because effects have already been killed and post-processing glow is not re-run. */
 static void cfeDestroyDrawAgain(void) {
-    x2_pxyFrameSettingsAgain();
-    x2_XenoActorDrawAgainBegin();
-    x2_cfeDrawAgain();
     x2_xglRenderClearDepth();
     x2_xglRenderCopyDisp2Draw();
 }

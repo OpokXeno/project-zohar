@@ -43,6 +43,8 @@
 typedef struct IdLightShow {
     StudioLight from;
     StudioLight to;
+    short inUseId;
+    uint64_t logicFrame;
     int blending; /* the last step blended */
     int shown;    /* the actor's light holds a value between from and to */
 } IdLightShow;
@@ -88,12 +90,21 @@ static void show_blend(Actor *actor, IdLightShow *show, float reached) {
 
 /* Puts every actor's blend at the part of the logic frame that a piece reaches. */
 static void show_all(float reached) {
+    const uint64_t frame = x1_xglStepLogicFrame();
     int i;
 
     for (i = 0; i < ACTOR_COUNT; i++) {
-        if (sShow[i].blending) {
-            show_blend(&x1_actor[i], &sShow[i], reached);
+        IdLightShow *show = &sShow[i];
+
+        if (!show->blending) {
+            continue;
         }
+        if (x1_actor[i].inUseId == 0 || x1_actor[i].inUseId != show->inUseId || show->logicFrame != frame) {
+            show->blending = 0;
+            show->shown = 0;
+            continue;
+        }
+        show_blend(&x1_actor[i], show, reached);
     }
 }
 
@@ -123,7 +134,9 @@ void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
         return;
     }
     if (show != 0 && show->shown) {
-        *light = show->to;
+        if (x1_actor->inUseId != 0 && x1_actor->inUseId == show->inUseId) {
+            *light = show->to;
+        }
         show->shown = 0;
     }
 
@@ -176,8 +189,10 @@ void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
         }
         if (show != 0) {
             show->to = *light;
-            show->blending = 1;
-            if (!x1_step_player_whole()) {
+            show->inUseId = x1_actor->inUseId;
+            show->logicFrame = x1_xglStepLogicFrame();
+            show->blending = x1_actor->inUseId != 0;
+            if (show->blending && !x1_step_player_whole()) {
                 show_blend(x1_actor, show, reached);
             }
         }
@@ -185,5 +200,6 @@ void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
     }
     if (show != 0) {
         show->blending = 0;
+        show->shown = 0;
     }
 }

@@ -205,7 +205,7 @@ void x1_objExec2(void) {
     XglTaskScheduler *manager;
     ObjectTaskNode *task;
     const float reached = objShowReached();
-    const int show = reached < 1.0f && objShowFrame == x1_xglStepLogicFrame() + 1;
+    const int show = reached < 1.0f && objShowFrame == x1_xglStepDrawLogicFrame() + 1;
 
     if (show) {
         objShowApply(1, reached);

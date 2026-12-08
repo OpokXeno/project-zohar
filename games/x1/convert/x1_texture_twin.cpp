@@ -693,7 +693,7 @@ bool TextureSetSource::load_effect(const uint8_t *data, size_t size, std::string
             reserve = c.storage_size;
             if (c.bits == 4) {
                 row_bytes = static_cast<uint32_t>(c.width >> 1) & 0xFFFFu;
-                if (e.height * 2 < e.width)
+                if (e.height != 0 && e.height * 2 < e.width)
                     reserve *= e.width / (e.height * 2);
             } else if (e.width < e.height) {
                 row_bytes =

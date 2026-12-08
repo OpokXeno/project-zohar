@@ -3,6 +3,7 @@
 
 #include "x2_files.h"
 #include "x2_frame.h"
+#include "x2_symbols.h"
 #include "zohar/zlog.h"
 
 #include <stdlib.h>
@@ -46,15 +47,21 @@ static unsigned int get_u32(const unsigned char *p) {
 }
 
 static void destroy_images(void) {
+    const ZGameRunArgs *session = x2_frame_session();
+    ZrContext *current = session ? session->render : 0;
     int i;
+
     for (i = 0; i < TWIN_MAX_SHEETS; i++) {
-        zr_image_destroy(twin.images[i]);
+        /* An image of a context that was destroyed went with it. */
+        if (twin.images[i] && twin.context == current)
+            zr_image_destroy(twin.images[i]);
         twin.images[i] = 0;
     }
     twin.context = 0;
 }
 
 void x2_font_twin_drop(void) {
+    x2_symbols_forget();
     if (twin.data)
         zfs_twin_release(twin.files, twin.data);
     twin.data = 0;
@@ -129,6 +136,10 @@ int x2_font_twin_sheets(int *width, int *height) {
     if (height)
         *height = twin.data ? twin.sheet_height : 0;
     return twin.data ? twin.sheet_count : 0;
+}
+
+const char *x2_font_twin_path(void) {
+    return twin.data ? twin.path : 0;
 }
 
 const unsigned char *x2_font_twin_coverage(int sheet) {

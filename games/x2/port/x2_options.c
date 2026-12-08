@@ -14,6 +14,7 @@ typedef struct X2OptionSpec {
  * says what the original does and what the option changes. */
 static const X2OptionSpec specs[X2_OPTION_COUNT] = {
     {"game.x2.debug.menus", "settings.game.x2.debug.menus", 0, ZCFG_APPLY_RESTART},
+    {"game.x2.fix.field_fade_plane", "settings.game.x2.fix.field_fade_plane", 0, ZCFG_APPLY_NEXT_SCENE},
 };
 
 static ZcfgOption *options[X2_OPTION_COUNT];

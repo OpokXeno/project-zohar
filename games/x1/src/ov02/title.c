@@ -146,7 +146,10 @@ static const u32 sDotPixels[TITLE_DOT_SIZE * TITLE_DOT_SIZE] = {
  * later mix remains: the capture slot that stands for the flip buffer.
  */
 static void copyframe(void) {
-    zr_target_capture(x1_frame_current(), X1_FRAME_CAPTURE_FLIP);
+    ZrFrame *frame = x1_frame_current();
+
+    if (frame != 0)
+        zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
 }
 
 /*
@@ -288,6 +291,8 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, ZrIma
     int m;
 
     frame = x1_frame_current();
+    if (frame == 0)
+        return;
 
     /* The background is white with a shade that darkens toward each side, and everything on it
      * lies between the two shades. In a wider picture each shade is drawn again from its inner end

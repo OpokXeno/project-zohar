@@ -35,15 +35,46 @@ static int usage() {
 /* Keeps [skip, skip + length) of a recording. */
 static void trim(audcmp::Sound &s, double skip, double length) {
     const size_t frames = s.frames();
-    size_t begin = static_cast<size_t>(skip * s.rate);
-    if (begin > frames)
-        begin = frames;
-    size_t end = length > 0 ? begin + static_cast<size_t>(length * s.rate) : frames;
-    if (end > frames)
-        end = frames;
+    if (skip < 0 || !std::isfinite(skip))
+        skip = 0;
+    const double begin_f = skip * s.rate;
+    size_t begin = begin_f >= static_cast<double>(frames) ? frames : static_cast<size_t>(begin_f);
+    size_t end = frames;
+    if (length > 0 && std::isfinite(length)) {
+        const double span_f = length * s.rate;
+        if (span_f < static_cast<double>(frames - begin))
+            end = begin + static_cast<size_t>(span_f);
+    }
     for (auto &c : s.samples)
         c = std::vector<float>(c.begin() + static_cast<std::ptrdiff_t>(begin),
                                c.begin() + static_cast<std::ptrdiff_t>(end));
+}
+
+static std::string json_escape(const char *text) {
+    std::string out = "\"";
+    for (const unsigned char *p = reinterpret_cast<const unsigned char *>(text); *p; p++) {
+        if (*p == '"' || *p == '\\') {
+            out += '\\';
+            out += static_cast<char>(*p);
+        } else if (*p == '\b') {
+            out += "\\b";
+        } else if (*p == '\f') {
+            out += "\\f";
+        } else if (*p == '\n') {
+            out += "\\n";
+        } else if (*p == '\r') {
+            out += "\\r";
+        } else if (*p == '\t') {
+            out += "\\t";
+        } else if (*p < 0x20) {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "\\u%04x", *p);
+            out += buf;
+        } else {
+            out += static_cast<char>(*p);
+        }
+    }
+    return out + "\"";
 }
 
 /* The manifest line of one recording. Clipped samples are those at full scale. The sound span
@@ -83,10 +114,11 @@ static int stats(const char *path) {
         }
     }
     auto db = [](double x) { return x > 0 ? 20.0 * std::log10(x) : -120.0; };
-    std::printf("{\"file\": \"%s\", \"rate\": %d, \"channels\": %d, \"seconds\": %.3f, \"peak_dbfs\": %.2f, "
+    const std::string escaped = json_escape(path);
+    std::printf("{\"file\": %s, \"rate\": %d, \"channels\": %d, \"seconds\": %.3f, \"peak_dbfs\": %.2f, "
                 "\"rms_dbfs\": %.2f, \"clipped_samples\": %lld, \"sound_from\": %.2f, \"sound_to\": %.2f, "
                 "\"silent\": %s}\n",
-                path, s.rate, s.channels, static_cast<double>(s.frames()) / s.rate, db(peak),
+                escaped.c_str(), s.rate, s.channels, static_cast<double>(s.frames()) / s.rate, db(peak),
                 db(n ? std::sqrt(sum / static_cast<double>(n)) : 0), clipped, first, last,
                 first < 0 ? "true" : "false");
     return 0;
@@ -135,6 +167,11 @@ int main(int argc, char **argv) {
             t.onset_tolerance_ms = std::atof(v);
         else
             return usage();
+    }
+    if (skip < 0 || length < 0 || port_skip < 0 || port_length < 0 || !std::isfinite(skip) || !std::isfinite(length) ||
+        !std::isfinite(port_skip) || !std::isfinite(port_length)) {
+        std::fprintf(stderr, "zaudcmp: skip and length must be non-negative\n");
+        return 2;
     }
     audcmp::Sound reference, port;
     std::string error;

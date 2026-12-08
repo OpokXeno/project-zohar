@@ -1,0 +1,44 @@
+# Game text of Episode III: unit ov04, language en.
+# Each entry is an identifier, one space and the text as one or more C string literals
+# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
+# The file was made by tools/port/text_pass.py from the recovered source. A file of the
+# same path in a pack or folder mounted above the project pack replaces its entries one by one.
+
+# src/ov04/actor.c
+actor_stage_0_0_clear "STAGE 0-0 CLEAR!"
+actor_stage_0_clear " STAGE 0 CLEAR! "
+actor_world_0_clear "WORLD 0 CLEAR!!!"
+actor_edit_world_clear "EDIT WORLD CLEAR"
+
+# src/ov04/board_play.c
+board_play_world_0_00 "...WORLD 0-00"
+board_play_edit_stage_00 "EDIT STAGE 00"
+board_play_this_stage_s_gimmickspeed_is "This Stage's GimmickSpeed is the same as -"
+board_play_the_japanese_edition_with_a "the Japanese edition. With a thing!"
+
+# src/ov04/menus.c
+g_stage_file_error_text "That stage file doesn't exist."
+g_result_times_text "<s0>$prop1;$xx3,12;$xx7,1;$han1;$zoom16,16;[TIME RANK] \\n1st --:--:--\\n2nd --:--:--\\n3rd --:--:--\\n4th " "--:--:--\\n5th --:--:--$prop0;$xx3,0;$xx7,0;$zoom16,16;$han0;"
+g_result_scores_text "<s0>$prop1;$xx3,12;$xx7,1;$han1;$zoom16,16;[NUMS RANK] \\n1st ---- pts\\n2nd ---- " "pts\\n3rd ---- pts\\n4th ---- pts\\n5th ---- pts$prop0;$xx3,0;$xx7,0;$zoom16,16;$han0;"
+
+# src/ov04/minigame_main.c
+minigame_main_normal_mode "NORMAL MODE!"
+minigame_main_photo_mode "PHOTO MODE!"
+minigame_main_retail_mode "RETAIL MODE!"
+minigame_main_debug_mode "DEBUG MODE!"
+minigame_main_cheat_clear "CHEAT CLEAR"
+minigame_main_cheat_over "CHEAT OVER"
+
+# src/ov04/options.c
+options_empty "EMPTY!"
+options_nohint "NoHint!"
+
+# src/ov04/screen_modes.c
+screen_modes_free_all_stage "FREE ALL STAGE!"
+screen_modes_now_sound_test "NOW SOUND TEST!"
+screen_modes_edit_limited "EDIT LIMITED!"
+screen_modes_edit_unlimited "EDIT UNLIMITED!"
+screen_modes_secret_stage "SECRET STAGE!"
+screen_modes_stage_rapidload "STAGE RAPIDLOAD!"
+screen_modes_stage_onmemory "STAGE ONMEMORY!"
+screen_modes_master_code_on "MASTER CODE ON!"

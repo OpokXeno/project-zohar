@@ -15,6 +15,8 @@ typedef enum X2Option {
     /* The original's debug tools, as the game argument debug=1 opens them (bool,
      * x2_debug_tools.h). */
     X2_OPTION_DEBUG_MENUS = 0,
+    /* game.x2.fix.field_fade_plane: the plane fade of the field models as meant (bool, class c). */
+    X2_OPTION_FIX_FIELD_FADE_PLANE,
     X2_OPTION_COUNT
 } X2Option;
 

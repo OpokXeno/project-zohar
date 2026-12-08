@@ -10,6 +10,7 @@
 #include "x2_frame.h"
 #include "main/xgl_thread.h"
 #include "x2_freecam.h"
+#include "x2_step_audit.h"
 #include "zohar/zdbg_freecam.h"
 #include <math.h>
 #include <string.h>
@@ -195,6 +196,12 @@ static u32 defocus_between_rand(void) {
 static float defocus_between_frand(void) {
     return 1.0f + (float)defocus_between_rand() / 32768.0f;
 }
+
+/* PORT: type 08 spark RNG state and ring phases kept from the logic frame so X2_STEP_FREEZE=1
+ * draw runs reproduce the exact logic-frame picture without mutating RNG state. */
+static unsigned long long defocusType08KeptSparkRand[DEFOCUS_LAYER_COUNT];
+static u8 defocusType08KeptPhase[DEFOCUS_LAYER_COUNT][8];
+static unsigned char defocusType08KeptValid[DEFOCUS_LAYER_COUNT];
 
 /* The parameters of a layer type that move between two logic frames, one bit each, and the parameter that holds a
  * packed colour (-1 for none). The other types count on their own (08, 10, 11) or have nothing that moves. */
@@ -384,7 +391,7 @@ static void defocus_emit_frame_begin(void) {
  * original's display wrote the picture it showed. */
 static void defocus_emit_frame_end(void) {
     x2_gsPageKeepLast();
-    if (defocusFlipWriteBack) {
+    if (defocusFlipWriteBack && defocus_logic()) {
         x2_gsPageCopy(X2_GS_PAGE_FRAME, X2_GS_PAGE_WORK);
         x2_gsPageDone();
     }
@@ -998,8 +1005,20 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
 
     /* PORT: the sparks and the rings' lifetimes and phases are drawn from the game's generator once per logic frame
      * (defocus_logic). The pictures between draw sparks of their own from a private generator and keep the rings'
-     * lifetimes. */
+     * lifetimes; under X2_STEP_FREEZE=1 they replay the logic frame's exact seed and phases. */
     const int logic = defocus_logic();
+    const int layerIndex = (int)(layer - x2_GameDefocusParam);
+    const int validLayer = layerIndex >= 0 && layerIndex < DEFOCUS_LAYER_COUNT;
+    const int freezeReuse = !logic && x2_step_freeze() && validLayer && defocusType08KeptValid[layerIndex];
+    unsigned long long savedRand = 0;
+
+    if (logic && validLayer) {
+        defocusType08KeptSparkRand[layerIndex] = x2_xglRandStateGet();
+        defocusType08KeptValid[layerIndex] = 1;
+    } else if (freezeReuse) {
+        savedRand = x2_xglRandStateGet();
+        x2_xglRandStateSet(defocusType08KeptSparkRand[layerIndex]);
+    }
 
     defocus_emit_type08_state();
     base_angle = x2_I2F(layer->parameters[3]) / 180.0f * 3.1415927f;
@@ -1008,7 +1027,7 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     if (layer->parameters[2] != 0) {
         do {
             index++;
-            if (logic) {
+            if (logic || freezeReuse) {
                 spark_x = x2_xglSRand() & 0x1fff;
                 spark_y = x2_xglSRand() & 0x1fff;
                 angle = base_angle + (x2_xglFRand() - 1.5f) * spread;
@@ -1035,6 +1054,9 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             fanY[4] = spark_y + along_y;
             defocus_emit_spark_fan(spark_x, spark_y, fanX, fanY, spark_depth);
         } while (index < (u32)layer->parameters[2]);
+    }
+    if (freezeReuse) {
+        x2_xglRandStateSet(savedRand);
     }
     for (ring = 0; ring <= 32; ring++) {
         sine = x2_xglSin(x2_I2F(ring) * 2.0f * 3.1415927f * (1.0f / 32.0f));
@@ -1063,7 +1085,16 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
         y = (*slot << 4) & 0xfff0;
         parameters = layer->parameters;
         depth = *parameters;
-        phase = (logic ? x2_xglSRand() : defocus_between_rand()) & 3;
+        if (logic) {
+            phase = x2_xglSRand() & 3;
+            if (validLayer && row < 8u) {
+                defocusType08KeptPhase[layerIndex][row] = (u8)phase;
+            }
+        } else if (freezeReuse && row < 8u) {
+            phase = defocusType08KeptPhase[layerIndex][row];
+        } else {
+            phase = defocus_between_rand() & 3;
+        }
         /* Each of the six strip vertices per segment takes brightness 255 when its rate_9 entry
          * has bit 0 clear, else 0. */
         for (segment = 0; segment < 32; segment++) {
@@ -1150,6 +1181,10 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
 void x2_DefocusMainType09(DefocusLayer *layer, XglPacket *packet) {
     u64 *extbuf;
 
+    (void)packet;
+    if (!defocus_logic()) {
+        return;
+    }
     if (layer->state == 0) {
         layer->parameters[0] = x2_ScanLineInterpolate;
         layer->parameters[1] = (u32)x2_DispEnv.flags & 1;
@@ -1419,6 +1454,9 @@ void x2_GameDefocusFinalize(int index) {
     layer->index = index;
     layer->state = 0;
     layer->type = 0;
+    if (index >= 0 && index < DEFOCUS_LAYER_COUNT) {
+        defocusType08KeptValid[index] = 0;
+    }
 }
 
 void x2_GameDefocusSet(int index, int type, const int *settings) {

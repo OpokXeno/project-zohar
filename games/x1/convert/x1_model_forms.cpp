@@ -58,6 +58,7 @@ struct Located {
     size_t length = 0;
     std::string twin_entry;  /* "twin:<path>" or "twin:effect:<key>#<offset>" */
     std::string effect_file; /* for an effect chunk: the effect file and the chunk's offset in it */
+    int effect_member = -1;
     uint32_t chunk_offset = 0;
     uint64_t effect_key = 0;
 };
@@ -113,6 +114,7 @@ bool locate(ZfsSystem *files, const std::string &path, const uint8_t *data, size
         static_cast<size_t>(member) >= offsets.size())
         return false;
     at.effect_file = container;
+    at.effect_member = member;
     at.chunk_offset = static_cast<uint32_t>(offsets[static_cast<size_t>(member)]);
     at.effect_key = effect_lookup_key(file.data(), file.size());
     at.twin_entry = std::string(kTwinPathPrefix) + effect_chunk_path(at.effect_key, at.chunk_offset);
@@ -413,6 +415,33 @@ int import_model_forms(ZfsSystem *files, const std::string &path, const uint8_t 
     if (changed) {
         out.replaced = true;
         out.bytes = std::move(bytes);
+        if (!at.effect_file.empty()) {
+            /* The recomposed effect file gets a new lookup key from its updated bounds, so register
+             * the edited twin under the entry that runtime x1_nml_twin_register_effect_chunk looks up. */
+            std::vector<uint8_t> effect_bytes;
+            std::vector<std::vector<uint8_t>> split_members;
+            std::string why;
+            if (read_file(files, at.effect_file, effect_bytes) &&
+                zgc::chunk_list_split(effect_bytes.data(), effect_bytes.size(), split_members, why) &&
+                at.effect_member >= 0 && static_cast<size_t>(at.effect_member) < split_members.size()) {
+                std::vector<zgc::MemberBytes> joined_members;
+                joined_members.reserve(split_members.size());
+                for (size_t i = 0; i < split_members.size(); i++) {
+                    const std::vector<uint8_t> &m =
+                        i == static_cast<size_t>(at.effect_member) ? out.bytes : split_members[i];
+                    joined_members.push_back({m.data(), m.size()});
+                }
+                std::vector<uint8_t> joined;
+                std::vector<size_t> new_offsets;
+                if (zgc::chunk_list_join(effect_bytes.data(), effect_bytes.size(), joined_members, joined, why) &&
+                    zgc::chunk_list_offsets(joined.data(), joined.size(), new_offsets, why) &&
+                    static_cast<size_t>(at.effect_member) < new_offsets.size()) {
+                    const uint64_t new_key = effect_lookup_key(joined.data(), joined.size());
+                    const uint32_t new_offset = static_cast<uint32_t>(new_offsets[static_cast<size_t>(at.effect_member)]);
+                    at.twin_entry = std::string(kTwinPathPrefix) + effect_chunk_path(new_key, new_offset);
+                }
+            }
+        }
     }
 
     /* The twin under a key of its own bytes, which the path's entry names. */

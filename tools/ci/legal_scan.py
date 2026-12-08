@@ -61,9 +61,10 @@ DENY_NAMES = [unshift(w) for w in ("yfoptbhb", "obndp", "npopmjuitpgu", "npopmju
 DENY_SHORT_NAMES = [unshift(w) for w in ("qt3", "qtuxp")]
 DENY_LONG_MARKS = [unshift(w) for w in ("qmbztubujpo",)]
 # Prefixes and headers of the development kit, and the call prefixes of the sound and movie
-# middleware that Episode II was linked with (stored shifted by one).
+# middleware that Episodes II and III were linked with (stored shifted by one).
 SDK_CALL = re.compile(r"\b(" + "|".join(unshift(w) for w in (
     "tdf", "Tdf", "TDF`", "lpshFwbh", "BEYU`", "BEYG`", "BEYN`", "BEYC`", "nxQmz", "nxTge", "NXTGE",
+    "toeg", "TOEG`", "tpvoeJpq", "jogmbuf",
 )) + r")[A-Z_][A-Za-z0-9_]*")
 SDK_HEADERS = [unshift(w) for w in (
     "fflfsofm/i", "mjchsbqi/i", "mjcewq/i", "mjcqbe/i", "mjcdewe/i", "tjgsqd/i", "tjgefw/i", "mjcnd/i",
@@ -262,6 +263,10 @@ def printable_runs(data, length=6):
 
 def names_in(data, lowered=None):
     """Title, publisher, character, console and emulator names in the bytes of a file."""
+    if lowered is None and data[:4] == b"\x7fELF":
+        elf_bytes = elf_data_bytes(data)
+        if elf_bytes is not None:
+            data = elf_bytes
     lowered = data.lower() if lowered is None else lowered
     found = []
     for name in DENY_NAMES:
@@ -309,17 +314,27 @@ def scan_binary(paths, text_folders=()):
     for path in paths:
         with open(path, "rb") as handle:
             data = handle.read()
+        scan_data = elf_data_bytes(data)
+        if scan_data is None:
+            scan_data = data
         if moved:
-            strings = set(data.split(b"\0"))
+            strings = set(scan_data.split(b"\0"))
             for piece, where in sorted(moved.items(), key=lambda item: item[1]):
                 if piece in strings:
                     problems.append(f"{path}: holds the text {where} of the text tables")
-        for name in names_in(data):
+        for name in names_in(scan_data):
             problems.append(f"{path}: contains the name '{name}'")
         imports = set()
-        # A Windows program has no nm to ask: read its import table, and refuse a network library by name
-        # (the imports of ws2_32 are mostly by ordinal, which carry no function name).
-        pe = pe_info(data)
+        # Parse ELF and PE headers directly so network import checks work even on stripped binaries
+        # or without nm (and on Windows, where ws2_32 imports are mostly by ordinal).
+        elf = elf_info(data)
+        pe = None if elf is not None else pe_info(data)
+        if elf is not None:
+            imports |= elf["imports"]
+            for needed in elf["needed"]:
+                leaf = re.split(r"[\\/]", needed)[-1]
+                if NETWORK_LIBRARIES.match(leaf):
+                    problems.append(f"{path}: needs the network library '{needed}'")
         if pe is not None:
             imports |= pe["imports"]
             for needed in pe["needed"]:
@@ -396,36 +411,104 @@ NETWORK_LIBRARIES = re.compile(r"^(ws2_32|wsock32|winhttp|wininet|libcurl|libssl
                                re.IGNORECASE)
 
 
-def elf_info(data):
-    """NEEDED, run paths and undefined dynamic symbols of an ELF file, or None."""
-    if data[:4] != b"\x7fELF":
+SHF_EXECINSTR = 0x4
+SHT_NOBITS = 8
+
+
+def elf_sections(data):
+    """Parsed ELF section headers as a list of dicts, or None if not an ELF file."""
+    if data[:4] != b"\x7fELF" or len(data) < 0x34:
         return None
     wide = data[4] == 2
     end = "<" if data[5] == 1 else ">"
     if wide:
+        if len(data) < 0x40:
+            return None
         shoff, = struct.unpack_from(end + "Q", data, 0x28)
-        shentsize, shnum = struct.unpack_from(end + "HH", data, 0x3A)
+        shentsize, shnum, shstrndx = struct.unpack_from(end + "HHH", data, 0x3A)
+        min_entsize = 64
     else:
         shoff, = struct.unpack_from(end + "I", data, 0x20)
-        shentsize, shnum = struct.unpack_from(end + "HH", data, 0x2E)
-    sections = []
+        shentsize, shnum, shstrndx = struct.unpack_from(end + "HHH", data, 0x2E)
+        min_entsize = 40
+    if shoff == 0 or shnum == 0 or shentsize < min_entsize or shoff + shnum * shentsize > len(data):
+        return []
+    raw = []
     for i in range(shnum):
         base = shoff + i * shentsize
         if wide:
-            _, kind, _, _, off, size, link, _, _, entsize = struct.unpack_from(end + "IIQQQQIIQQ", data, base)
+            name_off, kind, flags, _, off, size, link, _, _, entsize = struct.unpack_from(end + "IIQQQQIIQQ", data, base)
         else:
-            _, kind, _, _, off, size, link, _, _, entsize = struct.unpack_from(end + "IIIIIIIIII", data, base)
-        sections.append((kind, off, size, link, entsize))
+            name_off, kind, flags, _, off, size, link, _, _, entsize = struct.unpack_from(end + "IIIIIIIIII", data, base)
+        raw.append((name_off, kind, flags, off, size, link, entsize))
+    if shstrndx == 0xFFFF and raw:
+        shstrndx = raw[0][5]
+    strtab_off, strtab_size = (0, 0)
+    if 0 < shstrndx < len(raw):
+        strtab_off, strtab_size = raw[shstrndx][3], raw[shstrndx][4]
+    sections = []
+    for name_off, kind, flags, off, size, link, entsize in raw:
+        name = ""
+        if strtab_size and name_off < strtab_size and strtab_off + name_off < len(data):
+            start = strtab_off + name_off
+            limit = min(len(data), strtab_off + strtab_size)
+            end_pos = data.find(b"\0", start, limit)
+            if end_pos < 0:
+                end_pos = limit
+            name = data[start:end_pos].decode("utf-8", "replace")
+        sections.append({
+            "name": name, "kind": kind, "flags": flags,
+            "off": off, "size": size, "link": link, "entsize": entsize,
+        })
+    return sections
+
+
+def elf_data_bytes(data):
+    """Bytes of non-executable, non-debug sections of an ELF file joined by zero bytes, or None."""
+    sections = elf_sections(data)
+    if not sections:
+        return None
+    chunks = []
+    for sec in sections:
+        if sec["kind"] in (0, SHT_NOBITS) or sec["size"] == 0:
+            continue
+        if sec["flags"] & SHF_EXECINSTR:
+            continue
+        if sec["name"] in (".debug_str", ".debug_line_str") or sec["name"].startswith((".debug_", ".zdebug_")):
+            continue
+        off, size = sec["off"], sec["size"]
+        if off < len(data):
+            chunks.append(data[off:min(len(data), off + size)])
+    return b"\0".join(chunks)
+
+
+def elf_info(data):
+    """NEEDED, run paths and undefined dynamic symbols of an ELF file, or None."""
+    sections = elf_sections(data)
+    if sections is None:
+        return None
+    wide = data[4] == 2
+    end = "<" if data[5] == 1 else ">"
 
     def string(table, offset):
-        start = sections[table][1] + offset
-        return data[start:data.index(b"\0", start)].decode("utf-8", "replace")
+        if table >= len(sections):
+            return ""
+        start = sections[table]["off"] + offset
+        if start >= len(data):
+            return ""
+        end_pos = data.find(b"\0", start)
+        if end_pos < 0:
+            end_pos = len(data)
+        return data[start:end_pos].decode("utf-8", "replace")
 
     info = {"needed": [], "runpath": [], "imports": set()}
-    for kind, off, size, link, entsize in sections:
+    for sec in sections:
+        kind, off, size, link, entsize = sec["kind"], sec["off"], sec["size"], sec["link"], sec["entsize"]
+        if off + size > len(data):
+            continue
         if kind == 6:  # dynamic section
-            step = 16 if wide else 8
-            for pos in range(off, off + size, step):
+            step = entsize if entsize >= (16 if wide else 8) else (16 if wide else 8)
+            for pos in range(off, off + size - step + 1, step):
                 tag, value = struct.unpack_from(end + ("qQ" if wide else "iI"), data, pos)
                 if tag == 0:
                     break
@@ -434,8 +517,8 @@ def elf_info(data):
                 elif tag in (15, 29):  # run path, old and new form
                     info["runpath"] += [p for p in string(link, value).split(":") if p]
         elif kind == 11:  # dynamic symbols
-            step = 24 if wide else 16
-            for pos in range(off + step, off + size, step):
+            step = entsize if entsize >= (24 if wide else 16) else (24 if wide else 16)
+            for pos in range(off + step, off + size - step + 1, step):
                 if wide:
                     name, _, _, shndx = struct.unpack_from(end + "IBBH", data, pos)
                 else:
@@ -455,30 +538,46 @@ def pe_info(data):
     count, = struct.unpack_from("<H", data, pe + 6)
     optional_size, = struct.unpack_from("<H", data, pe + 20)
     optional = pe + 24
+    if optional + 2 > len(data):
+        return None
     magic, = struct.unpack_from("<H", data, optional)
     wide = magic == 0x20B
-    directories = optional + (112 if wide else 96)
+    dir_offset = 112 if wide else 96
+    directories = optional + dir_offset
+    if optional_size >= dir_offset and directories <= len(data):
+        num_dirs, = struct.unpack_from("<I", data, directories - 4)
+        num_dirs = min(num_dirs, (optional_size - dir_offset) // 8)
+    else:
+        num_dirs = 0
     sections = []
     for i in range(count):
         base = optional + optional_size + 40 * i
+        if base + 24 > len(data):
+            break
         vsize, vaddr, rawsize, rawptr = struct.unpack_from("<IIII", data, base + 8)
-        sections.append((vaddr, max(vsize, rawsize), rawptr))
+        sections.append((vaddr, max(vsize, rawsize), rawsize, rawptr))
 
     def offset(rva):
-        for vaddr, size, rawptr in sections:
+        for vaddr, size, rawsize, rawptr in sections:
             if vaddr <= rva < vaddr + size:
-                return rva - vaddr + rawptr
+                voff = rva - vaddr
+                if voff < rawsize and rawptr + voff < len(data):
+                    return rawptr + voff
+                return None
         return None
 
     def cstring(rva):
         start = offset(rva)
-        return data[start:data.index(b"\0", start)].decode("ascii", "replace") if start is not None else ""
+        if start is None:
+            return ""
+        end_pos = data.find(b"\0", start)
+        return data[start:len(data) if end_pos < 0 else end_pos].decode("ascii", "replace")
 
     def names(table_rva):
         out = []
         pos = offset(table_rva) if table_rva else None
         step, flag = (8, 1 << 63) if wide else (4, 1 << 31)
-        while pos is not None:
+        while pos is not None and pos + step <= len(data):
             entry, = struct.unpack_from("<Q" if wide else "<I", data, pos)
             if entry == 0:
                 break
@@ -488,24 +587,26 @@ def pe_info(data):
         return out
 
     info = {"needed": [], "runpath": [], "imports": set()}
-    rva, _ = struct.unpack_from("<II", data, directories + 8 * 1)
-    pos = offset(rva) if rva else None
-    while pos is not None:
-        lookup, _, _, name, first = struct.unpack_from("<IIIII", data, pos)
-        if name == 0:
-            break
-        info["needed"].append(cstring(name))
-        info["imports"].update(names(lookup or first))
-        pos += 20
-    rva, _ = struct.unpack_from("<II", data, directories + 8 * 13)
-    pos = offset(rva) if rva else None
-    while pos is not None:
-        _, name, _, _, lookup = struct.unpack_from("<IIIII", data, pos)
-        if name == 0:
-            break
-        info["needed"].append(cstring(name))
-        info["imports"].update(names(lookup))
-        pos += 32
+    if num_dirs > 1 and directories + 8 * 2 <= len(data):
+        rva, _ = struct.unpack_from("<II", data, directories + 8 * 1)
+        pos = offset(rva) if rva else None
+        while pos is not None and pos + 20 <= len(data):
+            lookup, _, _, name, first = struct.unpack_from("<IIIII", data, pos)
+            if name == 0:
+                break
+            info["needed"].append(cstring(name))
+            info["imports"].update(names(lookup or first))
+            pos += 20
+    if num_dirs > 13 and directories + 8 * 14 <= len(data):
+        rva, _ = struct.unpack_from("<II", data, directories + 8 * 13)
+        pos = offset(rva) if rva else None
+        while pos is not None and pos + 32 <= len(data):
+            _, name, _, _, lookup = struct.unpack_from("<IIIII", data, pos)
+            if name == 0:
+                break
+            info["needed"].append(cstring(name))
+            info["imports"].update(names(lookup))
+            pos += 32
     return info
 
 
@@ -681,17 +782,21 @@ def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False, exp
                 results["disc data"].append(f"{rel}: named as a project data pack but is not a pack")
 
             # File names and contents. The project data packs hold the text tables (rule 2).
+            scan_data = elf_data_bytes(data)
+            if scan_data is None:
+                scan_data = data
+            scan_lowered = scan_data.lower() if scan_data is not data else lowered
             for name in names_in(rel.lower().encode(), rel.lower().encode()):
                 results["names"].append(f"{rel}: the file name holds '{name}'")
             if kinds[rel] != "project data pack":
-                for name in names_in(data, lowered):
+                for name in names_in(scan_data, scan_lowered):
                     (results["emulator"] if name.split("'")[0] in DENY_EMULATORS else results["names"]).append(
                         f"{rel}: contains the name '{name}'")
                 # Whole strings only (text files, and the zero-ended strings and symbol names of
                 # programs): runs of printable bytes inside machine code match by chance.
                 pieces = [data] if kinds[rel] in ("text", "language file", "interface document", "license text",
                                                   "license index") \
-                    else data.split(b"\0")
+                    else scan_data.split(b"\0")
                 for run in pieces:
                     if len(run) < 4 or not re.fullmatch(rb"[\x20-\x7e\t\r\n]+", run):
                         continue
@@ -730,7 +835,7 @@ def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False, exp
                 if not entry.startswith(("$ORIGIN", "${ORIGIN}", "@executable_path", "@loader_path")):
                     results["run paths"].append(f"{rel}: the run path '{entry}' is not relative to the program")
             if kinds[rel] == "program" and moved:
-                strings = set(data.split(b"\0"))
+                strings = set(scan_data.split(b"\0"))
                 for piece, where in sorted(moved.items(), key=lambda item: item[1]):
                     if piece in strings:
                         results["game text"].append(f"{rel}: holds the text {where} of the text tables")

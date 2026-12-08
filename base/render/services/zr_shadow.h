@@ -63,6 +63,7 @@ struct Frame {
      * (zr_contact::Receiver: 1 it loses only the key light's share, ZR_GPU_LIGHT_SHADOW_SHARE; 2 it
      * belongs to an object; 4 it is see-through). */
     bool contact = false;
+    bool has_contact_receivers = false;
     float contact_strength = 0, contact_length = 0;
     float light_direction[3][3] = {}, light_color[3][3] = {}, light_ambient[3] = {};
     int light_key = 0;
@@ -81,6 +82,7 @@ struct Frame {
         records.clear();
         draws.clear();
         contact = false;
+        has_contact_receivers = false;
         receivers.clear();
     }
 };
@@ -99,4 +101,12 @@ std::atomic<float> &zr_context_shadow_strength(ZrContext *c);
 std::atomic<float> &zr_context_shadow_softness(ZrContext *c);
 /* The size of the game's world against the shadows' distances (zr_scene_set_shadow_scale). */
 std::atomic<float> &zr_context_shadow_scale(ZrContext *c);
+/* Internal extra-output requests (e.g., dynamic shadows' contact pass), kept separate from external
+ * zr_context_outputs_ask readers so post-scene passes can drop MRT attachments once internal
+ * consumers have finished reading them. */
+void zr_context_outputs_ask_internal(ZrContext *c, int kinds);
+void zr_context_outputs_release_internal(ZrContext *c, int kinds);
+/* The packed 16-bit contact-shadow receiver word of the scene draws from now on
+ * (ZR_GPU_OUTPUT_CONTACT, ZrGpuDrawParams.contact): 0 for non-receivers. */
+void zr_frame_scene_contact(ZrFrame *f, uint16_t contact);
 #endif

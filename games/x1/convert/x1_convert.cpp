@@ -315,6 +315,7 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
                 if (report.error.empty())
                     report.error = "cannot convert " + f.path;
                 /* The journal keeps what was complete. */
+                zpk_writer_suspend(writer);
                 return result;
             }
             report.files_written++;
@@ -324,8 +325,12 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
     std::string manifest = manifest_text(id, total_files);
     if (!zpk_writer_has(writer, ".manifest", 0)) {
         result = zpk_writer_add(writer, ".manifest", manifest.data(), manifest.size(), 0, 0);
-        if (result != Z_OK)
+        if (result != Z_OK) {
+            if (report.error.empty())
+                report.error = "cannot write manifest to " + report.pack_path;
+            zpk_writer_suspend(writer);
             return result;
+        }
     }
     result = zpk_writer_finish(writer);
     if (result != Z_OK)
