@@ -32,10 +32,13 @@
 /* The picture under the pause screen of a movie (game_pause_disp.c). */
 #define X3_FRAME_CAPTURE_PAUSE 7
 /* Capture slots of the two spare pages that the screen effects use at half size besides the
- * texture page (aux_page and aux_page2 of the render state block, x3_page.h). Slot 9 needs
- * ZR_CAPTURE_SLOTS of at least 10. */
+ * texture page (aux_page and aux_page2 of the render state block, x3_page.h). */
 #define X3_FRAME_CAPTURE_AUX 8
 #define X3_FRAME_CAPTURE_AUX2 9
+/* Capture slots of the two 1x native-resolution scratch pages used by the echo blur pyramid when
+ * internal resolution scale > 1x (x3_page.h). Needs ZR_CAPTURE_SLOTS of at least 12. */
+#define X3_FRAME_CAPTURE_ECHO_WORK 10
+#define X3_FRAME_CAPTURE_ECHO_TEX 11
 
 /* The session the frame code draws for: the one given to x3_frame_session_set, or else the
  * running module's session. */

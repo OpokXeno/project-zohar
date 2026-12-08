@@ -125,6 +125,9 @@ struct State {
     /* The copies of zr_fx_add_copies: their program. */
     bool copies_tried = false;
     ZrGpuImageProgram *copies = nullptr;
+    /* Box-downsample into an RGBA8 target (zr_target_downsample). */
+    bool downsample_tried = false;
+    ZrGpuImageProgram *downsample_rgba8 = nullptr;
     /* The area filter of supersampling's reads: its program and the picture brought down. */
     bool area_tried = false;
     ZrGpuImageProgram *area = nullptr;
@@ -202,8 +205,9 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     free_texture(gpu, s->smaa_area);
     free_texture(gpu, s->smaa_search);
     for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor, s->occ_apply,
-                                 s->glow_down, s->glow_spread, s->glow_apply, s->glow_light, s->copies, s->area,
-                                 s->smaa_edges, s->smaa_weights, s->smaa_blend, s->taa_resolve, s->taa_apply})
+                                 s->glow_down, s->glow_spread, s->glow_apply, s->glow_light, s->copies,
+                                 s->downsample_rgba8, s->area, s->smaa_edges, s->smaa_weights, s->smaa_blend,
+                                 s->taa_resolve, s->taa_apply})
         zr_gpu_image_program_destroy(gpu, p);
     delete s;
 }
@@ -818,6 +822,32 @@ bool copies(ZrGpuDevice *gpu, State *s, const CopiesInputs &in) {
                          static_cast<int>(std::ceil(y1)) - static_cast<int>(std::floor(y0))};
     ZrGpuTexture *inputs[1] = {in.source};
     return zr_gpu_image_pass_rect(gpu, s->copies, in.target, inputs, in.params, sizeof(in.params), rect);
+}
+
+bool downsample(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, ZrGpuTexture *target) {
+    if (!gpu || !s || !source || !target)
+        return false;
+    if (!s->downsample_tried) {
+        s->downsample_tried = true;
+        s->downsample_rgba8 = make_program(gpu, "glow_down", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
+                                           {ZR_GPU_IMAGE_FLOAT}, ZR_GPU_TIMED_FLAT);
+    }
+    if (!s->downsample_rgba8)
+        return false;
+    int sw = 0, sh = 0, dw = 0, dh = 0;
+    zr_gpu_texture_size(source, &sw, &sh);
+    zr_gpu_texture_size(target, &dw, &dh);
+    float p[32] = {};
+    p[0] = static_cast<float>(sw);
+    p[1] = static_cast<float>(sh);
+    p[2] = static_cast<float>(dw);
+    p[3] = static_cast<float>(dh);
+    p[4] = 1.0f;
+    p[8] = 0.0f;
+    p[9] = 0.0f;
+    p[10] = 1.0f;
+    p[11] = 1.0f;
+    return zr_gpu_image_pass(gpu, s->downsample_rgba8, target, &source, p, sizeof(p));
 }
 
 } // namespace zr_picture

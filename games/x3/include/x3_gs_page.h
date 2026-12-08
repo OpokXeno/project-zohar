@@ -20,6 +20,10 @@ int x3_gsPageTexture(int page);
 void x3_gsPageCopy(int fromPage, int toPage);
 /* Whether a page has been the target of draws or a copy in the frame being built. */
 int x3_gsPageDrawnThisFrame(int page);
+/* Marks the work page as holding glow drawn in the frame being built (not water reflections). */
+void x3_gsPageMarkGlowDrawn(void);
+/* Whether glow has been drawn into the work page in the frame being built. */
+int x3_gsPageGlowDrawnThisFrame(void);
 /* Makes the frame the target again. */
 void x3_gsPageDone(void);
 /* The end of a pass of effects: the frame is the target again and the picture is kept as page 1 of the next frame

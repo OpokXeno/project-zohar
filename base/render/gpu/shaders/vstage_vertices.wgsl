@@ -598,12 +598,13 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     // x and y may reach CLIP_GUARD times as far, and a vertex behind the camera is kept, as
     // stage_positions's kClipGuard says.
     let side = x_mul(limit, CLIP_GUARD);
-    var inside = x_gt(limit, ZERO);
+    let w_nonzero = x_gt(limit, ZERO);
+    var inside = w_nonzero;
     if ((flags & FLAG_NO_CLIP_TEST) == 0u) {
         let sides_in = x_le(x_abs(clip.x), side) && x_le(x_abs(clip.y), side);
-        inside = sides_in && x_le(x_abs(clip.z), limit) && inside;
-        // A vertex behind the camera (stage_positions).
-        if (!inside && sides_in && x_gt(ZERO, w)) {
+        inside = sides_in && x_le(x_abs(clip.z), limit) && w_nonzero;
+        // A vertex behind the camera or in front of the near plane (stage_positions).
+        if (!inside && sides_in && w_nonzero && (x_gt(ZERO, w) || x_lt(clip.z, x_sub(ZERO, limit)))) {
             inside = true;
         }
     }

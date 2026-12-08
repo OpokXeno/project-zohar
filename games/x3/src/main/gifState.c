@@ -734,12 +734,19 @@ void x3_gifStateSetTimings(int echoPattern, int echoAlphaBase, int echoPassCount
     }
 }
 
-/* The state the echo blur's first step leaves for the steps after it: the depth test "always" without depth write and
- * the mask set on the pixels drawn (the original's forced top alpha bit, which stayed on). */
+/* Active scratch pages for the echo blur ping-pong: X3_PAGE_WORK / X3_PAGE_TEXTURE at 1x native
+ * resolution, or the dedicated 1x-resolution scratch pages when internal resolution scale > 1x so
+ * the 256->128->85->64 pyramid blurs at the original PS2 texel density. */
+static int gifEchoWorkPage = X3_PAGE_WORK;
+static int gifEchoTexPage = X3_PAGE_TEXTURE;
+
+/* The state the echo blur's draws share: depth test "always" without depth write, and RGB-only writes
+ * (the original's FRAME fbmsk = 0xFF000000 kept destination alpha and the DATE mask untouched despite FBA = 1). */
 static void gif_echo_values(int target, int texture) {
     x3_pageDrawValues(&gifDraw, target, texture, 1, 1);
     gifDraw.test = FX_TEST_DEPTH_ALWAYS;
-    gifDraw.fba = 1;
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gifDraw.fba = 0;
 }
 
 /* The shown page as one quad: the width x height window at (100, 100) of the work page, moved by the offset, reduced
@@ -748,7 +755,7 @@ static void gif_echo_values(int target, int texture) {
 void x3_gifStateDrawQuad(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY,
                          int alpha) {
     (void)packet;
-    gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
+    gif_echo_values(gifEchoTexPage, gifEchoWorkPage);
     x3_pageDrawClamp(&gifDraw, 100, width + 99, 100, height + 99);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, alpha);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(128), FX_Y(112), offsetX * 16 + 1600, offsetY * 16 + 1600,
@@ -760,7 +767,7 @@ void x3_gifStateDrawQuad(XglPacket *packet, unsigned int width, unsigned int hei
 void x3_gifStateDrawPageQuadInset(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY,
                                   int alpha) {
     (void)packet;
-    gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
+    gif_echo_values(gifEchoTexPage, gifEchoWorkPage);
     x3_pageDrawClamp(&gifDraw, 100, width + 100, 100, height + 100);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, alpha);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_QUARTER_WIDTH), FX_Y(FX_QUARTER_HEIGHT), offsetX * 16 + 1600,
@@ -773,7 +780,7 @@ void x3_gifStateDrawPageQuadInset(XglPacket *packet, unsigned int width, unsigne
  * without blending. */
 void x3_gifStateRestorePageBorder(XglPacket *packet, int width, int height) {
     (void)packet;
-    gif_echo_values(X3_PAGE_WORK, X3_PAGE_TEXTURE);
+    gif_echo_values(gifEchoWorkPage, gifEchoTexPage);
     x3_pageDrawClamp(&gifDraw, 0, FX_QUARTER_WIDTH, 0, FX_QUARTER_HEIGHT);
     x3_pageDrawFill(&gifDraw, FX_X(100), FX_Y(height + 95), FX_X(width + 105), FX_Y(height + 105), 0, FX_RGBA_BLACK);
     x3_pageDrawFill(&gifDraw, FX_X(width + 105), FX_Y(100), FX_X(width + 105), FX_Y(height + 105), 0, FX_RGBA_BLACK);
@@ -819,10 +826,10 @@ static void gif_echo_shrink_window(const XglCamera *camera, int fullWidth, int f
     float win[4];
 
     cameraPageWindow(camera, win);
-    gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
+    gif_echo_values(gifEchoTexPage, gifEchoWorkPage);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight), (int)(win[0] * 16.0f),
                       (int)(win[1] * 16.0f), (int)(win[2] * 16.0f), (int)(win[3] * 16.0f), 0, FX_RGBA_NEUTRAL);
-    gif_echo_values(X3_PAGE_WORK, X3_PAGE_TEXTURE);
+    gif_echo_values(gifEchoWorkPage, gifEchoTexPage);
     /* The original takes the echoWidth for both coordinates of these border strips. */
     x3_pageDrawFill(&gifDraw, FX_X(100), FX_Y(fullWidth + 99), FX_X(fullWidth + 101), FX_Y(fullWidth + 101), 0,
                     FX_RGBA_BLACK);
@@ -869,8 +876,9 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
     if (x3_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS) {
         return;
     }
-    /* PORT: a work page that nothing drew into in this frame holds an older picture, and the glow draws nothing. */
-    if (!x3_gsPageDrawnThisFrame(X3_GS_PAGE_WORK) || x3_frame_current() == 0) {
+    /* PORT: a work page that no glow pass drew into in this frame holds an older picture or a water
+     * reflection, and the glow draws nothing. */
+    if (!x3_gsPageGlowDrawnThisFrame() || x3_frame_current() == 0) {
         return;
     }
     cameraPageWindow(camera, win);
@@ -901,7 +909,18 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
 
     fullWidth = (win[2] - win[0]) / FX_STATE_WIDTH * 256.0f;
     fullHeight = (win[3] - win[1]) * (1.0f / FX_STATE_HEIGHT) * 224.0f;
-    gif_echo_shrink_window(camera, fullWidth, fullHeight, X3_PAGE_TEXTURE, 129, 113);
+    /* PORT: at internal resolutions above 1x, run the echo blur ping-pong on 1x-resolution scratch
+     * pages (box-downsampled from the high-res work page) so shifted copies blur over the original
+     * PS2 texel footprint instead of producing sharp concentric rings and overbright peaks. */
+    if (zr_frame_is_scaled(x3_frame_current())) {
+        x3_pageDownsample(X3_PAGE_WORK, X3_PAGE_ECHO_WORK);
+        gifEchoWorkPage = X3_PAGE_ECHO_WORK;
+        gifEchoTexPage = X3_PAGE_ECHO_TEX;
+    } else {
+        gifEchoWorkPage = X3_PAGE_WORK;
+        gifEchoTexPage = X3_PAGE_TEXTURE;
+    }
+    gif_echo_shrink_window(camera, fullWidth, fullHeight, gifEchoTexPage, 129, 113);
 
     echoWidth = fullWidth;
     echoHeight = fullHeight;
@@ -1080,7 +1099,9 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
         break;
     }
 
-    gif_echo_add_back(camera, X3_PAGE_TEXTURE);
+    gif_echo_add_back(camera, gifEchoTexPage);
+    gifEchoWorkPage = X3_PAGE_WORK;
+    gifEchoTexPage = X3_PAGE_TEXTURE;
 }
 
 /*
@@ -1168,7 +1189,7 @@ extern int x3_gifStateEchoPassOffsetStep;
 /* The step of the custom echo blur after each pass: the 128 x 112 corner of the work page copied into the corner of
  * size width x height of the glow's source page, without blending. */
 static void gif_custom_echo_restore(int width, int height) {
-    gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
+    gif_echo_values(gifEchoTexPage, gifEchoWorkPage);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(width), FX_Y(height), 0, 0, FX_QUARTER_WIDTH * 16,
                       FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
 }
@@ -1192,11 +1213,20 @@ void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoA
     fullWidth = (win[2] - win[0]) / FX_STATE_WIDTH * 256.0f;
     fullHeight = (win[3] - win[1]) * (1.0f / FX_STATE_HEIGHT) * 224.0f;
 
-    gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_FRAME);
+    if (zr_frame_is_scaled(x3_frame_current())) {
+        x3_pageDownsample(X3_PAGE_FRAME, X3_PAGE_ECHO_WORK);
+        gifEchoWorkPage = X3_PAGE_ECHO_WORK;
+        gifEchoTexPage = X3_PAGE_ECHO_TEX;
+        gif_echo_values(gifEchoTexPage, gifEchoWorkPage);
+    } else {
+        gifEchoWorkPage = X3_PAGE_WORK;
+        gifEchoTexPage = X3_PAGE_TEXTURE;
+        gif_echo_values(gifEchoTexPage, X3_PAGE_FRAME);
+    }
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight), (int)(win[0] * 16.0f),
                       (int)(win[1] * 16.0f), (int)(win[2] * 16.0f), (int)(win[3] * 16.0f), 0, FX_RGBA_NEUTRAL);
     /* The original set the blend of its darkening and drew it without blending: a black fill. */
-    gif_echo_values(X3_PAGE_WORK, -1);
+    gif_echo_values(gifEchoWorkPage, -1);
     x3_pageDrawFill(&gifDraw, FX_X(0), FX_Y(0), FX_X(148), FX_Y(132), 0, FX_RGBA_BLACK);
 
     echoWidth = fullWidth;
@@ -1294,7 +1324,9 @@ void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoA
         break;
     }
 
-    gif_echo_add_back(camera, X3_PAGE_WORK);
+    gif_echo_add_back(camera, gifEchoWorkPage);
+    gifEchoWorkPage = X3_PAGE_WORK;
+    gifEchoTexPage = X3_PAGE_TEXTURE;
 }
 
 /*

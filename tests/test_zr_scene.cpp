@@ -2416,6 +2416,86 @@ void map_depth_offset(ZrTextureSet *set, const uint8_t set_key[16]) {
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* ZrMaterialProgram.keep_beyond and the near-plane gap (0 < w < near, where z < -w): two vertical
+ * triangles of a block without normals (one with a vertex beyond [-w, +w] in x, one with a vertex
+ * in front of the near plane) are dropped by stage_ground_guard when keep_beyond is 0 and drawn
+ * when keep_beyond is 1, identically on the processor and the card. */
+void material_keep_beyond(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    std::vector<TestMaterial> materials(1);
+    std::vector<TestBlock> blocks(2);
+    blocks[0] = {"beyond_xy",
+                 false,
+                 false,
+                 ZR_FAMILY_PLAIN,
+                 ZR_VARIANT_VERTEX_COLOR,
+                 {{0, {vertex(-300, 100, 0, 180, 120, 60), vertex(300, 100, 0, 180, 120, 60),
+                       vertex(300, 300, 0, 180, 120, 60)}}}};
+    blocks[1] = {"front_near",
+                 false,
+                 false,
+                 ZR_FAMILY_PLAIN,
+                 ZR_VARIANT_VERTEX_COLOR,
+                 {{0, {vertex(50, 50, -1.5f, 60, 180, 120), vertex(350, 50, 0, 60, 180, 120),
+                       vertex(350, 350, 0, 60, 180, 120)}}}};
+    uint8_t key[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = static_cast<uint8_t>(0xD0 + i);
+    const std::vector<uint8_t> twin = build_model_twin(key, blocks, materials, set_key);
+    ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+    ZTEST_CHECK(model != nullptr);
+    if (!model)
+        return;
+    const ZrViewParams view = pixel_view();
+    for (uint32_t keep : {0u, 1u}) {
+        ZrMaterialProgram program = {};
+        program.program = ZR_MATERIAL_PROGRAM_LIGHT;
+        program.second_scale[0] = program.second_scale[1] = 1.0f;
+        program.keep_beyond = keep;
+        for (int stage :
+             {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST, ZR_VERTEX_STAGE_COMPARE}) {
+            if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+                continue;
+            ZrVertexStageCompare before = {}, after = {};
+            if (stage == ZR_VERTEX_STAGE_COMPARE)
+                zr_scene_vertex_stage_compare(&before);
+            for (uint32_t b = 0; b < 2; b++) {
+                ZrDrawItem it;
+                zr_draw_item_default(&it, model, set, b);
+                it.key = 0x9800u + b;
+                it.material_programs = &program;
+                it.material_count = 1;
+                ZrFrame *f = begin_frame();
+                zr_scene_begin_view(f, &view);
+                zr_scene_draw(f, &it, 1);
+                zr_scene_end_view(f);
+                zr_frame_submit(f);
+                zr_scene_settle(ctx);
+                read();
+                const int px = b == 0 ? 200 : 280;
+                const int py = b == 0 ? 160 : 140;
+                if (keep) {
+                    const double r = b == 0 ? 180 : 60;
+                    const double g = b == 0 ? 120 : 180;
+                    const double bl = b == 0 ? 60 : 120;
+                    ZTEST_CHECK(near(px, py, r, g, bl));
+                } else {
+                    ZTEST_CHECK(background(px, py));
+                }
+            }
+            if (stage == ZR_VERTEX_STAGE_COMPARE) {
+                zr_scene_vertex_stage_compare(&after);
+                const ZrVertexStageDiff &d0 = before.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_VERTEX_COLOR];
+                const ZrVertexStageDiff &d1 = after.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_VERTEX_COLOR];
+                ZTEST_CHECK_EQ(d1.differ - d0.differ, 0u);
+                ZTEST_CHECK_EQ(d1.triangles_differ - d0.triangles_differ, 0u);
+            }
+        }
+    }
+    zr_model_close(model);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
 int main(int argc, char **argv) {
     zlog_add_console_sink();
     /* The stage is defined in the console's float mode, as on the game thread. */
@@ -4373,6 +4453,7 @@ int main(int argc, char **argv) {
     emboss_routines(set, set_key);
     field_light(set, set_key);
     map_depth_offset(set, set_key);
+    material_keep_beyond(set, set_key);
 
     /* ---- A caller outside the console's float mode is caught ---- */
     {

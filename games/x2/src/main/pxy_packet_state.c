@@ -47,6 +47,7 @@
 #include "main/gr_screen.h"
 #include "main/nml_model_set.h"
 #include "main/xenoActor.h"
+#include "main/ytachi_test.h"
 #include "main/xgl_2.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_light.h"
@@ -999,6 +1000,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     memset(out, 0, sizeof(*out));
     out->program = ZR_MATERIAL_PROGRAM_LIGHT;
     out->second_scale[0] = out->second_scale[1] = 1.0f;
+    out->keep_beyond = (flags & 0x800) != 0;
     /* The vertex colour program's distance fade (material flag 0x4000): the alpha of a vertex past
      * the material's start distance from the camera fades over its range. */
     if (vertex_color && (flags & 0x4000) && info->fade_range != 0.0f) {
@@ -1581,7 +1583,8 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
  * picture draws names its model as its object, so that a model casts nothing on itself.
  */
 #define CASTER_MARKS 64
-#define X2_SHADOW_SCALE 5.0f
+#define X2_SHADOW_SCALE 1.0f
+#define X2_SHADOW_SCALE_ES 5.0f
 static const PxyHeader *caster_marks[CASTER_MARKS];
 static int caster_mark_count;
 static int casters_on;
@@ -1598,7 +1601,15 @@ void x2_pxyMarkShadowCaster(const void *modelPack) {
         caster_marks[caster_mark_count++] = modelPack;
 }
 
-/* The model pack a model belongs to: one of the marked packs that holds its header, or the header. */
+/* The root submitted packet of the current batch (identical for the model, its sub-packs and
+ * attached children across both the shadow pass and the main pass). */
+static const PxyPacket *batch_root_packet(const PxyPacket *packet) {
+    if (x2_pxyDrawWork.batch != 0 && x2_pxyDrawWork.batch->packet != 0)
+        return x2_pxyDrawWork.batch->packet;
+    return packet;
+}
+
+/* The model pack a model belongs to: one of the marked packs that holds its header, or null. */
 static const void *packet_pack(const PxyPacket *packet) {
     const u8 *header = (const u8 *)packet->header;
     int i;
@@ -1613,9 +1624,11 @@ static const void *packet_pack(const PxyPacket *packet) {
 }
 
 static int packet_casts(const PxyPacket *packet) {
-    if (packet->header->flags & 1)
+    const PxyPacket *root = batch_root_packet(packet);
+
+    if ((packet->header->flags & 1) || (root->header->flags & 1))
         return 0;
-    return packet->drawMode != 0 || packet_pack(packet) != 0;
+    return packet->drawMode != 0 || root->drawMode != 0 || packet_pack(packet) != 0 || packet_pack(root) != 0;
 }
 
 /* main/xenoActor.c */
@@ -1624,27 +1637,28 @@ extern int x2_XenoActorPoolCount;
 
 /* Whether a model is the model of an actor of the pool (a character, an enemy or a mech). */
 static int packet_is_actor(const PxyPacket *packet) {
+    const PxyPacket *root = batch_root_packet(packet);
     int i;
 
     for (i = 0; x2_XenoActorActiveTable != 0 && i < x2_XenoActorPoolCount; i++) {
         const XenoActor *actor = x2_XenoActorActiveTable[i];
 
-        if (actor != 0 && actor->rsrc[XAct_Rsrc_MDL] == (const void *)packet->header)
+        if (actor != 0 && (actor->rsrc[XAct_Rsrc_MDL] == (const void *)packet->header ||
+                           actor->rsrc[XAct_Rsrc_MDL] == (const void *)root->header))
             return 1;
     }
     return 0;
 }
 
-/* The object of a model's parts for the shadows: its pack (an actor) or its header, 0 for the map. */
+/* The object of a model's parts for the shadows: the batch's root instance packet so distinct
+ * instances sharing one model file get separate owners while sub-packs and attached children
+ * share their parent's owner, 0 for the map. */
 static uint32_t packet_owner(const PxyPacket *packet) {
-    const void *pack;
+    const PxyPacket *root = batch_root_packet(packet);
 
-    if (packet->header->flags & 1)
+    if ((packet->header->flags & 1) || (root->header->flags & 1))
         return 0;
-    pack = packet_pack(packet);
-    if (pack == 0)
-        pack = packet->header;
-    return (uint32_t)(((uintptr_t)pack >> 4) & 0x7FFFFFFFu) | 1u;
+    return (uint32_t)(((uintptr_t)root >> 4) & 0x7FFFFFFFu) | 1u;
 }
 
 /*
@@ -1660,15 +1674,21 @@ int x2_pxyShadowCastersBegin(const XglLightSet *light, int fieldRise) {
     ZrSceneLightSet set;
     ZrViewParams view;
     float direction[3];
+    float shadow_scale = X2_SHADOW_SCALE;
     uint32_t number;
     int i;
 
     casters_on = 0;
     if (frame == 0 || camera == 0 || light == 0 || !x2_frame_dynamic_shadows())
         return 0;
-    /* The characters stand some X2_SHADOW_SCALE times farther from the cameras than Episode I's, in
-     * the units of the game. */
-    zr_scene_set_shadow_scale(x2_frame_session()->render, X2_SHADOW_SCALE);
+    /* On foot 1 unit is 1 metre as in Episode I. E.S. battles and E.S. field maps scale the world
+     * by X2_SHADOW_SCALE_ES. */
+    if (x2_xglPacketMode4Flag ||
+        (x2_uwamonoCurrentIndex >= 0 && x2_uwamonoCurrentIndex < MAP_RECORD_COUNT &&
+         x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor != 0 &&
+         x2_uwamonoRecords[x2_uwamonoCurrentIndex].form > 1.0f))
+        shadow_scale = X2_SHADOW_SCALE_ES;
+    zr_scene_set_shadow_scale(x2_frame_session()->render, shadow_scale);
     memset(&set, 0, sizeof(set));
     for (i = 0; i < 3; i++) {
         memcpy(set.direction[i], light->directions[i], 3 * sizeof(float));
@@ -2356,22 +2376,32 @@ void x2_pxyDrawPartData(void) {
         return;
     if (casters_on) {
         ZrCullBlock cull;
-        Vector4 centre;
 
-        /* The part's sphere in the world. */
-        centre.x = part->sphere.x;
-        centre.y = part->sphere.y;
-        centre.z = part->sphere.z;
-        centre.w = 1.0f;
-        x2_xglVectorMulMat(&centre, (float (*)[4])matrix, &centre);
-        cull.sphere[0] = centre.x;
-        cull.sphere[1] = centre.y;
-        cull.sphere[2] = centre.z;
-        cull.sphere[3] = part->sphere.w;
+        if (packet->header->nJointMatrix != 0 && packet->matrixTable != 0 && packet->center.w > 0.0f) {
+            /* Skinned models animate away from bind-pose part->sphere, so use the animated world sphere. */
+            cull.sphere[0] = packet->center.x;
+            cull.sphere[1] = packet->center.y;
+            cull.sphere[2] = packet->center.z;
+            cull.sphere[3] = packet->center.w;
+        } else {
+            Vector4 centre;
+            float scale = packet->modelScaleMax > 0.0f ? packet->modelScaleMax : 1.0f;
+
+            /* The part's sphere in the world. */
+            centre.x = part->sphere.x;
+            centre.y = part->sphere.y;
+            centre.z = part->sphere.z;
+            centre.w = 1.0f;
+            x2_xglVectorMulMat(&centre, (float (*)[4])matrix, &centre);
+            cull.sphere[0] = centre.x;
+            cull.sphere[1] = centre.y;
+            cull.sphere[2] = centre.z;
+            cull.sphere[3] = part->sphere.w * scale;
+        }
         cull.caller = 0;
         if (zr_scene_shadow_cull(frame, &cull))
             zr_scene_shadow_draw(frame, &item, cull.sphere);
-            return;
+        return;
     }
     zr_scene_draw(frame, &item, 1);
 }

@@ -34,7 +34,7 @@ typedef struct ZrImage ZrImage;
 
 #define ZR_GAME_WIDTH 512
 #define ZR_GAME_HEIGHT 448
-#define ZR_CAPTURE_SLOTS 10
+#define ZR_CAPTURE_SLOTS 12
 
 /* Blend equations of the original, by name. Cs is the source color, Cd the destination,
  * As the source alpha and Ad the destination's, with 128 as 1.0, and FIX a constant on the same
@@ -118,8 +118,10 @@ typedef struct ZrState {
      * chains add up. Without effect on the original picture. */
     uint8_t area_scaled;
     /* When any weight is non-zero on a textured draw, the sampled RGB is replaced by
-     * min((R * w0 + G * w1 + B * w2) / 128, 255) on all three channels (rounded down under
-     * integer_color) before the texture function runs. Zero leaves the texel unchanged. */
+     * min((R * w0 + G * w1 + B * w2) / 128, 255) on all three channels before the texture function
+     * runs, or min(floor(R * w0 / 128) + floor(G * w1 / 128) + floor(B * w2 / 128), 255) under
+     * integer_color (matching the console's three-pass monochrome sum). Zero leaves the texel
+     * unchanged. */
     uint8_t luma_weights[3];
     int16_t scissor[4]; /* x, y, width, height in pixels */
     ZrTextureRef texture;
@@ -220,6 +222,9 @@ int zr_picture_width_for(int aspect_x, int aspect_y);
 /* The width of the picture of the frames begun now, and of a frame. */
 int zr_context_picture_width(ZrContext *c);
 int zr_frame_picture_width(const ZrFrame *f);
+/* True when the frame's game target is larger than its 1x drawing space (internal resolution > 1x
+ * or supersampling). */
+bool zr_frame_is_scaled(const ZrFrame *f);
 /* How far the picture of a frame runs beyond the original's on each side, in drawing units. */
 int zr_frame_picture_extend(const ZrFrame *f);
 /* How far the edge anchors of a frame reach from the original picture's sides: the extension,
@@ -501,7 +506,7 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *                     with a reflection strip, laid over the picture and its strip at the point of
  *                     the occlusion (zr_reflect.h of the render services), in the frames whose game
  *                     asks for them (zr_frame_reflections)
- *   reflection_strength their strength (0 to 2, 1 the share the original gave each strip)
+ *   reflection_strength their strength (0 to 2, 0.3 default, 1 the share the original gave each strip)
  *   bounce            the places near the surfaces lit by the scene's lights (characters, objects)
  *                     throw their painted colour on them as added light, gathered in screen space at
  *                     the occlusion's point and before it (zr_bounce.h); the places are not changed
@@ -568,10 +573,10 @@ void zr_context_picture_options(ZrContext *c, ZrPictureOptions *out);
 bool zr_frame_glow(ZrFrame *f, int slot);
 /* The reflections of a frame: the game says, right after zr_frame_begin, that its scene's reflection
  * strips are worth following on the screen. With options.reflections, the frame's surfaces then
- * write the reflect output (ZR_GPU_OUTPUT_REFLECT) and the reflections are drawn at the point of the
- * occlusion: true. False with the option off, and nothing of them runs. A game that never calls it
- * (Episode I, whose strips are too faint to show a reflection) asks for no output and pays nothing,
- * whatever the option says. */
+ * write the reflect and normal outputs (ZR_GPU_OUTPUT_REFLECT, ZR_GPU_OUTPUT_NORMAL) and the
+ * reflections are drawn at the point of the occlusion: true. False with the option off, and nothing
+ * of them runs. A game that never calls it (Episode I, whose strips are too faint to show a
+ * reflection) asks for no output and pays nothing, whatever the option says. */
 bool zr_frame_reflections(ZrFrame *f);
 
 /* The auxiliary target: between begin and end the frame's clears and draws (2D and scene) go
@@ -596,7 +601,14 @@ void zr_target_aux_end(ZrFrame *f);
  * page's commands out, as they leave out the auxiliary target. An end without a begin is ignored,
  * and the page ends with the frame. Not inside the auxiliary target. */
 void zr_target_page_begin(ZrFrame *f, int slot);
+/* Like zr_target_page_begin, but opens the capture slot at 1x game resolution (picture_width x
+ * ZR_GAME_HEIGHT) with no depth or mask attachment. For effects whose blur pyramids depend on the
+ * original texel density. */
+void zr_target_page_begin_native(ZrFrame *f, int slot);
 void zr_target_page_end(ZrFrame *f);
+/* Box-downsamples a capture slot into a 1x game-resolution capture slot (picture_width x
+ * ZR_GAME_HEIGHT) using a multi-tap bilinear average over each destination texel's footprint. */
+void zr_target_downsample(ZrFrame *f, int from_slot, int to_slot);
 
 /* Shifted copies of a capture added into the page of an effect in one pass (the chains of the glow
  * of Episode II): what count zr_2d_sprite calls of the state would draw, one after another, with

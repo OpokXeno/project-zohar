@@ -399,7 +399,7 @@
 "settings.video.reflections.label" = "Reflejos"
 "settings.video.reflections" = "Los suelos pulidos, el metal y el cristal reflejan la escena que los rodea. Es un añadido al original, para Episode II.\nCarga la tarjeta gráfica de forma moderada."
 "settings.video.reflection_strength.label" = "Intensidad de los reflejos"
-"settings.video.reflection_strength" = "Cuánto reflejan la escena las superficies. 1 es lo normal, 0 nada, 2 el doble."
+"settings.video.reflection_strength" = "Cuánto reflejan la escena las superficies. 0.3 es lo normal, 0 nada, 1 la parte de la tira de reflejo original, 2 el doble."
 "settings.video.bounce_light.label" = "Luz rebotada en los personajes"
 "settings.video.bounce_light" = "Los personajes toman el color del decorado que los rodea, como si la luz rebotara en él. Es un añadido al original.\nCarga la tarjeta gráfica de forma moderada."
 "settings.video.bounce_light_strength.label" = "Intensidad de la luz rebotada"

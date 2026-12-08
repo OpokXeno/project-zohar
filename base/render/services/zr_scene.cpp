@@ -1355,8 +1355,9 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         bool inside = in.no_clip_test
                           ? limit > 0.0f
                           : std::fabs(x) <= side && std::fabs(y) <= side && std::fabs(z) <= limit && limit > 0.0f;
-        /* A vertex behind the camera is kept as well (kClipGuard). */
-        if (!inside && !in.no_clip_test && w < 0.0f && std::fabs(x) <= side && std::fabs(y) <= side)
+        /* A vertex behind the camera or in front of the near plane is kept as well (kClipGuard). */
+        if (!inside && !in.no_clip_test && (w < 0.0f || z < -limit) && std::fabs(x) <= side && std::fabs(y) <= side &&
+            limit > 0.0f)
             inside = true;
         /* A vertex kept beyond the original's volume (stage_ground_guard). */
         if (beyond)
@@ -2784,7 +2785,7 @@ uint32_t card_add_material(zr_vstage::Frame &cf, const StageInput &in) {
  * 3 for the second strip of a routine of the six-light program, 0 without a second strip. */
 CardPlace card_add_run(zr_vstage::Frame &cf, uint32_t item, const CardBlock &cb, uint32_t local, uint32_t n,
                        const StageInput &in, uint32_t material_index, uint32_t sides, uint32_t family,
-                       uint32_t variant, uint32_t second_kind) {
+                       uint32_t variant, uint32_t second_kind, bool keep_beyond = false) {
     using namespace zr_vstage;
     const uint32_t r = static_cast<uint32_t>(cf.runs.size() / kRunWords);
     const uint32_t first = cf.vertices;
@@ -2799,7 +2800,7 @@ CardPlace card_add_run(zr_vstage::Frame &cf, uint32_t item, const CardBlock &cb,
     w[kRunMaterial] = material_index;
     const uint32_t face_mode =
         sides == ZR_SIDES_BOTH ? 0u : (in.skinned || cb.face_normals == kNone) ? 2u : 1u;
-    w[kRunModes] = face_mode | second_kind << 2;
+    w[kRunModes] = face_mode | second_kind << 2 | (keep_beyond ? kRunKeepBeyond : 0u);
     w[kRunSecond] = kNone;
     if (second_kind) {
         /* The second vertices lie beside the main ones: the second vertex of main vertex v is v among
@@ -3691,6 +3692,7 @@ struct PreparedRun {
     const float *emboss_vectors = nullptr;
     float emboss_scale = 0.0f;
     float depth_offset = 0.0f;
+    bool keep_beyond = false;
     bool third = false;
     uint32_t run = 0; /* the index of the run in its block */
     /* The ranges of the alpha bytes of the strip and of its second strip on the card (card_alpha_range),
@@ -3964,6 +3966,7 @@ template <typename Sink> void prepare_inputs(const Scene &scene, const ZrDrawIte
             w.bytes(program.point, sizeof(program.point));
             w.bytes(&program.emboss_scale, sizeof(program.emboss_scale));
             w.state(program.third_state);
+            w.value(program.keep_beyond);
         }
         if (item.material_lights) {
             const int program = item.material_lights[m] ? item.material_lights[m]->program : -1;
@@ -4215,6 +4218,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
                                                                           : nullptr;
         in.distance_fade[0] = vertex_color_routines && routine ? routine->distance_fade[0] : 0.0f;
         in.distance_fade[1] = vertex_color_routines && routine ? routine->distance_fade[1] : 0.0f;
+        pr.keep_beyond = routine && routine->keep_beyond != 0;
         for (int k = 0; k < 2; k++)
             in.second_scale[k] = six ? six->second_scale[k] : 1.0f;
         if (n < 3)
@@ -5034,7 +5038,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 }
                 const CardPlace place =
                     card_add_run(cf, static_cast<uint32_t>(card_item), *card, local, n, in, card_material, run_sides,
-                                 family, variant, second_strip ? (six_second ? 3u : reflect ? 2u : 1u) : 0u);
+                                 family, variant, second_strip ? (six_second ? 3u : reflect ? 2u : 1u) : 0u,
+                                 pr.keep_beyond);
                 card_second = place.second;
                 cf.variant = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? zr_vstage::kNative : zr_vstage::kInteger;
                 cf.compare = card_compare;
@@ -5186,7 +5191,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             stage_facing_drop(in, count, scene.skip.data());
             skip = scene.skip.data();
         }
-        if (std::find(scene.beyond.begin(), scene.beyond.end(), 1) != scene.beyond.end()) {
+        if (!pr.keep_beyond && std::find(scene.beyond.begin(), scene.beyond.end(), 1) != scene.beyond.end()) {
             if (!skip)
                 scene.skip.assign(count, 0);
             stage_ground_guard(in, count, scene.beyond.data(), scene.skip.data());

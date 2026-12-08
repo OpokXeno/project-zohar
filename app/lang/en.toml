@@ -400,7 +400,7 @@
 "settings.video.reflections.label" = "Reflections"
 "settings.video.reflections" = "Polished floors, metal and glass reflect the scene around them. An addition to the original, for Episode II.\nA moderate cost on the graphics card."
 "settings.video.reflection_strength.label" = "Reflection strength"
-"settings.video.reflection_strength" = "How strongly surfaces mirror the scene. 1 is the default, 0 none, 2 twice as much."
+"settings.video.reflection_strength" = "How strongly surfaces mirror the scene. 0.3 is the default, 0 none, 1 the original reflection strip's share, 2 twice as much."
 "settings.video.bounce_light.label" = "Bounce light on characters"
 "settings.video.bounce_light" = "Characters pick up the colour of the scenery around them, as if light bounced off it. An addition to the original.\nA moderate cost on the graphics card."
 "settings.video.bounce_light_strength.label" = "Bounce light strength"

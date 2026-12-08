@@ -765,7 +765,9 @@ static void sv_emit_view_target(void) {
     }
     page = x3_pageOfBase(base);
     if (page >= 0) {
-        x3_pageTarget(page);
+        if (x3_pageTarget(page) && x3_svEffectSceneFlag != 0) {
+            x3_pageMarkGlowDrawn();
+        }
     }
 }
 

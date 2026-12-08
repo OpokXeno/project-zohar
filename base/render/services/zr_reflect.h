@@ -8,19 +8,21 @@
 #include "zohar/zr.h"
 #include "zohar/zr_gpu.h"
 #include "zohar/zr_scene.h"
+#include "zr_shadow.h"
 
 #include <string>
 
 namespace zr_reflect {
 
 /* What the reflections of a frame read: the game target (drawn into in place), its depth, the reflect
- * output, the frame's main scene view, the target's size and its drawing space, the strength and
- * whether the dither is on. */
+ * and normal outputs, the frame's main scene view, the target's size and its drawing space, the
+ * frame's dynamic shadow (or null when off), the strength and whether the dither is on. */
 struct Inputs {
-    ZrGpuTexture *target = nullptr, *depth = nullptr, *reflect = nullptr;
+    ZrGpuTexture *target = nullptr, *depth = nullptr, *reflect = nullptr, *normal = nullptr;
     ZrViewParams view = {};
     int width = 0, height = 0, space_width = ZR_GAME_WIDTH;
-    float strength = 1.0f;
+    const zr_shadow::Frame *shadow = nullptr;
+    float strength = 0.3f;
     bool dither = false;
 };
 
@@ -29,7 +31,7 @@ struct Inputs {
  * ray long before that in most views. */
 const float kReach = 100.0f;
 /* The steps of a ray across the screen, and the halvings that find its crossing between two. */
-const int kSteps = 32;
+const int kSteps = 48;
 
 struct State;
 

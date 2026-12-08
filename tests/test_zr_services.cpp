@@ -289,7 +289,7 @@ static void services(bool threaded) {
         auto expected_luma = [](int x, int y) {
             int p[3];
             pattern(x, y, p);
-            return std::min((p[0] * 0x26 + p[1] * 0x4B + p[2] * 0x0F) / 128, 255);
+            return std::min((p[0] * 0x26) / 128 + (p[1] * 0x4B) / 128 + (p[2] * 0x0F) / 128, 255);
         };
         f = zr_frame_begin(ctx);
         zr_clear(f, 1, 1, rgba(0, 0, 0, 0));

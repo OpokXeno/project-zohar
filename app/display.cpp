@@ -168,7 +168,7 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.reflections";
     o->reflections = zcfg_register_bool(r, "video.reflections", false, &now);
     now.description_key = "settings.video.reflection_strength";
-    o->reflection_strength = zcfg_register_float(r, "video.reflection_strength", 1.0f, 0.0f, 2.0f, &now);
+    o->reflection_strength = zcfg_register_float(r, "video.reflection_strength", 0.3f, 0.0f, 2.0f, &now);
     now.description_key = "settings.video.resolution";
     o->resolution = zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions,
                                        DISPLAY_RESOLUTION_COUNT, &now);
@@ -488,7 +488,7 @@ void apply_picture(void *user) {
     p.antialiasing = o.antialiasing ? zcfg_get_int(o.antialiasing) : ZR_ANTIALIASING_OFF;
     p.antialiasing_level = o.antialiasing_level ? zcfg_get_int(o.antialiasing_level) : ZR_ANTIALIASING_4X;
     p.reflections = o.reflections && zcfg_get_bool(o.reflections) ? 1 : 0;
-    p.reflection_strength = o.reflection_strength ? zcfg_get_float(o.reflection_strength) : 1.0f;
+    p.reflection_strength = o.reflection_strength ? zcfg_get_float(o.reflection_strength) : 0.3f;
     p.bounce = o.bounce_light && zcfg_get_bool(o.bounce_light) ? 1 : 0;
     p.bounce_strength = o.bounce_light_strength ? zcfg_get_float(o.bounce_light_strength) : 1.0f;
     p.bounce_radius = o.bounce_light_radius ? zcfg_get_float(o.bounce_light_radius) : 3.0f;

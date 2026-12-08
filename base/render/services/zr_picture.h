@@ -63,6 +63,9 @@ bool glow(ZrGpuDevice *gpu, State *state, const GlowInputs &in);
 /* Records the pass of the copies: their sum in whole levels added to the target. False when it could
  * not run (the device cannot build the program). */
 bool copies(ZrGpuDevice *gpu, State *state, const CopiesInputs &in);
+/* Box-downsamples source into target (RGBA8) using a multi-tap bilinear grid over each destination
+ * texel's footprint (glow_down in encoded RGB space). False when it could not run. */
+bool downsample(ZrGpuDevice *gpu, State *state, ZrGpuTexture *source, ZrGpuTexture *target);
 /* What the anti-aliasing at the frame's point reads: the game target (drawn into in place), its
  * depth, the motion output (null: none), the kind and its level (ZR_ANTIALIASING_, zr.h). */
 struct AntialiasInputs {

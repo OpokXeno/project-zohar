@@ -42,7 +42,7 @@ const R_ITEM: u32 = 0u;
 const R_FIRST: u32 = 2u;
 const R_BLOCK: u32 = 3u;
 const R_LOCAL: u32 = 4u;
-const R_MODES: u32 = 6u; // bits 0 and 1: 0 no face test, 1 the stored face normals, 2 from the positions
+const R_MODES: u32 = 6u; // bits 0 and 1: 0 no face test, 1 the stored face normals, 2 from the positions, bit 4: keep_beyond
 const ZERO: u32 = 0u;
 const ONE: u32 = 0x3f800000u;
 
@@ -120,7 +120,7 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
             decision = 2u;
         } else if (mode != 0u && face_skip(R, item, mode, v, v - P[R + R_FIRST])) {
             decision = 2u;
-        } else if (((f | F[v - 1u] | F[v - 2u]) & 8u) != 0u && ground_skip(item, v)) {
+        } else if ((P[R + R_MODES] & 16u) == 0u && ((f | F[v - 1u] | F[v - 2u]) & 8u) != 0u && ground_skip(item, v)) {
             decision = 2u;
         }
     }

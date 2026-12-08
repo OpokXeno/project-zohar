@@ -479,9 +479,12 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     let luma_packed = draw.flags.w >> 8u;
     if (luma_packed != 0u && draw.flags.x != 0u) {
         let w = vec3f(f32(luma_packed & 255u), f32((luma_packed >> 8u) & 255u), f32((luma_packed >> 16u) & 255u));
-        let src = select(ct, floor(ct + 0.5), whole);
-        let luma = min(dot(src, w) / 128.0, 255.0);
-        ct = vec3f(select(luma, floor(luma), whole));
+        if (whole) {
+            let terms = floor(floor(ct + 0.5) * w / 128.0);
+            ct = vec3f(min(terms.r + terms.g + terms.b, 255.0));
+        } else {
+            ct = vec3f(min(dot(ct, w) / 128.0, 255.0));
+        }
     }
     let layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
                             draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole);

@@ -391,6 +391,9 @@ typedef struct ZrMaterialProgram {
      * original), and the state of the third strip. */
     float emboss_scale;
     ZrState third_state;
+    /* Nonzero when triangles of runs with this material are kept beyond the original guard band
+     * regardless of orientation, bypassing the ground guard. */
+    uint32_t keep_beyond;
 } ZrMaterialProgram;
 
 /* What the programs with a highlight or a reflection map take besides the lights. An item

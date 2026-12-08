@@ -372,9 +372,15 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
     if (away <= 0.0) {
         return 0.0;
     }
+    let ndotl = dot(n, shadow.direction.xyz);
+    let lit_side = smoothstep(0.0, 0.15, ndotl);
+    if (lit_side <= 0.0) {
+        return 0.0;
+    }
+    let weight_scale = away * lit_side;
     let count = min(u32(shadow.params.y), 4u);
     let size = shadow.params.z;
-    let facing = clamp(dot(n, shadow.direction.xyz), 0.0, 1.0);
+    let facing = clamp(ndotl, 0.0, 1.0);
     let turned = sqrt(max(1.0 - facing * facing, 0.0));
     for (var k = 0u; k < count; k = k + 1u) {
         let texel = shadow.texel[k];
@@ -390,7 +396,7 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
             return 0.0;
         }
         if (tiles.z) {
-            return away;
+            return weight_scale;
         }
         var cover = 0.0;
         var total = 0.0;
@@ -415,7 +421,7 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 }
             }
         }
-        return (cover / total) * away;
+        return (cover / total) * weight_scale;
     }
     return 0.0;
 }

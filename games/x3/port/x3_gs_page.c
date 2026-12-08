@@ -53,6 +53,14 @@ int x3_gsPageDrawnThisFrame(int page) {
     return x3_pageDrawnThisFrame(gsPageToPage(page));
 }
 
+void x3_gsPageMarkGlowDrawn(void) {
+    x3_pageMarkGlowDrawn();
+}
+
+int x3_gsPageGlowDrawnThisFrame(void) {
+    return x3_pageGlowDrawnThisFrame();
+}
+
 int x3_gsPageTexture(int page) {
     return x3_pageTexture(gsPageToPage(page));
 }

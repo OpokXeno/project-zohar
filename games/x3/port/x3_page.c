@@ -31,16 +31,23 @@ extern int x3_StepDrawRun;
 
 /* The capture slot of each page read as a texture. Page 0's slot also keeps the frame while
  * another page is the target. */
-static int pageSlots[X3_PAGE_COUNT] = {X3_FRAME_CAPTURE_WORK, X3_FRAME_CAPTURE_LAST,    X3_FRAME_CAPTURE_FLIP,
-                                       X3_FRAME_CAPTURE_AUX,  X3_FRAME_CAPTURE_TEXTURE, X3_FRAME_CAPTURE_AUX2};
+static int pageSlots[X3_PAGE_COUNT] = {X3_FRAME_CAPTURE_WORK,    X3_FRAME_CAPTURE_LAST,      X3_FRAME_CAPTURE_FLIP,
+                                       X3_FRAME_CAPTURE_AUX,     X3_FRAME_CAPTURE_TEXTURE,   X3_FRAME_CAPTURE_AUX2,
+                                       X3_FRAME_CAPTURE_ECHO_WORK, X3_FRAME_CAPTURE_ECHO_TEX};
 /* The page the game target holds now, and the frame (count of drawn frames) it was made the target in. */
 static int pageOpen;
 static uint32_t pageOpenDrawn;
 /* Whether each spare page has been drawn into since the start: one never drawn into is black. */
 static int pageFilled[X3_PAGE_COUNT];
 /* The frame in which each page was last drawn or copied into. */
-static uint32_t pageDrawn[X3_PAGE_COUNT] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
-                                            0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};
+static uint32_t pageDrawn[X3_PAGE_COUNT] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
+                                            0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};
+/* The frame in which glow (not water reflections) was last drawn into X3_PAGE_WORK. */
+static uint32_t pageGlowDrawn = 0xFFFFFFFFu;
+
+static int page_is_native(int page) {
+    return page == X3_PAGE_ECHO_WORK || page == X3_PAGE_ECHO_TEX;
+}
 /* The frame whose picture the slot of page 1 holds, and the last frame that read page 1. */
 static uint32_t pageLastFlips = 0xFFFFFFFFu;
 static uint32_t pageLastWanted = 0xFFFFFFFEu;
@@ -177,7 +184,11 @@ int x3_pageTarget(int page) {
     if (page == X3_PAGE_FRAME) {
         zr_target_page_end(frame);
     } else {
-        zr_target_page_begin(frame, pageSlots[page]);
+        if (page_is_native(page)) {
+            zr_target_page_begin_native(frame, pageSlots[page]);
+        } else {
+            zr_target_page_begin(frame, pageSlots[page]);
+        }
         if (!pageFilled[page]) {
             page_fill_black(frame);
             pageFilled[page] = 1;
@@ -194,6 +205,14 @@ int x3_pageDrawnThisFrame(int page) {
         return 0;
     }
     return pageDrawn[page] == x3_frame_drawn();
+}
+
+void x3_pageMarkGlowDrawn(void) {
+    pageGlowDrawn = x3_frame_drawn();
+}
+
+int x3_pageGlowDrawnThisFrame(void) {
+    return pageGlowDrawn == x3_frame_drawn();
 }
 
 int x3_pageTexture(int page) {
@@ -265,6 +284,26 @@ void x3_pageCopy(int fromPage, int toPage) {
         return;
     }
     page_show(frame, slot);
+}
+
+void x3_pageDownsample(int fromPage, int toPage) {
+    ZrFrame *frame = x3_frame_current();
+    int fromSlot;
+
+    if (frame == 0 || toPage < 0 || toPage >= X3_PAGE_COUNT || !page_is_native(toPage)) {
+        return;
+    }
+    page_sync();
+    fromSlot = x3_pageTexture(fromPage);
+    if (fromSlot < 0) {
+        return;
+    }
+    if (pageOpen == toPage) {
+        x3_pageDone();
+    }
+    zr_target_downsample(frame, fromSlot, pageSlots[toPage]);
+    pageFilled[toPage] = 1;
+    pageDrawn[toPage] = x3_frame_drawn();
 }
 
 void x3_pageDone(void) {
@@ -471,7 +510,7 @@ int x3_pageDrawBegin(const X3PageDraw *draw, ZrState *state) {
     x3_draw_test_word(state, draw->test);
     state->depth_write = 0;
     state->color_mask = (uint8_t)draw->colorMask;
-    state->mask_write = (uint8_t)(draw->fba ? ZR_MASK_SET : draw->maskWrite);
+    state->mask_write = (uint8_t)((draw->fba && (draw->colorMask & ZR_WRITE_A)) ? ZR_MASK_SET : draw->maskWrite);
     state->luma_weights[0] = draw->lumaWeights[0];
     state->luma_weights[1] = draw->lumaWeights[1];
     state->luma_weights[2] = draw->lumaWeights[2];

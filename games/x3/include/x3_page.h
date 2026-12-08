@@ -25,9 +25,11 @@ enum {
     X3_PAGE_LAST = 1,    /* the picture of the frame before (flip_base, dispfb_base in the scaled mode) */
     X3_PAGE_WORK = 2,    /* the full-size work page (work_buffer_base) */
     X3_PAGE_AUX = 3,     /* a spare page used at half size (aux_page) */
-    X3_PAGE_TEXTURE = 4, /* a spare page used at half size and as the glow's source (texture_base) */
-    X3_PAGE_AUX2 = 5,    /* a spare page used at half size (aux_page2) */
-    X3_PAGE_COUNT = 6
+    X3_PAGE_TEXTURE = 4,   /* a spare page used at half size and as the glow's source (texture_base) */
+    X3_PAGE_AUX2 = 5,      /* a spare page used at half size (aux_page2) */
+    X3_PAGE_ECHO_WORK = 6, /* 1x native-resolution scratch work page for the echo blur at >1x scale */
+    X3_PAGE_ECHO_TEX = 7,  /* 1x native-resolution scratch texture page for the echo blur at >1x scale */
+    X3_PAGE_COUNT = 8
 };
 
 /* The page of a base of picture memory, as the render state block names it, or -1. */
@@ -42,8 +44,14 @@ int x3_pageTarget(int page);
 int x3_pageTexture(int page);
 /* Copies a page whole into another. */
 void x3_pageCopy(int fromPage, int toPage);
+/* Box-downsamples a full-resolution page into a 1x native-resolution scratch page. */
+void x3_pageDownsample(int fromPage, int toPage);
 /* Whether a page has been the target of draws or a copy in the frame being built. */
 int x3_pageDrawnThisFrame(int page);
+/* Marks the work page as holding glow drawn in the frame being built (not water reflections). */
+void x3_pageMarkGlowDrawn(void);
+/* Whether glow has been drawn into the work page in the frame being built. */
+int x3_pageGlowDrawnThisFrame(void);
 /* Makes the frame the target again. */
 void x3_pageDone(void);
 /* The end of the screen effects of a frame: the frame is the target again and the picture is kept

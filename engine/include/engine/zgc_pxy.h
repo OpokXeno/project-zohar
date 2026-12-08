@@ -36,10 +36,11 @@
 
 namespace zgc {
 
-/* Bits of the flags of a material batch. */
+/* Bits of the flags of a material batch. kPxyMaterialClip marks materials whose triangles the
+ * vector programs clipped to the frustum rather than dropping beyond the original guard band. */
 const uint32_t kPxyMaterialUnlit = 0x1, kPxyMaterialTextured = 0x4, kPxyMaterialSecondTexture = 0x8,
                kPxyMaterialFaceVectors = 0x10, kPxyMaterialMipmaps = 0x40, kPxyMaterialMorph = 0x100,
-               kPxyMaterialNoFog = 0x400;
+               kPxyMaterialNoFog = 0x400, kPxyMaterialClip = 0x800;
 /* Bits of the vertex-format word of a material batch, as the programs of Episode III test them (lane
  * y of the material word at 0x3c4 of the vector unit's memory):
  *   0x1  the Map program adds the third word of the part state (4.0, pxyPacketUploadPartStyle) to the
