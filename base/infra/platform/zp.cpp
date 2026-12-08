@@ -766,6 +766,23 @@ int zp_preferred_languages(char *out, size_t size) {
     return copy_path(list, out, size);
 }
 
+void zp_attach_console(void) {
+#ifdef _WIN32
+    const auto has = [](DWORD which) {
+        const HANDLE handle = GetStdHandle(which);
+        return handle && handle != INVALID_HANDLE_VALUE && GetFileType(handle) != FILE_TYPE_UNKNOWN;
+    };
+    const bool out = has(STD_OUTPUT_HANDLE), err = has(STD_ERROR_HANDLE);
+    if ((out && err) || !AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+    FILE *opened = nullptr;
+    if (!out)
+        freopen_s(&opened, "CONOUT$", "w", stdout);
+    if (!err)
+        freopen_s(&opened, "CONOUT$", "w", stderr);
+#endif
+}
+
 ZpProcess *zp_spawn_self_start(const char *const *argv) {
     const char *base = SDL_GetBasePath();
     if (!base)

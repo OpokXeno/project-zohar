@@ -4,6 +4,8 @@ The program `zohar` has two roles. Started without options it opens the launcher
 
 Both roles read the same settings, from the same user folder, and both take options on the command line. [From a disc to a running game](getting-started.md) covers the first conversion and start, and [Building](building.md) the build.
 
+On Windows the program opens no console window. Started from a terminal it writes its messages there, but the terminal does not wait for it to end: `start /wait zohar.exe ...` does in the Command Prompt, and `zohar.exe ... | Out-Default` in PowerShell.
+
 [← Back to the index](../README.md)
 
 ## Options

@@ -99,6 +99,10 @@ enum {
 /* Starts the platform library. Portable mode is on when the file
  * "portable.txt" sits next to the executable: every folder is then
  * a subfolder of the executable's folder. */
+/* First in main. Windows gives a program without a console no output, also when it was started from a
+ * terminal: this connects the standard output and the error stream to that terminal. Output that was
+ * sent to a file or a pipe stays there. Nothing on other systems, or without a terminal. */
+void zp_attach_console(void);
 int zp_init(const char *app_name);
 void zp_shutdown(void);
 bool zp_is_portable(void);

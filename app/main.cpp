@@ -240,6 +240,7 @@ const char kHelp[] = "Usage: zohar [options]\n"
 } // namespace
 
 int main(int argc, char **argv) {
+    zp_attach_console();
     zlog_add_console_sink();
     AppArgs args;
     for (int i = 1; i < argc; i++) {

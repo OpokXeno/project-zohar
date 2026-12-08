@@ -24,6 +24,12 @@ endif()
 add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp float_trap.cpp problem_report.cpp launcher.cpp display.cpp audio_options.cpp input_options.cpp
     program_controls.cpp game_menu.cpp path_pick.cpp launcher_home.cpp launcher_settings.cpp launcher_mods.cpp launcher_list.cpp settings_rows.cpp save_files.cpp mods_rows.cpp ui_glow.cpp ui_plate.cpp mods.cpp speed_control.cpp texture_dump.cpp
     settings_autosave.cpp ui_strings.cpp autosave.cpp heap_trim.cpp)
+# A program with windows of its own: Windows opens no console beside it. It starts at main all the
+# same, and writes to the terminal it was started from (zp_attach_console).
+if(WIN32)
+    set_target_properties(zohar PROPERTIES WIN32_EXECUTABLE ON)
+    target_link_options(zohar PRIVATE "LINKER:/ENTRY:mainCRTStartup")
+endif()
 target_link_libraries(zohar PRIVATE zohar_utf8 zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party
