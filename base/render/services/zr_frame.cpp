@@ -1625,8 +1625,10 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_contact::release(gpu, contact_state);
     if (contact_after != SIZE_MAX && !contact_state)
         contact_state = zr_contact::create();
-    /* Whether the occlusion ran at the point, which the contact shadows then take into account. */
+    /* Whether the occlusion ran at the point, which the contact shadows and post-occlusion
+     * translucent scene draws then take into account. */
     bool occluded = false;
+    bool occluded_done = false;
     /* The light the scenery throws on the lit surfaces at the same point, before the occlusion, when the
      * outputs it reads are drawn and the frame has a main view. */
     const int bounce_kinds = (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
@@ -1638,8 +1640,10 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_bounce::release(gpu, bounce_state);
     if (bounce_after != SIZE_MAX && !bounce_state)
         bounce_state = zr_bounce::create();
-    if (picture_state && !picture_options.occlusion)
+    if (picture_state && !picture_options.occlusion) {
+        zr_gpu_set_occlusion(gpu, nullptr, nullptr, 0.0f, 0.0f, 0.0f);
         zr_picture::release_occlusion(gpu, picture_state);
+    }
     if (picture_state && !picture_options.glow)
         zr_picture::release_glow(gpu, picture_state);
     if (picture_state && !antialias_at_point)
@@ -1876,6 +1880,14 @@ void ZrContext::execute(ZrFrame *frame) {
             if (picture_options.dither && pass_color == target && desc.has_depth && desc.depth_write &&
                 (cmd.layer == ZR_LAYER_SCENE || cmd.layer == ZR_LAYER_EFFECTS))
                 desc.dither = 1;
+            /* Post-occlusion ambient occlusion for normal-blended translucent scene draws on the
+             * game target (terrain blend skirts, floor decals) so they match the darkened opaque
+             * floor seamlessly while leaving additive lights/glows untouched. */
+            if (occluded_done && pass_color == target && !aux_failed && !page_color && cmd.scene &&
+                cmd.layer == ZR_LAYER_SCENE && cmd.surface_outputs && !desc.depth_write && desc.blend_enable &&
+                desc.blend_a == ZR_SEL_CS && desc.blend_b == ZR_SEL_CD && desc.blend_d == ZR_SEL_CD &&
+                (desc.color_mask & ZR_COLOR_MASK_RGB))
+                desc.occlude = 1;
             if (!last_known || !same_bytes(last_desc, desc)) {
                 last_pipeline = zr_gpu_pipeline_get(gpu, &desc);
                 last_desc = desc;
@@ -1956,6 +1968,15 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.dither = picture_options.dither != 0;
                     in.picture_rate = picture_options.picture_rate;
                     occluded = zr_picture::occlusion(gpu, picture_state, in);
+                    if (occluded) {
+                        ZrGpuTexture *occ_factor = nullptr, *occ_distance = nullptr;
+                        float occ_k = 0.0f, occ_c = 0.0f, occ_d = 0.0f;
+                        if (zr_picture::occlusion_result(picture_state, &occ_factor, &occ_distance, &occ_k, &occ_c,
+                                                         &occ_d)) {
+                            zr_gpu_set_occlusion(gpu, occ_factor, occ_distance, occ_k, occ_c, occ_d);
+                            occluded_done = true;
+                        }
+                    }
                 }
                 if (command == contact_after) {
                     zr_contact::Inputs in;
@@ -2168,6 +2189,7 @@ void ZrContext::execute(ZrFrame *frame) {
     } else {
         zr_gpu_flush(gpu);
     }
+    zr_gpu_set_occlusion(gpu, nullptr, nullptr, 0.0f, 0.0f, 0.0f);
     /* The comparison reads the card's results back once the frame's work was submitted. */
     zr_vstage::execute_after(vstage, frame->vstage);
     for (ZrImage *image : to_destroy) {

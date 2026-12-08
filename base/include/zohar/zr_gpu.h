@@ -129,6 +129,10 @@ typedef struct ZrGpuPipelineDesc {
      * smooth gradient does not round into bands in the 8-bit target (video.dither). Not for the
      * debug views. */
     uint8_t dither;
+    /* 1: the fragment stage reads the frame's ambient occlusion (zr_gpu_set_occlusion) and
+     * multiplies the pixel's color before the blend by its factor at the pixel's depth, for
+     * translucent scene draws after the occlusion passes. Not for the debug views. */
+    uint8_t occlude;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -950,6 +954,10 @@ void zr_gpu_shadow_tiles(ZrGpuDevice *d, ZrGpuShadowMap *map, int layers);
 /* The map and its parameters that the lit draws read from now on, through every flush, until the
  * next call, or null for none. */
 void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShadowReceive *receive);
+/* The ambient occlusion factor and half-size distance textures (zr_picture::occlusion_result) and
+ * depth mapping (k, c, half-size cell step) that draws with ZrGpuPipelineDesc.occlude read from
+ * now on, until the next call, or null for none. */
+void zr_gpu_set_occlusion(ZrGpuDevice *d, ZrGpuTexture *factor, ZrGpuTexture *distance, float k, float c, float cell);
 
 ZOHAR_EXTERN_C_END
 

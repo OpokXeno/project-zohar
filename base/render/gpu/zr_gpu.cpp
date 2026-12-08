@@ -276,6 +276,7 @@ struct ZrGpuPipeline {
     bool uses_constant = false;
     bool reads_surface = false; /* the vertex stage reads a ZrGpuSurface per vertex */
     bool lit = false;           /* the fragment stage lights each pixel and reads the lighting records */
+    bool occlude = false;       /* the fragment stage samples post-occlusion ambient occlusion */
     bool second = false; /* the vertex stage reads a second-layer vertex per vertex (ZrGpuPipelineDesc.second) */
     bool discards = true; /* the fragment stage may discard pixels (DISCARDS of draw.wgsl) */
     /* The same pipeline without discards, for the draws whose pixels all pass (made on first use). */
@@ -340,6 +341,18 @@ struct ZrGpuDevice {
     uint64_t lighting_capacity = 0;
     WGPUBindGroup lighting_group = nullptr;
     int lighting_support = 0;
+    /* Post-occlusion ambient occlusion for translucent draws (zr_gpu_set_occlusion): the occluded
+     * variants of the draw and lit programs, their bind-group and pipeline layouts, the parameter
+     * uniform buffer (k, c, cell, 0), the cached bind group and the bound textures/parameters. */
+    WGPUShaderModule draw_occlude_shader = nullptr, lit_occlude_shader = nullptr;
+    WGPUBindGroupLayout occlusion_layout = nullptr;
+    WGPUPipelineLayout draw_occlude_layout = nullptr, lit_occlude_layout = nullptr;
+    WGPUBuffer occlusion_uniform = nullptr;
+    WGPUBindGroup occlusion_group = nullptr;
+    ZrGpuTexture *occlusion_factor = nullptr, *occlusion_distance = nullptr;
+    ZrGpuTexture *occlusion_group_factor = nullptr, *occlusion_group_distance = nullptr;
+    float occlusion_params[4] = {};
+    bool occluded_recorded = false;
     /* Shadow maps: whether the device can draw them (0 not tried, 1 yes, -1 no), the program and the
      * pipelines of the depth passes (without and with the alpha test), their group of the caster
      * data and its buffers (records, items, joint matrices, cascades) with the data of this encode,
@@ -829,6 +842,7 @@ uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
     /* A second layer names the device's rule of whole levels it was made for: 1 + the rule. */
     key = key * 3 + (desc.view == ZR_GPU_VIEW_NONE ? desc.second % 3 : 0);
     key = key * 2 + (desc.dither && desc.view == ZR_GPU_VIEW_NONE ? 1 : 0);
+    key = key * 2 + (desc.occlude && desc.view == ZR_GPU_VIEW_NONE && !written ? 1 : 0);
     return key;
 }
 
@@ -934,6 +948,92 @@ WGPUShaderModule lit_shader(ZrGpuDevice *d) {
     if (!d->lit_shader)
         d->lit_shader = make_shader(d, lighting_source(d).c_str(), "draw lit");
     return d->lit_shader;
+}
+
+/* The bind-group layout and pipeline layouts for translucent draws that sample post-occlusion
+ * ambient occlusion (ZrGpuPipelineDesc.occlude). */
+void make_occlusion_layouts(ZrGpuDevice *d, bool need_lit) {
+    if (!d->occlusion_layout) {
+        WGPUBindGroupLayoutEntry entries[3] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+                                               WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+        for (uint32_t k = 0; k < 3; k++) {
+            entries[k].binding = k;
+            entries[k].visibility = WGPUShaderStage_Fragment;
+        }
+        entries[0].buffer.type = WGPUBufferBindingType_Uniform;
+        entries[0].buffer.minBindingSize = 16;
+        entries[1].texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
+        entries[1].texture.viewDimension = WGPUTextureViewDimension_2D;
+        entries[2].texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
+        entries[2].texture.viewDimension = WGPUTextureViewDimension_2D;
+        WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+        layout_desc.entryCount = 3;
+        layout_desc.entries = entries;
+        d->occlusion_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
+        d->occlusion_uniform = make_buffer(d, 16, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+        WGPUBindGroupLayout draw_groups[3] = {d->uniform_layout, d->texture_layout, d->occlusion_layout};
+        WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+        pl.bindGroupLayoutCount = 3;
+        pl.bindGroupLayouts = draw_groups;
+        if (d->immediates) {
+            pl.bindGroupLayoutCount = 2;
+            pl.bindGroupLayouts = draw_groups + 1;
+            pl.immediateSize = sizeof(DrawUniform);
+        }
+        d->draw_occlude_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
+    }
+    if (need_lit && !d->lit_occlude_layout) {
+        WGPUBindGroupLayout lit_groups[4] = {d->uniform_layout, d->texture_layout, d->lighting_layout,
+                                             d->occlusion_layout};
+        WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+        pl.bindGroupLayoutCount = 4;
+        pl.bindGroupLayouts = lit_groups;
+        if (d->immediates) {
+            pl.bindGroupLayoutCount = 3;
+            pl.bindGroupLayouts = lit_groups + 1;
+            pl.immediateSize = sizeof(DrawUniform);
+        }
+        d->lit_occlude_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
+    }
+}
+
+/* The occluded fragment entry point appended to draw.wgsl or lighting.wgsl, with its bind group
+ * placed after the shader's existing groups. */
+std::string occlusion_tail(int group, bool lit) {
+    const std::string g = std::to_string(group);
+    std::string tail = "\n@group(" + g + ") @binding(0) var<uniform> occ_params: vec4f;\n"
+                       "@group(" + g + ") @binding(1) var occ_factor: texture_2d<f32>;\n"
+                       "@group(" + g + ") @binding(2) var occ_distance: texture_2d<f32>;\n\n";
+    if (lit) {
+        tail += "@fragment\n"
+                "fn fs_lit_occlude(in: VertexOutputs) -> @location(0) vec4f {\n"
+                "    let occ = occlusion_sample(occ_factor, occ_distance, occ_params, in.position.xy, in.position.z);\n"
+                "    return lit_color_with(in, occ);\n"
+                "}\n";
+    } else {
+        tail += "@fragment\n"
+                "fn fs_main_occlude(in: VertexOut) -> @location(0) vec4f {\n"
+                "    let occ = occlusion_sample(occ_factor, occ_distance, occ_params, in.position.xy, in.position.z);\n"
+                "    return shaded_color(in, occ, occ);\n"
+                "}\n";
+    }
+    return tail;
+}
+
+WGPUShaderModule draw_occlude_shader(ZrGpuDevice *d) {
+    if (!d->draw_occlude_shader) {
+        const std::string source = draw_source(d) + occlusion_tail(d->immediates ? 1 : 2, false);
+        d->draw_occlude_shader = make_shader(d, source.c_str(), "draw occlude");
+    }
+    return d->draw_occlude_shader;
+}
+
+WGPUShaderModule lit_occlude_shader(ZrGpuDevice *d) {
+    if (!d->lit_occlude_shader) {
+        const std::string source = lighting_source(d) + occlusion_tail(d->immediates ? 2 : 3, true);
+        d->lit_occlude_shader = make_shader(d, source.c_str(), "draw lit occlude");
+    }
+    return d->lit_occlude_shader;
 }
 
 /* The fragment stage of a debug view: the draw program's own computation of the pixel (texture
@@ -1186,8 +1286,11 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
     const bool motion = written && desc.output_source == ZR_GPU_OUTPUT_VERTEX;
     /* A draw lit per pixel reads its vertices' ZrGpuSurface whatever it writes. */
     const bool lit = desc.lighting && desc.view == ZR_GPU_VIEW_NONE;
+    const bool occlude = desc.occlude && desc.view == ZR_GPU_VIEW_NONE && !written;
     if (lit)
         make_lighting_layouts(d);
+    if (occlude)
+        make_occlusion_layouts(d, lit);
     WGPUColorTargetState targets[1 + ZR_GPU_OUTPUT_KINDS];
     targets[0] = target;
     uint32_t target_count = 1;
@@ -1208,6 +1311,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
     WGPUShaderModule fragment_module = module;
     p->reads_surface = motion || lit;
     p->lit = lit;
+    p->occlude = occlude;
     p->second = desc.second && desc.view == ZR_GPU_VIEW_NONE;
     if (written) {
         fragment_module = output_shader(d, outputs, lit);
@@ -1217,9 +1321,12 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
         if (motion || lit)
             vertex_entry = "vs_outputs";
     } else if (lit) {
-        fragment_module = module = lit_shader(d);
-        fragment_entry = "fs_lit";
+        fragment_module = module = occlude ? lit_occlude_shader(d) : lit_shader(d);
+        fragment_entry = occlude ? "fs_lit_occlude" : "fs_lit";
         vertex_entry = "vs_outputs";
+    } else if (occlude) {
+        fragment_module = module = draw_occlude_shader(d);
+        fragment_entry = "fs_main_occlude";
     }
     if (p->second)
         vertex_entry = p->reads_surface ? "vs_outputs_second" : "vs_second";
@@ -1287,7 +1394,8 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
     }
 
     WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-    pd.layout = lit ? d->lit_layout : d->draw_layout;
+    pd.layout = lit ? (occlude ? d->lit_occlude_layout : d->lit_layout)
+                    : (occlude ? d->draw_occlude_layout : d->draw_layout);
     pd.vertex.module = module;
     pd.vertex.entryPoint = sv(vertex_entry);
     WGPUVertexBufferLayout buffers[3] = {vertex_layouts[0], vertex_layouts[1], second_layout};
@@ -1915,6 +2023,36 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         }
     }
 
+    /* Post-occlusion ambient occlusion bind group and parameters for translucent draws. */
+    if (d->occlusion_layout && d->occluded_recorded) {
+        ZrGpuTexture *occ_f = d->occlusion_factor && d->occlusion_distance ? d->occlusion_factor : d->white;
+        ZrGpuTexture *occ_d = d->occlusion_factor && d->occlusion_distance ? d->occlusion_distance : d->white;
+        if (!d->occlusion_group || d->occlusion_group_factor != occ_f || d->occlusion_group_distance != occ_d) {
+            if (d->occlusion_group)
+                wgpuBindGroupRelease(d->occlusion_group);
+            WGPUBindGroupEntry entries[3] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+                                             WGPU_BIND_GROUP_ENTRY_INIT};
+            entries[0].binding = 0;
+            entries[0].buffer = d->occlusion_uniform;
+            entries[0].size = sizeof(d->occlusion_params);
+            entries[1].binding = 1;
+            entries[1].textureView = occ_f->view;
+            entries[2].binding = 2;
+            entries[2].textureView = occ_d->view;
+            WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+            group_desc.layout = d->occlusion_layout;
+            group_desc.entryCount = 3;
+            group_desc.entries = entries;
+            d->occlusion_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+            d->occlusion_group_factor = occ_f;
+            d->occlusion_group_distance = occ_d;
+        }
+        const float zero[4] = {};
+        const float *params = d->occlusion_factor && d->occlusion_distance ? d->occlusion_params : zero;
+        write_buffer(d->queue, d->occlusion_uniform, 0, params, sizeof(d->occlusion_params));
+        stats.uniform_bytes += sizeof(d->occlusion_params);
+    }
+
     WGPURenderPassEncoder pass = nullptr;
     int pass_width = 0, pass_height = 0;
     /* What the pass has bound. A new pass starts with nothing known. */
@@ -1931,6 +2069,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     bool stencil_known = false, constant_known = false, uniform_known = false, scissor_known = false;
     bool lighting_bound = false;
     bool bound_lit = false; /* the bound pipeline lights each pixel (its layout is the lit one) */
+    bool bound_occlude = false;
+    int occlusion_bound_slot = -1;
     /* The map whose touched tiles were cleared last, for its layers up to shadow_cleared_layer. */
     const ZrGpuShadowMap *shadow_cleared = nullptr;
     int shadow_cleared_layer = -1;
@@ -1985,6 +2125,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             bound_texture = nullptr;
             stencil_known = constant_known = uniform_known = scissor_known = false;
             lighting_bound = false;
+            occlusion_bound_slot = -1;
             if (d->vertex_stream.buffer)
                 wgpuRenderPassEncoderSetVertexBuffer(pass, 0, d->vertex_stream.buffer, 0, WGPU_WHOLE_SIZE);
             if (d->index_stream.buffer)
@@ -2036,13 +2177,19 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         case CmdType::Draw: {
             if (cmd.pipeline->pipeline != bound_pipeline) {
                 wgpuRenderPassEncoderSetPipeline(pass, cmd.pipeline->pipeline);
-                /* Immediate data does not outlive a change of the pipeline layout (the draw layout
-                 * and the layout of the draws lit per pixel): the next draw sets its parameters
-                 * again, even when they are those of the draw before. */
-                if (d->immediates && bound_pipeline && cmd.pipeline->lit != bound_lit)
-                    uniform_known = false;
+                /* Immediate data and higher bind groups do not outlive a change of pipeline layout
+                 * (between draw, lit, draw_occlude and lit_occlude layouts). */
+                const bool layout_changed =
+                    bound_pipeline && (cmd.pipeline->lit != bound_lit || cmd.pipeline->occlude != bound_occlude);
+                if (layout_changed) {
+                    if (d->immediates)
+                        uniform_known = false;
+                    lighting_bound = false;
+                    occlusion_bound_slot = -1;
+                }
                 bound_pipeline = cmd.pipeline->pipeline;
                 bound_lit = cmd.pipeline->lit;
+                bound_occlude = cmd.pipeline->occlude;
                 stats.pipeline_sets++;
             }
             /* A pipeline whose mask test is off and that keeps or inverts the bit does not read
@@ -2087,6 +2234,17 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 if (!lighting_bound) {
                     wgpuRenderPassEncoderSetBindGroup(pass, d->immediates ? 1 : 2, d->lighting_group, 0, nullptr);
                     lighting_bound = true;
+                    stats.bind_group_sets++;
+                }
+            }
+            if (cmd.pipeline->occlude) {
+                if (!d->occlusion_group)
+                    break;
+                const int occ_slot = (d->immediates ? 1 : 2) + (cmd.pipeline->lit ? 1 : 0);
+                if (occlusion_bound_slot != occ_slot) {
+                    wgpuRenderPassEncoderSetBindGroup(pass, static_cast<uint32_t>(occ_slot), d->occlusion_group, 0,
+                                                     nullptr);
+                    occlusion_bound_slot = occ_slot;
                     stats.bind_group_sets++;
                 }
             }
@@ -2189,6 +2347,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             bound_second[0] = bound_second[1] = nullptr;
             stencil_known = constant_known = uniform_known = scissor_known = false;
             lighting_bound = false;
+            occlusion_bound_slot = -1;
             if (d->shadow_group)
                 wgpuRenderPassEncoderSetBindGroup(pass, 0, d->shadow_group, 0, nullptr);
             wgpuRenderPassEncoderSetBindGroup(pass, 2, cmd.shadow_map->touched_groups[static_cast<size_t>(cmd.slot)], 0,
@@ -2336,6 +2495,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     d->uniforms.clear();
     d->uniform_index.clear();
     d->lighting.clear();
+    d->occluded_recorded = false;
     for (std::vector<uint8_t> &data : d->shadow_data)
         data.clear();
 }
@@ -2943,6 +3103,23 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuPipelineLayoutRelease(d->lit_layout);
         if (d->lighting_layout)
             wgpuBindGroupLayoutRelease(d->lighting_layout);
+        if (d->occlusion_group)
+            wgpuBindGroupRelease(d->occlusion_group);
+        d->occlusion_group = nullptr;
+        d->occlusion_group_factor = d->occlusion_group_distance = nullptr;
+        d->occlusion_factor = d->occlusion_distance = nullptr;
+        if (d->occlusion_uniform)
+            wgpuBufferRelease(d->occlusion_uniform);
+        if (d->draw_occlude_layout)
+            wgpuPipelineLayoutRelease(d->draw_occlude_layout);
+        if (d->lit_occlude_layout)
+            wgpuPipelineLayoutRelease(d->lit_occlude_layout);
+        if (d->occlusion_layout)
+            wgpuBindGroupLayoutRelease(d->occlusion_layout);
+        if (d->draw_occlude_shader)
+            wgpuShaderModuleRelease(d->draw_occlude_shader);
+        if (d->lit_occlude_shader)
+            wgpuShaderModuleRelease(d->lit_occlude_shader);
         zr_gpu_shadow_map_destroy(d, d->shadow_blank);
         if (d->shadow_receive_buffer)
             wgpuBufferRelease(d->shadow_receive_buffer);
@@ -3208,6 +3385,19 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
     if (!d->commands.empty()) {
         end_open_pass(d);
         flush_work(d);
+    }
+    if (d->occlusion_factor == t || d->occlusion_distance == t) {
+        d->occlusion_factor = nullptr;
+        d->occlusion_distance = nullptr;
+        std::memset(d->occlusion_params, 0, sizeof(d->occlusion_params));
+    }
+    if (d->occlusion_group_factor == t || d->occlusion_group_distance == t) {
+        if (d->occlusion_group) {
+            wgpuBindGroupRelease(d->occlusion_group);
+            d->occlusion_group = nullptr;
+        }
+        d->occlusion_group_factor = nullptr;
+        d->occlusion_group_distance = nullptr;
     }
     for (WGPUBindGroup group : t->bind_groups) {
         if (group)
@@ -3941,6 +4131,8 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     Cmd cmd;
     cmd.type = CmdType::Draw;
     cmd.pipeline = p;
+    if (p->occlude)
+        d->occluded_recorded = true;
     cmd.texture = texture;
     cmd.sampler = sampler;
     cmd.first = first;
@@ -5519,4 +5711,26 @@ void zr_gpu_shadow_tiles(ZrGpuDevice *d, ZrGpuShadowMap *map, int layers) {
 void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShadowReceive *receive) {
     d->shadow_map = receive ? map : nullptr;
     d->shadow_receive = receive && map ? *receive : ZrGpuShadowReceive{};
+}
+
+void zr_gpu_set_occlusion(ZrGpuDevice *d, ZrGpuTexture *factor, ZrGpuTexture *distance, float k, float c, float cell) {
+    if (!d)
+        return;
+    /* If occluded draws are already recorded with the previous binding, flush them before changing it. */
+    if (!d->commands.empty() && d->occluded_recorded) {
+        end_open_pass(d);
+        flush_work(d);
+    }
+    if (!factor || !distance || !(cell > 0.0f)) {
+        d->occlusion_factor = nullptr;
+        d->occlusion_distance = nullptr;
+        std::memset(d->occlusion_params, 0, sizeof(d->occlusion_params));
+        return;
+    }
+    d->occlusion_factor = factor;
+    d->occlusion_distance = distance;
+    d->occlusion_params[0] = k;
+    d->occlusion_params[1] = c;
+    d->occlusion_params[2] = cell;
+    d->occlusion_params[3] = 0.0f;
 }

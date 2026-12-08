@@ -113,6 +113,8 @@ struct State {
     ZrGpuTexture *levels[3] = {}, *raw = nullptr, *history[2] = {}, *factor = nullptr;
     int history_now = 0;
     bool history_valid = false;
+    /* Depth mapping (k, c) and half-size cell step d of the last occlusion run. */
+    float occ_k = 0.0f, occ_c = 0.0f, occ_d = 0.0f;
     /* The main view of the frame before: its camera, to drop the history at a cut, and its centre
      * and pixel size in the target, to find the history of a point. */
     ZrViewCamera camera_before = {};
@@ -166,13 +168,33 @@ void release_occlusion(ZrGpuDevice *gpu, State *s) {
     free_texture(gpu, s->history[1]);
     free_texture(gpu, s->factor);
     s->history_valid = false;
+    s->occ_k = s->occ_c = s->occ_d = 0.0f;
 }
 
-bool occlusion_result(State *s, ZrGpuTexture **factor, ZrGpuTexture **distance) {
-    if (!s || !s->history_valid || !s->factor || !s->history[s->history_now])
+bool occlusion_result(State *s, ZrGpuTexture **factor, ZrGpuTexture **distance, float *k, float *c, float *d) {
+    if (!s || !s->history_valid || !s->factor || !s->history[s->history_now]) {
+        if (factor)
+            *factor = nullptr;
+        if (distance)
+            *distance = nullptr;
+        if (k)
+            *k = 0.0f;
+        if (c)
+            *c = 0.0f;
+        if (d)
+            *d = 0.0f;
         return false;
-    *factor = s->factor;
-    *distance = s->history[s->history_now];
+    }
+    if (factor)
+        *factor = s->factor;
+    if (distance)
+        *distance = s->history[s->history_now];
+    if (k)
+        *k = s->occ_k;
+    if (c)
+        *c = s->occ_c;
+    if (d)
+        *d = s->occ_d;
     return true;
 }
 
@@ -444,6 +466,9 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     a[3] = cell;
     ZrGpuTexture *apply_inputs[4] = {factor, now, in.depth, in.base};
     zr_gpu_image_pass(gpu, s->occ_apply, in.target, apply_inputs, a, sizeof(a));
+    s->occ_k = mapping.k;
+    s->occ_c = mapping.c;
+    s->occ_d = cell;
     return true;
 }
 

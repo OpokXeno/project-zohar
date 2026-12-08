@@ -363,11 +363,12 @@ fn lit_vertex(in: VertexOutputs) -> VertexOut {
     return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2, in.q);
 }
 
-// The finished color of a pixel with a lighting record: draw_color of lit_vertex, its color multiplied
-// before the blend's factors by the shadow (LIGHT_SHADOW) looked up at the surface's own normal, or where the vertices have none at
-// the plane of the triangle, which faces the camera: 1 - c d, with c the shadow's cover and d the
+// The finished color of a pixel with a lighting record, multiplied before the blend's factors by
+// occ (post-occlusion AO for translucent draws, or vec3f(1.0) otherwise) and by the shadow
+// (LIGHT_SHADOW) looked up at the surface's own normal, or where the vertices have none at the
+// plane of the triangle, which faces the camera: 1 - c d, with c the shadow's cover and d the
 // darkness, or with the key light's share s at that normal 1 - c d s (LIGHT_SHADOW_SHARE).
-fn lit_color(in: VertexOutputs) -> vec4f {
+fn lit_color_with(in: VertexOutputs, occ: vec3f) -> vec4f {
     // The plane of the triangle, outside the branches, where the derivatives are defined.
     let plane = cross(dpdy(in.world), dpdx(in.world));
     let record = lighting[draw.light.x];
@@ -377,7 +378,7 @@ fn lit_color(in: VertexOutputs) -> vec4f {
         second_shadow = (lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW) != 0u;
     }
     if ((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) {
-        return draw_color(lit_vertex(in));
+        return shaded_color(lit_vertex(in), occ, occ);
     }
     var n = lit_normal(in);
     let square = dot(plane, plane);
@@ -405,7 +406,11 @@ fn lit_color(in: VertexOutputs) -> vec4f {
         }
         shade2 = vec3f(1.0) - cover * share;
     }
-    return shaded_color(lit_vertex(in), shade, shade2);
+    return shaded_color(lit_vertex(in), shade * occ, shade2 * occ);
+}
+
+fn lit_color(in: VertexOutputs) -> vec4f {
+    return lit_color_with(in, vec3f(1.0));
 }
 
 // The color before light of a pixel lit here (the base color output): c times M. A record of the

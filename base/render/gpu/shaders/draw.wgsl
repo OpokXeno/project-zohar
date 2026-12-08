@@ -534,6 +534,68 @@ fn with_second(first: vec4f, in: VertexOut, texel: vec4f, shade: vec3f) -> vec4f
     return vec4f(added, alpha) / 255.0;
 }
 
+// The view distance of a stored depth (0 to 1 as D / 2^24): k / (D - c), 0 for none, matching
+// view_distance of picture.wgsl.
+fn occ_view_distance(stored: f32, k: f32, c: f32) -> f32 {
+    let d = stored * 16777216.0 - c;
+    if (abs(d) < 1e-3) {
+        return 0.0;
+    }
+    let z = k / d;
+    return select(0.0, z, z > 0.0);
+}
+
+// The ambient occlusion factor at a translucent fragment's screen position and stored depth,
+// matching occlusion_apply of picture.wgsl (2x2 depth-weighted bilateral lookup into the half-size
+// AO factor and distance textures) with a smooth fade toward 1.0 when the fragment floats far in
+// front of the opaque background.
+fn occlusion_sample(occ_factor: texture_2d<f32>, occ_distance: texture_2d<f32>, occ_params: vec4f,
+                    position: vec2f, stored_depth: f32) -> vec3f {
+    if (occ_params.z <= 0.0) {
+        return vec3f(1.0);
+    }
+    let z = occ_view_distance(stored_depth, occ_params.x, occ_params.y);
+    if (z <= 0.0) {
+        return vec3f(1.0);
+    }
+    let size = vec2i(textureDimensions(occ_factor)) - vec2i(1);
+    let h = position / occ_params.z - 0.5;
+    let base = vec2i(floor(h));
+    let t = h - floor(h);
+    let sigma = max(0.02 * z, 0.02);
+    var sum = vec3f(0.0);
+    var weights = 0.0;
+    var nearest = vec3f(1.0);
+    var nearest_gap = 1e30;
+    var any_valid = false;
+    for (var i = 0; i < 4; i = i + 1) {
+        let o = vec2i(i & 1, i >> 1);
+        let c = clamp(base + o, vec2i(0), size);
+        let d = textureLoad(occ_distance, c, 0).g;
+        if (d <= 0.0) {
+            continue;
+        }
+        any_valid = true;
+        let f = textureLoad(occ_factor, c, 0).rgb;
+        let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
+        let gap = abs(d - z);
+        let w = (bilinear + 1e-3) * exp(-gap / sigma);
+        sum = sum + f * w;
+        weights = weights + w;
+        if (gap < nearest_gap) {
+            nearest_gap = gap;
+            nearest = f;
+        }
+    }
+    if (!any_valid) {
+        return vec3f(1.0);
+    }
+    let occ = select(nearest, sum / weights, weights > 1e-4);
+    let fade_end = max(0.25 * z, 1.5);
+    let fade = smoothstep(fade_end * 0.5, fade_end, nearest_gap);
+    return mix(occ, vec3f(1.0), fade);
+}
+
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4f {
     return draw_color(in);
