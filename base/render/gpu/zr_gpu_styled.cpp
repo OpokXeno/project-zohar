@@ -309,7 +309,7 @@ struct ZrGpuStyled {
     void make_textures(const ZrGpuStyledList &list, std::vector<std::pair<uint32_t, uint32_t>> &parts);
     void ensure_targets(int w, int h);
     Target &post_target(int i);
-    void ensure_uniforms();
+    void ensure_uniforms(uint32_t draws);
     WGPUBindGroup texture_group(WGPUTextureView view);
 
     void begin_pass(WGPUTextureView view, Kind kind, bool clear, int stencil_mode, WGPUTextureView resolve = nullptr);
@@ -493,9 +493,12 @@ Target &ZrGpuStyled::post_target(int i) {
     return post[i];
 }
 
-void ZrGpuStyled::ensure_uniforms() {
-    /* One buffer for a list's parameters. When a list ran out of room, the next gets twice as much. */
-    const uint32_t wanted = std::max<uint32_t>(uniform_overflow ? uniform_capacity * 2 : uniform_capacity, 1024);
+void ZrGpuStyled::ensure_uniforms(uint32_t draws) {
+    /* One buffer for a list's parameters, with room for every draw of the list: a draw without its own would be
+     * shown with those of another. When a list ran out of room all the same, the next gets twice as much. */
+    uint32_t wanted = std::max<uint32_t>(uniform_overflow ? uniform_capacity * 2 : uniform_capacity, 1024);
+    while (wanted < draws)
+        wanted *= 2;
     uniform_overflow = false;
     if (wanted == uniform_capacity)
         return;
@@ -1090,7 +1093,12 @@ void zr_gpu_styled_trim(ZrGpuStyled *s) {
 
 /* The list's triangles for the commands that follow. */
 static void begin_list(ZrGpuStyled *s, WGPUCommandEncoder encoder, const ZrGpuStyledList *list) {
-    s->ensure_uniforms();
+    uint32_t draws = 1 + list->filter_count * 20; /* the base layer, and more than the largest blur takes */
+    for (uint32_t i = 0; i < list->op_count; i++) {
+        const int kind = list->ops[i].kind;
+        draws += kind == ZR_STYLED_CLIP_SET || kind == ZR_STYLED_CLIP_SET_INVERSE ? 2 : 1;
+    }
+    s->ensure_uniforms(draws);
     s->uniform_data.clear();
     s->encoder = encoder;
 
