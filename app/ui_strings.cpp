@@ -186,6 +186,9 @@ void ui_register_options(ZcfgRegistry *r, UiOptions *o) {
     o->font = zcfg_register_string(r, "ui.font", "", &now);
     now.description_key = "settings.ui.font_size";
     o->font_size = zcfg_register_int(r, "ui.font_size", 0, 0, 12, &now);
+    static const char *const kLauncherWindows[] = {"windowed", "fullscreen"};
+    now.description_key = "settings.ui.launcher_window";
+    o->launcher_window = zcfg_register_enum(r, "ui.launcher_window", UI_LAUNCHER_WINDOWED, kLauncherWindows, 2, &now);
 }
 
 std::vector<UiLanguage> ui_languages() {

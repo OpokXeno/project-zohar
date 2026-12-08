@@ -403,6 +403,12 @@ void zp_window_raise(ZpWindow *w) {
     SDL_RaiseWindow(w->window);
 }
 
+bool zp_in_gamescope(void) {
+    const char *desktop = SDL_getenv("XDG_CURRENT_DESKTOP");
+    const char *display = SDL_getenv("GAMESCOPE_WAYLAND_DISPLAY");
+    return (desktop && !SDL_strcasecmp(desktop, "gamescope")) || (display && *display);
+}
+
 bool zp_window_shown(ZpWindow *w) {
     return (SDL_GetWindowFlags(w->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED)) == 0;
 }
@@ -537,6 +543,7 @@ int zp_poll_event(ZpEvent *out) {
             out->type = ZP_EVENT_KEY_DOWN;
             out->a = static_cast<int>(e.key.scancode);
             out->b = e.key.repeat ? 1 : 0;
+            out->c = (e.key.mod & SDL_KMOD_ALT) ? 1 : 0;
             return 1;
         case SDL_EVENT_KEY_UP:
             out->type = ZP_EVENT_KEY_UP;

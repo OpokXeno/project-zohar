@@ -60,7 +60,7 @@ enum {
     ZP_EVENT_FOCUS_LOST,
     ZP_EVENT_RESIZED,         /* a = drawable width, b = drawable height */
     ZP_EVENT_DISPLAY_CHANGED, /* the window moved to another display or displays changed */
-    ZP_EVENT_KEY_DOWN,        /* a = scancode, b = repeat flag */
+    ZP_EVENT_KEY_DOWN,        /* a = scancode, b = repeat flag, c = 1 while an Alt key is held */
     ZP_EVENT_KEY_UP,          /* a = scancode */
     ZP_EVENT_TEXT,            /* text holds UTF-8 */
     ZP_EVENT_MOUSE_MOVE,      /* x, y in drawable pixels, dx, dy the motion since the last one */
@@ -125,6 +125,9 @@ void zp_window_set_title(ZpWindow *w, const char *title);
 void zp_window_show(ZpWindow *w);
 /* Brings the window in front of the others, also from the task bar, as far as the system lets a program. */
 void zp_window_raise(ZpWindow *w);
+/* Whether the program runs inside gamescope, as in the Steam Deck's Game Mode, where there is no desktop and each
+ * window has the whole display. */
+bool zp_in_gamescope(void);
 /* False while nothing of the window can be seen: it is minimised, hidden or wholly covered. A
  * program has no picture to draw then. */
 bool zp_window_shown(ZpWindow *w);

@@ -15,6 +15,7 @@
 #include "launcher_mods.h"
 #include "mods.h"
 #include "path_pick.h"
+#include "program_controls.h"
 #include "mods_rows.h"
 #include "perf_stats.h"
 #include "settings_rows.h"
@@ -239,6 +240,9 @@ struct Launcher {
     LauncherHome *home = nullptr;
     SetupScreen setup;
     PathPick path_pick;
+    ProgramControls *controls = nullptr; /* only Window mode does something here */
+    bool capturing = false;              /* the event being handled is one of a binding's capture */
+    bool always_fullscreen = false;      /* there is no desktop to have a window on */
 };
 
 /* The game's data folder, where its packs are. */
@@ -2032,6 +2036,31 @@ void redraw_held(void *user) {
     zr_context_finish(l->render);
 }
 
+/* The program control Window mode, and Alt+Enter: the launcher's full screen on or off. A press that is being
+ * captured for a binding is not one. */
+bool switch_fullscreen(void *user, bool down) {
+    Launcher *l = static_cast<Launcher *>(user);
+    if (!down || l->automatic || l->always_fullscreen || l->capturing)
+        return false;
+    ZcfgOption *option = l->settings.ui.launcher_window;
+    zcfg_set_int(option, zcfg_get_int(option) == UI_LAUNCHER_FULLSCREEN ? UI_LAUNCHER_WINDOWED : UI_LAUNCHER_FULLSCREEN);
+    if (l->home)
+        home_reload_settings(l->home);
+    return true;
+}
+
+bool alt_enter(const ZpEvent &event) {
+    ZiBinding enter = {}, keypad = {};
+    return event.type == ZP_EVENT_KEY_DOWN && event.c && zi_source_parse("key:Return", &enter) == Z_OK &&
+           zi_source_parse("key:KeypadEnter", &keypad) == Z_OK && (event.a == enter.code || event.a == keypad.code);
+}
+
+int wanted_window_mode(const Launcher *l) {
+    const bool full = l->always_fullscreen ||
+                      (!l->automatic && zcfg_get_int(l->settings.ui.launcher_window) == UI_LAUNCHER_FULLSCREEN);
+    return full ? ZP_BORDERLESS : ZP_WINDOWED;
+}
+
 /* The index of a category of the settings screen by its id, the first one for another word. */
 int category_index(const std::string &id) {
     for (int i = 0; settings_rows_category(i); i++)
@@ -2133,6 +2162,12 @@ int app_run_launcher(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
 
+    /* The settings come before the window, which opens the way they say. */
+    zi_init();
+    ui_strings_register();
+    settings_open(l.settings, l.log);
+    l.controls = program_controls_create(l.settings.input.program);
+    program_controls_on(l.controls, "window_mode", switch_fullscreen, &l);
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";
     desc.width = 900;
@@ -2141,7 +2176,8 @@ int app_run_launcher(const AppArgs &args) {
     std::string size;
     if (open_word(args.launcher_open, "window", &size))
         std::sscanf(size.c_str(), "%dx%d", &desc.width, &desc.height);
-    desc.mode = ZP_WINDOWED;
+    l.always_fullscreen = !args.hidden && zp_in_gamescope();
+    desc.mode = wanted_window_mode(&l);
     desc.display = -1;
     desc.hidden = args.hidden;
     l.window = zp_window_create(&desc);
@@ -2159,7 +2195,6 @@ int app_run_launcher(const AppArgs &args) {
     render_desc.menus_only = true;
     l.render = zr_context_create(&render_desc);
     if (!l.render) {
-        ui_strings_register();
         const std::string english = ui_gpu_failure_text(true);
         zlog_write(l.log, ZLOG_ERROR, "%s", english.c_str());
         if (!args.hidden) {
@@ -2168,9 +2203,6 @@ int app_run_launcher(const AppArgs &args) {
         }
         return Z_EXIT_ERROR;
     }
-    zi_init();
-    ui_strings_register();
-    settings_open(l.settings, l.log);
     setup_start(&l);
     apply_open_words(&l);
     /* The interface language, followed from now on. */
@@ -2243,10 +2275,17 @@ int app_run_launcher(const AppArgs &args) {
                 l.quit = true;
             /* The input module follows the devices for the settings screen. It comes first: the press that
              * starts a capture of a new binding is not the one captured, and those of a capture are its alone. */
-            const bool capturing = l.home && home_capturing(l.home);
+            l.capturing = l.home && home_capturing(l.home);
             zi_handle_event(&event);
-            if (l.home && !capturing)
+            bool used = program_controls_event(l.controls, &event, false);
+            if (!l.capturing && alt_enter(event))
+                used = event.b || switch_fullscreen(&l, true);
+            if (l.home && !l.capturing && !used)
                 home_event(l.home, &event);
+        }
+        if (zp_window_get_mode(l.window) != wanted_window_mode(&l)) {
+            zp_window_set_mode(l.window, wanted_window_mode(&l), -1, 0, 0, 0);
+            settle = std::max(settle, kSettleFrames);
         }
         setup_poll(&l);
         watch_memory(&l);

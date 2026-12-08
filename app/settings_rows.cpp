@@ -30,6 +30,7 @@ const char *const kCategoryTitles[CATEGORY_COUNT] = {
 /* The layout of a category: the keys of its options, and with '#' first the text key of a section's head. */
 const char *const kDisplay[] = {"#settings.section.window",
                                 "video.window_mode",
+                                "ui.launcher_window",
                                 "video.display",
                                 "video.exclusive_resolution",
                                 "video.pause_unfocused",

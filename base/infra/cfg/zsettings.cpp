@@ -19,6 +19,7 @@ struct Place {
 };
 const Place kPlaces[] = {
     {"video.window_mode", "display", "window"},
+    {"ui.launcher_window", "display", "window"},
     {"video.exclusive_resolution", "display", "window"},
     {"video.pause_unfocused", "display", "window"},
     {"video.aspect", "display", "picture"},

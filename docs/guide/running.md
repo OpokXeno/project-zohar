@@ -110,7 +110,7 @@ Tab, the left face button or a click on "Game data" in the bar opens the data of
 
 Settings and Mods open [the Settings screen](#the-settings-screen) and [the Mods screen](#the-mods-screen). Escape or the right face button goes back, one step at a time. The bar at the bottom names the keys or buttons that act on what is chosen.
 
-The launcher opens as a window of 900 x 600 pixels, and its screens grow with the window. Its files are in the folder `ui/` beside the program. Without them it says so and quits.
+The launcher opens as a window of 900 x 600 pixels, and its screens grow with the window. F11 (the program control Window mode) or Alt+Enter makes it cover the display and back, and so does Launcher window on the Display tab. The choice is kept in `ui.launcher_window`. Inside gamescope, as in the Steam Deck's Game Mode, it always covers the display. Its files are in the folder `ui/` beside the program. Without them it says so and quits.
 
 The launcher draws only when something can have changed: for its first second, for a few frames after each event, and all the time while a conversion runs. Otherwise it sleeps until an event comes and draws twice a second.
 
@@ -254,6 +254,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `audio.latency` | `normal` | The output buffer: `normal`, `low` (512 frames) or `high` (4096 frames) |
 | `audio.mute_unfocused` | `false` | Silence the sound while the window does not have the focus and the game keeps running. It acts only while `video.pause_unfocused` is off |
 | `ui.language` | `auto` | The interface language by the code of its file, `en` for English, `auto` for the system's language |
+| `ui.launcher_window` | `windowed` | The launcher's own window: `windowed` or `fullscreen` (the whole display, no mode change). The game's window has `video.window_mode` |
 | `ui.font` | empty | A TrueType or OpenType font file for the debug tools and the messages over a game. Empty for the built-in font |
 | `ui.font_size` | 0 | Pixels added to the size of those letters, 0 to 12. 0 for the built-in size of 13 |
 | `speed.fast_forward.factor` | `2` | How much faster the game runs while the fast forward is on: `1.5`, `2`, `3` or `4` |

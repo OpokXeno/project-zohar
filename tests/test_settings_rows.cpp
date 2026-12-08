@@ -205,6 +205,16 @@ int main(int argc, char **argv) {
     settings_row_step(&s, language, -1);
     ZTEST_CHECK_STR(zcfg_get_string(language.option), "auto");
 
+    /* ---- The launcher's own window is apart from the game's ---- */
+    const SettingsRow launcher = row_of(&s, "ui.launcher_window");
+    ZTEST_CHECK_EQ(zcfg_get_int(launcher.option), UI_LAUNCHER_WINDOWED);
+    const int game_window = zcfg_get_int(display.window_mode);
+    settings_row_step(&s, launcher, 1);
+    ZTEST_CHECK_EQ(zcfg_get_int(launcher.option), UI_LAUNCHER_FULLSCREEN);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.window_mode), game_window);
+    settings_row_step(&s, launcher, -1);
+    ZTEST_CHECK_EQ(zcfg_get_int(launcher.option), UI_LAUNCHER_WINDOWED);
+
     const SettingsRow pause = row_of(&s, "video.pause_unfocused");
     settings_row_step(&s, pause, 1);
     ZTEST_CHECK(zcfg_get_bool(display.pause_unfocused));
