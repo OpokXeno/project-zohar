@@ -5,18 +5,22 @@
 #include <cctype>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <memory>
 
 namespace {
 
-/* The date and time of a save in the computer's own time zone: the card's times run in the console's. */
+/* The date and time of a save in the computer's own time zone: the card's times run in the console's. A card can
+ * hold a date beyond what the system's calendar has: it is left out. */
 std::string time_text(uint64_t write_time) {
     const std::time_t seconds = static_cast<std::time_t>(write_time);
     std::tm local = {};
 #ifdef _WIN32
-    localtime_s(&local, &seconds);
+    if (localtime_s(&local, &seconds) != 0)
+        return "â";
 #else
-    localtime_r(&seconds, &local);
+    if (!localtime_r(&seconds, &local))
+        return "â";
 #endif
     char when[32];
     std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M", &local);
@@ -112,8 +116,14 @@ SaveFilesResult save_files_export(const ZsvTransfer *t, const std::string &progr
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     const bool image_name = ends_with(lower, ".mcd") || ends_with(lower, ".mc2") || ends_with(lower, ".bin");
     const bool image = !ends_with(lower, ".psu") && (image_name || card_image);
-    if (!image && !ends_with(lower, ".psu"))
-        target += ".psu";
+    if (!image && !ends_with(lower, ".psu")) {
+        /* The system's dialog asked about the name as it was typed: a file that has the longer one is kept. */
+        const std::string typed = target;
+        std::error_code ec;
+        target = typed + ".psu";
+        for (int n = 2; std::filesystem::exists(std::filesystem::path(std::u8string(target.begin(), target.end())), ec); n++)
+            target = typed + " (" + std::to_string(n) + ").psu";
+    }
     const int result = zsv_transfer_export(t, store, slot, target.c_str(),
                                            image ? ZSV_TRANSFER_IMAGE : ZSV_TRANSFER_PSU, main_pack.c_str());
     zsv_store_close(store);

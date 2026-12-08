@@ -8,6 +8,7 @@
 
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -72,9 +73,25 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(slots[1].can_export && slots[2].slot == 4);
     ZTEST_CHECK_EQ(slots[1].state.size(), std::strlen("2026-01-31 12:00"));
 
+    /* A date that the system's calendar does not have: the save's time is not part of what is checked. */
+    write_slot(5, 7);
+    {
+        std::fstream file(folder + "/slot005.zsav", std::ios::binary | std::ios::in | std::ios::out);
+        file.seekp(32);
+        file.write("ÿÿÿÿÿÿÿ", 8);
+        ZTEST_CHECK(file.good());
+    }
+    ZTEST_CHECK(save_files_list(&kGame, "", &slots) && slots.size() == 4);
+    ZTEST_CHECK(slots[3].can_export && slots[3].state == "â");
+    std::filesystem::remove(folder + "/slot005.zsav", ec);
+
     /* The kind of file follows its name, then the kind chosen. */
     ZTEST_CHECK(save_files_export(&kGame, "", 1, root + "one", false, "pack").good);
     ZTEST_CHECK(std::filesystem::exists(root + "one.psu"));
+    const auto written = std::filesystem::last_write_time(root + "one.psu", ec);
+    ZTEST_CHECK(save_files_export(&kGame, "", 4, root + "one", false, "pack").good);
+    ZTEST_CHECK(std::filesystem::exists(root + "one (2).psu"));
+    ZTEST_CHECK(std::filesystem::last_write_time(root + "one.psu", ec) == written);
     ZTEST_CHECK(save_files_export(&kGame, "", 1, root + "card.MCD", false, "pack").good);
     ZTEST_CHECK(save_files_export(&kGame, "", 4, root + "card.MCD", false, "pack").good);
     ZTEST_CHECK(std::filesystem::file_size(root + "card.MCD", ec) > 8000000);
