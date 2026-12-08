@@ -22,6 +22,7 @@
 #include "main/xgl_2.h"
 #include "main/xgl_matrix_stack.h"
 #include "main/xgl_thread.h"
+#include "main/Packet.h"
 #include "zohar/zstep.h"
 
 typedef signed char s8;
@@ -388,7 +389,7 @@ static ZrImage *faceCutInImage(FaceCutInRecord *cutIn) {
  *
  * PORT: captions stay centred in a wider picture (ZR_ANCHOR_CENTRE), while left and right face cut-ins keep to the
  * interface edges (ZR_ANCHOR_LEFT / ZR_ANCHOR_RIGHT) and centre cut-ins stay centred. */
-void x3_faceCutInsDraw(void) {
+void x3_faceCutInsDraw(XglPacket *packet) {
     SpriteRectPrim rectPrim;
     Matrix4 savedMatrix;
     FaceCutInRecord *cutIn;
@@ -398,6 +399,7 @@ void x3_faceCutInsDraw(void) {
     s32 alpha;
     int savedAnchor;
 
+    (void)packet;
     savedAnchor = x3_frame_anchor();
     cutInTable = &gFaceCutIns;
     camera = x3_xglStudioGetCamera2(0);

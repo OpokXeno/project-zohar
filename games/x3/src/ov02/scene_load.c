@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 #include "ov02/unit_tbl.h"
 #include "ov02/unit_side_table.h"
 #include "ov02/kaogura.h"
@@ -452,7 +453,7 @@ void x3_battleStepWaitFrames(struct SaveStack *saveStack) {
     x3_battleStackSetSlot(saveStack, 0, framesLeft - 1);
 }
 
-void x3_faceCutInsDraw(void);
+void x3_faceCutInsDraw(XglPacket *packet);
 int x3_sbImageLinkImports(struct SbImageHeader *image, struct SbImageHeader *library);
 void x3_battleStepBuildFormation(struct SaveStack *saveStack);
 
@@ -463,7 +464,7 @@ void x3_battleStepSceneScript(struct SaveStack *saveStack) {
 
     x3_soundSlotSystemReset();
     x3_faceCutInsInit();
-    gRoboSceneHookTable[0] = x3_faceCutInsDraw;
+    x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_ROBO_SCENE] = x3_faceCutInsDraw;
     scriptKey = x3_sbScriptImageGet();
     if (x3_sbImageLinkImports(scriptKey, 0) == 0) {
         /* A3: the battle script image does not link its imports and the step waits forever, as the original

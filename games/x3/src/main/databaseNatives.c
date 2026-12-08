@@ -1,6 +1,7 @@
 #include "common.h"
 
 #include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 #include "main/xgl_font.h"
 #include "main/njPlane.h"
 extern XglRenderStateBlock x3_gRenderStateBlock;
@@ -14,14 +15,14 @@ void x3_xglFontSelectFinalCallback(s32 finalCallbackMode) {
     x3_xglFontFlush();
     if (finalCallbackMode != 0) {
         if (finalCallbackMode == 1) {
-            if (x3_gRenderStateBlock.finalPacketCallbacks[19] != x3_njPlaneDrawMessageZTest) {
-                x3_gRenderStateBlock.finalPacketCallbacks[19] = x3_njPlaneDrawMessageZTest;
+            if (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_RUNTIME_FLAG] != x3_njPlaneDrawMessageZTest) {
+                x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_RUNTIME_FLAG] = x3_njPlaneDrawMessageZTest;
             }
             goto done;
         }
     }
-    if (x3_gRenderStateBlock.finalPacketCallbacks[19] != x3_njPlaneDrawMessage343) {
-        x3_gRenderStateBlock.finalPacketCallbacks[19] = x3_njPlaneDrawMessage343;
+    if (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_RUNTIME_FLAG] != x3_njPlaneDrawMessage343) {
+        x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_RUNTIME_FLAG] = x3_njPlaneDrawMessage343;
     }
 done:
     x3_xglFontFlush();
@@ -29,14 +30,10 @@ done:
 
 typedef unsigned char u8;
 
-/* The runtime flag word of the game loop (a data word of its own in the original, defined here because no other file
- * holds it). */
-s32 x3_gGameLoopRuntimeFlag[1];
-
-/* Clears word 0 of the runtime flag table (gGameLoopRuntimeFlag); the game loop paths in tu065, tu066 and EventViewer
- * call it. */
+/* Clears final packet callback slot X3_RENDER_HOOK_RUNTIME_FLAG (slot 19, the database/pause message draw); the game
+ * loop paths in tu065, tu066 and EventViewer call it. */
 void x3_gameClearRuntimeFlag(void) {
-    x3_gGameLoopRuntimeFlag[0] = 0;
+    x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_RUNTIME_FLAG] = 0;
 }
 
 struct SbThread;

@@ -165,18 +165,14 @@ void x3_mainSequenceStart(void) {
     globals->listSlideFrames = 0;
 }
 
-static int sSequenceStatusWordsA[2];
-
-/* Returns status word A, the first entry of sSequenceStatusWordsA. */
+/* Returns status word A (slideInDone of x3_gMainGlobals). */
 int x3_mainGetStatusA(void) {
-    return sSequenceStatusWordsA[0];
+    return x3_gMainGlobals->slideInDone;
 }
 
-static int sSequenceGateWordsB[6];
-
-/* Returns status word B, the first entry of sSequenceGateWordsB. */
+/* Returns status word B (listSlideResult of x3_gMainGlobals). */
 int x3_mainGetStatusB(void) {
-    return sSequenceGateWordsB[0];
+    return x3_gMainGlobals->listSlideResult;
 }
 
 typedef struct FloatPair {

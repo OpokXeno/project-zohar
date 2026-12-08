@@ -100,9 +100,6 @@ typedef struct BattleCameraRecord {
     u8 reserved58[0x08];
 } BattleCameraRecord;
 
-/* The battle side split (one byte, defined in battleCamShotState.c). */
-extern unsigned char x3_gBattleSideSplit;
-
 void x3_battleCameraSetPhase(s32 nextBattlePhase);
 void x3_battleSetActorSlots(s8 firstActorSlot, s8 secondActorSlot);
 void *x3_battleGetRecord(void);

@@ -90,8 +90,8 @@ void x3_esEnGaugeSetup(EsGaugeRequest *request) {
     x3_gEsGauge.maxEn = request->maxEn;
     x3_gEsGauge.queuePosition = request->queuePosition;
     x3_gEsGauge.cursorCost = request->pairs[20].cost;
-    memset(x3_gEsGauge.rowCost, 0, 80);
-    memset(x3_gEsGauge.rowName, 0, 440);
+    memset(x3_gEsGauge.rowCost, 0, sizeof(x3_gEsGauge.rowCost));
+    memset(x3_gEsGauge.rowName, 0, sizeof(x3_gEsGauge.rowName));
     for (rowIndex = 0; rowIndex < x3_gEsGauge.queuePosition; rowIndex++) {
         x3_gEsGauge.rowCost[rowIndex] = 0;
         cost = request->pairs[rowIndex].cost;
@@ -412,12 +412,10 @@ void x3_esEnGaugeSetOrigin(PlaneOrigin origin) {
     x3_gEsGauge.gaugeY = origin.y;
 }
 
-s32 x3_gRecordWord;
-#define gRecordWord x3_gRecordWord
-
-/* Stores value in the record word (gRecordWordStorage), the cursor record value of counterBoxFrameUpdate. */
+/* Stores value in the EN gauge opacity (gaugeOpacity of x3_gEsGauge), the cursor record value of
+ * counterBoxFrameUpdate. */
 void x3_recordWordSet(s32 value) {
-    gRecordWord = value;
+    x3_gEsGauge.gaugeOpacity = value;
 }
 
 void x3_njStringSetTint(NjString *string, u64 rgba);

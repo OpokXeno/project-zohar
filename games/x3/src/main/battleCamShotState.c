@@ -10,10 +10,6 @@
 /* The ring vertices of the battle camera: a list at the start of the scratchpad, as in the original. */
 #define BATTLE_CAMERA_RING ((Vector4 *)x3_memScratchpadAt(0))
 
-/* The battle side split (0x557974 of the original, not part of the battle mode block): its value is the first slot of
- * the second side, below 3 means the first side holds slots 0 to 2. The battle code writes it. */
-unsigned char x3_gBattleSideSplit;
-
 void x3_camShotUpdateEndpoints(void);
 void x3_battleSlotRadiusPoint(Vector4 *outPoint, s32 pointIndex);
 void x3_battleSlotBlendPoint(Vector4 *outPoint, s32 pointIndex);
@@ -202,7 +198,7 @@ void x3_battleCameraAnglesEmit(Vector4 *outPosition, Vector4 *fromPoint, s32 rin
         } while (i < 8);
     }
     if (ringFlags & 0x6000) {
-        if (x3_gBattleSideSplit < 3) {
+        if (gCamShotState.secondActorSlot < 3) {
             sideFirstSlot = 0;
             sideEndSlot = 3;
         } else {
@@ -414,7 +410,7 @@ void x3_camShotUpdateEndpoints(void) {
     }
 }
 
-/* Averages the positions of the battle slots of one side (slots 0..2 or 3..7, by x3_gBattleSideSplit) into center. */
+/* Averages the positions of the battle slots of one side (slots 0..2 or 3..7, by gCamShotState.secondActorSlot) into center. */
 void x3_battleActorGroupCentre(Vector4 *center) {
     Vector4 slotPosition;
     s32 actorSlot;
@@ -422,7 +418,7 @@ void x3_battleActorGroupCentre(Vector4 *center) {
     s32 foundCount = 0;
 
     memset(center, 0, sizeof(Vector4));
-    if (x3_gBattleSideSplit < 3) {
+    if (gCamShotState.secondActorSlot < 3) {
         actorSlot = 0;
         actorSlotEnd = 3;
     } else {

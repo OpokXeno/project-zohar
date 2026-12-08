@@ -24,14 +24,6 @@ typedef struct RgDispModelState {
     unsigned char unmodeled_48[0x50 - 0x48];
 } RgDispModelState;
 
-/* Start of the kind block at +0x150 of a unit; each kind lays its own block over the space up to the end of the slot.
- */
-typedef struct RgDispPlayback {
-    s32 effectHandleId; /* +0x00: passed to stagePartAlphaSet for the effect kinds */
-    unsigned char unmodeled_04[4];
-    void *playbackObject; /* +0x08: a matrix for kinds 0x10 and 0x20000, an effect for 0x4000 */
-} RgDispPlayback;
-
 /* One map unit slot, 0x230 bytes, in the table at gMapUnitTable (255 slots), allocated by RgDispModelAlloc. */
 typedef struct RgDispModel {
     s32 modelFlags;                       /* +0x00: bit 0 live, 2 updated this frame, 4 released */
@@ -72,15 +64,9 @@ typedef struct RgDispModel {
     s16 footId;  /* +0x144: the foot effect number of the unit (native objx.setFootID) */
     s16 unk_146; /* +0x146 */
     unsigned char unmodeled_148[8];
-    /* From +0x150 of the console's record the space belongs to the kind: the map part kinds keep their playback and base
-     * matrix, every other kind its block (mapUnitKinds.h). The three views share the place. */
+    /* From +0x150 of the console's record the space belongs to the kind (mapUnitKinds.h). The player shortcut fields
+     * alias block.player. */
     union {
-        struct {
-            RgDispPlayback playback; /* +0x150 */
-            unsigned char unmodeled_15C[4];
-            AlignedVector4 modelAngles; /* +0x160 */
-            unsigned char unmodeled_170[0x80];
-        };
         MapUnitKindBlock block; /* +0x150 */
         struct {
             unsigned char unmodeled_playerHead[offsetof(PlayerKindBlock, talkEntry)];

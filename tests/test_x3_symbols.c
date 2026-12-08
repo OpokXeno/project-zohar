@@ -216,9 +216,11 @@ static void test_atlas_paint(void) {
         for (y = 0; y < 17; y++)
             for (x = 0; x < 17; x++) {
                 const int dx = x - 8, dy = y - 8, d = dx * dx + dy * dy;
+                /* Shift the Cross symbol right by 1 texel (as in window0.xtx) to verify disc centering. */
+                const int sx = dx - (i == 1 ? 1 : 0);
                 if (d > 8 * 8 + 4)
                     continue;
-                if (abs(dx) <= 4 && abs(dy) <= 4 && (abs(dx) <= 1 || abs(dy) <= 1))
+                if (abs(sx) <= 4 && abs(dy) <= 4 && (abs(sx) <= 1 || abs(dy) <= 1))
                     put_rgba(rgba, 1 + 18 * i + x, 151 + y, marks[i][0], marks[i][1], marks[i][2]);
                 else
                     put_rgba(rgba, 1 + 18 * i + x, 151 + y, 0x44, 0x45, 0x45);
@@ -256,11 +258,22 @@ static void test_atlas_paint(void) {
                       "the picture outside the cells is kept");
         }
     for (i = 0; i < 4; i++) {
-        int disc = 0, plate = 0;
-        for (y = 151; y < 168; y++)
+        int disc = 0, plate = 0, left = 17, right = -1, top = 17, bottom = -1;
+        for (y = 0; y < 17; y++)
             for (x = 0; x < 17; x++) {
-                const size_t at = ((size_t)y * ATLAS_W + 1 + 18 * i + x) * 4;
-                disc += memcmp(rgba + at, before + at, 4) != 0;
+                const size_t at = ((size_t)(151 + y) * ATLAS_W + 1 + 18 * i + x) * 4;
+                const unsigned char *p = rgba + at;
+                disc += memcmp(p, before + at, 4) != 0;
+                if (p[3] != 0 && (p[0] != 0x44 || p[1] != 0x45 || p[2] != 0x45)) {
+                    if (x < left)
+                        left = x;
+                    if (x > right)
+                        right = x;
+                    if (y < top)
+                        top = y;
+                    if (y > bottom)
+                        bottom = y;
+                }
             }
         for (y = 155; y < 165; y++)
             for (x = digits[i]; x < digits[i] + 8; x++) {
@@ -268,6 +281,8 @@ static void test_atlas_paint(void) {
                 plate += memcmp(rgba + at, before + at, 4) != 0;
             }
         check(disc >= 8, "each round button gets its letter");
+        check(left <= right && top <= bottom && left + right == 16 && top + bottom == 16,
+              "each round button letter is centered on its disc");
         check(plate >= 8, "each plate gets its second letter");
     }
     check(x3_symbols_paint("mnu\\us\\other.xtx", 0, 16, 0x13, 0xFFFFFFFFu, rgba, ATLAS_W, ATLAS_H, 0, 0) == 0,

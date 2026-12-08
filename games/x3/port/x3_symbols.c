@@ -55,16 +55,10 @@ static const Letter letters[] = {
     {'X', 0, {"#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"}},
     {'Y', 0, {"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."}},
     /* The letters of the menu atlas's round buttons, whose symbols have strokes of two texels on a small face. */
-    {'A',
-     5,
-     {"...##...", "...##...", "..####..", "..#..#..", ".##..##.", ".######.", ".######.", "##....##", "##....##"}},
+    {'A', 5, {"..###..", ".#####.", "##...##", "##...##", "##...##", "#######", "##...##", "##...##", "##...##"}},
     {'B', 5, {"######.", "##...##", "##...##", "##...##", "######.", "##...##", "##...##", "##...##", "######."}},
-    {'X',
-     5,
-     {"##....##", "##....##", ".##..##.", "..####..", "...##...", "..####..", ".##..##.", "##....##", "##....##"}},
-    {'Y',
-     5,
-     {"##....##", "##....##", ".##..##.", "..####..", "...##...", "...##...", "...##...", "...##...", "...##..."}},
+    {'X', 5, {"##...##", "##...##", ".##.##.", "..###..", "..###..", "..###..", ".##.##.", "##...##", "##...##"}},
+    {'Y', 5, {"##...##", "##...##", ".##.##.", ".##.##.", "..###..", "..###..", "..###..", "..###..", "..###.."}},
     /* The second letters of the plates: LB, RB, LT, RT, LS, RS. */
     {'s', 2, {".#####.", "##...##", "##.....", "##.....", ".#####.", ".....##", ".....##", "##...##", ".#####."}},
     /* The engraved letters of the menu atlas's plates, as tall as their L and R. */
@@ -745,21 +739,25 @@ static int paint_cell(Image *image, const Image *original, const Sheet *sheet, c
         y0 = cell->y + found->top + (outline ? 1 : 0);
         letter_draw(image, x0, y0, letter, &ramp, outline);
     } else {
-        int top = found->top, bottom = found->bottom;
+        int left = found->left, right = found->right, top = found->top, bottom = found->bottom;
         if (cell->style == STYLE_DISC) {
-            /* On a round button the letter stands at the height of the button's middle, as the
-             * symbols do: a triangle is not as tall as a square, and a letter set by the
-             * symbol it replaces would stand at another height on each button. */
+            /* On a round button the letter stands in the middle of the button itself: the symbols
+             * differ in height and horizontal balance, and a letter set by the symbol it replaces
+             * would sit off-center on the disc. */
+            left = found->w;
+            right = -1;
             top = found->h;
             bottom = -1;
             for (row = 0; row < found->h; row++)
                 for (column = 0; column < found->w; column++)
                     if (found->background[row][column].a != 0) {
+                        left = column < left ? column : left;
+                        right = column > right ? column : right;
                         top = row < top ? row : top;
                         bottom = row > bottom ? row : bottom;
                     }
         }
-        x0 = cell->x + (found->left + found->right + 1 - letter_width(letter)) / 2;
+        x0 = cell->x + (left + right + 1 - letter_width(letter)) / 2;
         y0 = cell->y + (top + bottom + 1 - rows) / 2;
         if (cell->style == STYLE_CUT) {
             /* Cut out like the symbol was. */

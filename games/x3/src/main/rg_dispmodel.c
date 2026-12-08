@@ -460,8 +460,6 @@ void x3_RgDispModelUpdate(RgDispModel *model) {
     void (*update)(RgDispModel *);
     s32 modelFlags;
     s32 flagsAfterMark;
-    void *matrix;
-    RgDispPlayback *playback;
 
     actor = model->actor;
     modelFlags = model->modelFlags;
@@ -520,20 +518,21 @@ void x3_RgDispModelUpdate(RgDispModel *model) {
         x3_mapUnitSetPosition(model, &transformed);
     }
     switch (model->spawnKind) {
-    case 0x10:
-        playback = &model->playback;
-        x3_MMathRotateMatrixYXZ(playback->playbackObject, &model->modelAngles, &model->rotation);
-        x3_MMathScaleMatrix(playback->playbackObject, playback->playbackObject, &model->scale);
-        matrix = playback->playbackObject;
-        Vu0MMathSetTranslation(matrix, &model->position);
-        x3_MMathTranslateMatrix(matrix, matrix, &actor->vector60);
+    case 0x10: {
+        BreakablePartKindBlock *part = &model->block.breakablePart;
+        x3_MMathRotateMatrixYXZ(part->sourceMatrix, &part->matrix, &model->rotation);
+        x3_MMathScaleMatrix(part->sourceMatrix, part->sourceMatrix, &model->scale);
+        Vu0MMathSetTranslation(part->sourceMatrix, &model->position);
+        x3_MMathTranslateMatrix(part->sourceMatrix, part->sourceMatrix, &actor->vector60);
         break;
-    case 0x20000:
-        playback = &model->playback;
-        x3_MMathRotateMatrixYXZ(playback->playbackObject, &model->modelAngles, &model->rotation);
-        x3_MMathScaleMatrix(playback->playbackObject, playback->playbackObject, &model->scale);
-        Vu0MMathSetTranslation(playback->playbackObject, &model->position);
+    }
+    case 0x20000: {
+        ChildPartKindBlock *part = &model->block.childPart;
+        x3_MMathRotateMatrixYXZ(part->sourceMatrix, &part->matrix, &model->rotation);
+        x3_MMathScaleMatrix(part->sourceMatrix, part->sourceMatrix, &model->scale);
+        Vu0MMathSetTranslation(part->sourceMatrix, &model->position);
         break;
+    }
     }
 }
 
@@ -594,14 +593,22 @@ void x3_RgDispModelAdvanceMoves(RgDispModel *self) {
         self->alpha = alphaNow;
         switch (self->spawnKind) {
         case 0x4000:
-            if (self->playback.playbackObject != 0) {
-                x3_sefHandleSetAlpha(self->playback.playbackObject, alphaNow);
+            if (self->block.scriptEffect.effectObject != 0) {
+                x3_sefHandleSetAlpha(self->block.scriptEffect.effectObject, alphaNow);
             }
             break;
         case 0x10:
+            x3_stagePartAlphaSet(self->block.breakablePart.rowIndex, alphaNow);
+            break;
         case 0x100:
+            x3_stagePartAlphaSet(self->block.door.tableIndex, alphaNow);
+            break;
         case 0x2000:
-        case 0x20000: x3_stagePartAlphaSet(self->playback.effectHandleId, alphaNow); break;
+            x3_stagePartAlphaSet(self->block.mapPart.tableIndex, alphaNow);
+            break;
+        case 0x20000:
+            x3_stagePartAlphaSet(self->block.childPart.rowIndex, alphaNow);
+            break;
         default:
             if (actor != 0) {
                 alpha = self->alpha;

@@ -11,6 +11,7 @@ typedef unsigned int u32;
 
 struct BattleActor;
 struct BattleUnit;
+struct XglPacket;
 
 /* The enemy unit slots: ROBO_BATTLE_UNIT_COUNT less ROBO_BATTLE_PLAYER_COUNT of robo_battle_table.h. */
 #define ROBO_ENEMY_SLOT_COUNT 9
@@ -42,11 +43,10 @@ s32 x3_roboSerialGet(void);
 void x3_roboBattleStartup(void);
 void x3_roboEnemyListBuild(void);
 void x3_roboBattleMainLoop(void);
-void x3_roboSceneHookCall(void);
+void x3_roboSceneHookCall(struct XglPacket *packet);
 
 /* Selects the camera shot of an E.S. step (ov02/battle_camera_shot). */
 void x3_battleCameraShotSet(s32 armMode, BattleActor *firstActor, BattleActor *secondActor);
-extern void (*gRoboSceneHookTable[1])(void);
 s32 x3_roboRemainingEnemiesGet(void);
 void x3_roboRemainingEnemiesSet(s32 remainingEnemies);
 s32 x3_roboStartModeGet(void);

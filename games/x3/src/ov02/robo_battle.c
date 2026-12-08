@@ -28,6 +28,7 @@
 #include "ov02/robo_battle_table.h"
 #include "ov02/robo_battle.h"
 #include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 #include "main/xgl_studio.h"
 #include "main/xgl_thread.h"
 #include "ov02/sound_effect.h"
@@ -71,7 +72,7 @@ const char x3_gRoboBattleLeaderNotSetText[48] =
 
 const char x3_gRoboBattleMainLoopName[16] = "mainLoop";
 
-void x3_faceCutInsDraw(void);
+void x3_faceCutInsDraw(XglPacket *packet);
 /* Unprototyped: it takes a unit index, which roboCurrentBattleUnitGet leaves in $a0 from its own caller. */
 void x3_sefResetEffectWorld(void);
 void x3_sefReleaseUnlistedEffects(void);
@@ -101,10 +102,6 @@ void x3_xglLightSetDefaults(XglLightSet *lightSet);
 void x3_pxyEnableFlag8(void);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
-
-/* The scene hook of the battle: called by the frame code after the models are drawn, set while a robo battle runs and
- * cleared by the battle shutdown (main/sb_vm.c). */
-void (*gRoboSceneHookTable[1])(void);
 
 /* Battle startup: prepares the scene and the camera, counts the enemy and player rosters, initializes the units, starts
  * the script and the main loop thread, and hooks the scene callback. */
@@ -251,7 +248,7 @@ void x3_roboBattleStartup(void) {
         } while (i < ROBO_BATTLE_UNIT_COUNT);
     }
     x3_xglLightSetDefaults((XglLightSet *)x3_lightBlockGet());
-    gRoboSceneHookTable[0] = x3_roboSceneHookCall;
+    x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_ROBO_SCENE] = x3_roboSceneHookCall;
 }
 
 /* The records of enemyRecordTableGet that are listed; entryId is 0 if the slot is unused. The table has
@@ -440,8 +437,8 @@ void x3_roboBattleMainLoop(void) {
 }
 
 /* Calls the scene hook faceCutInsDraw. */
-void x3_roboSceneHookCall(void) {
-    x3_faceCutInsDraw();
+void x3_roboSceneHookCall(XglPacket *packet) {
+    x3_faceCutInsDraw(packet);
 }
 
 /* Returns the number of enemies still standing. */

@@ -4,6 +4,8 @@
 #include "main/sb_vm.h"
 #include "main/battle_shared.h"
 #include "main/control_entry.h"
+#include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 #include "main/sb_natives.h"
 #include "x3_sb_ref.h"
 #include "x3_script_hooks.h"
@@ -104,7 +106,6 @@ extern void x3_battleCountersAddBattle(int mode);
 extern void x3_battleSpoilsSpinWait(void);
 extern int x3_battleResultRunOnce(int mode);
 extern int x3_gSoftResetPressed;
-extern int gRoboSceneHookTable[];
 
 /* Runs one whole battle for the request in gBattleRequest (flag 1: E.S. battle, else normal battle; flag 0x10 is passed
    on): resets render and sound state, sets up the battle, runs it unless a soft reset was pressed, and returns when it
@@ -145,7 +146,7 @@ void x3_battleRequestRun(void) {
     x3_soundDriverSetEnable(0, 0);
     x3_soundSlotSetDriverParam(1, 1);
     x3_battleSpoilsSpinWait();
-    gRoboSceneHookTable[0] = 0;
+    x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_ROBO_SCENE] = 0;
     battleFlags = x3_gBattleRequest.battleFlags;
     stateBlockOptions = 0;
     if (battleFlags & 1) {
