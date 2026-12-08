@@ -96,7 +96,7 @@ void write_pane(LauncherMods *m) {
         text += std::string("<div class=\"") + name + "\">" + launcher_encode(words) + "</div>";
     };
     if (row && (!row->about.empty() || !row->problem.empty())) {
-        part("pane-title", "\xC2\xAB " + row->name + " \xC2\xBB");
+        part("pane-title", row->name);
         if (!row->problem.empty())
             part("pane-text is-problem", row->problem);
         if (row->kind == MODS_ROW_CONFLICTS) {
@@ -255,7 +255,15 @@ void step_value(LauncherMods *m, int step) {
     }
 }
 
+/* Whether choosing what has the focus does something. Turning a mod on or off never dips its row. */
+bool activates(const LauncherMods *m) {
+    const ModsRow *row = focused(m);
+    return m->held || !row || row->kind == MODS_ROW_ADD || (row->kind == MODS_ROW_MOD && row->on);
+}
+
 void choose(LauncherMods *m) {
+    if (!activates(m))
+        return;
     press(m, focus_element(m));
     const ModsRow *row = focused(m);
     if (m->held) {
@@ -390,7 +398,7 @@ void launcher_mods_pointer(LauncherMods *m, Rml::Event &event) {
     if (event == Rml::EventId::Mousemove || event == Rml::EventId::Mousedown) {
         if (index != m->focus)
             set_focus(m, index, false);
-        if (event == Rml::EventId::Mousedown)
+        if (event == Rml::EventId::Mousedown && !launcher_with_class(target, "arrow") && activates(m))
             press(m, focus_element(m));
     } else if (click) {
         if (index != m->focus)

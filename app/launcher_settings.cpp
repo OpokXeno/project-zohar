@@ -88,7 +88,7 @@ void write_pane(LauncherSettings *s) {
     if (s->focus >= 0) {
         const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
         text = settings_row_description(row);
-        title = text.empty() ? "" : "\xC2\xAB " + settings_row_name(row) + " \xC2\xBB";
+        title = text.empty() ? "" : settings_row_name(row);
     }
     if (title == s->pane_title && text == s->pane_text)
         return;
@@ -238,6 +238,11 @@ void press(LauncherSettings *s, int index, uint64_t until) {
         s->shown[static_cast<size_t>(index)].element->SetClass("is-pressed", true);
 }
 
+/* Whether choosing the row does something. A value only changes with its arrows, and its row never dips. */
+bool activates(const SettingsRow &row) {
+    return row.kind != SETTINGS_ROW_VALUE || row.link != SETTINGS_LINK_NONE || row.page != SETTINGS_PAGE_CATEGORY;
+}
+
 void listen(LauncherSettings *s, int index) {
     if (s->listening >= 0)
         s->shown[static_cast<size_t>(s->listening)].element->SetClass("is-listening", false);
@@ -303,6 +308,8 @@ void choose(LauncherSettings *s) {
         launcher_settings_open(s, page);
         return;
     }
+    if (!activates(row))
+        return;
     press(s, s->focus, zp_time_ns() + kRowPressNs);
     if (row.kind == SETTINGS_ROW_BIND) {
         if (input_capture_begin_either(s->rows.input, row.control, row.program, zp_time_ns()) == Z_OK)
@@ -587,7 +594,8 @@ void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
     if (event == Rml::EventId::Mousemove || event == Rml::EventId::Mousedown) {
         if (index != s->focus)
             set_focus(s, index);
-        if (event == Rml::EventId::Mousedown)
+        if (event == Rml::EventId::Mousedown && !launcher_with_class(target, "arrow") &&
+            activates(s->shown[static_cast<size_t>(index)].row))
             press(s, index, zp_time_ns() + kRowPressNs);
     } else if (event == Rml::EventId::Click) {
         set_focus(s, index);
