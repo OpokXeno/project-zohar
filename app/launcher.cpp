@@ -7,6 +7,7 @@
 #include "problem_report.h"
 #include "audio_options.h"
 #include "display.h"
+#include "field_options.h"
 #include "input_options.h"
 #include "input_screen.h"
 #include "mods.h"
@@ -611,6 +612,8 @@ void settings_open(SettingsScreen &screen, int log) {
     debug_register_options(screen.registry, &debug);
     AutosaveOptions autosave;
     autosave_register_options(screen.registry, &autosave);
+    FieldOptions field;
+    field_register_options(screen.registry, &field);
     /* Every game's options too, so that the screen shows them and writing the file keeps them. */
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)

@@ -5,6 +5,7 @@
 #include "autosave.h"
 #include "debug_wiring.h"
 #include "display.h"
+#include "field_options.h"
 #include "input_options.h"
 #include "mods.h"
 #include "settings_view.h"
@@ -86,6 +87,8 @@ int main(int argc, char **argv) {
     debug_register_options(r, &debug);
     AutosaveOptions autosave_options;
     autosave_register_options(r, &autosave_options);
+    FieldOptions field_options;
+    field_register_options(r, &field_options);
     ZTEST_CHECK(!zcfg_get_bool(debug.tester_tools)); /* the tools that change the game are off at first */
     /* Options of the kinds a game registers. */
     ZcfgMeta now = {"settings.game.test.fix.a", ZCFG_APPLY_NEXT_SCENE};
@@ -142,20 +145,23 @@ int main(int argc, char **argv) {
         /* The older key and button settings of the fast forward are not listed: the program control is. */
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.key")));
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.pad")));
-        /* Gameplay: the speed (the fast forward's three and the battle speed), the saves (five), then
-         * the test game's fix and limits under its name. */
+        /* Gameplay: the speed (the fast forward's three and the battle speed), the saves (five),
+         * the field conveniences (three), then the test game's fix and limits under its name. */
         const SettingsGroup &game = groups[3];
-        ZTEST_CHECK_EQ(game.options.size(), 12u);
-        ZTEST_CHECK(game.sections.size() == 3);
-        if (game.sections.size() == 3) {
+        ZTEST_CHECK_EQ(game.options.size(), 15u);
+        ZTEST_CHECK(game.sections.size() == 4);
+        if (game.sections.size() == 4) {
             ZTEST_CHECK_STR(game.sections[0].id.c_str(), "speed");
             ZTEST_CHECK_EQ(game.sections[0].options.size(), 4u);
             ZTEST_CHECK_STR(game.sections[1].id.c_str(), "saves");
             ZTEST_CHECK_EQ(game.sections[1].options.size(), 5u);
             ZTEST_CHECK_STR(game.sections[1].title.c_str(), "Saves");
-            ZTEST_CHECK_STR(game.sections[2].id.c_str(), "game.test");
-            ZTEST_CHECK_STR(game.sections[2].title.c_str(), "Test game");
+            ZTEST_CHECK_STR(game.sections[2].id.c_str(), "field");
             ZTEST_CHECK_EQ(game.sections[2].options.size(), 3u);
+            ZTEST_CHECK_STR(game.sections[2].title.c_str(), "Field");
+            ZTEST_CHECK_STR(game.sections[3].id.c_str(), "game.test");
+            ZTEST_CHECK_STR(game.sections[3].title.c_str(), "Test game");
+            ZTEST_CHECK_EQ(game.sections[3].options.size(), 3u);
         }
         /* Graphics: quality and effects open, the expert options folded. */
         const SettingsGroup &graphics = groups[1];
@@ -188,6 +194,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_group_of_word("files").c_str(), "mods");
     ZTEST_CHECK_STR(settings_group_of_word("debug").c_str(), "advanced");
     ZTEST_CHECK_STR(settings_group_of_word("speed").c_str(), "game");
+    ZTEST_CHECK_STR(settings_group_of_word("field").c_str(), "game");
     ZTEST_CHECK_STR(settings_group_of_word("game.x1").c_str(), "game");
     ZTEST_CHECK(settings_group_of_word("nothing").empty());
     /* A game's debugging tools go with the other tools. */
@@ -202,6 +209,26 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(!settings_option_listed(autosave_options.test_seconds));
     ZTEST_CHECK(!zcfg_get_bool(autosave_options.save_anywhere)); /* saving at the save points only, as the original */
     ZTEST_CHECK(settings_option_listed(autosave_options.save_anywhere));
+    ZTEST_CHECK(!zcfg_get_bool(field_options.quick_heal)); /* off by default, as the original */
+    ZTEST_CHECK(settings_option_listed(field_options.quick_heal));
+    ZTEST_CHECK_STR(settings_group_for(field_options.quick_heal), "game");
+    ZTEST_CHECK_STR(settings_section_for(field_options.quick_heal), "field");
+    ZTEST_CHECK_EQ(settings_widget_for(field_options.quick_heal), SETTINGS_WIDGET_CHECKBOX);
+    ZTEST_CHECK(settings_option_listed(field_options.quick_heal_priority));
+    ZTEST_CHECK_STR(zcfg_enum_name(field_options.quick_heal_priority, zcfg_get_int(field_options.quick_heal_priority)),
+                    "items");
+    ZTEST_CHECK_EQ(settings_widget_for(field_options.quick_heal_priority), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK(zsettings_dependent(field_options.quick_heal_priority));
+    ZTEST_CHECK(settings_option_listed(field_options.quick_heal_notice));
+    ZTEST_CHECK(zcfg_get_bool(field_options.quick_heal_notice));
+    ZTEST_CHECK_EQ(settings_widget_for(field_options.quick_heal_notice), SETTINGS_WIDGET_CHECKBOX);
+    ZTEST_CHECK(zsettings_dependent(field_options.quick_heal_notice));
+    ZTEST_CHECK(!settings_option_enabled(r, field_options.quick_heal_priority));
+    ZTEST_CHECK(!settings_option_enabled(r, field_options.quick_heal_notice));
+    zcfg_set_bool(field_options.quick_heal, true);
+    ZTEST_CHECK(settings_option_enabled(r, field_options.quick_heal_priority));
+    ZTEST_CHECK(settings_option_enabled(r, field_options.quick_heal_notice));
+    zcfg_reset(field_options.quick_heal);
     ZTEST_CHECK(settings_option_listed(autosave_options.minutes));
     ZTEST_CHECK(settings_option_enabled(r, autosave_options.minutes));
     zcfg_set_bool(autosave_options.enabled, false);
@@ -232,8 +259,8 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_section_for(display.display_name), "advanced"); /* not listed: the last section */
     ZTEST_CHECK(settings_section_for(ui.font) == nullptr);
     ZTEST_CHECK(zstr_known("settings.section.picture") && zstr_known("settings.section.advanced"));
-    for (const char *section :
-         {"window", "frames", "quality", "effects", "volume", "output", "speed", "saves", "mod_lists", "tools"})
+    for (const char *section : {"window", "frames", "quality", "effects", "volume", "output", "speed", "saves", "field",
+                                "mod_lists", "tools"})
         ZTEST_CHECK(zstr_known((std::string("settings.section.") + section).c_str()));
     ZTEST_CHECK(!settings_option_listed(display.window_x) && !settings_option_listed(display.scale));
     ZTEST_CHECK(settings_option_listed(display.vsync));

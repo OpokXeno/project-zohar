@@ -43,6 +43,8 @@
 #include "main/game_pause_disp.h"
 #include "main/uwamono_record_init.h"
 #include "main/menu_scene.h"
+#include "main/pad_buttons.h"
+#include "x2_quick_heal.h"
 #include "main/TiGlobalColl.h"
 #include "main/uwamono_record.h"
 #include "main/uwamono_objx.h"
@@ -784,6 +786,13 @@ void x2_Game(void) {
                             if (choice == 9) {
                                 x2_menuSceneRunKeyCheck();
                             }
+                        } else if ((pressed & PAD_R3) && x2_gameWork.nextMap == -1 && x2_uwamonoCurrentIndex >= 0 &&
+                                   !(x2_gameWork.control & (0x10 | 0x20 | 0x04000000)) && x2_gameWork.fadeTimer == 0 &&
+                                   x2_sRender.fade_update_callback == 0 && !x2_msgWindowInUse() && x2_quick_heal_on()) {
+                            /* PORT: field.quick_heal: heals the party to full HP using items and healing ethers per
+                             * field.quick_heal_priority. */
+                            x2_ptState.nearbySearchType = x2_uwamonoGetNearbyUnitType();
+                            x2_quick_heal_trigger();
                         }
                     }
                     x2_msgUpdateTimed();

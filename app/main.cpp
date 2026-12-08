@@ -4,6 +4,7 @@
 #include "debug_wiring.h"
 #include "audio_options.h"
 #include "display.h"
+#include "field_options.h"
 #include "input_options.h"
 #include "mods.h"
 #include "texture_dump.h"
@@ -78,6 +79,8 @@ void register_all_strings() {
     debug_register_options(r, &debug);
     AutosaveOptions autosave;
     autosave_register_options(r, &autosave);
+    FieldOptions field;
+    field_register_options(r, &field);
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)
             game->register_options(r);

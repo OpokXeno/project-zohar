@@ -61,7 +61,8 @@ struct GroupAlias {
     const char *word, *group;
 };
 const GroupAlias kAliases[] = {
-    {"video", "display"}, {"files", "mods"}, {"debug", "advanced"}, {"speed", "game"}, {"saves", "game"},
+    {"video", "display"}, {"files", "mods"}, {"debug", "advanced"},
+    {"speed", "game"},    {"saves", "game"}, {"field", "game"},
 };
 
 /* The labels of the games by id, for the sections of their options. */
@@ -416,8 +417,8 @@ const char *settings_section_for(const ZcfgOption *o) {
     char section[128];
     zsettings_group(o, section, sizeof(section));
     /* The sections of the categories and of the rules, as names that last. */
-    static const char *const kNames[] = {"window",    "picture", "frames", "quality", "effects", "advanced",
-                                         "volume",    "output",  "speed",  "saves",   "tools",   "mod_lists"};
+    static const char *const kNames[] = {"window", "picture", "frames", "quality", "effects", "advanced", "volume",
+                                         "output", "speed",   "saves",  "field",   "tools",   "mod_lists"};
     for (const char *name : kNames) {
         if (!std::strcmp(section, name))
             return name;
