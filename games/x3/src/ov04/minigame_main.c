@@ -39,6 +39,7 @@
 #include "ov04/board_script.h"
 #include "x3_text.h"
 #include "x3_freecam.h"
+#include "x3_nml.h"
 #include "engine/zgs_console_float.h"
 #include "zohar/zstep.h"
 
@@ -252,14 +253,24 @@ static void minigameTransformPoolDrawShown(f32 r) {
     const int hasSnap = zstep_active() && sTransformStepLogic == logic;
     const int curBank = sTransformStepBank;
     const int prevBank = curBank ^ 1;
+    const XglCamera *activeCamera = x3_xglStudioSelectGetActiveCamera(0);
+    const Vector4 *cameraPos =
+        activeCamera != 0 ? &activeCamera->travel.position : &x3_gScreenModeControlStorage.cameraPosition;
     Vector4 fadeColor;
     XglLightSet lightSet;
+    XglLightSet *shownLight;
     s32 transformSlotIndex;
     TransformSlot *transform;
     f32 distance;
 
     x3_backgroundFadeColorShown(&fadeColor, r);
     x3_lightSetShown(&lightSet, r);
+    /* PORT: x3_nmlModelSetLight stores the raw pointer until x3_pxyFlush runs, so copy the
+     * interpolated light set into NML frame memory rather than pointing at the local stack. */
+    shownLight = (XglLightSet *)x3_nml_frame_copy(&lightSet, sizeof(lightSet));
+    if (shownLight == 0) {
+        shownLight = &x3_gScreenModeControlStorage.lightSets[0].light;
+    }
     x3_pxySetColorScale(&fadeColor);
     for (transformSlotIndex = 0; transformSlotIndex < TRANSFORM_POOL_COUNT; transformSlotIndex++) {
         Matrix4 shownMatrix;
@@ -313,8 +324,8 @@ static void minigameTransformPoolDrawShown(f32 r) {
             shownOpacity = transform->opacity;
             shownPhase = (f32)transform->phase;
         }
-        x3_nmlModelSetLight(&lightSet);
-        distance = x3_Get_Distance3D(&shownPosition, &x3_gScreenModeControlStorage.cameraPosition);
+        x3_nmlModelSetLight(shownLight);
+        distance = x3_Get_Distance3D(&shownPosition, cameraPos);
         if (shownOpacity < 1.0f) {
             if (distance < 1.0f) {
                 continue;
@@ -626,6 +637,11 @@ void x3_minigameMainLoop(void) {
             }
             x3_xglRenderLockClear();
             x3_pxyEnableFlag8();
+            /* PORT: keep the model library's pre-draw frame settings before any model submission so
+             * drawFlags match between logic frames and draw runs. */
+            if (zstep_active()) {
+                x3_pxyFrameSettingsKeep();
+            }
             x3_voiceStartCountsReset();
             switch (x3_gScreenModeControlStorage.screenMode) {
             case SCREEN_TITLE_DELAY: x3_screenTitleDelayTick(); break;
@@ -702,17 +718,18 @@ void x3_minigameMainLoop(void) {
             /* PORT: the game's camera code reads its own pose, not the free camera's. */
             x3_freecam_restore();
             x3_boardCameraUpdate();
+            x3_cameraSyncMove();
+            /* PORT: keep the logic frame's cameras and apply the interpolated camera at x3_StepReached
+             * before model submission, actor display and background grid projection so frustum culling,
+             * near-camera fades and 2D projections match minigameDrawRun. */
+            x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+            x3_xglStudioStepShow(x3_StepReached);
             if (x3_gMasterCodeActive == MASTER_CODE_DEBUG) {
                 x3_debugDrawReset();
             }
             minigameTransformPoolStepAndDraw();
             x3_actorTableUpdate();
             x3_XenoActorDoit();
-            /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so per-actor
-             * drawFlags bits are not leaked into the start of draw runs. */
-            if (zstep_active()) {
-                x3_pxyFrameSettingsKeep();
-            }
             x3_XenoActorDisp();
             x3_messageSystemStep();
             x3_gRenderStateBlock.finalPacketCallbacks[FINAL_PACKET_CALLBACK_PLACED_RECORDS] =
@@ -720,11 +737,6 @@ void x3_minigameMainLoop(void) {
             x3_cdReadSlotsUpdate();
             x3_messageLogUpdate();
             x3_messageTableUpdate();
-            x3_cameraSyncMove();
-            /* PORT: keep the logic frame's cameras, apply the interpolated camera at x3_StepReached, and
-             * project the background grid with that current camera (matching minigameDrawRun). */
-            x3_xglStudioStepKeep(x3_xglStepLogicFrame());
-            x3_xglStudioStepShow(x3_StepReached);
             x3_backgroundNetDraw();
             x3_xglSleepFrame();
             x3_gScreenModeControlStorage.previousModeBits = x3_gScreenModeControlStorage.modeBits;

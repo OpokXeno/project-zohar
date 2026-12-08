@@ -288,6 +288,7 @@ static inline int gsTexel(int texel) {
  * interpolate smoothly on draw runs without mutating record state or re-running fades/wave updates. */
 typedef struct PlacedRecordSnap {
     s16 kind;
+    unsigned char valid;
     int depth;
     f32 fromX;
     f32 toX;
@@ -303,6 +304,36 @@ typedef struct PlacedRecordSnap {
 
 static PlacedRecordSnap sPlacedSnap[PLACED_RECORD_COUNT];
 static uint64_t sPlacedSnapLogic = ~(uint64_t)0;
+
+void x3_placedRecordSnapInvalidate(s32 index) {
+    if (index >= 0 && index < PLACED_RECORD_COUNT) {
+        sPlacedSnap[index].valid = 0;
+    }
+}
+
+void x3_placedRecordSnapInvalidateRange(s32 first, s32 last) {
+    s32 i;
+
+    if (first < 0) {
+        first = 0;
+    }
+    if (last >= PLACED_RECORD_COUNT) {
+        last = PLACED_RECORD_COUNT - 1;
+    }
+    for (i = first; i <= last; i++) {
+        sPlacedSnap[i].valid = 0;
+    }
+}
+
+void x3_placedRecordSnapResetAll(void) {
+    s32 i;
+
+    sPlacedSnapLogic = ~(uint64_t)0;
+    for (i = 0; i < PLACED_RECORD_COUNT; i++) {
+        sPlacedSnap[i].kind = -1;
+        sPlacedSnap[i].valid = 0;
+    }
+}
 
 static void placedRecordEmitSprite(s32 index, s16 kind, int depth, f32 x, f32 y, f32 scale, s32 alpha,
                                    const f32 color[4]) {
@@ -378,6 +409,7 @@ static void placedRecordEmitSprite(s32 index, s16 kind, int depth, f32 x, f32 y,
 void x3_placedRecordsDraw(void) {
     const int stepping = zstep_active();
     const uint64_t picLogic = x3_xglStepPictureLogicFrame();
+    const int follows = sPlacedSnapLogic != ~(uint64_t)0 && sPlacedSnapLogic + 1 == picLogic;
     const int interp = stepping && x3_StepShown < 1.0f;
     const f32 r = interp ? x3_StepShown : 1.0f;
     s32 i;
@@ -452,16 +484,32 @@ void x3_placedRecordsDraw(void) {
         placedRecord = &x3_gPlacedRecordTable[i];
         if (placedRecord->kind == -1) {
             snap->kind = -1;
+            snap->valid = 0;
             continue;
         }
-        fromX = placedRecord->currentX;
-        fromY = placedRecord->currentY;
-        fromScale = placedRecord->pulseScale;
-        fromAlpha = (f32)placedRecord->alpha;
-        fromColor[0] = placedRecord->color.vector.x;
-        fromColor[1] = placedRecord->color.vector.y;
-        fromColor[2] = placedRecord->color.vector.z;
-        fromColor[3] = placedRecord->color.vector.w;
+        /* PORT: keep continuity from the previous logic frame's drawn end-state so direct
+         * per-frame overwrites (e.g., the jumping title 'O', pulse pops and colour flashes)
+         * interpolate smoothly without 30 Hz sawtooth jitter; freshly created/cleared slots
+         * have snap->valid cleared and start from their pre-approach state. */
+        if (follows && snap->valid) {
+            fromX = snap->toX;
+            fromY = snap->toY;
+            fromScale = snap->toScale;
+            fromAlpha = snap->toAlpha;
+            fromColor[0] = snap->toColor[0];
+            fromColor[1] = snap->toColor[1];
+            fromColor[2] = snap->toColor[2];
+            fromColor[3] = snap->toColor[3];
+        } else {
+            fromX = placedRecord->currentX;
+            fromY = placedRecord->currentY;
+            fromScale = placedRecord->pulseScale;
+            fromAlpha = (f32)placedRecord->alpha;
+            fromColor[0] = placedRecord->color.vector.x;
+            fromColor[1] = placedRecord->color.vector.y;
+            fromColor[2] = placedRecord->color.vector.z;
+            fromColor[3] = placedRecord->color.vector.w;
+        }
 
         placedRecord->currentX = x3_floatApproach(placedRecord->currentX, placedRecord->targetX, placedRecord->speedX);
         placedRecord->currentY = x3_floatApproach(placedRecord->currentY, placedRecord->targetY, placedRecord->speedY);
@@ -488,6 +536,7 @@ void x3_placedRecordsDraw(void) {
         }
 
         snap->kind = placedRecord->kind;
+        snap->valid = 1;
         snap->depth = placedRecord->depth;
         snap->fromX = fromX;
         snap->toX = placedRecord->currentX;
@@ -529,6 +578,7 @@ void x3_placedRecordsDraw(void) {
         if (placedRecord->fadeFrames != -1) {
             if (placedRecord->fadeFrames-- <= 1) {
                 placedRecord->kind = -1;
+                snap->valid = 0;
             }
         }
     }

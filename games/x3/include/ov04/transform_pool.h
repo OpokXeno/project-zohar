@@ -22,6 +22,9 @@ extern s16 x3_gBestScoresDigitOffsets[5];
 extern s16 x3_gBoardStatusDigitOffsets[6];
 extern s16 x3_gBoardCursorDigitOffsets[3];
 void x3_placedRecordsDraw(void);
+void x3_placedRecordSnapInvalidate(s32 index);
+void x3_placedRecordSnapInvalidateRange(s32 first, s32 last);
+void x3_placedRecordSnapResetAll(void);
 void x3_transformPoolInit(void);
 
 /* Constants of ov04/transform_pool.c. */

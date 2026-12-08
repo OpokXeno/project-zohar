@@ -11,6 +11,7 @@
 #include "ov04/get.h"
 #include "ov04/libc.h"
 #include "ov04/hud.h"
+#include "ov04/transform_pool.h"
 #include "ov04/minigame_main.h"
 #include "ov04/actor.h"
 #include "main/pxy_packet_state.h"
@@ -113,6 +114,7 @@ void x3_initPlacedRecordTable(void) {
         x3_gPlacedRecordTable[recordNumber].depth = 0;
         x3_gPlacedRecordTable[recordNumber].fadeFrames = -1;
     }
+    x3_placedRecordSnapResetAll();
 }
 
 /* Sets up placed record `recordNumber` as a sprite of `kind` at (x, y): uniform scale, colour 128 fading at speed 1,
@@ -120,6 +122,7 @@ void x3_initPlacedRecordTable(void) {
 void x3_placedRecordSetup(s16 recordNumber, s16 spriteKind, s16 x, s16 y, f32 scale, u8 alpha, s16 lifetime) {
     PlacedRecord *placedRecord = &x3_gPlacedRecordTable[recordNumber];
 
+    x3_placedRecordSnapInvalidate(recordNumber);
     placedRecord->kind = spriteKind;
     placedRecord->targetX = x;
     placedRecord->targetY = y;
@@ -205,6 +208,7 @@ void x3_placedRecordClearRange(s16 firstSprite, s16 lastSprite) {
     for (i = firstSprite; i <= lastSprite; i++) {
         x3_gPlacedRecordTable[i].kind = -1;
     }
+    x3_placedRecordSnapInvalidateRange(firstSprite, lastSprite);
 }
 
 /* Starts an 8-frame fade-out on each record first..last (inclusive) that has a sprite. */
