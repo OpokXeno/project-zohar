@@ -1016,9 +1016,14 @@ typedef struct XenoPoseClock {
     unsigned char wrapped; /* the logic frame's advance started the clock over */
 } XenoPoseClock;
 
+/* Flag bit 0x800 of resetFlags (+0x4EC): set by XenoActorWrapRotation; the next update only snapshots the joint rows.
+ */
+#define XENO_FLAG_SKIP_DELTA 0x800
+
 typedef struct XenoPoseRecord {
     XenoActor *actor;
-    uint64_t logic; /* the logic frame of the pose kept, ~0 for none */
+    uint64_t logic;    /* the logic frame of the pose kept, ~0 for none */
+    uint64_t cutLogic; /* the logic frame on which this actor snapped/cut, ~0 for none */
     TiMRPackage pack;
     int matrices, dynamics;
     int place; /* the place matrix is kept */
@@ -1052,6 +1057,7 @@ static void xenoPoseForget(const XenoActor *actor) {
 
     if (record != 0) {
         record->logic = ~(uint64_t)0;
+        record->cutLogic = ~(uint64_t)0;
         memset(record->clock, 0, sizeof(record->clock));
     }
 }
@@ -1079,7 +1085,27 @@ static XenoPoseRecord *xenoPoseRecordFor(XenoActor *actor, uint64_t logic) {
     memset(record, 0, sizeof(*record));
     record->actor = actor;
     record->logic = ~(uint64_t)0;
+    record->cutLogic = ~(uint64_t)0;
     return record;
+}
+
+static void xenoPoseMarkCut(XenoActor *actor) {
+    const uint64_t logic = x3_xglStepLogicFrame();
+    XenoPoseRecord *record;
+
+    if (!zstep_active() || x3_StepDrawRun || actor == 0) {
+        return;
+    }
+    record = xenoPoseRecordFor(actor, logic);
+    if (record != 0) {
+        record->cutLogic = logic;
+    }
+}
+
+static int xenoPoseWasCut(const XenoActor *actor, uint64_t logic) {
+    const XenoPoseRecord *record = xenoPoseFind(actor);
+
+    return record != 0 && record->cutLogic == logic;
 }
 
 /* The clock of one state as the update poses it, against the same clock of the logic frame before. */
@@ -1125,7 +1151,14 @@ static void xenoPoseKeep(XenoActor *actor) {
         matrices = (int)actor->pHrcData->numTransform;
         dynamics = pack->dynMat != 0 ? (int)actor->pHrcData->jointRecordCount : 0;
     }
-    continuing = record->logic != ~(uint64_t)0 && record->logic + 1 == logic;
+    {
+        const int cut = pack->solverPassCount >= 2 || record->cutLogic == logic;
+
+        if (cut) {
+            record->cutLogic = logic;
+        }
+        continuing = !cut && record->logic != ~(uint64_t)0 && record->logic + 1 == logic;
+    }
     xenoPoseClockKeep(&record->clock[0], &pack->bodyAnimBlend,
                       pack->bodyAnimEntry != 0 ? (const void *)pack->bodyAnimEntry
                                                : (pack->xstData != 0 ? pack->xstData : (const void *)pack->pamData),
@@ -1297,7 +1330,11 @@ static void xenoPoseSolve(const XenoPoseRecord *record, float r, XenoMatrix *joi
     }
     x3_xglRandStateSet(record->rand);
     if (record->matrices > 0 && joints != 0 && r < 1.0f && logicJoints != 0) {
-        xenoPoseMix(joints, (const XenoMatrix *)(kept + matrixBytes), logicJoints, record->matrices, r);
+        if (record->cutLogic == record->logic) {
+            memcpy(joints, logicJoints, matrixBytes);
+        } else {
+            xenoPoseMix(joints, (const XenoMatrix *)(kept + matrixBytes), logicJoints, record->matrices, r);
+        }
         pack.globalMat = (Matrix4 *)joints;
     } else if (record->matrices > 0 && joints != 0) {
         memcpy(xenoPoseLocal, kept, matrixBytes);
@@ -1389,10 +1426,6 @@ void x3_XenoActorSetHoldFlag(void) {
 void x3_XenoActorClearHoldFlag(void) {
     x3_XenoActorHoldFlag = 0;
 }
-
-/* Flag bit 0x800 of resetFlags (+0x4EC): set by XenoActorWrapRotation; the next update only snapshots the joint rows.
- */
-#define XENO_FLAG_SKIP_DELTA 0x800
 
 /* Frees the actor's buffers, clears its active-table entry and its slot in the parent's children, detaches its children
  * and re-initialises the record. Asserts when the actor is not in the active table. */
@@ -2047,6 +2080,9 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
             }
             QuadwordCopy(&actor->previousPosition, &actor->position);
             QuadwordCopy(actor->angle, &angles);
+            if (actor->resetFlags & XENO_FLAG_SKIP_DELTA) {
+                xenoPoseMarkCut(actor);
+            }
             actor->resetFlags &= ~0x800;
         }
         if (actor->resetFlags & 0x200) {
@@ -2465,12 +2501,20 @@ static void xenoStepAfterPush(XenoActor *actor) {
     if (xenoStepDrawingTick) {
         memcpy(form->local.m, actor->localMatrix, sizeof(form->local.m));
         if (form->before >= 0) {
-            const XenoStepForm *old = &xenoStepForms[xenoStepBank ^ 1][form->before];
-            const float last = old->before >= 0 ? old->move : 0.0f;
-
-            form->move = xenoStepDistance(form->local.m[3], old->local.m[3]);
-            if (!(form->move <= 2.0f * last + XENO_STEP_PLACE)) {
+            if (xenoPoseWasCut(actor, xenoTickDrawLogic)) {
                 form->before = -1;
+            } else {
+                const XenoStepForm *old = &xenoStepForms[xenoStepBank ^ 1][form->before];
+                const float last = old->before >= 0 ? old->move : 0.0f;
+                const float localMove = xenoStepDistance(form->local.m[3], old->local.m[3]);
+                const float formRoot[4] = {form->root.x, form->root.y, form->root.z, form->root.w};
+                const float oldRoot[4] = {old->root.x, old->root.y, old->root.z, old->root.w};
+                const float rootMove = xenoStepDistance(formRoot, oldRoot);
+
+                form->move = localMove > rootMove ? localMove : rootMove;
+                if (!(form->move <= 2.0f * last + XENO_STEP_PLACE)) {
+                    form->before = -1;
+                }
             }
         }
     }
@@ -2573,7 +2617,8 @@ static void xenoStepPutBack(XenoActor *actor, XenoStepForm *form) {
 }
 
 /* A rotation and scale part of a matrix (its first three rows) as a unit quaternion and the
- * lengths of the rows. Returns 0 for a row of no length or a mirrored matrix. */
+ * lengths of the rows. Returns -1 for a row of no length (degenerate/zero-scale), 0 for a
+ * mirrored matrix, and 1 for a proper rotation with positive scale. */
 static int xenoStepSplit(const float m[4][4], float q[4], float scale[3]) {
     float r[3][3];
     float trace, s, det;
@@ -2582,7 +2627,7 @@ static int xenoStepSplit(const float m[4][4], float q[4], float scale[3]) {
     for (i = 0; i < 3; i++) {
         scale[i] = zgs_console_sqrt(m[i][0] * m[i][0] + m[i][1] * m[i][1] + m[i][2] * m[i][2]);
         if (!(scale[i] > 1.0e-6f)) {
-            return 0;
+            return -1;
         }
         for (j = 0; j < 3; j++) {
             r[i][j] = zgs_console_div(m[i][j], scale[i]);
@@ -2628,9 +2673,17 @@ static void xenoStepMatrixAt(float out[4][4], const float a[4][4], const float b
     float qa[4], qb[4], q[4], sa[3], sb[3];
     float dot, len, wa, wb, theta, sinTheta;
     float xx, yy, zz, xy, xz, yz, wx, wy, wz;
-    int i, j;
+    int i, j, splitA, splitB;
 
     if (r >= 1.0f) {
+        memcpy(out, b, sizeof(float) * 16);
+        return;
+    }
+    splitA = xenoStepSplit(a, qa, sa);
+    splitB = xenoStepSplit(b, qb, sb);
+    /* Degenerate/zero-scale matrix (e.g., 0 -> 1 or 1 -> 0 pop-in/out across a cut): snap to b
+     * instead of linearly lerping through fractional scales. */
+    if (splitA < 0 || splitB < 0) {
         memcpy(out, b, sizeof(float) * 16);
         return;
     }
@@ -2640,7 +2693,7 @@ static void xenoStepMatrixAt(float out[4][4], const float a[4][4], const float b
     for (j = 0; j < 3; j++) {
         out[3][j] = a[3][j] + (b[3][j] - a[3][j]) * r;
     }
-    if (!xenoStepSplit(a, qa, sa) || !xenoStepSplit(b, qb, sb)) {
+    if (splitA == 0 || splitB == 0) {
         for (i = 0; i < 3; i++) {
             for (j = 0; j < 3; j++) {
                 out[i][j] = a[i][j] + (b[i][j] - a[i][j]) * r;
@@ -3676,6 +3729,7 @@ void x3_XenoActorWrapRotation(XenoActor *actor) {
         actor->angle[2] += 6.2831855f;
     }
     actor->resetFlags |= XENO_FLAG_SKIP_DELTA;
+    xenoPoseMarkCut(actor);
 }
 
 /* Moves the actor to its transformed position on the selected axes (moveX, moveY, moveZ) and shifts every joint record

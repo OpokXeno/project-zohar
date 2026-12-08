@@ -2611,66 +2611,181 @@ typedef struct SdvAlterVertex {
     float xyz[4];
 } SdvAlterVertex;
 
-/* A vertex through the clip matrix of the effects (w 1) and divided by its w: the vertex of the 2D interface, with its
- * texture position kept with 1 / w, and whether it lies outside the expanded clip volume. Sets *inFront to 1 when
- * w > 0. Comparisons are written so that NaN counts as outside. */
-static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const float stScale[2],
-                           unsigned char *inFront) {
-    const float (*clip)[4] = (const float (*)[4])x2_effect_view_clip();
-    float point[4];
-    float divided[3];
-    float q;
-    float w;
-    float limit;
-    float side;
-    float s = vertex->st[0];
-    float t = vertex->st[1];
-    int lane;
+/* A homogeneous clip-space alter vertex with its texture coordinates and colour, for near-plane
+ * clipping. */
+typedef struct SdvAlterClipVertex {
+    float clip[4];
+    float st[3];
+    float rgba[4];
+} SdvAlterClipVertex;
 
-    *inFront = 0;
-    for (lane = 0; lane < 4; lane++) {
-        point[lane] = vertex->xyz[0] * clip[0][lane] + vertex->xyz[1] * clip[1][lane];
-        point[lane] = point[lane] + vertex->xyz[2] * clip[2][lane];
-        point[lane] = point[lane] + clip[3][lane];
-    }
-    w = point[3];
-    limit = fabsf(w);
-    side = limit * 256.0f;
-    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side) ||
-        !(fabsf(point[2]) <= limit || point[2] < -limit || (w < 0.0f && point[2] == point[2]))) {
-        return 1;
-    }
-    q = zgs_console_div(1.0f, w);
-    divided[0] = point[0] * q;
-    divided[1] = point[1] * q;
-    divided[2] = point[2] * q;
-    if (vertex->st[2] != 0.0f) {
-        s = zgs_console_div(s, vertex->st[2]);
-        t = zgs_console_div(t, vertex->st[2]);
-    }
-    x2_effect_vertex(out, divided, s * stScale[0], t * stScale[1], vertex->st[2] * q, x2_effect_rgba(vertex->rgba));
-    *inFront = w > 0.0f ? 1 : 0;
-    return 0;
+/* Whether all four lanes of a clip-space point are finite (rejects NaN and infinity). */
+static int sdvAlterClipFinite(const float point[4]) {
+    return (point[0] - point[0] == 0.0f) && (point[1] - point[1] == 0.0f) && (point[2] - point[2] == 0.0f) &&
+           (point[3] - point[3] == 0.0f);
 }
 
-/* Draws a triangle strip of count vertices as the program kicked it: a vertex that closes a triangle with a vertex
- * outside the clip volume, or with all three vertices behind the camera, draws nothing (its triangle is left out, the
- * strip goes on). */
+/* Transforms one alter vertex through the active effects clip matrix (w 1) into homogeneous clip
+ * space. Returns 1 when finite, 0 otherwise. */
+static int sdvAlterTransformClip(SdvAlterClipVertex *out, const SdvAlterVertex *vertex) {
+    const float (*clip)[4] = (const float (*)[4])x2_effect_view_clip();
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        out->clip[lane] = vertex->xyz[0] * clip[0][lane] + vertex->xyz[1] * clip[1][lane];
+        out->clip[lane] = out->clip[lane] + vertex->xyz[2] * clip[2][lane];
+        out->clip[lane] = out->clip[lane] + clip[3][lane];
+    }
+    out->st[0] = vertex->st[0];
+    out->st[1] = vertex->st[1];
+    out->st[2] = vertex->st[2];
+    for (lane = 0; lane < 4; lane++) {
+        out->rgba[lane] = (float)vertex->rgba[lane];
+    }
+    return sdvAlterClipFinite(out->clip);
+}
+
+/* Linearly interpolates an edge from inside (dIn > 0) to outside (dOut < 0) onto the near clip
+ * plane (clip.z + clip.w == 0, where clip.z / clip.w == -1 maps to reversed-Z 0xFFFFFF). */
+static void sdvAlterClipLerpNear(SdvAlterClipVertex *out, const SdvAlterClipVertex *inVert,
+                                 const SdvAlterClipVertex *outVert, float dIn, float dOut) {
+    float t = zgs_console_div(dIn, dIn - dOut);
+    int lane;
+
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
+    }
+    out->clip[0] = inVert->clip[0] + (outVert->clip[0] - inVert->clip[0]) * t;
+    out->clip[1] = inVert->clip[1] + (outVert->clip[1] - inVert->clip[1]) * t;
+    out->clip[3] = inVert->clip[3] + (outVert->clip[3] - inVert->clip[3]) * t;
+    out->clip[2] = -out->clip[3];
+    for (lane = 0; lane < 3; lane++) {
+        out->st[lane] = inVert->st[lane] + (outVert->st[lane] - inVert->st[lane]) * t;
+    }
+    for (lane = 0; lane < 4; lane++) {
+        out->rgba[lane] = inVert->rgba[lane] + (outVert->rgba[lane] - inVert->rgba[lane]) * t;
+    }
+}
+
+/* Clips a triangle against the homogeneous near plane clip.z + clip.w >= 0. Returns 0, 3 or 4. */
+static int sdvAlterClipTriangleNear(SdvAlterClipVertex out[4], const SdvAlterClipVertex in[3]) {
+    int outCount = 0;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        int next = (i + 1 < 3) ? i + 1 : 0;
+        float d0 = in[i].clip[2] + in[i].clip[3];
+        float d1 = in[next].clip[2] + in[next].clip[3];
+
+        if (d0 >= 0.0f) {
+            out[outCount++] = in[i];
+            if (d0 > 0.0f && d1 < 0.0f) {
+                sdvAlterClipLerpNear(&out[outCount++], &in[i], &in[next], d0, d1);
+            }
+        } else if (d1 > 0.0f) {
+            sdvAlterClipLerpNear(&out[outCount++], &in[next], &in[i], d1, d0);
+        }
+    }
+    return outCount;
+}
+
+/* Projects a validated clip-space alter vertex (w > 0) to a 2D interface vertex. */
+static void sdvAlterProject(Zr2dVertex *out, const float clip[4], const float st[3], const int rgba[4],
+                            const float stScale[2]) {
+    float divided[3];
+    float q;
+    float s = st[0];
+    float t = st[1];
+
+    q = zgs_console_div(1.0f, clip[3]);
+    divided[0] = clip[0] * q;
+    divided[1] = clip[1] * q;
+    divided[2] = clip[2] * q;
+    if (st[2] != 0.0f) {
+        s = zgs_console_div(s, st[2]);
+        t = zgs_console_div(t, st[2]);
+    }
+    x2_effect_vertex(out, divided, s * stScale[0], t * stScale[1], st[2] * q, x2_effect_rgba(rgba));
+}
+
+/* Projects a clipped alter vertex, rounding its interpolated colour lanes back to integers. */
+static void sdvAlterProjectClip(Zr2dVertex *out, const SdvAlterClipVertex *vertex, const float stScale[2]) {
+    int rgba[4];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        float value = vertex->rgba[lane];
+
+        rgba[lane] = (int)(value >= 0.0f ? value + 0.5f : value - 0.5f);
+    }
+    sdvAlterProject(out, vertex->clip, vertex->st, rgba, stScale);
+}
+
+/* Draws a triangle strip of count vertices as the program kicked it: triangles completely outside
+ * the near or far planes are skipped, and triangles straddling the near plane are clipped in
+ * homogeneous clip space before dividing by w so depth stays exact. */
 static void sdvAlterDrawBand(const ZrState *state, const SdvAlterVertex *band, int count, const float stScale[2]) {
+    SdvAlterClipVertex clipVerts[SDV_ALTER_STRIP_VERTICES];
     Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
-    Zr2dVertex triangles[3 * SDV_ALTER_STRIP_VERTICES];
-    unsigned char outside[SDV_ALTER_STRIP_VERTICES];
-    unsigned char inFront[SDV_ALTER_STRIP_VERTICES];
+    Zr2dVertex triangles[6 * SDV_ALTER_STRIP_VERTICES];
+    unsigned char valid[SDV_ALTER_STRIP_VERTICES];
+    unsigned char inNear[SDV_ALTER_STRIP_VERTICES];
+    unsigned char pastFar[SDV_ALTER_STRIP_VERTICES];
     int used = 0;
     int i;
 
     for (i = 0; i < count; i++) {
-        outside[i] = (unsigned char)sdvAlterProject(&projected[i], &band[i], stScale, &inFront[i]);
-        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2] &&
-            (inFront[i] || inFront[i - 1] || inFront[i - 2])) {
-            triangles[used++] = projected[i - 2];
-            triangles[used++] = projected[i - 1];
-            triangles[used++] = projected[i];
+        valid[i] = (unsigned char)sdvAlterTransformClip(&clipVerts[i], &band[i]);
+        inNear[i] = (unsigned char)(valid[i] && clipVerts[i].clip[3] > 0.0f &&
+                                    clipVerts[i].clip[2] + clipVerts[i].clip[3] >= 0.0f);
+        pastFar[i] = (unsigned char)(valid[i] && clipVerts[i].clip[2] > clipVerts[i].clip[3]);
+        if (inNear[i]) {
+            sdvAlterProject(&projected[i], clipVerts[i].clip, band[i].st, band[i].rgba, stScale);
+        }
+        if (i >= 2 && valid[i] && valid[i - 1] && valid[i - 2] &&
+            !(pastFar[i] && pastFar[i - 1] && pastFar[i - 2])) {
+            if (inNear[i] && inNear[i - 1] && inNear[i - 2]) {
+                triangles[used++] = projected[i - 2];
+                triangles[used++] = projected[i - 1];
+                triangles[used++] = projected[i];
+            } else if (inNear[i] || inNear[i - 1] || inNear[i - 2]) {
+                SdvAlterClipVertex tri[3];
+                SdvAlterClipVertex clipped[4];
+                Zr2dVertex outVerts[4];
+                int clipCount;
+                int clippedAllFar = 1;
+                int ok = 1;
+                int k;
+
+                tri[0] = clipVerts[i - 2];
+                tri[1] = clipVerts[i - 1];
+                tri[2] = clipVerts[i];
+                clipCount = sdvAlterClipTriangleNear(clipped, tri);
+                if (clipCount >= 3) {
+                    for (k = 0; k < clipCount; k++) {
+                        if (!sdvAlterClipFinite(clipped[k].clip) || !(clipped[k].clip[3] > 0.0f)) {
+                            ok = 0;
+                            break;
+                        }
+                        if (!(clipped[k].clip[2] > clipped[k].clip[3])) {
+                            clippedAllFar = 0;
+                        }
+                        sdvAlterProjectClip(&outVerts[k], &clipped[k], stScale);
+                    }
+                    if (ok && !clippedAllFar) {
+                        triangles[used++] = outVerts[0];
+                        triangles[used++] = outVerts[1];
+                        triangles[used++] = outVerts[2];
+                        if (clipCount == 4) {
+                            triangles[used++] = outVerts[0];
+                            triangles[used++] = outVerts[2];
+                            triangles[used++] = outVerts[3];
+                        }
+                    }
+                }
+            }
         }
     }
     if (used > 0) {
@@ -2680,8 +2795,8 @@ static void sdvAlterDrawBand(const ZrState *state, const SdvAlterVertex *band, i
 
 /* Draws one alter strip as the alter program did, with the environment sent last and the effects' clip matrix and
  * screen:
- * - a line strip (strip set): every vertex through the clip matrix and divided; a segment with a vertex outside the
- *   clip volume is left out;
+ * - a line strip (strip set): segments straddling the near plane are clipped in homogeneous clip
+ *   space before dividing by w;
  * - a ribbon: its vertices come in pairs, one on each edge. The program cut it into three bands along its length, the
  *   inner edges at one third and two thirds of the way from the first edge to the second, with the second texture
  *   coordinate at 1/3 and 2/3 there, and drew the three bands one after the other as strips, so that a wide, curved
@@ -2705,9 +2820,11 @@ static void sdvAlterDrawStrip(const SdvStripHeader *header, int count, int strip
         return;
     }
     if (strip) {
+        SdvAlterClipVertex clipVerts[SDV_ALTER_STRIP_VERTICES];
         Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
-        unsigned char outside[SDV_ALTER_STRIP_VERTICES];
-        unsigned char inFront[SDV_ALTER_STRIP_VERTICES];
+        unsigned char valid[SDV_ALTER_STRIP_VERTICES];
+        unsigned char inNear[SDV_ALTER_STRIP_VERTICES];
+        unsigned char pastFar[SDV_ALTER_STRIP_VERTICES];
 
         for (i = 0; i < count; i++) {
             SdvAlterVertex vertex;
@@ -2716,9 +2833,40 @@ static void sdvAlterDrawStrip(const SdvStripHeader *header, int count, int strip
             vertex.st[2] = 1.0f;
             memcpy(vertex.rgba, in[i * 2].rgba, sizeof(vertex.rgba));
             memcpy(vertex.xyz, in[i * 2 + 1].f, sizeof(vertex.xyz));
-            outside[i] = (unsigned char)sdvAlterProject(&projected[i], &vertex, stScale, &inFront[i]);
-            if (i >= 1 && !outside[i] && !outside[i - 1] && (inFront[i] || inFront[i - 1])) {
-                x2_effect_draw(&state, X2_EFFECT_LINE_STRIP, &projected[i - 1], 2);
+            valid[i] = (unsigned char)sdvAlterTransformClip(&clipVerts[i], &vertex);
+            inNear[i] = (unsigned char)(valid[i] && clipVerts[i].clip[3] > 0.0f &&
+                                        clipVerts[i].clip[2] + clipVerts[i].clip[3] >= 0.0f);
+            pastFar[i] = (unsigned char)(valid[i] && clipVerts[i].clip[2] > clipVerts[i].clip[3]);
+            if (inNear[i]) {
+                sdvAlterProject(&projected[i], clipVerts[i].clip, vertex.st, vertex.rgba, stScale);
+            }
+            if (i >= 1 && valid[i] && valid[i - 1] && !(pastFar[i] && pastFar[i - 1])) {
+                if (inNear[i] && inNear[i - 1]) {
+                    x2_effect_draw(&state, X2_EFFECT_LINE_STRIP, &projected[i - 1], 2);
+                } else if (inNear[i] || inNear[i - 1]) {
+                    float d0 = clipVerts[i - 1].clip[2] + clipVerts[i - 1].clip[3];
+                    float d1 = clipVerts[i].clip[2] + clipVerts[i].clip[3];
+                    SdvAlterClipVertex mid;
+                    Zr2dVertex seg[2];
+
+                    if (inNear[i - 1] && d0 > 0.0f && d1 < 0.0f) {
+                        sdvAlterClipLerpNear(&mid, &clipVerts[i - 1], &clipVerts[i], d0, d1);
+                        if (sdvAlterClipFinite(mid.clip) && mid.clip[3] > 0.0f &&
+                            !(pastFar[i - 1] && mid.clip[2] > mid.clip[3])) {
+                            seg[0] = projected[i - 1];
+                            sdvAlterProjectClip(&seg[1], &mid, stScale);
+                            x2_effect_draw(&state, X2_EFFECT_LINE_STRIP, seg, 2);
+                        }
+                    } else if (inNear[i] && d1 > 0.0f && d0 < 0.0f) {
+                        sdvAlterClipLerpNear(&mid, &clipVerts[i], &clipVerts[i - 1], d1, d0);
+                        if (sdvAlterClipFinite(mid.clip) && mid.clip[3] > 0.0f &&
+                            !(pastFar[i] && mid.clip[2] > mid.clip[3])) {
+                            sdvAlterProjectClip(&seg[0], &mid, stScale);
+                            seg[1] = projected[i];
+                            x2_effect_draw(&state, X2_EFFECT_LINE_STRIP, seg, 2);
+                        }
+                    }
+                }
             }
         }
     } else {
@@ -3371,25 +3519,65 @@ static void sefParticleApply(float out[4], const float v[4], const float m[4][4]
     memcpy(out, r, sizeof(r));
 }
 
-/* Whether a point in clip space lies outside the expanded clip volume: x and y stay within 256
- * times |w|; near-plane vertices (z < -|w|) are kept, and when allowBehind is set (3D spinning
- * particles with true homogeneous q = 1 / w), behind-camera vertices (w < 0) are kept for GPU
- * clipping. Comparisons are written so that NaN counts as outside. */
-static int sefParticleOutside(const float point[4], int allowBehind) {
-    float w = point[3];
-    float limit = fabsf(w);
-    float side = limit * 256.0f;
+/* A homogeneous clip-space particle corner with its unit-quad texture coordinates, for near-plane
+ * Sutherland-Hodgman clipping. */
+typedef struct SefParticleClipVertex {
+    float clip[4];
+    float uv[3];
+} SefParticleClipVertex;
 
-    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side)) {
-        return 1;
+/* Linearly interpolates an edge from inside (dIn > 0) to outside (dOut < 0) onto the near clip
+ * plane (clip.z + clip.w == 0, where clip.z / clip.w == -1 maps to reversed-Z 0xFFFFFF). */
+static void sefParticleClipLerpNear(SefParticleClipVertex *out, const SefParticleClipVertex *inVert,
+                                    const SefParticleClipVertex *outVert, float dIn, float dOut) {
+    float t = zgs_console_div(dIn, dIn - dOut);
+    int lane;
+
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
     }
-    if (fabsf(point[2]) <= limit || point[2] < -limit) {
-        return 0;
+    out->clip[0] = inVert->clip[0] + (outVert->clip[0] - inVert->clip[0]) * t;
+    out->clip[1] = inVert->clip[1] + (outVert->clip[1] - inVert->clip[1]) * t;
+    out->clip[3] = inVert->clip[3] + (outVert->clip[3] - inVert->clip[3]) * t;
+    out->clip[2] = -out->clip[3];
+    for (lane = 0; lane < 3; lane++) {
+        out->uv[lane] = inVert->uv[lane] + (outVert->uv[lane] - inVert->uv[lane]) * t;
     }
-    if (allowBehind && w < 0.0f && point[2] == point[2]) {
-        return 0;
+}
+
+/* Clips a strip-ordered particle quad (perimeter 0, 1, 3, 2) against the homogeneous near plane
+ * clip.z + clip.w >= 0. Returns the clipped polygon vertex count (0, or 3..6). */
+static int sefParticleClipQuadNear(SefParticleClipVertex out[6], const float clip[4][4], const float (*unit)[4]) {
+    static const int perimeter[4] = {0, 1, 3, 2};
+    SefParticleClipVertex in[4];
+    int outCount = 0;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        int idx = perimeter[i];
+
+        memcpy(in[i].clip, clip[idx], sizeof(in[i].clip));
+        in[i].uv[0] = unit[idx][0];
+        in[i].uv[1] = unit[idx][1];
+        in[i].uv[2] = unit[idx][2];
     }
-    return 1;
+    for (i = 0; i < 4; i++) {
+        int next = (i + 1) & 3;
+        float d0 = in[i].clip[2] + in[i].clip[3];
+        float d1 = in[next].clip[2] + in[next].clip[3];
+
+        if (d0 >= 0.0f) {
+            out[outCount++] = in[i];
+            if (d0 > 0.0f && d1 < 0.0f) {
+                sefParticleClipLerpNear(&out[outCount++], &in[i], &in[next], d0, d1);
+            }
+        } else if (d1 > 0.0f) {
+            sefParticleClipLerpNear(&out[outCount++], &in[next], &in[i], d1, d0);
+        }
+    }
+    return outCount;
 }
 
 extern const Matrix4 x2_svUnitQuadCornerMatrix;
@@ -3405,7 +3593,7 @@ extern const Matrix4 x2_svUnitQuadCornerMatrix;
  *   draws, this form takes the next particle's centre from the texture position of the drawn particle's second corner
  *   instead of the next position (the original's program read the wrong register there); after one it leaves out, from
  *   the position.
- * A particle with a corner outside the clip volume is left out. */
+ * Particles straddling the near plane are clipped in homogeneous clip space before dividing by w so depth stays exact. */
 static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsigned int entryCount) {
     const SefParticleWords *particles = (const SefParticleWords *)((const unsigned char *)block + 2 * 16);
     const float (*unit)[4] = (const float (*)[4])x2_svUnitQuadCornerMatrix;
@@ -3427,9 +3615,9 @@ static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsi
         Zr2dVertex vertices[4];
         int corner;
         int row;
-        int outside = 0;
-        int allowBehind = sefParticleProgram.alternate != 0;
-        int anyInFront = 0;
+        int valid = 1;
+        int inNear = 0;
+        int allFar = 1;
 
         if (sefParticleProgram.alternate && drawnBefore) {
             sefParticleApply(center, secondTexture, sefParticleProgram.modelView);
@@ -3459,22 +3647,75 @@ static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsi
                 clip[corner][lane] = clip[corner][lane] + at[2] * rows[2][lane];
                 clip[corner][lane] = clip[corner][lane] + center[lane];
             }
-            outside |= sefParticleOutside(clip[corner], allowBehind);
-            if (clip[corner][3] > 0.0f) {
-                anyInFront = 1;
+            if (!sdvAlterClipFinite(clip[corner])) {
+                valid = 0;
+                break;
+            }
+            if (clip[corner][3] > 0.0f && clip[corner][2] + clip[corner][3] >= 0.0f) {
+                inNear++;
+            }
+            if (!(clip[corner][2] > clip[corner][3])) {
+                allFar = 0;
             }
         }
-        if (allowBehind) {
-            if (!anyInFront) {
-                outside = 1;
-            }
-        } else if (!(clip[0][3] > 0.0f)) {
-            outside = 1;
-        }
-        drawnBefore = !outside;
-        if (outside) {
+        if (!valid || inNear == 0 || allFar) {
+            drawnBefore = 0;
             continue;
         }
+        if (inNear < 4) {
+            SefParticleClipVertex clipped[6];
+            Zr2dVertex fan[6];
+            int clipCount = sefParticleClipQuadNear(clipped, clip, unit);
+            int clippedAllFar = 1;
+            int ok = clipCount >= 3;
+            int k;
+
+            for (k = 0; ok && k < clipCount; k++) {
+                float q;
+                float divided[3];
+                float s;
+                float t;
+                float uq;
+
+                if (!sdvAlterClipFinite(clipped[k].clip) || !(clipped[k].clip[3] > 0.0f)) {
+                    ok = 0;
+                    break;
+                }
+                if (!(clipped[k].clip[2] > clipped[k].clip[3])) {
+                    clippedAllFar = 0;
+                }
+                q = zgs_console_div(1.0f, clipped[k].clip[3]);
+                divided[0] = clipped[k].clip[0] * q;
+                divided[1] = clipped[k].clip[1] * q;
+                divided[2] = clipped[k].clip[2] * q;
+                s = clipped[k].uv[0];
+                t = clipped[k].uv[1];
+                uq = clipped[k].uv[2];
+                if (uq != 0.0f) {
+                    s = zgs_console_div(s, uq);
+                    t = zgs_console_div(t, uq);
+                }
+                x2_effect_vertex(&fan[k], divided, s * stScale[0], t * stScale[1], uq * q,
+                                 x2_effect_rgba(particle->colour));
+            }
+            if (!ok || clippedAllFar) {
+                drawnBefore = 0;
+                continue;
+            }
+            drawnBefore = 1;
+            if (sefParticleProgram.alternate) {
+                float w1 = clip[1][3] > 0.0f ? clip[1][3] : clipped[1].clip[3];
+                float q = zgs_console_div(1.0f, w1);
+
+                secondTexture[0] = unit[1][0] * q;
+                secondTexture[1] = unit[1][1] * q;
+                secondTexture[2] = unit[1][2] * q;
+                secondTexture[3] = unit[1][3];
+            }
+            x2_effect_draw(&state, X2_EFFECT_FAN, fan, clipCount);
+            continue;
+        }
+        drawnBefore = 1;
         for (corner = 0; corner < 4; corner++) {
             float q = zgs_console_div(1.0f, clip[sefParticleProgram.alternate ? corner : 0][3]);
             float divided[3];

@@ -37,6 +37,7 @@
 #include "main/elevator.h"
 #include "main/playerController.h"
 #include "x3_step_audit.h"
+#include "x3_frame.h"
 /* slotSetupMode0 arguments used under LOOP_FLAG_SLOT_SETUP. */
 #define GAME_LOOP_SLOT_INDEX 0xA0
 #define GAME_LOOP_SLOT_SETUP_VALUE 0x22
@@ -83,6 +84,8 @@ void x3_cameraUpdateFrame(void);
 void x3_mapUnitEffectsPass(void);
 void x3_sefFrameUpdate(void);
 float x3_pxyProfileGetMsUnchecked(const char *name);
+
+static unsigned long long gameFieldBeginLogic = ~0ull;
 
 /* PORT: the part at which the draws of the frame show what moves between two logic frames. While a
  * battle encounter or place change runs (LOOP_FLAG_BUSY), the field ends its frame as a whole logic
@@ -191,6 +194,7 @@ void x3_Game(void) {
             gameFieldStepShown();
         }
         fieldBeginLogic = x3_xglStepLogicFrame();
+        gameFieldBeginLogic = fieldBeginLogic;
         if (!x3_gameRoutineStackRun()) {
             break;
         }
@@ -216,10 +220,6 @@ void x3_Game(void) {
                 }
                 x3_gameLoopSceneDisplay();
                 if (!(loopBlock->loopFlags & LOOP_FLAG_BUSY) && x3_xglStepLogicFrame() == fieldBeginLogic) {
-                    if (zstep_active()) {
-                        x3_xglStudioStepKeep(fieldBeginLogic);
-                        x3_xglStudioStepShow(x3_StepReached);
-                    }
                     fieldPieces = 1;
                     x3_xglSleepFrame();
                     continue;
@@ -343,6 +343,17 @@ void x3_gameLoopSceneDisplay(void) {
         /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so per-actor
          * drawFlags bits are not leaked into the start of draw runs. */
         x3_pxyFrameSettingsKeep();
+    }
+    /* PORT: keep and apply the picture camera before XenoActorDisp so model/map culling matches the
+     * camera pxyFlush draws with, and notify the renderer on camera cuts. */
+    if (!(loopBlock->loopFlags & LOOP_FLAG_BUSY) && x3_xglStepLogicFrame() == gameFieldBeginLogic) {
+        x3_xglStudioStepKeep(gameFieldBeginLogic);
+        if (x3_xglStudioStepCut(0)) {
+            x3_frame_camera_cut();
+        }
+        if (zstep_active()) {
+            x3_xglStudioStepShow(x3_StepReached);
+        }
     }
     x3_pxyProfileBegin(x3_gProfileActorDispLabel);
     x3_XenoActorDisp();

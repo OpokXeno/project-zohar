@@ -35,6 +35,19 @@ int x2_soundDriverReset(void) {
     return 0;
 }
 
+/* PORT: silences every unit of the driver except active non-sequence voices of (unit, slot, note). */
+int x2_soundDriverResetKeepVoice(int unit, int slot, int note) {
+    x2_snd_all_sound_off_except_voice(unit, slot, note);
+    return 0;
+}
+
+/* PORT: silences every unit of the driver except an active cutscene/FMV skip confirmation SFX
+ * (CFE_PAUSE_SOUND / MOVIE_SE_PAUSE: 0x2000011 -> unit 4, slot 2, note 0x11) so fast PC ZPK
+ * loads do not cut it off prematurely. */
+int x2_soundDriverResetKeepSkipSe(void) {
+    return x2_soundDriverResetKeepVoice(4, 2, 0x11);
+}
+
 /* Sets the loop flag of the stream player of slot index (0 or 1), then starts the ADX file at the
  * game path `path` on it. The original passed a key built from the file's start sector and size
  * instead of the path. */

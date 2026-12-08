@@ -552,7 +552,8 @@ void x3_soundCueSnapshotSave(void) {
             break;
         }
     }
-    x3_soundChannelsReset();
+    /* PORT: keep Cue 2 (cutscene/event/FMV skip chime) playing across fast PC ZPK scene loads. */
+    x3_soundChannelsResetKeepCue(2);
 }
 
 void x3_xglSleep(void);

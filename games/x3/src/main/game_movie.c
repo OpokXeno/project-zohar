@@ -1497,7 +1497,8 @@ void x3_intermissionScreenRun(void) {
         return;
     }
     GAME_LOOP_BLOCK->pendingMovie = 0;
-    x3_soundChannelsReset();
+    /* PORT: keep Cue 2 (cutscene/FMV skip chime) playing across fast PC ZPK loads into intermission. */
+    x3_soundChannelsResetKeepCue(2);
     x3_soundSlotSetVolume(0, 0, 8);
     x3_soundSlotSetVolume(1, 0, 8);
     while (x3_xglCdServiceIfPending() != 0) {

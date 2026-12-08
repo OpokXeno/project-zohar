@@ -227,7 +227,9 @@ void x3_fontQueueSprite(u16 startX, u16 startY, u16 endX, u16 endY) {
     if (across) {
         x3_frame_anchor_set(fullScreen ? ZR_ANCHOR_FILL : ZR_ANCHOR_SPAN);
     }
-    x3_ui2d_draw(X3_DRAW_SPRITES, X3_UI2D_BLEND, prim.vertices, prim.count);
+    x3_ui2d_draw(X3_DRAW_SPRITES,
+                 X3_UI2D_BLEND | (fullScreen && (startX & 0xF) == 8 ? X3_UI2D_AREA_SCALED : 0),
+                 prim.vertices, prim.count);
     if (across) {
         x3_frame_anchor_set(anchor);
     }

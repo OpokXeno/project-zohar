@@ -443,6 +443,9 @@ int x3_xglStudioStepCuts(const float before[7], const float from[7], const float
 void x3_xglStudioStepKeep(unsigned long long logic) {
     int studio_index;
 
+    if (logic == studioStepLogic)
+        return;
+
     for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
         XglCamera *camera = x3_xglStudioSelectGetActiveCamera(studio_index);
         int index = camera != 0 ? studioCameraIndex(camera) : -1;
@@ -478,6 +481,12 @@ void x3_xglStudioStepKeep(unsigned long long logic) {
         studioStep[studio_index].pair = pair;
     }
     studioStepLogic = logic;
+}
+
+int x3_xglStudioStepCut(int studio_index) {
+    if (studio_index < 0 || studio_index >= STUDIO_RECORD_COUNT)
+        return 0;
+    return !studioStep[studio_index].pair;
 }
 
 void x3_xglStudioStepShow(float r) {

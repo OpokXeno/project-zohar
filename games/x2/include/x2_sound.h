@@ -132,6 +132,8 @@ void x2_snd_set_effect_type(int effect, int type);
 void x2_snd_set_stereo(int stereo);
 /* Silences every voice of every unit at once. Sequence players keep their place. */
 void x2_snd_all_sound_off(void);
+/* Like x2_snd_all_sound_off, except active non-sequence voices matching (unit, slot, note) keep playing. */
+void x2_snd_all_sound_off_except_voice(int unit, int slot, int note);
 /* The driver's shutdown: stops every sequence player, silences every voice and stops the tick.
  * x2_snd_init or x2_snd_resume starts the tick again. */
 void x2_snd_suspend(void);

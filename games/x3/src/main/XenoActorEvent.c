@@ -536,6 +536,8 @@ void x3_xevApplyScreenFilters(s32 enableSlots) {
     x3_slotSetAllPaused(1);
 }
 
+static void x3_xevStepCutReset(void);
+
 /* Opens the event path: strips its extension, keeps the bare name in buffer C, builds evt\<name>.xev in buffer A and
  * evt\<name>.xep in buffer B, then resets the read position, the frame counters and the ring indexes and marks the
  * sizes of the pack as unknown. */
@@ -574,6 +576,7 @@ void x3_xenoActorEventOpenFile(const char *path) {
     x3_gXevDesc.pathXep[pathLength - 1] = 'p';
     x3_gXevDesc.packFileSize = -1;
     x3_gXevDesc.packPayloadSize = -1;
+    x3_xevStepCutReset();
 }
 
 /* Returns buffer A, the path of the event file, which xenoActorPlayBufferedAdx (xenoActorAdxSound.c) passes to
@@ -899,6 +902,28 @@ void x3_xenoActorEventLinkSlots(void) {
 
 void x3_XenoActorSetSolverPasses(XenoActor *actor, int value);
 
+/* PORT: the cut index evaluated on the frame that just ran (sampled before x3_xenoActorEventAudioSyncStep
+ * advances globalFrame) and whether x3_xevHandleCut hit any cut boundary during the current step. */
+static s32 xevEvaluatedCut = -1;
+static int xevCutTriggered = 0;
+
+static void x3_xevStepCutReset(void) {
+    xevEvaluatedCut = -1;
+    xevCutTriggered = 0;
+}
+
+void x3_xevStepCutBegin(void) {
+    xevCutTriggered = 0;
+}
+
+int x3_xevStepCutHit(void) {
+    return xevCutTriggered;
+}
+
+int x3_xevEvaluatedCut(void) {
+    return xevEvaluatedCut;
+}
+
 /* Cut handler: for each cut frame equal to the global frame, resets the event effects, then sets 30 solver passes on
  * every actor that a character record poses. */
 void x3_xevHandleCut(void) {
@@ -907,6 +932,7 @@ void x3_xevHandleCut(void) {
 
     for (i = 0; (u32)i < *x3_gXevDesc.cutCount; i++) {
         if ((s32)x3_gXevDesc.cutFrames[i] == x3_gXevDesc.globalFrame) {
+            xevCutTriggered = 1;
             x3_xenoActorEventResetEffects();
             for (j = 0; j < x3_gXevDesc.actorCount; j++) {
                 if (x3_gXevDesc.actors[j]->xstEntry != 0) {
@@ -1043,6 +1069,7 @@ void x3_xenoActorEventFrameUpdate(s32 paused) {
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
     if (x3_gXevDesc.actorCount == 0) {
+        xevEvaluatedCut = -1;
         return;
     }
     x3_gXevDesc.frameStatus = 0;
@@ -1062,6 +1089,7 @@ void x3_xenoActorEventFrameUpdate(s32 paused) {
     x3_xglCdServiceSlotRead();
     x3_xglCdPollRead();
     x3_xenoActorEventEmptyHookB();
+    xevEvaluatedCut = x3_xevCurrentCut();
     x3_xenoActorEventAudioSyncStep(paused);
     if ((x3_gXevDesc.frameStatus & 8) != 0) {
         x3_pxySetTranslucentFirstAll();
@@ -1273,6 +1301,7 @@ void x3_xenoActorEventResetEffects(void) {
 
 /* Only resets the event effects (xenoActorEventResetEffects); there is no event step in it. */
 void x3_xevResetEffectsOnReset(void) {
+    x3_xevStepCutReset();
     x3_xenoActorEventResetEffects();
 }
 

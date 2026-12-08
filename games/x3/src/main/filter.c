@@ -151,73 +151,12 @@ void x3_drawEnvSendRecordPacket(void) {
     } else {
         rgba = DRAW_RGBA_NEUTRAL;
     }
-    if (drawRecord->flags.all & DRAW_FLAG_EDGES) {
-        DrawEnvRecord original = *drawRecord;
-        X3DrawVertex line[2];
-        s32 edge;
-
-        memset(line, 0, sizeof(line));
-        for (edge = 0; edge < 4; edge++) {
-            if (!(drawRecord->flags.all & DRAW_FLAG_EDGE(edge))) {
-                continue;
-            }
-            /* The edge line: top and bottom run across, left and right down, at the original rectangle's edge. */
-            switch (edge) {
-            case 0:
-                drawRecord->destinationRect[1]++;
-                line[0].u = original.sourceRect[0] * 16;
-                line[0].v = original.sourceRect[1] * 16;
-                line[0].x = original.destinationRect[0] * 16;
-                line[0].y = original.destinationRect[1] * 16;
-                line[1].u = original.sourceRect[2] * 16;
-                line[1].v = original.sourceRect[1] * 16;
-                line[1].x = original.destinationRect[2] * 16;
-                line[1].y = original.destinationRect[1] * 16;
-                break;
-            case 1:
-                drawRecord->destinationRect[3]--;
-                line[0].u = original.sourceRect[0] * 16;
-                line[0].v = original.sourceRect[3] * 16;
-                line[0].x = original.destinationRect[0] * 16;
-                line[0].y = original.destinationRect[3] * 16;
-                line[1].u = original.sourceRect[2] * 16;
-                line[1].v = original.sourceRect[3] * 16;
-                line[1].x = original.destinationRect[2] * 16;
-                line[1].y = original.destinationRect[3] * 16;
-                break;
-            case 2:
-                drawRecord->destinationRect[0]++;
-                line[0].u = original.sourceRect[0] * 16;
-                line[0].v = original.sourceRect[1] * 16;
-                line[0].x = original.destinationRect[0] * 16;
-                line[0].y = original.destinationRect[1] * 16;
-                line[1].u = original.sourceRect[0] * 16;
-                line[1].v = original.sourceRect[3] * 16;
-                line[1].x = original.destinationRect[0] * 16;
-                line[1].y = original.destinationRect[3] * 16;
-                break;
-            default:
-                drawRecord->destinationRect[2]--;
-                line[0].u = original.sourceRect[2] * 16;
-                line[0].v = original.sourceRect[1] * 16;
-                line[0].x = original.destinationRect[2] * 16;
-                line[0].y = original.destinationRect[1] * 16;
-                line[1].u = original.sourceRect[2] * 16;
-                line[1].v = original.sourceRect[3] * 16;
-                line[1].x = original.destinationRect[2] * 16;
-                line[1].y = original.destinationRect[3] * 16;
-                break;
-            }
-            /* The vertex words less the drawing origin: the pixel centre bias of the original's words. */
-            line[0].x += DRAW_VERTEX_ORIGIN_X - (X3_DRAW_ORIGIN_X << 4);
-            line[1].x += DRAW_VERTEX_ORIGIN_X - (X3_DRAW_ORIGIN_X << 4);
-            line[0].y += DRAW_VERTEX_ORIGIN_Y - (X3_DRAW_ORIGIN_Y << 4);
-            line[1].y += DRAW_VERTEX_ORIGIN_Y - (X3_DRAW_ORIGIN_Y << 4);
-            line[0].z = line[1].z = (u32)original.flags.word.z;
-            line[0].rgba = line[1].rgba = rgba;
-            x3_pageDrawPrimitives(&draw, X3_DRAW_LINES, line, 2);
-        }
-    } else if (drawRecord->flags.all & DRAW_FLAG_INSETS) {
+    /* PORT: on the original hardware DRAW_FLAG_EDGES drew four one-pixel edge lines and shrank destinationRect by one
+     * pixel on each flagged side to prevent bilinear sampling across adjacent 256-wide VRAM pages. On a wide picture
+     * (e.g. 21:9) shrinking destinationRect scales the one-pixel inset horizontally, leaving unwritten gaps between
+     * the edge lines and the body sprite that DRAW_FLAG_INSETS then samples as non-black side strips. Drawing the full
+     * un-shrunk destinationRect overwrites every pixel cleanly at all aspect ratios and internal resolutions. */
+    if (!(drawRecord->flags.all & DRAW_FLAG_EDGES) && (drawRecord->flags.all & DRAW_FLAG_INSETS)) {
         if (drawRecord->flags.all & DRAW_FLAG_INSET(0)) {
             drawRecord->sourceRect[1]++;
         }

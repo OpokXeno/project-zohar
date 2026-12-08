@@ -13,6 +13,8 @@ void x3_seVoiceStartDefault(unsigned int voice);
 void x3_soundIdVoicesReset(int id);
 /* Sends driver command 0xA0000100 and clears the channel states. */
 void x3_soundChannelsReset(void);
+/* Like x3_soundChannelsReset, except any channel actively playing `keepCue` is left untouched. */
+void x3_soundChannelsResetKeepCue(int keepCue);
 /* Starts the sound id at volume and pan (-1 keeps a value); returns the voice handle. */
 int x3_soundCueStart(int id, int volume, int pan);
 /* The slot records of the sound record block. */

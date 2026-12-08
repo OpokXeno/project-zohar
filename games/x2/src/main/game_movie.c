@@ -265,7 +265,8 @@ void x2_GameMpeg2Play(const char *name) {
     x2_fadeClear();
     skip_hidden = 0;
     x2_GameMovieFrameCopy0To1();
-    x2_soundRestart();
+    /* PORT: keep active skip confirmation SFX (0x2000011) playing across fast PC ZPK loads into FMVs. */
+    x2_soundRestartKeepSkipSe();
     buffer = x2_GameResourceWorkAlloc(x2_movieRenderBufferSize(x2_SaveData.dolby_digital));
     if (x2_gameWork.control & CONTROL_SOFT_RESET) {
         return;

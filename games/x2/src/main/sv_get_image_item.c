@@ -509,25 +509,69 @@ static void svProgramRows(const SvQueuedRecord *record, int drawMode, float rows
     svProgramScaleRows(rows, &record->coords.x);
 }
 
-/* Whether a point in clip space lies outside the expanded clip volume: x and y stay within 256
- * times |w|; near-plane vertices (z < -|w|) are kept, and when allowBehind is set (3D boards with
- * true homogeneous q = 1 / w), behind-camera vertices (w < 0) are kept for GPU clipping.
- * Comparisons are written so that NaN counts as outside. */
-static int svProgramOutside(const float point[4], int allowBehind) {
-    float w = point[3];
-    float limit = fabsf(w);
-    float side = limit * 256.0f;
+/* A homogeneous clip-space quad vertex with its unit-quad texture coordinates, for near-plane
+ * Sutherland-Hodgman clipping. */
+typedef struct SvNearClipVertex {
+    float clip[4];
+    float uv[4];
+} SvNearClipVertex;
 
-    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side)) {
-        return 1;
+/* Whether all four lanes of a clip-space point are finite (rejects NaN and infinity). */
+static int svClipFinite(const float point[4]) {
+    return (point[0] - point[0] == 0.0f) && (point[1] - point[1] == 0.0f) && (point[2] - point[2] == 0.0f) &&
+           (point[3] - point[3] == 0.0f);
+}
+
+/* Linearly interpolates an edge from inside (dIn > 0) to outside (dOut < 0) onto the near clip
+ * plane (clip.z + clip.w == 0, where clip.z / clip.w == -1 maps to reversed-Z 0xFFFFFF). */
+static void svClipLerpNear(SvNearClipVertex *out, const SvNearClipVertex *inVert, const SvNearClipVertex *outVert,
+                           float dIn, float dOut) {
+    float t = zgs_console_div(dIn, dIn - dOut);
+    int lane;
+
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
     }
-    if (fabsf(point[2]) <= limit || point[2] < -limit) {
-        return 0;
+    out->clip[0] = inVert->clip[0] + (outVert->clip[0] - inVert->clip[0]) * t;
+    out->clip[1] = inVert->clip[1] + (outVert->clip[1] - inVert->clip[1]) * t;
+    out->clip[3] = inVert->clip[3] + (outVert->clip[3] - inVert->clip[3]) * t;
+    out->clip[2] = -out->clip[3];
+    for (lane = 0; lane < 4; lane++) {
+        out->uv[lane] = inVert->uv[lane] + (outVert->uv[lane] - inVert->uv[lane]) * t;
     }
-    if (allowBehind && w < 0.0f && point[2] == point[2]) {
-        return 0;
+}
+
+/* Clips a strip-ordered quad (perimeter 0, 1, 3, 2) against the homogeneous near plane
+ * clip.z + clip.w >= 0. Returns the clipped polygon vertex count (0, or 3..6). */
+static int svClipQuadNear(SvNearClipVertex out[6], const float clip[4][4], const float (*unit)[4]) {
+    static const int perimeter[4] = {0, 1, 3, 2};
+    SvNearClipVertex in[4];
+    int outCount = 0;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        int idx = perimeter[i];
+
+        memcpy(in[i].clip, clip[idx], sizeof(in[i].clip));
+        memcpy(in[i].uv, unit[idx], sizeof(in[i].uv));
     }
-    return 1;
+    for (i = 0; i < 4; i++) {
+        int next = (i + 1) & 3;
+        float d0 = in[i].clip[2] + in[i].clip[3];
+        float d1 = in[next].clip[2] + in[next].clip[3];
+
+        if (d0 >= 0.0f) {
+            out[outCount++] = in[i];
+            if (d0 > 0.0f && d1 < 0.0f) {
+                svClipLerpNear(&out[outCount++], &in[i], &in[next], d0, d1);
+            }
+        } else if (d1 > 0.0f) {
+            svClipLerpNear(&out[outCount++], &in[next], &in[i], d1, d0);
+        }
+    }
+    return outCount;
 }
 
 /* The texture position of a vertex: the corner of the unit quad plus the layer's offset, s and t divided by its third
@@ -573,20 +617,69 @@ static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
         }
     } else {
         int isBoard = drawMode >= 5 && drawMode <= 10;
-        int anyInFront = 0;
+        int inNear = 0;
+        int allFar = 1;
 
-        if (!isBoard && !(clip[0][3] > 0.0f)) {
-            return;
-        }
         for (corner = 0; corner < 4; corner++) {
-            if (svProgramOutside(clip[corner], isBoard)) {
+            if (!svClipFinite(clip[corner])) {
                 return;
             }
-            if (clip[corner][3] > 0.0f) {
-                anyInFront = 1;
+            if (clip[corner][3] > 0.0f && clip[corner][2] + clip[corner][3] >= 0.0f) {
+                inNear++;
+            }
+            if (!(clip[corner][2] > clip[corner][3])) {
+                allFar = 0;
             }
         }
-        if (isBoard && !anyInFront) {
+        if (inNear == 0 || allFar) {
+            return;
+        }
+        if (inNear < 4) {
+            /* Straddling the near plane: clip in homogeneous space before dividing by w so
+             * reversed-Z depth never clamps and w stays strictly positive. */
+            SvNearClipVertex clipped[6];
+            float clippedDivided[6][3];
+            float clippedQ[6];
+            int clipCount = svClipQuadNear(clipped, clip, unit);
+            int clippedAllFar = 1;
+            int i;
+
+            if (clipCount < 3) {
+                return;
+            }
+            for (i = 0; i < clipCount; i++) {
+                float q;
+
+                if (!svClipFinite(clipped[i].clip) || !(clipped[i].clip[3] > 0.0f)) {
+                    return;
+                }
+                if (!(clipped[i].clip[2] > clipped[i].clip[3])) {
+                    clippedAllFar = 0;
+                }
+                q = zgs_console_div(1.0f, clipped[i].clip[3]);
+                clippedDivided[i][0] = clipped[i].clip[0] * q;
+                clippedDivided[i][1] = clipped[i].clip[1] * q;
+                clippedDivided[i][2] = clipped[i].clip[2] * q;
+                clippedQ[i] = q;
+            }
+            if (clippedAllFar) {
+                return;
+            }
+            for (layer = 0; layer < record->layers; layer++) {
+                Zr2dVertex vertices[6];
+                ZrState state;
+                float stScale[2];
+
+                if (!x2_effect_state(&state, record->tex0[layer], record->test[layer], record->alpha[layer], clamp,
+                                     stScale)) {
+                    continue;
+                }
+                for (i = 0; i < clipCount; i++) {
+                    x2_effect_vertex(&vertices[i], clippedDivided[i], 0.0f, 0.0f, 1.0f, x2_effect_rgba(record->color));
+                    svProgramTexture(&vertices[i], clipped[i].uv, &record->offset[layer], clippedQ[i], stScale);
+                }
+                x2_effect_draw(&state, X2_EFFECT_FAN, vertices, clipCount);
+            }
             return;
         }
         for (corner = 0; corner < 4; corner++) {

@@ -190,6 +190,12 @@ s32 x3_xevModeIsGame(void);
 s32 x3_xevModeLooseFiles(void);
 s32 x3_xevHalfRateMode(void);
 s32 x3_xevGetGlobalFrame(void);
+s32 x3_xevCurrentCut(void);
+/* PORT: cut detection for the frame evaluated by x3_xenoActorEventFrameUpdate before
+ * x3_xenoActorEventAudioSyncStep advances globalFrame. */
+void x3_xevStepCutBegin(void);
+int x3_xevStepCutHit(void);
+int x3_xevEvaluatedCut(void);
 char *x3_xenoActorEventGetBufferA(void);
 char *x3_xenoActorEventGetBufferB(void);
 char *x3_xenoActorEventGetBufferC(void);

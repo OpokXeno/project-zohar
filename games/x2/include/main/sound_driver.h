@@ -40,6 +40,8 @@ extern SoundControl x2_soundCtrl;
 extern SoundSlot soundSlots[];
 
 int x2_soundDriverReset(void);
+int x2_soundDriverResetKeepVoice(int unit, int slot, int note);
+int x2_soundDriverResetKeepSkipSe(void);
 void x2_soundStereoSet(int flag);
 void x2_soundApplySettings(void);
 void x2_soundSetMuted(int muted);

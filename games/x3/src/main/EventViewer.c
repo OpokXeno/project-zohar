@@ -17,6 +17,7 @@
 #include "x3_memory.h"
 #include "main/poolBlock.h"
 #include "main/filter.h"
+#include "x3_frame.h"
 
 /* The event viewer: the player of the event files, its developer file menu and its debug display.
  *
@@ -1000,25 +1001,39 @@ void x3_eventViewerRunEvent(const char *eventName) {
                 x3_eventViewerNoop();
                 /* The original passed camera, which eventViewerPauseToggle does not take. */
                 x3_eventViewerPauseToggle();
+                x3_xevStepCutBegin();
                 x3_eventViewerFrameStep();
-                cut = x3_xevCurrentCut();
-                eventViewerCutFrame = (cut != prevCut);
-                prevCut = cut;
-                x3_StepShown = eventViewerCutFrame ? 1.0f : x3_StepReached;
+                cut = x3_xevEvaluatedCut();
                 x3_XenoActorDoit();
-                /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so drawFlags
-                 * bits set during model submission are not leaked into the start of draw runs. */
-                if (zstep_active()) {
-                    x3_pxyFrameSettingsKeep();
-                }
-                x3_XenoActorDisp();
-                if (x3_gEventViewerHoldFlag != syncFlag) {
-                    x3_sefFrameUpdate();
-                }
-                /* PORT: the cameras the logic frame left, for the pictures of the rest of the logic
-                 * frame, and the cameras of this picture. */
+                /* PORT: keep the logic frame's cameras before XenoActorDisp so model/map culling uses
+                 * the exact picture camera that pxyFlush draws with, and detect unlisted cuts before
+                 * choosing x3_StepShown. */
                 x3_xglStudioStepKeep(x3_xglStepLogicFrame());
-                x3_xglStudioStepShow(eventViewerCutFrame ? 1.0f : x3_StepReached);
+                eventViewerCutFrame = x3_xevStepCutHit() || (cut != prevCut) || x3_xglStudioStepCut(0);
+                prevCut = cut;
+                if (eventViewerCutFrame) {
+                    x3_frame_camera_cut();
+                }
+                {
+                    const float shown = eventViewerCutFrame ? 1.0f : x3_StepReached;
+
+                    x3_StepShown = shown;
+                    /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so drawFlags
+                     * bits set during model submission are not leaked into the start of draw runs. */
+                    if (zstep_active()) {
+                        x3_pxyFrameSettingsKeep();
+                    }
+                    x3_xglStudioStepShow(shown);
+                    x3_XenoActorDisp();
+                    if (x3_gEventViewerHoldFlag != syncFlag) {
+                        /* PORT: sefRunEffectStep reads the active camera for camera-drift / emitters, so
+                         * restore the logic camera around the logic-frame effect step, then re-apply the
+                         * picture camera for x3_xglSleepFrame's render pass. */
+                        x3_xglStudioStepRestore();
+                        x3_sefFrameUpdate();
+                        x3_xglStudioStepShow(shown);
+                    }
+                }
                 ranFrame = 1;
                 x3_xglSleepFrame();
             }

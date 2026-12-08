@@ -709,57 +709,98 @@ static void sefRibbonRotatePoint(AlignedVector4 *point, const float (*matrix)[4]
     point->w = out[3];
 }
 
-/* A corner through the camera's clip matrix and divided by its w, as a vertex of the 2D interface with the texture
- * position s, t. Returns 1 when the corner lies outside the expanded clip volume; when inside, sets *inFront if w > 0.
- * Comparisons are written so that NaN counts as outside. */
-static int sefRibbonProject(Zr2dVertex *out, const SefRibbonDraw *draw, const float corner[3], float s, float t,
-                            int *inFront) {
-    float point[4];
+/* A homogeneous clip-space ribbon corner with its texture coordinates, for near-plane clipping. */
+typedef struct SefRibbonClipVertex {
+    float clip[4];
+    float uv[2];
+} SefRibbonClipVertex;
+
+/* Whether all four lanes of a clip-space point are finite (rejects NaN and infinity). */
+static int sefRibbonClipFinite(const float point[4]) {
+    return (point[0] - point[0] == 0.0f) && (point[1] - point[1] == 0.0f) && (point[2] - point[2] == 0.0f) &&
+           (point[3] - point[3] == 0.0f);
+}
+
+/* Linearly interpolates an edge from inside (dIn > 0) to outside (dOut < 0) onto the near clip
+ * plane (clip.z + clip.w == 0, where clip.z / clip.w == -1 maps to reversed-Z 0xFFFFFF). */
+static void sefRibbonClipLerpNear(SefRibbonClipVertex *out, const SefRibbonClipVertex *inVert,
+                                  const SefRibbonClipVertex *outVert, float dIn, float dOut) {
+    float t = zgs_console_div(dIn, dIn - dOut);
+
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
+    }
+    out->clip[0] = inVert->clip[0] + (outVert->clip[0] - inVert->clip[0]) * t;
+    out->clip[1] = inVert->clip[1] + (outVert->clip[1] - inVert->clip[1]) * t;
+    out->clip[3] = inVert->clip[3] + (outVert->clip[3] - inVert->clip[3]) * t;
+    out->clip[2] = -out->clip[3];
+    out->uv[0] = inVert->uv[0] + (outVert->uv[0] - inVert->uv[0]) * t;
+    out->uv[1] = inVert->uv[1] + (outVert->uv[1] - inVert->uv[1]) * t;
+}
+
+/* Clips a strip-ordered quad (perimeter 0, 1, 3, 2) against the homogeneous near plane
+ * clip.z + clip.w >= 0. Returns the clipped polygon vertex count (0, or 3..6). */
+static int sefRibbonClipQuadNear(SefRibbonClipVertex out[6], const float clip[4][4], const float uv[4][2]) {
+    static const int perimeter[4] = {0, 1, 3, 2};
+    SefRibbonClipVertex in[4];
+    int outCount = 0;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        int idx = perimeter[i];
+
+        memcpy(in[i].clip, clip[idx], sizeof(in[i].clip));
+        in[i].uv[0] = uv[idx][0];
+        in[i].uv[1] = uv[idx][1];
+    }
+    for (i = 0; i < 4; i++) {
+        int next = (i + 1) & 3;
+        float d0 = in[i].clip[2] + in[i].clip[3];
+        float d1 = in[next].clip[2] + in[next].clip[3];
+
+        if (d0 >= 0.0f) {
+            out[outCount++] = in[i];
+            if (d0 > 0.0f && d1 < 0.0f) {
+                sefRibbonClipLerpNear(&out[outCount++], &in[i], &in[next], d0, d1);
+            }
+        } else if (d1 > 0.0f) {
+            sefRibbonClipLerpNear(&out[outCount++], &in[next], &in[i], d1, d0);
+        }
+    }
+    return outCount;
+}
+
+/* Projects a validated clip-space corner (w > 0) to a 2D interface vertex. */
+static void sefRibbonProject(Zr2dVertex *out, const SefRibbonDraw *draw, const float point[4], float s, float t) {
     float divided[3];
     float q;
-    float w;
-    float limit;
-    float side;
-    int lane;
 
-    for (lane = 0; lane < 4; lane++) {
-        point[lane] = corner[0] * draw->clip[0][lane] + corner[1] * draw->clip[1][lane];
-        point[lane] = point[lane] + corner[2] * draw->clip[2][lane];
-        point[lane] = point[lane] + draw->clip[3][lane];
-    }
-    w = point[3];
-    limit = fabsf(w);
-    side = limit * 256.0f;
-    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side) ||
-        !(fabsf(point[2]) <= limit || point[2] < -limit || (w < 0.0f && point[2] == point[2]))) {
-        return 1;
-    }
-    q = zgs_console_div(1.0f, w);
+    q = zgs_console_div(1.0f, point[3]);
     divided[0] = point[0] * q;
     divided[1] = point[1] * q;
     divided[2] = point[2] * q;
     x3_effect_vertex(out, divided, s * draw->stScale[0], t * draw->stScale[1], q, x3_effect_rgba(draw->rgba));
-    if (w > 0.0f) {
-        *inFront = 1;
-    }
-    return 0;
 }
 
 /*
  * One quad of a key, as the effect program built it: the key's point plus the emission's position, times the
  * transform's scale, plus its offset, is the centre. The key's width times the size factor, times lane w of the scale,
  * sizes the first two axes of the orientation, and the four corners lie at plus and minus the half width and height
- * along them. The texture offset plus 0 or 1 is the texture position of a corner. A key with a corner outside the clip
- * volume is not drawn. The order of the corners in the strip was not read from the program.
+ * along them. The texture offset plus 0 or 1 is the texture position of a corner. Quads straddling the near plane are
+ * clipped in homogeneous clip space before dividing by w so depth stays exact.
  */
 static void sefRibbonDrawKey(const SefRibbonDraw *draw, const float (*axes)[4], const AlignedVector4 *point,
                              float width) {
     static const float cornerSign[4][2] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}};
-    Zr2dVertex quad[4];
+    float clip[4][4];
+    float uv[4][2];
     float centre[3];
     float axis[2][3];
     float size;
-    int anyInFront = 0;
+    int inNear = 0;
+    int allFar = 1;
     int corner;
     int lane;
 
@@ -778,15 +819,59 @@ static void sefRibbonDrawKey(const SefRibbonDraw *draw, const float (*axes)[4], 
             position[lane] = centre[lane] + axis[0][lane] * (cornerSign[corner][0] * draw->half[0]);
             position[lane] = position[lane] + axis[1][lane] * (cornerSign[corner][1] * draw->half[1]);
         }
-        if (sefRibbonProject(&quad[corner], draw, position, draw->texU + (cornerSign[corner][0] + 1.0f) * 0.5f,
-                             draw->texV + (cornerSign[corner][1] + 1.0f) * 0.5f, &anyInFront)) {
+        for (lane = 0; lane < 4; lane++) {
+            clip[corner][lane] = position[0] * draw->clip[0][lane] + position[1] * draw->clip[1][lane];
+            clip[corner][lane] = clip[corner][lane] + position[2] * draw->clip[2][lane];
+            clip[corner][lane] = clip[corner][lane] + draw->clip[3][lane];
+        }
+        if (!sefRibbonClipFinite(clip[corner])) {
             return;
         }
+        uv[corner][0] = draw->texU + (cornerSign[corner][0] + 1.0f) * 0.5f;
+        uv[corner][1] = draw->texV + (cornerSign[corner][1] + 1.0f) * 0.5f;
+        if (clip[corner][3] > 0.0f && clip[corner][2] + clip[corner][3] >= 0.0f) {
+            inNear++;
+        }
+        if (!(clip[corner][2] > clip[corner][3])) {
+            allFar = 0;
+        }
     }
-    if (!anyInFront) {
+    if (inNear == 0 || allFar) {
         return;
     }
-    x3_effect_draw(&draw->state, X3_EFFECT_STRIP, quad, 4);
+    if (inNear < 4) {
+        SefRibbonClipVertex clipped[6];
+        Zr2dVertex fan[6];
+        int clipCount = sefRibbonClipQuadNear(clipped, clip, uv);
+        int clippedAllFar = 1;
+        int i;
+
+        if (clipCount < 3) {
+            return;
+        }
+        for (i = 0; i < clipCount; i++) {
+            if (!sefRibbonClipFinite(clipped[i].clip) || !(clipped[i].clip[3] > 0.0f)) {
+                return;
+            }
+            if (!(clipped[i].clip[2] > clipped[i].clip[3])) {
+                clippedAllFar = 0;
+            }
+            sefRibbonProject(&fan[i], draw, clipped[i].clip, clipped[i].uv[0], clipped[i].uv[1]);
+        }
+        if (clippedAllFar) {
+            return;
+        }
+        x3_effect_draw(&draw->state, X3_EFFECT_FAN, fan, clipCount);
+        return;
+    }
+    {
+        Zr2dVertex quad[4];
+
+        for (corner = 0; corner < 4; corner++) {
+            sefRibbonProject(&quad[corner], draw, clip[corner], uv[corner][0], uv[corner][1]);
+        }
+        x3_effect_draw(&draw->state, X3_EFFECT_STRIP, quad, 4);
+    }
 }
 
 /* The battle matrix of the request (kind 256) when the request has a source, otherwise 0. */

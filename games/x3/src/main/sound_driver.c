@@ -607,12 +607,51 @@ void x3_soundDriverSetOutputMode(s32 outputSelect) {
     x3_sndf_command(outputSelect, 0xA0000600, 0);
 }
 
+/* SoundChannelState.state values, per soundApplySettings. */
+#define SOUND_CHANNEL_STARTING 0 /* next pass: playing */
+#define SOUND_CHANNEL_PLAYING 1  /* cleared when the counter is 0 or soundChannelIsPlaying reports it done */
+
+#define SOUND_CHANNEL_PLAYING_IDLE (SOUND_CHANNEL_PLAYING << 8)
+
 /* Sends driver command 0xA0000100 and clears the channel states. */
 void x3_soundChannelsReset(void) {
     int channel;
 
     x3_sndf_command(0, 0xA0000100, 0);
     for (channel = 1; channel < SOUND_CHANNEL_COUNT; channel++) {
+        x3_gSoundRecordBlock.channelStates[channel].word = 0;
+    }
+}
+
+/* PORT: like x3_soundChannelsReset, except any channel actively playing `keepCue` (e.g. Cue 2, the
+ * cutscene/FMV skip chime) is left running so fast PC ZPK loads do not cut it off prematurely.
+ * Delegates to x3_soundChannelsReset() when no channel is actively playing `keepCue`. */
+void x3_soundChannelsResetKeepCue(int keepCue) {
+    u64 keepMask = 0;
+    int channel;
+
+    if (keepCue > 0 && keepCue < SOUND_RANGE_IDS) {
+        for (channel = 1; channel < SOUND_CHANNEL_COUNT; channel++) {
+            SoundChannelState state = x3_gSoundRecordBlock.channelStates[channel];
+
+            if (state.bytes.counter == keepCue &&
+                (state.bytes.state == SOUND_CHANNEL_STARTING || state.bytes.state == SOUND_CHANNEL_PLAYING) &&
+                x3_sndf_playing(channel) != 0) {
+                keepMask |= ((u64)1 << channel);
+            }
+        }
+    }
+    if (keepMask == 0) {
+        x3_soundChannelsReset();
+        return;
+    }
+    for (channel = 1; channel < SOUND_CHANNEL_COUNT; channel++) {
+        if ((keepMask & ((u64)1 << channel)) != 0) {
+            continue;
+        }
+        if (x3_gSoundRecordBlock.channelStates[channel].word != 0 || x3_sndf_playing(channel) != 0) {
+            x3_sndf_key_off(channel);
+        }
         x3_gSoundRecordBlock.channelStates[channel].word = 0;
     }
 }
@@ -884,12 +923,6 @@ void x3_soundDriverSetStreamMode(s32 streamEnable) {
     x3_snd_stream_set_mono(1);
     x3_sndf_command(0, 0xA0000900, 0);
 }
-
-/* SoundChannelState.state values, per soundApplySettings. */
-#define SOUND_CHANNEL_STARTING 0 /* next pass: playing */
-#define SOUND_CHANNEL_PLAYING 1  /* cleared when the counter is 0 or soundChannelIsPlaying reports it done */
-
-#define SOUND_CHANNEL_PLAYING_IDLE (SOUND_CHANNEL_PLAYING << 8)
 
 int x3_seVolumeRampStep(VolumeRamp *ramp);
 void x3_soundEffectReturnWrite(s32 outputVolume);

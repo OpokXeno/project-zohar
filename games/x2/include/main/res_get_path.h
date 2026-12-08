@@ -108,6 +108,7 @@ void x2_seBgmNameSet(char *name);
 extern unsigned char x2_bgmNameListIndex;
 void x2_soundReset(void);
 void x2_soundRestart(void);
+void x2_soundRestartKeepSkipSe(void);
 
 /* xglCdBuildFileName writes the group prefix and the name of file_id to buffer and returns the end of the written
  * name; xglCdFindFileName returns the name of file_id within its group (0 when no group holds it). */

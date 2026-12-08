@@ -45,6 +45,7 @@
 #include "main/xgl_cd_arena.h"
 #include "main/pxy_packet_state.h"
 #include "x2_step_audit.h"
+#include "x2_frame.h"
 
 /* The modes of cfeListSetKeyMode / cfeListSetAngleKeyMode: set the key plain or linear (CFE_TRACK_LINEAR), or
  * plain and mark the list's tail to reset its first, second or both direction pairs (CFE_TRACK_RESET_*). */
@@ -1558,9 +1559,17 @@ void x2_cfeStepAudit(unsigned long long logic, float reached) {
     x2_step_pose_count(X2_STEP_POSE_EVENT, ++cfeStepChecks);
 }
 
+int x2_cfeStepIsCut(void) {
+    return (x2_gameWork.control & CONTROL_CFE_SCENE) != 0 &&
+           cfeStepFrameLogic == x2_xglStepLogicFrame() && !cfeStepPaired;
+}
+
 int x2_cfeDrawAgain(void) {
     if (cfeStepFrameLogic != x2_xglStepLogicFrame()) {
         return 0;
+    }
+    if (!cfeStepPaired) {
+        x2_StepShown = 1.0f;
     }
     x2_pxySetDefaultLight(&x2_cfeLightSet);
     if (x2_cfeFog.fogEnabled != 0) {
@@ -1717,9 +1726,21 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
     }
     x2_cfeEntryTableUpdate(x2_cfePaused);
     x2_XenoActorDoit();
+    /* PORT: keep the logic frame's cameras before XenoActorDisp so model/map culling uses the
+     * exact picture camera that pxyFlush draws with, and snap camera and actors on CFE cuts. */
+    x2_xglStudioStepKeep(cfeStepFrameLogic);
+    if (!cfeStepPaired || x2_xglStudioStepCut(0)) {
+        cfeStepPaired = 0;
+        x2_frame_camera_cut();
+        x2_StepShown = 1.0f;
+    }
     /* PORT: the scene at the part of the logic frame that the picture shows. */
     x2_cfeStepShowPut();
+    x2_xglStudioStepShow(x2_StepShown);
     x2_XenoActorDisp();
+    /* PORT: restore the logic camera before x2_sefExecEffect and returning to the script VM / field
+     * loop; game_data.c re-applies the picture camera right before x2_xglSleepFrame. */
+    x2_xglStudioStepRestore();
     if (x2_cfePaused == 0) {
         x2_sefExecEffect();
     }

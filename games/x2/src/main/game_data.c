@@ -29,6 +29,7 @@
 #include "main/xgl_thread.h"
 #include "main/xgl_studio.h"
 #include "x2_step_audit.h"
+#include "x2_frame.h"
 #include "main/cfePlugIn.h"
 #include "main/control_entry.h"
 #include "main/xgl_font.h"
@@ -451,9 +452,14 @@ void x2_GameFieldDrawAgain(void) {
 }
 
 static void GameFieldDrawRun(void) {
+    const float shown = x2_cfeStepIsCut() ? 1.0f : x2_StepReached;
+
     x2_StepDrawRun = 1;
+    if (x2_cfeStepIsCut()) {
+        x2_StepShown = 1.0f;
+    }
     /* The cameras at the part of the logic frame that this picture shows. */
-    x2_xglStudioStepShow(x2_StepReached);
+    x2_xglStudioStepShow(shown);
     x2_pxyFrameSettingsAgain();
     x2_XenoActorDrawAgainBegin();
     /* The scripts run an event scene's frame, which draws. */
@@ -844,6 +850,13 @@ void x2_Game(void) {
                     if (!(x2_gameWork.control & 1)) {
                         x2_uwamonoPlayerStepShow(x2_StepShown);
                     }
+                    /* PORT: keep and apply the picture camera before XenoActorDisp so model/map
+                     * culling matches the camera pxyFlush draws with, and notify on camera cuts. */
+                    x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+                    if (x2_xglStudioStepCut(0)) {
+                        x2_frame_camera_cut();
+                    }
+                    x2_xglStudioStepShow(x2_StepShown);
                     x2_pxyProfileBegin("XenoActorDisp");
                     x2_XenoActorDisp();
                     x2_pxyProfileEnd("XenoActorDisp");
@@ -854,7 +867,7 @@ void x2_Game(void) {
                 x2_pxyFrameSettingsKeep();
                 /* PORT: the cameras that the logic frame left, and those of the picture. */
                 x2_xglStudioStepKeep(x2_xglStepLogicFrame());
-                x2_xglStudioStepShow(x2_StepReached);
+                x2_xglStudioStepShow(x2_StepShown);
                 x2_xglSleepFrame();
                 if (x2_gameWork.encounterReaction == -1) {
                     continue;
