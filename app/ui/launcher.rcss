@@ -542,7 +542,7 @@ body {
 .row.disabled { opacity: 0.45; tab-index: none; }
 /* nothing further in that direction */
 .arrow.at-end { color: #6fe6f040; }
-.row:focus .arrow.at-end { color: #ffffff40; }
+.row:focus .arrow.at-end { color: #ffffff40; font-effect: none; }
 .row.disabled .arrow { visibility: hidden; }
 .row.disabled .plate, .row.disabled .rim { opacity: 0; }
 
@@ -734,7 +734,7 @@ body {
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
 .live-strip .arrow { color: var(--hi); }
-.live-strip .arrow.at-end { color: #ffffff40; }
+.live-strip .arrow.at-end { color: #ffffff40; font-effect: none; }
 .live-strip .prompts { margin-left: 0; }
 
 /* a question of one line: the dialog is as wide as it needs */
