@@ -18,7 +18,7 @@ These pages explain how to install mods, how to make your own and how to share t
 | `.zpk` | The project's file format for packs of files. Your converted game data is in `.zpk` files (`main.zpk` and, for Episode II, the disc packs), and a mod can be one too |
 | Kind folder, layout | A mod and an extracted folder hold one kind folder per kind of file: `textures/`, `models/`, `sounds/`, `movies/`, `text/`, `tables/` and `files/`. Inside each, the folders follow the game path. This arrangement is the layout of a mod |
 | Container, member | A game file made of numbered parts, called members. A scene archive of Episode I (`data/scene/cf2030.a`) is one. Member 8 of it is written `data/scene/cf2030.a#8` |
-| Enabled list | The mods you turned on, in their order on the launcher's Mods page. They are applied one after the other, so a mod later in the list is applied after the earlier ones and wins where both change the same thing |
+| Enabled list | The mods you turned on, in their order on the launcher's Mods screen. They are applied one after the other, so a mod later in the list is applied after the earlier ones and wins where both change the same thing |
 | Generated files | Files the program builds from your mods when a game starts, such as a container put back together. They are kept, so later starts do not wait |
 | Twin | The copy of a game file that the converter decoded for drawing. A message about "the twin of" a file is about that file's pictures |
 | Release | The edition of the game on your disc, such as the North American one (SLUS-20469 for Episode I) or the Japanese one. The launcher names it under the Play button |
@@ -46,7 +46,7 @@ Making a mod always takes four steps. [Making your first mod](first-mod.md) goes
  1. extract              2. edit                  3. make the mod          4. enable
  ─────────────           ─────────────            ─────────────            ─────────────
  zmod extract     ──►    your own programs  ──►   zmod diff         ──►    the launcher's
- copies the game's       change the files         copies only what         Mods page
+ copies the game's       change the files         copies only what         Mods screen
  files out as PNG,       you want, at the         you changed into a
  glTF, WAV, MKV, CSV     same place               mod folder, and
                                                   zmod check tests it
@@ -66,7 +66,7 @@ Every command names the game with `--game x1` (Episode I) or `--game x2` (Episod
 
 | Page | What it covers |
 | --- | --- |
-| [Installing and using mods](installing-mods.md) | The launcher's Mods page: adding, enabling, ordering and removing mods |
+| [Installing and using mods](installing-mods.md) | The launcher's Mods screen: adding, enabling, ordering and removing mods |
 | [Getting the game's files](getting-the-files.md) | `zmod extract`, the folders it writes and how to find the file you want |
 | [Making your first mod](first-mod.md) | The whole loop on one picture of KOS-MOS, from extracting to sharing |
 | [How mods combine](combining-mods.md) | Load order and conflicts |

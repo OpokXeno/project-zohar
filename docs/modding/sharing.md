@@ -1,6 +1,6 @@
 # Sharing a mod
 
-A mod is shared as its folder or as one `.zpk` file, a pack of the mod's files. Both hold the same mod, and `zohar`, the program, plays either. A `.zpk` is easier to send and to install: one file, which the launcher adds with **Add mod pack (.zpk)...** on its Mods page.
+A mod is shared as its folder or as one `.zpk` file, a pack of the mod's files. Both hold the same mod, and `zohar`, the program, plays either. A `.zpk` is easier to send and to install: one file, which the launcher adds with **Add a mod** on its Mods screen.
 
 [← Back to Modding](README.md)
 
@@ -20,7 +20,7 @@ description = "A new look for KOS-MOS."
 | Key | Needed | Meaning |
 | --- | --- | --- |
 | `id` | Yes | The mod's short name. Lowercase letters, digits, `-`, `_` and `.`, at most 63 characters. The installed copy is named by it, and the list of enabled mods remembers the mod by it. Keep it the same in every version of the mod |
-| `name` | Yes | The name players see on the Mods page |
+| `name` | Yes | The name players see on the Mods screen |
 | `version` | Yes | Any text, such as `1.0` or `2026-11`. The launcher shows it when a player installs a new version over an old one. Change it with every release |
 | `game` | Yes | `x1` for Episode I or `x2` for Episode II. A mod is for one game |
 | `author` | No | Your name |

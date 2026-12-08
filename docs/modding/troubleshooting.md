@@ -40,14 +40,14 @@ Lines that start with `conflict:` are no error: another enabled mod changes the 
 
 Go through these in order:
 
-1. **Is it enabled?** It has to be in **Enabled mods** on the Mods page of the right game, not under **Other mods**.
+1. **Is it enabled?** It has to be under **Enabled** on the Mods screen of the right game, not under **Other mods**.
 2. **Did the game start again?** Changes apply the next time a game starts.
-3. **Does another mod win?** A mod later in the list hides the same change of an earlier one. The conflicts on the Mods page show it.
+3. **Does another mod win?** A mod later in the list hides the same change of an earlier one. The conflicts on the Mods screen show it.
 4. **Does `zmod check` refuse something?** A refused picture, row or cell is left out, and the game uses its original.
 5. **Did you edit a column that does nothing?** Columns in square brackets such as `[name]`, the `context` and `original` columns of text tables, and the `unused_` columns of data tables are not read.
 6. **Is it the right picture?** The same picture can be in several files. Find the one the game really draws with `--dump-textures` ([Pictures](pictures.md#finding-a-picture)).
 7. **Is it stored in your save?** A saved game keeps some values, which a mod then changes only in a new game ([Game data tables](tables.md#episode-i-a-price-a-shop-and-an-enemy)).
-8. **Is the picture larger but looks the same?** Its extra detail shows only at a higher internal resolution, in the Display settings of the launcher's Settings page (`video.resolution`, [Pictures](pictures.md#larger-pictures)).
+8. **Is the picture larger but looks the same?** Its extra detail shows only at a higher internal resolution, in the Graphics settings of the launcher (`video.resolution`, [Pictures](pictures.md#larger-pictures)).
 
 ## The generated files
 

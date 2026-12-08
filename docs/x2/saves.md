@@ -60,7 +60,7 @@ The logos check the card before the title. `src/ov02/logo.c` asks both ports for
 
 ## Importing and exporting console saves
 
-The launcher's Saves page brings Episode II's saves over from the console and takes them back, through the base's transfer of saves ([where import and export happen](../base/saves.md#where-import-and-export-happen)). `games/x2/port/x2_save_card.c` gives it what is specific to Episode II (`x2_save_transfer`).
+The launcher's page Import and export saves brings Episode II's saves over from the console and takes them back, through the base's transfer of saves ([where import and export happen](../base/saves.md#where-import-and-export-happen)). `games/x2/port/x2_save_card.c` gives it what is specific to Episode II (`x2_save_transfer`).
 
 On a card, each save lives in a folder named `BASLUS-20892Xeno2` and the two digits of its number, 01 to 20 as the save screen shows them, the same number as its slot in the store. Inside, the save image is the file with the folder's own name. The other files are those the game writes when it saves (`xgl_mc_request.c`): the create request writes `system.ico`, `copy.ico`, `delete.ico` and `dummy.bin`, then the save request writes the image and `icon.sys`.
 

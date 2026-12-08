@@ -1,6 +1,6 @@
 # How mods combine
 
-You can use many mods at once. They are applied in the order of the enabled list on the launcher's Mods page, one after the other, and where two of them change the same thing, the one later in the list wins. Most mods change different things, and those all apply whatever their order.
+You can use many mods at once. They are applied in the order of the enabled list on the launcher's Mods screen, one after the other, and where two of them change the same thing, the one later in the list wins. Most mods change different things, and those all apply whatever their order.
 
 [← Back to Modding](README.md)
 
@@ -22,10 +22,10 @@ When one mod replaces a whole container file and another replaces one member of 
 
 ## Seeing the conflicts
 
-The Mods page lists the conflicts of the enabled mods under the list, with the winner of each:
+The Mods screen shows the number of conflicts under the enabled mods and lists them beside it, with the winner of each:
 
 ```text
-Column price of the row 1 of the data table tables/battle/items.csv: cheaper-kits wins over my-first-mod.
+Column price, row 1 of table tables/battle/items.csv: cheaper-kits wins over my-first-mod.
 ```
 
 `zmod check` shows the conflicts of a mod with the enabled ones, for example `zmod check --game x1 cheaper-kits`:
