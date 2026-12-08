@@ -2748,7 +2748,7 @@ int app_run_launcher(const AppArgs &args) {
     int automatic_status = Z_EXIT_QUIT;
     /* The launcher draws when something can have changed: for the first second, after an event
      * for a few frames that let the interface settle (hover, an opened list), and all the time
-     * while a conversion goes on. Otherwise it sleeps until an event comes, and draws twice a
+     * while a conversion goes on or the main screen moves (its highlight and shine). Otherwise it sleeps until an event comes, and draws twice a
      * second for what moves with time alone. It never draws more often than 60 times a second,
      * so a hidden window or a display that does not wait cannot make it spin. */
     const uint64_t kIdleRedrawNs = 500000000ull, kShortestFrameNs = 1000000000ull / 60;
@@ -2763,10 +2763,9 @@ int app_run_launcher(const AppArgs &args) {
             l.session = nullptr;
             settle = std::max(settle, kSettleFrames);
         }
-        /* The main screen moves by itself (its highlight's shine), so it is drawn all the time. */
-        const bool home_shown = l.home && l.on_home;
+        const bool home_moves = l.home && l.on_home && home_moving(l.home);
         bool busy = l.automatic || l.conversion.running.load() || l.play_requested ||
-                    l.mods.stage == MODS_STAGE_COPYING || l.setup.check.started || home_shown;
+                    l.mods.stage == MODS_STAGE_COPYING || l.setup.check.started || home_moves;
         if (!busy && settle == 0)
             zp_wait_event(kIdleRedrawNs);
         if (last_draw_ns)

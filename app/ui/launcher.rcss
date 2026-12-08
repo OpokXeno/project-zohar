@@ -187,7 +187,8 @@ body {
 }
 .menu-item:focus .fill { opacity: 1; }
 
-/* the shine that sweeps across the focused tab (the demo's ::after) */
+/* the shine that sweeps across the focused tab (the demo's ::after). The demo's never ends: here it sweeps
+   three times after the highlight moves, and then the launcher has nothing to draw and rests. */
 .menu-item .shine {
   position: absolute;
   top: 0;
@@ -199,7 +200,7 @@ body {
 }
 .menu-item:focus .shine {
   opacity: 1;
-  animation: 3.2s quadratic-in-out infinite shine;
+  animation: 3.2s quadratic-in-out 3 shine;
 }
 @keyframes shine {
   0%   { left: -40%; }
