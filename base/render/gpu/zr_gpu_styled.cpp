@@ -1088,14 +1088,11 @@ void zr_gpu_styled_trim(ZrGpuStyled *s) {
     s->vertex_capacity = s->index_capacity = 0;
 }
 
-void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format,
-                          int width, int height, const ZrGpuStyledList *list) {
-    if (!s || !list || list->op_count == 0 || width <= 0 || height <= 0)
-        return;
+/* The list's triangles for the commands that follow. */
+static void begin_list(ZrGpuStyled *s, WGPUCommandEncoder encoder, const ZrGpuStyledList *list) {
     s->ensure_uniforms();
     s->uniform_data.clear();
     s->encoder = encoder;
-    s->target_format = format;
 
     const uint64_t vertex_bytes = (static_cast<uint64_t>(list->vertex_count) * sizeof(ZrGpuStyledVertex) + 3) & ~3ull;
     const uint64_t index_bytes = static_cast<uint64_t>(list->index_count) * sizeof(uint32_t);
@@ -1108,6 +1105,33 @@ void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextur
         wgpuQueueWriteBuffer(s->queue, s->indices, 0, list->indices, static_cast<size_t>(index_bytes));
 
     s->list_number++;
+}
+
+static void end_list(ZrGpuStyled *s) {
+    if (!s->uniform_data.empty())
+        wgpuQueueWriteBuffer(s->queue, s->uniforms, 0, s->uniform_data.data(), s->uniform_data.size());
+    for (WGPUBindGroup group : s->frame_groups)
+        wgpuBindGroupRelease(group);
+    s->frame_groups.clear();
+    s->group_of.clear();
+    s->encoder = nullptr;
+}
+
+void zr_gpu_styled_textures(ZrGpuStyled *s, WGPUCommandEncoder encoder, const ZrGpuStyledList *list,
+                            std::vector<std::pair<uint32_t, uint32_t>> &parts) {
+    if (!s || !list || list->op_count == 0)
+        return;
+    begin_list(s, encoder, list);
+    s->make_textures(*list, parts);
+    end_list(s);
+}
+
+void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format,
+                          int width, int height, const ZrGpuStyledList *list) {
+    if (!s || !list || list->op_count == 0 || width <= 0 || height <= 0)
+        return;
+    s->target_format = format;
+    begin_list(s, encoder, list);
     std::vector<std::pair<uint32_t, uint32_t>> parts;
     s->make_textures(*list, parts);
 
@@ -1134,12 +1158,5 @@ void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextur
     s->draw_quad(Prog::Blit, Blend::Premultiplied, Stencil::None, 0, s->post[0].group, nullptr, full, full_uv,
                  IRect{0, 0, width, height}, u);
     s->end_pass();
-
-    if (!s->uniform_data.empty())
-        wgpuQueueWriteBuffer(s->queue, s->uniforms, 0, s->uniform_data.data(), s->uniform_data.size());
-    for (WGPUBindGroup group : s->frame_groups)
-        wgpuBindGroupRelease(group);
-    s->frame_groups.clear();
-    s->group_of.clear();
-    s->encoder = nullptr;
+    end_list(s);
 }

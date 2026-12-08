@@ -3688,6 +3688,29 @@ void zr_gpu_trim(ZrGpuDevice *d) {
     wgpuDevicePoll(d->device, true, nullptr);
 }
 
+uint32_t zr_gpu_styled_make_textures(ZrGpuDevice *d, const ZrGpuStyledList *list, ZrGpuStyledOp *ops) {
+    bool any = false;
+    for (uint32_t i = 0; i < list->op_count && !any; i++)
+        any = list->ops[i].kind == ZR_STYLED_SAVE_TEXTURE;
+    if (!any)
+        return list->op_count;
+    zr_gpu_flush(d);
+    if (!d->styled)
+        d->styled = zr_gpu_styled_create(d->device, d->queue);
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    std::vector<std::pair<uint32_t, uint32_t>> parts;
+    zr_gpu_styled_textures(d->styled, encoder, list, parts);
+    submit(d, encoder);
+    uint32_t kept = 0, from = 0;
+    parts.push_back({list->op_count, list->op_count});
+    for (const auto &[first, end] : parts) {
+        for (; from < first; from++)
+            ops[kept++] = ops[from];
+        from = end;
+    }
+    return kept;
+}
+
 void zr_gpu_texture_set_space(ZrGpuTexture *t, int width, int height) {
     if (!t)
         return;

@@ -533,7 +533,8 @@ int main(int argc, char **argv) {
         input_register_options(r3, nullptr, &p);
         InputRuntime *prt = input_start(&p, log);
         CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F1");
-        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")), "key:Escape pad:guide");
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")),
+                   "key:Escape pad:guide pad:rightshoulder&pad:start");
         ZTEST_CHECK(input_program_sources(prt, "next_profile").empty());
         ZTEST_CHECK_EQ(input_program_bind(prt, "nothing", source(ZI_SOURCE_KEY, 1), false), Z_ERROR_NOT_FOUND);
         /* A capture for a program control takes any device, and a source that the game uses asks first. */

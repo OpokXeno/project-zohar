@@ -2774,6 +2774,10 @@ void zr_context_set_interface(ZrContext *c, const ZrGpuStyledList *list) {
     c->styled_transforms.assign(list->transforms, list->transforms + static_cast<size_t>(list->transform_count) * 16);
     c->styled_filters.assign(list->filters, list->filters + list->filter_count);
     c->styled_gradients.assign(list->gradients, list->gradients + list->gradient_count);
+    /* What is drawn once into textures is drawn now: this list may be presented for many frames, or another may
+     * take its place before one. */
+    const ZrGpuStyledList kept = c->styled_list();
+    c->styled_ops.resize(zr_gpu_styled_make_textures(c->gpu, &kept, c->styled_ops.data()));
 }
 
 int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out) {

@@ -177,7 +177,7 @@ void apply_scale(LauncherHome *h, int width, int height) {
     } kEffects[] = {{"--fx-0-15", 0.15f},  {"--fx-0-2", 0.2f},     {"--fx-0-3", 0.3f},    {"--fx-0-6", 0.6f},
                     {"--fx-0-9", 0.9f},    {"--fx-1-3", 1.3f},     {"--fx-1-9", 1.9f},    {"--ls-title", 0.18f},
                     {"--ls-menu", 0.128f}, {"--ls-brand", 0.31f},  {"--ls-button", 0.096f}, {"--ls-head", 0.14f},
-                    {"--ls-tab", 0.046f},  {"--ls-row", 0.034f}};
+                    {"--ls-tab", 0.046f},  {"--ls-row", 0.034f},   {"--ls-row-small", 0.03f}};
     for (const auto &e : kEffects) {
         const int least = e.rem < 0.05f ? 0 : 1; /* a spacing this small is none in a small window */
         h->document->SetProperty(
@@ -839,6 +839,12 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
     case ZP_EVENT_MOUSE_MOVE:
     case ZP_EVENT_MOUSE_BUTTON:
     case ZP_EVENT_MOUSE_WHEEL: zui_event(h->ui, event); return true;
+    case ZP_EVENT_FOCUS_LOST:
+    case ZP_EVENT_GAMEPAD_REMOVED:
+        /* What was held may never say that it was let go. */
+        h->held = h->stick = MOVE_NONE;
+        h->stick_x = h->stick_y = 0;
+        return false;
     case ZP_EVENT_FOCUS_GAINED:
         /* Back from the folder: a mod may have been put into it. */
         if (h->screen == SCREEN_MODS && !h->dialog_open)

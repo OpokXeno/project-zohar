@@ -616,6 +616,10 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t);
 /* Frees what the player's menus draw in, which the next present with a list makes again, and waits until the
  * memory of everything destroyed so far is given back. */
 void zr_gpu_trim(ZrGpuDevice *d);
+/* Draws the pictures that a list of the menus makes once and keeps as textures (a box's shadow), and takes their
+ * commands out of ops, the list's own commands or a copy of them. Returns how many are left. The list can then be
+ * presented any number of times, also never. */
+uint32_t zr_gpu_styled_make_textures(ZrGpuDevice *d, const ZrGpuStyledList *list, ZrGpuStyledOp *ops);
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height);
 /* zr_gpu_texture_create for a large target whose creation may fail: null when the size is above
  * the device's limit or the device reports an error (out of memory) while creating it.

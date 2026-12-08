@@ -15,7 +15,8 @@ namespace {
 /* The sources are the platform's: F1, Escape, F5 to F9, F11 by scancode name. See the header for how to add one. */
 const ProgramControlDef kProgramControls[] = {
     {"overlay", "key:F1", PROGRAM_CONTROL_ALWAYS},
-    {"settings", "key:Escape pad:guide", PROGRAM_CONTROL_ALWAYS | PROGRAM_CONTROL_YIELDS},
+    /* The combination beside the guide button, which the system or Steam may keep for itself. */
+    {"settings", "key:Escape pad:guide pad:rightshoulder&pad:start", PROGRAM_CONTROL_ALWAYS | PROGRAM_CONTROL_YIELDS},
     {"window_mode", "key:F11", PROGRAM_CONTROL_ALWAYS},
     /* The speed keys of the tester tools: they act only while those are on. */
     {"pause", "key:F5", PROGRAM_CONTROL_ALWAYS},
@@ -276,7 +277,7 @@ bool program_controls_event(ProgramControls *pc, const ZpEvent *event, bool over
             continue;
         if (overlay_used && !(e.def->flags & PROGRAM_CONTROL_ALWAYS))
             continue;
-        if ((e.def->flags & PROGRAM_CONTROL_YIELDS) && pc->yield && c.device >= 0 && event->type == ZP_EVENT_GAMEPAD_BUTTON) {
+        if ((e.def->flags & PROGRAM_CONTROL_YIELDS) && c.specificity == 1 && pc->yield && c.device >= 0 && event->type == ZP_EVENT_GAMEPAD_BUTTON) {
             ZiBinding pressed = {};
             pressed.source = ZI_SOURCE_PAD_BUTTON;
             pressed.code = static_cast<uint16_t>(event->b);
