@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 
@@ -135,7 +136,13 @@ const Tuning kTuning[] = {{INPUT_DEAD_ZONE, "dead_zone", "input.dead_zone", 0, 5
                           {INPUT_SENSITIVITY, "sensitivity", "input.sensitivity", 50, 200, 10},
                           {INPUT_SWAP_STICKS, "swap_sticks", "input.swap_sticks", 0, 1, 0},
                           {INPUT_INVERT_RIGHT_X, "invert_right_x", "input.invert_right_x", 0, 1, 0},
-                          {INPUT_INVERT_RIGHT_Y, "invert_right_y", "input.invert_right_y", 0, 1, 0}};
+                          {INPUT_INVERT_RIGHT_Y, "invert_right_y", "input.invert_right_y", 0, 1, 0},
+                          {INPUT_INVERT_LEFT_X, "invert_left_x", "input.invert_left_x", 0, 1, 0},
+                          {INPUT_INVERT_LEFT_Y, "invert_left_y", "input.invert_left_y", 0, 1, 0},
+                          {INPUT_ROUND_LEFT, "round_left", "input.round_left", 0, 1, 0},
+                          {INPUT_ROUND_RIGHT, "round_right", "input.round_right", 0, 1, 0}};
+/* Those of the Controls category, as the demo has them. Its page of more settings has them all. */
+const size_t kTuningShown = 6;
 
 /* The settings with a text beside the list. A binding has one too: the bug note. */
 struct Described {
@@ -259,50 +266,253 @@ template <size_t N> bool listed(const char *const (&names)[N], const char *name)
     return std::any_of(names, names + N, [&](const char *n) { return !std::strcmp(n, name); });
 }
 
+/* Calls add for each control of the game, then for each of the program, in the screen's order. */
+template <class Add> void each_action(Add add) {
+    int count = 0;
+    const ZiAction *actions = zi_actions(&count);
+    for (const char *name : kActions)
+        for (int i = 0; i < count; i++)
+            if (!std::strcmp(actions[i].name, name))
+                add(actions[i]);
+    for (int i = 0; i < count; i++)
+        if (!listed(kActions, actions[i].name))
+            add(actions[i]);
+}
+
+template <class Add> void each_program_control(Add add) {
+    for (const char *name : kProgram)
+        if (program_control_index(name) >= 0)
+            add(name);
+    int count = 0;
+    const ProgramControlDef *defs = program_control_defs(&count);
+    for (int i = 0; i < count; i++)
+        if (!listed(kProgram, defs[i].name))
+            add(defs[i].name);
+}
+
 void add_controls(SettingsRows *s, std::vector<SettingsRow> *rows) {
     if (!s->input)
         return;
+    input_scheme_edit(s->input, ""); /* the bindings shown are those of the profile chosen here */
     rows->push_back(named_row(SETTINGS_ROW_VALUE, "launcher.options.profile"));
     rows->back().profile = true;
 
     rows->push_back(named_row(SETTINGS_ROW_BIND_HEAD, ""));
-    int count = 0;
-    const ZiAction *actions = zi_actions(&count);
-    const auto add_action = [&](const ZiAction &action) {
+    each_action([&](const ZiAction &action) {
         rows->push_back(named_row(SETTINGS_ROW_BIND, std::string("input.action.") + action.name));
         rows->back().control = action.control;
-    };
-    for (const char *name : kActions)
-        for (int i = 0; i < count; i++)
-            if (!std::strcmp(actions[i].name, name))
-                add_action(actions[i]);
-    for (int i = 0; i < count; i++)
-        if (!listed(kActions, actions[i].name))
-            add_action(actions[i]);
-
+    });
     rows->push_back(named_row(SETTINGS_ROW_HEAD, "input.program.tab"));
-    const auto add_program = [&](const char *name) {
+    each_program_control([&](const char *name) {
         rows->push_back(named_row(SETTINGS_ROW_BIND, std::string("input.program.") + name));
         rows->back().program = name;
-    };
-    for (const char *name : kProgram)
-        if (program_control_index(name) >= 0)
-            add_program(name);
-    const ProgramControlDef *defs = program_control_defs(&count);
-    for (int i = 0; i < count; i++)
-        if (!listed(kProgram, defs[i].name))
-            add_program(defs[i].name);
+    });
 
     rows->push_back(named_row(SETTINGS_ROW_HEAD, "launcher.options.sticks"));
-    for (const Tuning &t : kTuning) {
-        rows->push_back(named_row(SETTINGS_ROW_VALUE, t.name));
-        rows->back().tuning = t.field;
+    for (size_t i = 0; i < kTuningShown; i++) {
+        rows->push_back(named_row(SETTINGS_ROW_VALUE, kTuning[i].name));
+        rows->back().tuning = kTuning[i].field;
     }
     if (ZcfgOption *symbols = zcfg_find(s->registry, "input.button_symbols")) {
         rows->push_back(option_row(symbols));
         rows->back().name = "input.button_symbols"; /* the option has no label of its own */
     }
-    rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.more_controls", SETTINGS_LINK_CONTROLS));
+    rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.more_controls"));
+    rows->back().page = SETTINGS_PAGE_CONTROLS;
+}
+
+SettingsRow control_setting(const std::string &name, int setting, int slot = 0) {
+    SettingsRow row = named_row(SETTINGS_ROW_VALUE, name);
+    row.setting = setting;
+    row.slot = slot;
+    return row;
+}
+
+/* The rest of the controls' settings: the profiles of the games, the pads, and the bindings of each device
+ * with every key and button a control has. */
+void add_more_controls(SettingsRows *s, std::vector<SettingsRow> *rows) {
+    if (!s->input)
+        return;
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, "input.profiles"));
+    for (const InputGame &game : input_games(s->input)) {
+        rows->push_back(control_setting(game.label, SETTINGS_CONTROL_GAME));
+        rows->back().game = game.id;
+    }
+    rows->push_back(control_setting("input.profile.editing", SETTINGS_CONTROL_EDIT));
+    rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.controls.manage", SETTINGS_LINK_PROFILES));
+
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, "input.pads"));
+    rows->push_back(control_setting("input.keyboard_drives", SETTINGS_CONTROL_KEYBOARD));
+    for (int port = 0; port < ZI_PORTS; port++)
+        rows->push_back(control_setting(ui_format("input.pad_gamepad", {std::to_string(port + 1)}),
+                                        SETTINGS_CONTROL_PAD, port));
+    for (const std::string &line : settings_gamepads(s))
+        rows->push_back(named_row(SETTINGS_ROW_TEXT, line));
+
+    const std::vector<std::string> devices = input_profile_ids(s->input);
+    if (std::find(devices.begin(), devices.end(), s->device) == devices.end())
+        s->device = ZI_PROFILE_KEYBOARD;
+    const bool keyboard = s->device == ZI_PROFILE_KEYBOARD;
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, "input.bindings"));
+    rows->push_back(control_setting("launcher.controls.device", SETTINGS_CONTROL_DEVICE));
+    each_action([&](const ZiAction &action) {
+        rows->push_back(named_row(SETTINGS_ROW_ITEM, std::string("input.action.") + action.name));
+        rows->back().control = action.control;
+        rows->back().page = SETTINGS_PAGE_SOURCES;
+    });
+    for (const Tuning &t : kTuning) {
+        if (keyboard)
+            break;
+        rows->push_back(named_row(SETTINGS_ROW_VALUE, t.name));
+        rows->back().tuning = t.field;
+        rows->back().device = s->device;
+    }
+    rows->push_back(control_setting("input.turbo", SETTINGS_CONTROL_TURBO));
+    rows->push_back(named_row(SETTINGS_ROW_LINK,
+                              keyboard || s->device == ZI_PROFILE_GAMEPAD ? "launcher.controls.default_device"
+                                                                          : "input.use_gamepad_profile",
+                              SETTINGS_LINK_DEFAULT));
+
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, "input.program.tab"));
+    each_program_control([&](const char *name) {
+        rows->push_back(named_row(SETTINGS_ROW_ITEM, std::string("input.program.") + name));
+        rows->back().program = name;
+        rows->back().page = SETTINGS_PAGE_SOURCES;
+    });
+    rows->push_back(named_row(SETTINGS_ROW_LINK, "input.program.reset_all", SETTINGS_LINK_DEFAULT));
+    rows->back().program = "*";
+}
+
+std::string action_name(int control) {
+    const ZiAction *action = zi_action_of_control(control);
+    return action ? ui_text((std::string("input.action.") + action->name).c_str())
+                  : ui_format("input.control_number", {std::to_string(control)});
+}
+
+/* The keys and buttons of a control, as the bindings of the page's device have them. */
+std::vector<ZiBinding> sources_of(SettingsRows *s, int control, const std::string &program) {
+    if (!program.empty())
+        return input_program_sources(s->input, program);
+    std::vector<ZiBinding> sources;
+    for (const ZiBinding &b : input_bindings(s->input, s->device))
+        if (b.control == control)
+            sources.push_back(b);
+    return sources;
+}
+
+void add_sources(SettingsRows *s, std::vector<SettingsRow> *rows, const SettingsPage &page) {
+    if (!s->input)
+        return;
+    const bool program = !page.program.empty();
+    const int family = input_profile_family(s->input, program ? std::string(ZI_PROFILE_GAMEPAD) : s->device);
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, program ? "input.program." + page.program
+                                                         : action_name(page.control) + " / " +
+                                                               input_profile_label(s->input, s->device)));
+    const std::vector<ZiBinding> sources = sources_of(s, page.control, page.program);
+    for (size_t i = 0; i < sources.size(); i++) {
+        ZiBinding plain = sources[i];
+        plain.mode = ZI_MODE_HELD;
+        /* A program control acts at the press alone. */
+        rows->push_back(control_setting(settings_source_text(plain, family), SETTINGS_CONTROL_MODE, static_cast<int>(i)));
+        rows->back().kind = program ? SETTINGS_ROW_ITEM : SETTINGS_ROW_VALUE;
+        rows->back().control = page.control;
+        rows->back().program = page.program;
+        if (program)
+            continue;
+        std::string others;
+        for (int other : input_conflicts_of(s->input, s->device, sources[i]))
+            others += (others.empty() ? "" : ", ") + action_name(other);
+        if (!others.empty())
+            rows->back().about = ui_format("launcher.controls.also", {others});
+    }
+    rows->push_back(named_row(SETTINGS_ROW_ITEM, "launcher.controls.add", SETTINGS_LINK_ADD));
+    rows->push_back(named_row(SETTINGS_ROW_ITEM, "launcher.controls.combination", SETTINGS_LINK_COMBINATION));
+    rows->back().about = ui_text("launcher.controls.combination_text");
+    rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.controls.clear", SETTINGS_LINK_CLEAR));
+    rows->back().off = sources.empty();
+    rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.controls.default", SETTINGS_LINK_DEFAULT));
+}
+
+/* The choices of a setting of the controls by their ids, with the words of each. */
+struct Choices {
+    std::vector<std::pair<std::string, std::string>> list;
+    std::string now, first; /* the present one, and the default */
+};
+
+Choices choices_of(SettingsRows *s, const SettingsRow &row) {
+    Choices c;
+    InputRuntime *rt = s->input;
+    const auto add = [&c](const std::string &id, const std::string &words) { c.list.push_back({id, capital(words)}); };
+    switch (row.setting) {
+    case SETTINGS_CONTROL_GAME:
+    case SETTINGS_CONTROL_EDIT:
+        if (row.setting == SETTINGS_CONTROL_GAME)
+            add("", ui_text("input.profile.as_global"));
+        for (const std::string &id : input_scheme_ids(rt))
+            c.list.push_back({id, input_scheme_label(rt, id)});
+        c.now = row.setting == SETTINGS_CONTROL_GAME ? input_scheme_of_game(rt, row.game) : input_scheme_edited(rt);
+        c.first = row.setting == SETTINGS_CONTROL_GAME ? "" : input_scheme_active(rt);
+        break;
+    case SETTINGS_CONTROL_KEYBOARD:
+        add("0", ui_text("input.pad1"));
+        add("1", ui_text("input.pad2"));
+        add("-1", ui_text("input.none"));
+        c.now = std::to_string(input_keyboard_pad(rt));
+        c.first = "0";
+        break;
+    case SETTINGS_CONTROL_PAD:
+        add("auto", ui_text("launcher.controls.automatic"));
+        add("none", ui_text("input.none"));
+        for (const std::string &id : input_profile_ids(rt))
+            if (id != ZI_PROFILE_KEYBOARD && id != ZI_PROFILE_GAMEPAD)
+                c.list.push_back({id, input_profile_label(rt, id)});
+        c.now = input_pad_gamepad(rt, row.slot);
+        c.first = "auto";
+        break;
+    case SETTINGS_CONTROL_DEVICE:
+        for (const std::string &id : input_profile_ids(rt))
+            c.list.push_back({id, input_profile_label(rt, id)});
+        c.now = s->device;
+        c.first = ZI_PROFILE_KEYBOARD;
+        break;
+    case SETTINGS_CONTROL_TURBO:
+        for (int frames = 1; frames <= 30; frames++)
+            add(std::to_string(frames), std::to_string(frames));
+        c.now = std::to_string(input_turbo_frames(rt));
+        c.first = "2";
+        break;
+    case SETTINGS_CONTROL_MODE: {
+        const char *const modes[] = {"launcher.controls.held", "launcher.controls.toggle", "launcher.controls.turbo"};
+        for (int mode = 0; mode < ZI_MODE_COUNT; mode++)
+            add(std::to_string(mode), ui_text(modes[mode]));
+        const std::vector<ZiBinding> sources = sources_of(s, row.control, row.program);
+        const size_t which = static_cast<size_t>(row.slot);
+        c.now = std::to_string(which < sources.size() ? static_cast<int>(sources[which].mode) : 0);
+        c.first = "0";
+        break;
+    }
+    default: break;
+    }
+    return c;
+}
+
+void choose(SettingsRows *s, const SettingsRow &row, const std::string &id) {
+    InputRuntime *rt = s->input;
+    switch (row.setting) {
+    case SETTINGS_CONTROL_GAME: input_scheme_set_game(rt, row.game, id); break;
+    case SETTINGS_CONTROL_EDIT: input_scheme_edit(rt, id == input_scheme_active(rt) ? "" : id); break;
+    case SETTINGS_CONTROL_KEYBOARD: input_set_keyboard_pad(rt, std::atoi(id.c_str())); break;
+    case SETTINGS_CONTROL_PAD: input_set_pad_gamepad(rt, row.slot, id); break;
+    case SETTINGS_CONTROL_DEVICE: s->device = id; break;
+    case SETTINGS_CONTROL_TURBO: input_set_turbo_frames(rt, std::atoi(id.c_str())); break;
+    case SETTINGS_CONTROL_MODE: input_set_mode(rt, s->device, row.control, row.slot, std::atoi(id.c_str())); break;
+    default: break;
+    }
+}
+
+/* The gamepads that a row of tuning is for. */
+std::string tuned(const SettingsRow &row) {
+    return row.device.empty() ? ZI_PROFILE_GAMEPAD : row.device;
 }
 
 void add_saves(SettingsRows *s, std::vector<SettingsRow> *rows) {
@@ -602,6 +812,8 @@ std::vector<SettingsRow> settings_rows_page(SettingsRows *s, const SettingsPage 
     switch (page.kind) {
     case SETTINGS_PAGE_SAVES: add_saves(s, &rows); return rows;
     case SETTINGS_PAGE_LICENSES: add_licenses(s, &rows); return rows;
+    case SETTINGS_PAGE_CONTROLS: add_more_controls(s, &rows); return rows;
+    case SETTINGS_PAGE_SOURCES: add_sources(s, &rows, page); return rows;
     default: return settings_rows_list(s, page.category);
     }
 }
@@ -615,7 +827,11 @@ std::string settings_row_name(const SettingsRow &row) {
 std::string settings_row_description(const SettingsRow &row) {
     if (!row.about.empty())
         return row.about;
-    if (row.program == "bug_note")
+    if (row.setting == SETTINGS_CONTROL_TURBO)
+        return ui_text("input.turbo.help");
+    if (row.tuning == INPUT_ROUND_LEFT || row.tuning == INPUT_ROUND_RIGHT)
+        return ui_text("input.round.help");
+    if (row.program == "bug_note" && row.setting == SETTINGS_CONTROL_NONE)
         return ui_text("launcher.options.about.bug_note");
     for (const Described &d : kDescribed)
         if (is(row.option, d.key))
@@ -624,14 +840,29 @@ std::string settings_row_description(const SettingsRow &row) {
 }
 
 std::string settings_row_value(SettingsRows *s, const SettingsRow &row) {
+    if (row.kind == SETTINGS_ROW_ITEM && row.page == SETTINGS_PAGE_SOURCES) {
+        const int family =
+            input_profile_family(s->input, row.program.empty() ? s->device : std::string(ZI_PROFILE_GAMEPAD));
+        std::string text;
+        for (const ZiBinding &b : sources_of(s, row.control, row.program))
+            text += (text.empty() ? "" : ", ") + settings_source_text(b, family);
+        return text.empty() ? "\xE2\x80\x94" : text;
+    }
     if (row.kind == SETTINGS_ROW_ITEM)
         return row.text;
+    if (row.setting != SETTINGS_CONTROL_NONE) {
+        const Choices c = choices_of(s, row);
+        for (const auto &choice : c.list)
+            if (choice.first == c.now)
+                return choice.second;
+        return c.now;
+    }
     if (row.option)
         return option_value(s, row.option);
     if (row.profile)
         return input_scheme_label(s->input, input_scheme_global(s->input));
     if (const Tuning *t = tuning_of(row.tuning)) {
-        const int value = input_tuning_value(s->input, ZI_PROFILE_GAMEPAD, t->field);
+        const int value = input_tuning_value(s->input, tuned(row), t->field);
         return t->step ? std::to_string(value) + "%" : on_off(value != 0);
     }
     return "";
@@ -667,6 +898,16 @@ int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
     direction = direction < 0 ? -1 : 1;
     if (row.option)
         return step_option(s, row, direction);
+    if (row.setting != SETTINGS_CONTROL_NONE) {
+        const Choices c = choices_of(s, row);
+        int at = -1;
+        for (size_t i = 0; i < c.list.size(); i++)
+            at = c.list[i].first == c.now ? static_cast<int>(i) : at;
+        const int next = at < 0 ? 0 : at + direction; /* a value that is not offered goes to the first */
+        if (next >= 0 && next < static_cast<int>(c.list.size()))
+            choose(s, row, c.list[static_cast<size_t>(next)].first);
+        return SETTINGS_LINK_NONE;
+    }
     if (row.profile) {
         const std::vector<std::string> ids = input_scheme_ids(s->input);
         const auto at = std::find(ids.begin(), ids.end(), input_scheme_global(s->input));
@@ -677,10 +918,10 @@ int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
     } else if (const Tuning *t = tuning_of(row.tuning)) {
         double next = 0;
         if (!t->step)
-            input_set_tuning(s->input, ZI_PROFILE_GAMEPAD, t->field, direction > 0);
-        else if (next_step(input_tuning_value(s->input, ZI_PROFILE_GAMEPAD, t->field), t->min, t->max, t->step,
-                           direction, &next))
-            input_set_tuning(s->input, ZI_PROFILE_GAMEPAD, t->field, static_cast<int>(std::lround(next)));
+            input_set_tuning(s->input, tuned(row), t->field, direction > 0);
+        else if (next_step(input_tuning_value(s->input, tuned(row), t->field), t->min, t->max, t->step, direction,
+                           &next))
+            input_set_tuning(s->input, tuned(row), t->field, static_cast<int>(std::lround(next)));
     }
     return SETTINGS_LINK_NONE;
 }
@@ -698,17 +939,47 @@ void settings_row_reset(SettingsRows *s, const SettingsRow &row) {
     } else if (row.profile) {
         input_scheme_set_global(s->input, INPUT_SCHEME_DEFAULT);
         input_scheme_edit(s->input, "");
+    } else if (row.setting != SETTINGS_CONTROL_NONE && row.kind == SETTINGS_ROW_VALUE) {
+        choose(s, row, choices_of(s, row).first);
     } else if (const Tuning *t = tuning_of(row.tuning)) {
-        const std::string key =
-            "input.profiles." + input_scheme_edited(s->input) + "." + ZI_PROFILE_GAMEPAD + "." + t->key;
-        if (ZcfgOption *o = zcfg_find(s->registry, key.c_str()))
+        const std::string key = "input.profiles." + input_scheme_edited(s->input) + "." + ZI_PROFILE_GAMEPAD + "." + t->key;
+        if (tuned(row) != ZI_PROFILE_GAMEPAD)
+            input_set_tuning(s->input, row.device, t->field, -1); /* a model: as any gamepad has it */
+        else if (ZcfgOption *o = zcfg_find(s->registry, key.c_str()))
             zcfg_reset(o);
+    } else if (row.kind == SETTINGS_ROW_LINK || row.link != SETTINGS_LINK_NONE) {
+        return;
     } else if (!row.program.empty()) {
         input_program_reset(s->input, row.program);
+    } else if (row.page == SETTINGS_PAGE_SOURCES) {
+        input_reset_control(s->input, s->device, row.control);
     } else if (row.kind == SETTINGS_ROW_BIND) {
         input_reset_control(s->input, ZI_PROFILE_KEYBOARD, row.control);
         input_reset_control(s->input, ZI_PROFILE_GAMEPAD, row.control);
     }
+}
+
+std::vector<std::string> settings_gamepads(SettingsRows *s) {
+    ZiDeviceInfo pads[16];
+    const int count = std::min(zi_gamepad_list(pads, 16), 16);
+    std::vector<std::string> lines;
+    for (int i = 0; s->input && i < count; i++) {
+        const std::string name = pads[i].model[0] ? input_profile_label(s->input, pads[i].model)
+                                                  : std::string(ui_text("input.unknown_model"));
+        lines.push_back(pads[i].port >= 0
+                            ? ui_format("input.gamepad_on_pad", {name, std::to_string(pads[i].port + 1)})
+                            : ui_format("input.gamepad_no_pad", {name}));
+    }
+    if (lines.empty())
+        lines.push_back(ui_text("input.no_gamepad"));
+    return lines;
+}
+
+void settings_remove_source(SettingsRows *s, const SettingsPage &page, int which) {
+    if (page.program.empty())
+        input_unbind(s->input, s->device, page.control, which);
+    else
+        input_program_unbind(s->input, page.program, which);
 }
 
 namespace {

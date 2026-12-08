@@ -271,6 +271,10 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(settings_autosave_flush(autosave));
     ZTEST_CHECK(contains(read_file(settings_path), "input.profiles.default.model.pad-1234-abcd.dead_zone = 12"));
     ZTEST_CHECK_EQ(settings_autosave_writes(autosave), 2);
+    /* One that has a value before that flush, as a new control profile has its name, is written by it. */
+    zcfg_set_string(zcfg_register_string(r, "input.profiles.later.name", "", nullptr), "Later");
+    ZTEST_CHECK(settings_autosave_flush(autosave));
+    ZTEST_CHECK(contains(read_file(settings_path), "input.profiles.later.name = \"Later\""));
 
     /* ---- The run's command line settings never reach a file written during the run ---- */
     DisplayOverrides overridden;

@@ -65,9 +65,10 @@ bool launcher_settings_moving(const LauncherSettings *s);
 
 /* Whether a row waits for the key or button to bind: every event is then the input module's alone. */
 bool launcher_settings_capturing(const LauncherSettings *s);
-/* The question about a key or button that another control already has. */
+/* The screen's own question: about a key or button that another control already has, or about the control
+ * profiles. text is what was typed into the dialog's field. */
 bool launcher_settings_question(LauncherSettings *s, HomeDialog *dialog);
-void launcher_settings_answer(LauncherSettings *s, int choice);
+void launcher_settings_answer(LauncherSettings *s, int choice, const std::string &text);
 /* The SETTINGS_LINK_ chosen since the last call, once, with its row. */
 int launcher_settings_take_link(LauncherSettings *s, SettingsRow *row);
 

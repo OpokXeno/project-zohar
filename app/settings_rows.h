@@ -32,24 +32,46 @@ enum SettingsLink {
     SETTINGS_LINK_NONE = 0,
     SETTINGS_LINK_FONT,     /* choose the font file */
     SETTINGS_LINK_DUMP,     /* choose the folder of the dumped images */
-    SETTINGS_LINK_CONTROLS, /* the page with the rest of the controls' settings */
+    SETTINGS_LINK_PROFILES,    /* make, copy, rename or delete control profiles */
+    SETTINGS_LINK_ADD,         /* one more key or button for the page's control */
+    SETTINGS_LINK_COMBINATION, /* and one more pair of them */
+    SETTINGS_LINK_CLEAR,       /* none of them */
+    SETTINGS_LINK_DEFAULT,     /* the page's control, the device's bindings or the program's controls as they came */
     SETTINGS_LINK_IMPORT,   /* import saves into the row's game */
     SETTINGS_LINK_EXPORT,   /* export the row's save */
     SETTINGS_LINK_LICENSES  /* open the row's folder of licenses */
 };
 
 /* A list of rows: a category, or a page that one of its rows opens and that Back leaves. */
-enum SettingsPageKind { SETTINGS_PAGE_CATEGORY = 0, SETTINGS_PAGE_SAVES, SETTINGS_PAGE_LICENSES };
+enum SettingsPageKind { SETTINGS_PAGE_CATEGORY = 0, SETTINGS_PAGE_SAVES, SETTINGS_PAGE_LICENSES, SETTINGS_PAGE_CONTROLS,
+                        SETTINGS_PAGE_SOURCES };
 struct SettingsPage {
     int kind = SETTINGS_PAGE_CATEGORY;
     int category = 0;
+    /* The control whose keys and buttons the last one lists: one of the game, or one of the program. */
+    int control = -1;
+    std::string program;
+};
+
+/* The settings of the controls that are no options of their own. slot is the pad or the source. */
+enum SettingsControl {
+    SETTINGS_CONTROL_NONE = 0,
+    SETTINGS_CONTROL_GAME,     /* the control profile of one game */
+    SETTINGS_CONTROL_EDIT,     /* the control profile whose bindings the page shows */
+    SETTINGS_CONTROL_KEYBOARD, /* the pad that the keyboard and mouse drive */
+    SETTINGS_CONTROL_PAD,      /* the gamepad that drives a pad */
+    SETTINGS_CONTROL_DEVICE,   /* the device whose bindings the page shows */
+    SETTINGS_CONTROL_TURBO,    /* the speed of a turbo binding */
+    SETTINGS_CONTROL_MODE      /* how a key or button acts */
 };
 
 struct SettingsRow {
     int kind = SETTINGS_ROW_VALUE;
     std::string name; /* the text key of a row without an option, or a text as it is (a game's label) */
     ZcfgOption *option = nullptr; /* a row of the registry */
-    int tuning = -1;              /* INPUT_ of input_options.h, for any gamepad */
+    int tuning = -1;              /* INPUT_ of input_options.h */
+    std::string device;           /* the gamepads it is for, "" for any gamepad */
+    int setting = SETTINGS_CONTROL_NONE;
     bool profile = false;         /* the control profile for all games */
     int control = -1;             /* the control of the game of a binding, -1 for one of the program */
     std::string program;          /* the program control of a binding */
@@ -57,8 +79,8 @@ struct SettingsRow {
     int page = SETTINGS_PAGE_CATEGORY; /* the page that it opens, SETTINGS_PAGE_CATEGORY for none */
     std::string text;                  /* the text at the end of an item */
     bool off = false;                  /* it is there to be read and cannot be chosen */
-    std::string game;                  /* the id of the game of a save */
-    int slot = 0;                      /* and the save's slot */
+    std::string game;                  /* the id of the game of a save or a control profile */
+    int slot = 0;                      /* the save's slot, the pad, or the place of a key or button among its control's */
     std::string folder;                /* the folder of a component's licenses, below licenses/ */
     std::string about;                 /* the text beside the list, for a row without an option */
 };
@@ -79,6 +101,7 @@ struct SettingsComponent {
 struct SettingsRows {
     ZcfgRegistry *registry = nullptr;
     InputRuntime *input = nullptr;                          /* may be null: no controls */
+    std::string device = ZI_PROFILE_KEYBOARD;               /* the device whose bindings the page of the controls shows */
     std::vector<std::pair<std::string, std::string>> games; /* id and label */
     std::function<std::vector<SettingsSaves>()> saves;      /* reads the saves of each game that can move them */
     std::vector<SettingsComponent> components;
@@ -114,6 +137,11 @@ bool settings_row_enabled(SettingsRows *s, const SettingsRow &row);
 int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction);
 /* Back to the default, this row alone. */
 void settings_row_reset(SettingsRows *s, const SettingsRow &row);
+
+/* The connected gamepads, a line each: the list of the page of the controls changes with them. */
+std::vector<std::string> settings_gamepads(SettingsRows *s);
+/* Takes one key or button away from the page's control. */
+void settings_remove_source(SettingsRows *s, const SettingsPage &page, int which);
 
 /* A key or button in a few letters, as on the device: "A", "LB", "D-pad up". */
 std::string settings_source_text(const ZiBinding &b, int family);

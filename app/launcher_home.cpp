@@ -10,6 +10,7 @@
 #include "zohar/zui.h"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
 
 #include <algorithm>
 #include <cmath>
@@ -38,12 +39,16 @@ struct Codes {
     int up, down, left, right, enter, keypad_enter, space, escape, backspace, data, reset, prev, next;
     int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east, pad_west, pad_prev, pad_next;
     int axis_x, axis_y;
+    int remove, home, end;
 };
 
 Codes read_codes() {
     Codes c = {};
     c.up = source_code("key:Up");
     c.down = source_code("key:Down");
+    c.remove = source_code("key:Delete");
+    c.home = source_code("key:Home");
+    c.end = source_code("key:End");
     c.left = source_code("key:Left");
     c.right = source_code("key:Right");
     c.enter = source_code("key:Return");
@@ -213,6 +218,17 @@ void press_key(Rml::Context *c, Rml::Input::KeyIdentifier key) {
     c->ProcessKeyUp(key, 0);
 }
 
+/* The dialog's line to type in, null when the dialog has none. */
+Rml::ElementFormControlInput *dialog_field(const LauncherHome *h) {
+    return h->dialog_open && h->dialog.has_field
+               ? rmlui_dynamic_cast<Rml::ElementFormControlInput *>(h->document->GetElementById("dialog-field"))
+               : nullptr;
+}
+
+bool field_focused(const LauncherHome *h) {
+    return dialog_field(h) && h->context->GetFocusElement() == dialog_field(h);
+}
+
 Rml::Element *dialog_buttons(LauncherHome *h) {
     return h->document->GetElementById("dialog-actions");
 }
@@ -238,7 +254,13 @@ void dialog_move(LauncherHome *h, Move move) {
     if (move == MOVE_BACK)
         h->dialog_choice = HOME_DIALOG_BACK;
     else if (move == MOVE_SELECT)
-        dialog_choose(h, focus);
+        dialog_choose(h, field_focused(h) ? 0 : focus);
+    else if (dialog_field(h) && move == MOVE_UP)
+        dialog_field(h)->Focus();
+    else if (field_focused(h) && count > 0 && (move == MOVE_DOWN || move == MOVE_DATA))
+        row->GetChild(0)->Focus();
+    else if (field_focused(h))
+        return;
     else if ((move == MOVE_LEFT || move == MOVE_RIGHT) && count > 0)
         row->GetChild(std::clamp(focus + (move == MOVE_LEFT ? -1 : 1), 0, count - 1))->Focus();
 }
@@ -254,6 +276,8 @@ void keep_screen_focus(LauncherHome *h) {
 /* A click beside the entries takes the focus from them: it goes back to the entry that had it, so that
  * the keys and the gamepad always have one to act on. */
 void keep_focus(LauncherHome *h) {
+    if (field_focused(h))
+        return;
     if (h->dialog_open) {
         Rml::Element *row = dialog_buttons(h);
         const int focus = dialog_focus(h), count = row->GetNumChildren();
@@ -324,6 +348,23 @@ void start_held(LauncherHome *h, Move move) {
 void stop_held(LauncherHome *h, Move move) {
     if (h->held == move)
         h->held = MOVE_NONE;
+}
+
+/* A key of the field that is typed in. Returns false for one that moves on: Enter, Escape, Up, Down, Tab. */
+bool field_key(LauncherHome *h, int code) {
+    const Codes &c = h->codes;
+    if (code == c.enter || code == c.keypad_enter || code == c.escape || code == c.up || code == c.down ||
+        code == c.data)
+        return false;
+    const struct {
+        int code;
+        Rml::Input::KeyIdentifier key;
+    } kKeys[] = {{c.left, Rml::Input::KI_LEFT}, {c.right, Rml::Input::KI_RIGHT}, {c.backspace, Rml::Input::KI_BACK},
+                 {c.remove, Rml::Input::KI_DELETE}, {c.home, Rml::Input::KI_HOME}, {c.end, Rml::Input::KI_END}};
+    for (const auto &k : kKeys)
+        if (code == k.code)
+            press_key(h->context, k.key);
+    return true;
 }
 
 Move key_move(const Codes &c, int code) {
@@ -618,9 +659,9 @@ bool home_settings_question(LauncherHome *h, HomeDialog *dialog) {
     return h->screen == SCREEN_SETTINGS && launcher_settings_question(h->settings, dialog);
 }
 
-void home_settings_answer(LauncherHome *h, int choice) {
+void home_settings_answer(LauncherHome *h, int choice, const std::string &text) {
     if (h->screen == SCREEN_SETTINGS && choice != HOME_DIALOG_NONE)
-        launcher_settings_answer(h->settings, choice);
+        launcher_settings_answer(h->settings, choice, text);
 }
 
 int home_take_link(LauncherHome *h, SettingsRow *row) {
@@ -648,7 +689,13 @@ void home_resize(LauncherHome *h, int width, int height) {
 bool home_event(LauncherHome *h, const ZpEvent *event) {
     const Codes &c = h->codes;
     switch (event->type) {
+    case ZP_EVENT_TEXT:
+        if (field_focused(h))
+            zui_event(h->ui, event);
+        return true;
     case ZP_EVENT_KEY_DOWN: {
+        if (field_focused(h) && field_key(h, event->a))
+            return true;
         const Move move = key_move(c, event->a);
         if (move == MOVE_NONE)
             return false;
@@ -822,6 +869,9 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
         d->GetElementById("dialog-rows")->SetInnerRML(rows);
     }
 
+    /* The field keeps what is typed while the dialog asks for the same. */
+    const bool field_shown = dialog->has_field && (opened || !h->dialog.has_field || dialog->field != h->dialog.field);
+    show("dialog-field-box", dialog->has_field);
     bool same = !opened && dialog->buttons.size() == h->dialog.buttons.size();
     for (size_t i = 0; same && i < dialog->buttons.size(); i++)
         same =
@@ -845,6 +895,24 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
             next->Focus();
     }
     h->dialog = *dialog;
+    if (field_shown) {
+        d->UpdateDocument();
+        Rml::ElementFormControlInput *field = dialog_field(h);
+        field->SetValue(dialog->field);
+        field->Focus();
+        /* The text can be selected only once it is laid out. */
+        d->UpdateDocument();
+        field->Select();
+    }
+}
+
+std::string home_dialog_text(const LauncherHome *h) {
+    const Rml::ElementFormControlInput *field = dialog_field(h);
+    return field ? field->GetValue() : "";
+}
+
+bool home_typing(const LauncherHome *h) {
+    return dialog_field(h) != nullptr;
 }
 
 int home_take_dialog(LauncherHome *h) {

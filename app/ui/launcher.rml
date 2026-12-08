@@ -87,6 +87,7 @@
     <div class="confirm">
       <div class="dialog-title" id="dialog-title"/>
       <div class="dialog-part" id="dialog-text"/>
+      <div class="dialog-part" id="dialog-field-box"><input type="text" id="dialog-field" maxlength="48"/></div>
       <div class="dialog-part" id="dialog-rows"/>
       <div class="dialog-part" id="dialog-progress">
         <div class="convert-track"><div class="convert-fill" id="dialog-fill"/></div>

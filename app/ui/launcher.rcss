@@ -333,6 +333,24 @@ body {
 .dialog-part.is-shown { display: block; }
 #dialog-message { color: #d4abc4; }   /* the demo's --magenta */
 #dialog-text, #dialog-message { word-break: break-word; }   /* a long path */
+/* a line to type in: not in the demo, the look of its value box */
+#dialog-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 3.6rem;
+  padding: 0.75rem 1.2rem 0;
+  border: 0.15rem #4664c847;
+  border-radius: 0.4rem;
+  background-color: #19378c38;
+  font-family: Saira;
+  font-weight: 600;
+  font-size: 1.6rem;
+  color: var(--hi);
+  caret-color: #6fe6f0;
+}
+#dialog-field:focus { border-color: var(--line-hi); }
+#dialog-field selection { background-color: #5257ff; color: #ffffff; }
 .dialog-row { display: flex; gap: 2rem; padding: 0.3rem 0; }
 .dialog-name { width: 7rem; font-family: Saira; font-weight: 600; color: var(--hi); }
 .dialog-value { flex: 1; font-family: Saira; font-weight: 500; color: var(--mid); }
@@ -548,7 +566,7 @@ body {
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
 .row:focus .bind-cell { color: var(--hi); }
-.row.is-listening .bind-cell { color: #6fe6f0; animation: 1s quadratic-in-out infinite alternate listening; }
+.row.is-listening .bind-cell, .row.is-listening .item-text { color: #6fe6f0; animation: 1s quadratic-in-out infinite alternate listening; }
 @keyframes listening { from { opacity: 1; } to { opacity: 0.45; } }
 
 .about {
@@ -652,7 +670,7 @@ body {
 @media (theme: reduced-motion) {
   .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill, .dialog-button, .dialog-button .fill,
   .halo, .screen, .category, .category .fill, .row .row-name { transition: none; }
-  .row.is-listening .bind-cell { animation: none; }
+  .row.is-listening .bind-cell, .row.is-listening .item-text { animation: none; }
   .menu-item:focus .shine { animation: none; opacity: 0; }
   .menu-item.is-pressed { transform: none; }
 }

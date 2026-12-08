@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     UiOptions ui;
     ui_register_options(r, &ui);
     InputOptions input;
-    input_register_options(r, nullptr, &input);
+    input_register_options(r, nullptr, &input, {{"test", "Test game"}});
     SpeedOptions speed;
     speed_register_options(r, &speed);
     mods_register_options(r, {"x1", "x2", "x3"});
@@ -181,6 +181,76 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(licenses.size(), 3);
     ZTEST_CHECK_STR(settings_row_value(&s, licenses[2]).c_str(), "1.2");
     ZTEST_CHECK_STR(settings_row_description(licenses[2]).c_str(), "licenses/part: LICENSE.txt");
+
+    /* ---- The rest of the controls' settings ---- */
+    SettingsPage more, sources;
+    more.kind = SETTINGS_PAGE_CONTROLS;
+    sources.kind = SETTINGS_PAGE_SOURCES;
+    const auto setting = [&](const SettingsPage &of, int which, int slot) {
+        for (const SettingsRow &row : settings_rows_page(&s, of))
+            if (row.setting == which && row.slot == slot)
+                return row;
+        ZTEST_CHECK(false);
+        return SettingsRow();
+    };
+    for (const SettingsRow &row : settings_rows_page(&s, more)) {
+        const std::string name = settings_row_name(row);
+        ZTEST_CHECK(!name.empty() && !starts(name, "launcher.") && !starts(name, "input."));
+        if (row.kind == SETTINGS_ROW_VALUE || row.kind == SETTINGS_ROW_ITEM)
+            ZTEST_CHECK(!settings_row_value(&s, row).empty());
+    }
+    /* Each game's profile: the one for all games first. */
+    std::string made;
+    ZTEST_CHECK_EQ(input_scheme_create(s.input, "Mine", "", &made), Z_OK);
+    const SettingsRow of_game = setting(more, SETTINGS_CONTROL_GAME, 0);
+    settings_row_step(&s, of_game, 1);
+    settings_row_step(&s, of_game, 1);
+    ZTEST_CHECK_STR(settings_row_value(&s, of_game).c_str(), "Mine");
+    settings_row_reset(&s, of_game);
+    ZTEST_CHECK_STR(input_scheme_of_game(s.input, "test").c_str(), "");
+    /* The pads. */
+    const SettingsRow drives = setting(more, SETTINGS_CONTROL_KEYBOARD, 0);
+    settings_row_step(&s, drives, 1);
+    settings_row_step(&s, drives, 1);
+    settings_row_step(&s, drives, 1);
+    ZTEST_CHECK_EQ(input_keyboard_pad(s.input), -1);
+    settings_row_reset(&s, drives);
+    ZTEST_CHECK_EQ(input_keyboard_pad(s.input), 0);
+    settings_row_step(&s, setting(more, SETTINGS_CONTROL_PAD, 1), 1);
+    ZTEST_CHECK_STR(input_pad_gamepad(s.input, 1).c_str(), "none");
+    /* The edited profile alone changes, and the category shows the chosen one again. */
+    settings_row_step(&s, setting(more, SETTINGS_CONTROL_EDIT, 0), 1);
+    settings_row_step(&s, setting(more, SETTINGS_CONTROL_TURBO, 0), 1);
+    ZTEST_CHECK_EQ(input_turbo_frames(s.input), 3);
+    row_of(&s, "input.button_symbols");
+    ZTEST_CHECK_EQ(input_turbo_frames(s.input), 2);
+    /* The keys of a control: how each acts, and one of them taken away. */
+    int actions = 0;
+    sources.control = zi_actions(&actions)[0].control;
+    ZTEST_CHECK(actions > 0);
+    ZiBinding key = {};
+    ZTEST_CHECK_EQ(zi_source_parse("key:F3", &key), Z_OK);
+    const size_t before_add = settings_rows_page(&s, sources).size();
+    ZTEST_CHECK_EQ(input_bind(s.input, ZI_PROFILE_KEYBOARD, sources.control, key, false), Z_OK);
+    ZTEST_CHECK_EQ(settings_rows_page(&s, sources).size(), before_add + 1);
+    settings_row_step(&s, setting(sources, SETTINGS_CONTROL_MODE, 1), 1);
+    ZTEST_CHECK_STR(settings_row_value(&s, setting(sources, SETTINGS_CONTROL_MODE, 1)).c_str(), "Toggle");
+    settings_remove_source(&s, sources, 1);
+    ZTEST_CHECK_EQ(settings_rows_page(&s, sources).size(), before_add);
+    /* A gamepad has the sticks too, and the model of one follows any gamepad after its reset. */
+    settings_row_step(&s, setting(more, SETTINGS_CONTROL_DEVICE, 0), 1);
+    ZTEST_CHECK_STR(s.device.c_str(), ZI_PROFILE_GAMEPAD);
+    int tuned = 0;
+    for (const SettingsRow &row : settings_rows_page(&s, more))
+        tuned += row.tuning >= 0;
+    ZTEST_CHECK_EQ(tuned, INPUT_TUNING_COUNT);
+    SettingsRow model;
+    model.tuning = INPUT_DEAD_ZONE;
+    model.device = "pad-1234-abcd";
+    settings_row_step(&s, model, 1);
+    ZTEST_CHECK(input_tuning_is_own(s.input, model.device, INPUT_DEAD_ZONE));
+    settings_row_reset(&s, model);
+    ZTEST_CHECK(!input_tuning_is_own(s.input, model.device, INPUT_DEAD_ZONE));
 
     /* ---- The text beside the list is for the few settings that need one ---- */
     int described = 0;

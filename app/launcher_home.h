@@ -63,6 +63,8 @@ struct HomeDialog {
     std::string message;    /* what went wrong, or a warning */
     bool message_good = false; /* or what went well, in the colour of what is done */
     std::vector<HomeDialogButton> buttons;
+    bool has_field = false; /* a line to type in. Enter in it chooses the first button */
+    std::string field;      /* what it says when the dialog shows it first */
 };
 enum { HOME_DIALOG_NONE = 0, HOME_DIALOG_BACK = -1 };
 
@@ -90,7 +92,7 @@ LauncherMods *home_mods(const LauncherHome *h);
 bool home_capturing(const LauncherHome *h);
 /* The settings screen's own question, to show with home_set_dialog, and its answer. */
 bool home_settings_question(LauncherHome *h, HomeDialog *dialog);
-void home_settings_answer(LauncherHome *h, int choice);
+void home_settings_answer(LauncherHome *h, int choice, const std::string &text);
 /* What a row of the settings screen asks of the launcher, once: SETTINGS_LINK_ (settings_rows.h), 0 for
  * nothing. */
 int home_take_link(LauncherHome *h, SettingsRow *row);
@@ -110,6 +112,10 @@ HomeAction home_take_action(LauncherHome *h);
  * it can be called every frame. The focus stays on its button while that button is there, and goes
  * to the first one otherwise. */
 void home_set_dialog(LauncherHome *h, const HomeDialog *dialog);
+/* What the dialog's field says now. */
+std::string home_dialog_text(const LauncherHome *h);
+/* Whether the dialog has a field: the system then gives the typed text. */
+bool home_typing(const LauncherHome *h);
 /* The id of the dialog's button chosen since the last call, once, or HOME_DIALOG_BACK. */
 int home_take_dialog(LauncherHome *h);
 /* Selects an episode by its index in the list. */

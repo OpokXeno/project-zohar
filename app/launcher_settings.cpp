@@ -17,6 +17,20 @@ const uint64_t kReadAgainNs = 500000000ull;
 /* The widths of a value and of a binding, in rem (ui/launcher.rcss). */
 const float kValueWidth = 17.0f, kBindWidth = 13.0f, kItemWidth = 34.0f;
 
+/* What the screen asks in a dialog besides the conflict of a binding. */
+enum Ask {
+    ASK_NOTHING = 0,
+    ASK_PROFILES, /* what to do with the control profile that is edited */
+    ASK_NEW,
+    ASK_COPY,
+    ASK_RENAME,
+    ASK_DELETE,
+    ASK_RESTORE, /* the default profile as it came */
+    ASK_DEVICE,  /* the bindings of the device as they came */
+    ASK_PROGRAM  /* the program's controls as they came */
+};
+const int kAskYes = 100, kAskNo = 101;
+
 /* Where Back goes from a page. */
 struct Place {
     SettingsPage page;
@@ -53,6 +67,9 @@ struct LauncherSettings {
     uint64_t pressed_until = 0;
     int listening = -1; /* the row that waits for a key or button */
     std::string pane_title, pane_text;
+    int ask = ASK_NOTHING;
+    std::string ask_name, ask_error; /* the name the dialog's field starts with, and why it was refused */
+    std::vector<std::string> gamepads; /* those that the page of the controls lists */
 };
 
 namespace {
@@ -98,7 +115,10 @@ void write_rows(LauncherSettings *s, bool again) {
         if (r.row.kind == SETTINGS_ROW_VALUE) {
             write(s, r, 1, r.value, settings_row_value(&s->rows, r.row), kValueWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_ITEM) {
-            write(s, r, 1, r.value, settings_row_value(&s->rows, r.row), kItemWidth, again);
+            const bool waits = static_cast<int>(i) == s->listening;
+            write(s, r, 1, r.value,
+                  waits ? std::string(ui_text("launcher.options.press")) : settings_row_value(&s->rows, r.row),
+                  kItemWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_BIND) {
             const bool waits = static_cast<int>(i) == s->listening;
             const std::string press = waits ? ui_text("launcher.options.press") : "";
@@ -181,6 +201,12 @@ void build_rows(LauncherSettings *s) {
     }
 }
 
+/* What makes a row the same one after the list was read again. */
+bool same_row(const SettingsRow &a, const SettingsRow &b) {
+    return a.kind == b.kind && a.name == b.name && a.link == b.link && a.setting == b.setting && a.game == b.game &&
+           a.slot == b.slot && a.program == b.program && a.control == b.control;
+}
+
 /* Builds the rows of the page and puts the focus on the first one that can be chosen from index focus on,
  * else on the last one before it. */
 void show_page(LauncherSettings *s, int focus, float scroll) {
@@ -221,13 +247,59 @@ void listen(LauncherSettings *s, int index) {
     s->stale = true;
 }
 
+void ask(LauncherSettings *s, int what, const std::string &name = "") {
+    s->ask = what;
+    s->ask_name = name;
+    s->ask_error.clear();
+}
+
+/* What a row of the pages of the controls does. Returns false for any other row. */
+bool controls_link(LauncherSettings *s, const SettingsRow &row) {
+    InputRuntime *rt = s->rows.input;
+    const SettingsPage &page = s->page;
+    switch (row.link) {
+    case SETTINGS_LINK_PROFILES: ask(s, ASK_PROFILES); return true;
+    case SETTINGS_LINK_ADD:
+    case SETTINGS_LINK_COMBINATION: {
+        const bool pair = row.link == SETTINGS_LINK_COMBINATION;
+        const int begun = page.program.empty()
+                              ? input_capture_begin(rt, s->rows.device, page.control, false, zp_time_ns(), pair)
+                              : input_capture_begin_program(rt, page.program, false, zp_time_ns(), pair);
+        if (begun == Z_OK)
+            listen(s, s->focus);
+        return true;
+    }
+    case SETTINGS_LINK_CLEAR:
+        if (page.program.empty())
+            input_clear(rt, s->rows.device, page.control);
+        else
+            input_program_clear(rt, page.program);
+        break;
+    case SETTINGS_LINK_DEFAULT:
+        if (page.kind != SETTINGS_PAGE_SOURCES) {
+            ask(s, row.program.empty() ? ASK_DEVICE : ASK_PROGRAM);
+            return true;
+        }
+        if (page.program.empty())
+            input_reset_control(rt, s->rows.device, page.control);
+        else
+            input_program_reset(rt, page.program);
+        break;
+    default: return false;
+    }
+    launcher_settings_reload(s);
+    return true;
+}
+
 void choose(LauncherSettings *s) {
     if (s->focus < 0)
         return;
-    const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
+    const SettingsRow row = s->shown[static_cast<size_t>(s->focus)].row;
     if (row.page != SETTINGS_PAGE_CATEGORY) {
         SettingsPage page;
         page.kind = row.page;
+        page.control = row.control;
+        page.program = row.program;
         launcher_settings_open(s, page);
         return;
     }
@@ -235,6 +307,8 @@ void choose(LauncherSettings *s) {
     if (row.kind == SETTINGS_ROW_BIND) {
         if (input_capture_begin_either(s->rows.input, row.control, row.program, zp_time_ns()) == Z_OK)
             listen(s, s->focus);
+    } else if (controls_link(s, row)) {
+        return;
     } else if (row.link != SETTINGS_LINK_NONE) {
         s->link = row.link;
         s->link_row = row;
@@ -244,21 +318,151 @@ void choose(LauncherSettings *s) {
 void step_value(LauncherSettings *s, int direction) {
     if (s->focus < 0)
         return;
-    const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
+    const SettingsRow row = s->shown[static_cast<size_t>(s->focus)].row;
     const int link = settings_row_step(&s->rows, row, direction);
     if (link != SETTINGS_LINK_NONE) {
         s->link = link;
         s->link_row = row;
     }
     s->stale = true;
+    /* Another profile or device has other rows under it. */
+    if (row.setting == SETTINGS_CONTROL_DEVICE)
+        launcher_settings_reload(s);
 }
 
-std::string owner_name(const LauncherSettings *s, const InputOwner &owner) {
-    for (const Shown &r : s->shown)
-        if (r.row.kind == SETTINGS_ROW_BIND &&
-            (owner.program ? r.row.program == owner.id : r.row.program.empty() && r.row.control == owner.control))
-            return settings_row_name(r.row);
-    return "?";
+/* The default of the focused row. Among the keys and buttons of a control it takes one away. */
+void reset_row(LauncherSettings *s) {
+    if (s->focus < 0)
+        return;
+    const SettingsRow row = s->shown[static_cast<size_t>(s->focus)].row;
+    if (s->page.kind == SETTINGS_PAGE_SOURCES && row.setting == SETTINGS_CONTROL_MODE) {
+        settings_remove_source(&s->rows, s->page, row.slot);
+        launcher_settings_reload(s);
+        return;
+    }
+    settings_row_reset(&s->rows, row);
+    s->stale = true;
+    if (row.setting == SETTINGS_CONTROL_DEVICE)
+        launcher_settings_reload(s);
+}
+
+std::string owner_name(const InputOwner &owner) {
+    if (owner.program)
+        return ui_text(("input.program." + owner.id).c_str());
+    const ZiAction *action = zi_action_of_control(owner.control);
+    return action ? ui_text((std::string("input.action.") + action->name).c_str())
+                  : ui_format("input.control_number", {std::to_string(owner.control)});
+}
+
+/* The first "Profile N" that no profile is called yet. */
+std::string free_name(InputRuntime *rt) {
+    const std::vector<std::string> ids = input_scheme_ids(rt);
+    for (size_t n = ids.size() + 1;; n++) {
+        const std::string name = ui_format("launcher.controls.new_name", {std::to_string(n)});
+        if (std::none_of(ids.begin(), ids.end(), [&](const std::string &id) { return input_scheme_label(rt, id) == name; }))
+            return name;
+    }
+}
+
+void profiles_dialog(LauncherSettings *s, HomeDialog *d) {
+    InputRuntime *rt = s->rows.input;
+    const std::string edited = input_scheme_edited(rt), label = input_scheme_label(rt, edited);
+    const auto button = [d](int id, const char *key) { d->buttons.push_back({id, ui_text(key)}); };
+    const char *yes = "input.profile.ok";
+    switch (s->ask) {
+    case ASK_PROFILES:
+        d->title = label;
+        button(ASK_NEW, "input.profile.new");
+        button(ASK_COPY, "input.profile.copy");
+        if (edited == INPUT_SCHEME_DEFAULT) {
+            button(ASK_RESTORE, "launcher.controls.restore");
+        } else {
+            button(ASK_RENAME, "input.profile.rename");
+            button(ASK_DELETE, "input.profile.delete");
+        }
+        button(kAskNo, "launcher.setup.close");
+        return;
+    case ASK_NEW:
+    case ASK_COPY:
+    case ASK_RENAME:
+        d->title = ui_text(s->ask == ASK_NEW    ? "launcher.controls.new"
+                           : s->ask == ASK_COPY ? "launcher.controls.copy"
+                                                : "launcher.controls.rename");
+        d->has_field = true;
+        d->field = s->ask_name;
+        d->message = s->ask_error;
+        button(kAskYes, yes);
+        button(kAskNo, "input.profile.cancel");
+        return;
+    case ASK_DELETE:
+        d->title = ui_text("launcher.controls.delete");
+        d->text = ui_format("launcher.controls.delete_text", {label});
+        yes = "input.profile.delete";
+        break;
+    case ASK_RESTORE:
+        d->title = label;
+        d->text = ui_format("launcher.controls.restore_text", {label});
+        yes = "launcher.controls.restore";
+        break;
+    case ASK_DEVICE: {
+        const bool model = s->rows.device != ZI_PROFILE_KEYBOARD && s->rows.device != ZI_PROFILE_GAMEPAD;
+        d->title = ui_text(model ? "input.use_gamepad_profile" : "launcher.controls.default_device");
+        d->text = ui_format(model ? "launcher.controls.default_model_text" : "launcher.controls.default_device_text",
+                            {input_profile_label(rt, s->rows.device), label});
+        yes = "launcher.controls.restore";
+        break;
+    }
+    default:
+        d->title = ui_text("input.program.reset_all");
+        d->text = ui_text("launcher.controls.default_program_text");
+        yes = "launcher.controls.restore";
+        break;
+    }
+    /* Cancel first: the focus starts on it. */
+    button(kAskNo, "input.profile.cancel");
+    button(kAskYes, yes);
+}
+
+void profiles_answer(LauncherSettings *s, int choice, const std::string &text) {
+    InputRuntime *rt = s->rows.input;
+    const std::string edited = input_scheme_edited(rt);
+    const int asked = s->ask;
+    if (asked == ASK_PROFILES && choice > ASK_PROFILES && choice <= ASK_RESTORE) {
+        const std::string label = input_scheme_label(rt, edited);
+        ask(s, choice,
+            choice == ASK_NEW    ? free_name(rt)
+            : choice == ASK_COPY ? ui_format("input.profile.copy_of", {label})
+                                 : label);
+        return;
+    }
+    if (choice != kAskYes) {
+        /* Back from a step goes to what it was chosen from. */
+        ask(s, asked > ASK_PROFILES && asked <= ASK_RESTORE ? ASK_PROFILES : ASK_NOTHING);
+        return;
+    }
+    int result = Z_OK;
+    std::string made;
+    switch (asked) {
+    case ASK_NEW: result = input_scheme_create(rt, text, "", &made); break;
+    case ASK_COPY: result = input_scheme_create(rt, text, edited, &made); break;
+    case ASK_RENAME: result = input_scheme_rename(rt, edited, text); break;
+    case ASK_DELETE:
+        input_scheme_delete(rt, edited);
+        input_scheme_edit(rt, "");
+        break;
+    case ASK_RESTORE: input_scheme_restore_default(rt); break;
+    case ASK_DEVICE: input_reset_profile(rt, s->rows.device); break;
+    case ASK_PROGRAM: input_program_reset_all(rt); break;
+    default: break;
+    }
+    if (result != Z_OK) {
+        s->ask_error = ui_text(result == Z_ERROR_BUSY ? "input.profile.error.taken" : "input.profile.error.invalid");
+        return;
+    }
+    if (!made.empty())
+        input_scheme_edit(rt, made); /* a new profile is the one to edit */
+    ask(s, ASK_NOTHING);
+    launcher_settings_reload(s);
 }
 
 } // namespace
@@ -313,7 +517,18 @@ bool launcher_settings_back(LauncherSettings *s) {
 }
 
 void launcher_settings_reload(LauncherSettings *s) {
-    show_page(s, s->focus, s->list.rows->GetScrollTop());
+    const int focus = s->focus;
+    const SettingsRow row = focus >= 0 ? s->shown[static_cast<size_t>(focus)].row : SettingsRow();
+    show_page(s, focus, s->list.rows->GetScrollTop());
+    /* The same row, where there are more or fewer before it now. */
+    for (size_t i = 0; focus >= 0 && i < s->shown.size(); i++) {
+        if (s->shown[i].enabled && same_row(s->shown[i].row, row)) {
+            set_focus(s, static_cast<int>(i));
+            launcher_list_reveal(s->list, s->shown[i].element);
+            break;
+        }
+    }
+    launcher_list_mark_edges(s->list);
 }
 
 void launcher_settings_returned(LauncherSettings *s) {
@@ -329,6 +544,11 @@ std::string launcher_settings_select_text(const LauncherSettings *s) {
 }
 
 std::string launcher_settings_reset_text(const LauncherSettings *s) {
+    if (s->page.kind == SETTINGS_PAGE_SOURCES) {
+        const bool source =
+            s->focus >= 0 && s->shown[static_cast<size_t>(s->focus)].row.setting == SETTINGS_CONTROL_MODE;
+        return source ? ui_text("launcher.mods.remove") : "";
+    }
     const bool defaults = s->page.kind != SETTINGS_PAGE_SAVES && s->page.kind != SETTINGS_PAGE_LICENSES;
     return defaults ? ui_text("launcher.options.default") : "";
 }
@@ -341,11 +561,7 @@ void launcher_settings_move(LauncherSettings *s, HomeMove move) {
     case MOVE_LEFT: step_value(s, -1); break;
     case MOVE_RIGHT: step_value(s, 1); break;
     case MOVE_SELECT: choose(s); break;
-    case MOVE_RESET:
-        if (s->focus >= 0)
-            settings_row_reset(&s->rows, s->shown[static_cast<size_t>(s->focus)].row);
-        s->stale = true;
-        break;
+    case MOVE_RESET: reset_row(s); break;
     case MOVE_PREV:
     case MOVE_NEXT: launcher_settings_show(s, s->page.category + (move == MOVE_PREV ? -1 : 1)); break;
     default: break;
@@ -400,13 +616,23 @@ void launcher_settings_refresh(LauncherSettings *s) {
 }
 
 void launcher_settings_update(LauncherSettings *s, uint64_t now_ns) {
-    if (s->listening >= 0 && input_capture_update(s->rows.input, now_ns) != ZI_CAPTURE_WAITING)
+    if (s->listening >= 0 && input_capture_update(s->rows.input, now_ns) != ZI_CAPTURE_WAITING) {
         listen(s, -1);
+        if (s->page.kind == SETTINGS_PAGE_SOURCES)
+            launcher_settings_reload(s);
+    }
     if (s->pressed >= 0 && now_ns >= s->pressed_until)
         press(s, -1, 0);
     if (s->stale || now_ns - s->read_ns >= kReadAgainNs) {
         s->stale = false;
         s->read_ns = now_ns;
+        if (s->page.kind == SETTINGS_PAGE_CONTROLS && s->listening < 0) {
+            std::vector<std::string> gamepads = settings_gamepads(&s->rows);
+            if (gamepads != s->gamepads) {
+                s->gamepads.swap(gamepads);
+                launcher_settings_reload(s);
+            }
+        }
         write_rows(s, false);
     }
     launcher_list_mark_edges(s->list);
@@ -421,6 +647,10 @@ bool launcher_settings_capturing(const LauncherSettings *s) {
 }
 
 bool launcher_settings_question(LauncherSettings *s, HomeDialog *dialog) {
+    if (s->ask != ASK_NOTHING) {
+        profiles_dialog(s, dialog);
+        return true;
+    }
     InputPending pending;
     if (!s->rows.input || !input_pending(s->rows.input, &pending))
         return false;
@@ -430,20 +660,27 @@ bool launcher_settings_question(LauncherSettings *s, HomeDialog *dialog) {
     target.control = pending.control;
     std::string others;
     for (const InputOwner &owner : pending.others)
-        others += (others.empty() ? "" : ", ") + owner_name(s, owner);
-    const int family = input_profile_family(s->rows.input, ZI_PROFILE_GAMEPAD);
-    dialog->title = owner_name(s, target);
+        others += (others.empty() ? "" : ", ") + owner_name(owner);
+    const int family =
+        input_profile_family(s->rows.input, pending.program ? std::string(ZI_PROFILE_GAMEPAD) : pending.id);
+    dialog->title = owner_name(target);
     dialog->text = ui_format("input.conflict.question",
-                             {settings_source_text(pending.source, family), others, owner_name(s, target)});
+                             {settings_source_text(pending.source, family), others, owner_name(target)});
     dialog->buttons = {{INPUT_SWAP + 1, ui_text("input.conflict.swap")},
                        {INPUT_KEEP_BOTH + 1, ui_text("input.conflict.both")},
                        {INPUT_CANCEL + 1, ui_text("input.conflict.cancel")}};
     return true;
 }
 
-void launcher_settings_answer(LauncherSettings *s, int choice) {
+void launcher_settings_answer(LauncherSettings *s, int choice, const std::string &text) {
+    if (s->ask != ASK_NOTHING) {
+        profiles_answer(s, choice, text);
+        return;
+    }
     input_resolve(s->rows.input, choice == HOME_DIALOG_BACK ? INPUT_CANCEL : choice - 1);
     s->stale = true;
+    if (s->page.kind == SETTINGS_PAGE_SOURCES)
+        launcher_settings_reload(s);
 }
 
 int launcher_settings_take_link(LauncherSettings *s, SettingsRow *row) {

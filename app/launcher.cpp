@@ -248,6 +248,7 @@ struct Launcher {
     bool quit = false;
     int log = 0;
     SavesScreen saves;
+    bool typing = false; /* the system gives the text typed, for the field of a dialog */
     std::string notice; /* what went wrong on the settings screen, in its dialog until it is closed */
     /* Tests only: --launcher-open mouse=XxY holds the pointer at that point of the window, so that
      * a hidden run's picture shows what the pointer's hover does. */
@@ -2647,8 +2648,8 @@ void take_path(PathPick &pick) {
     pick.option = nullptr;
 }
 
-/* What a row of the settings screen asks for: a file or folder, a save to move, or one of the pages with
- * what the screen does not have. */
+/* What a row of the settings screen asks for: a file or folder, a save to move, or a folder to
+ * look at. */
 void follow_link(Launcher *l, int link, const SettingsRow &row) {
     ZcfgRegistry *r = l->settings.registry;
     PathPick &pick = l->path_pick;
@@ -2665,16 +2666,11 @@ void follow_link(Launcher *l, int link, const SettingsRow &row) {
     case SETTINGS_LINK_DUMP:
         zp_open_folder_dialog(l->window, ui_text("launcher.options.choose_dump"), path_chosen, &pick);
         return;
-    case SETTINGS_LINK_CONTROLS:
-        l->page = PAGE_SETTINGS;
-        l->settings.view.current = "input";
-        break;
     case SETTINGS_LINK_IMPORT: saves_ask_import(l, game_by_id(row.game)); return;
     case SETTINGS_LINK_EXPORT: saves_ask_export(l, game_by_id(row.game), row.slot); return;
     case SETTINGS_LINK_LICENSES: open_licenses(l, row.folder); return;
     default: return;
     }
-    l->on_home = false;
 }
 
 /* The main screen's frame: its list of episodes from the games' data, the dialog that sets a game up,
@@ -2697,6 +2693,7 @@ void home_frame(Launcher *l) {
                 listed && l->setup.bytes[index] > 0);
 
     const int choice = home_take_dialog(l->home);
+    const std::string typed = home_dialog_text(l->home);
     mods_poll(l);
     saves_poll(l);
     if (l->saves.stage != SAVES_IDLE)
@@ -2704,7 +2701,7 @@ void home_frame(Launcher *l) {
     else if (!l->notice.empty())
         l->notice = choice == HOME_DIALOG_NONE ? l->notice : "";
     else if (home_settings_shown(l->home))
-        home_settings_answer(l->home, choice);
+        home_settings_answer(l->home, choice, typed);
     else if (home_mods(l->home))
         mods_answer(l, choice);
     else
@@ -2760,6 +2757,10 @@ void home_frame(Launcher *l) {
         home_set_dialog(l->home, &dialog);
     } else {
         home_set_dialog(l->home, nullptr);
+    }
+    if (home_typing(l->home) != l->typing) {
+        l->typing = !l->typing;
+        zp_window_text_input(l->window, l->typing);
     }
     settings_autosave_flush(l->settings.autosave);
 }
@@ -2849,6 +2850,11 @@ void open_screen(Launcher *l) {
         home_show_settings(l->home, category_index(category));
     } else if (l->on_home && open_word(l->args.launcher_open, "saves", nullptr)) {
         open_saves(l);
+    } else if (open_word(l->args.launcher_open, "controls", nullptr)) {
+        SettingsPage page;
+        page.kind = SETTINGS_PAGE_CONTROLS;
+        home_show_settings(l->home, category_index("controls"));
+        home_open_page(l->home, page);
     } else if (l->on_home && open_word(l->args.launcher_open, "about", nullptr)) {
         SettingsPage page;
         page.kind = SETTINGS_PAGE_LICENSES;
