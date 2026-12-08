@@ -80,7 +80,7 @@ The drill map is the scene `cf0160` (event 0xA0), so `--game-arg scene=cf0160` s
 
 ## Reaching the minigames for testing
 
-Without playing to them, the minigames are reached in three ways: the game argument `minigame=` above, the tester panel "Travel" of the debug panels (the code calls them the overlay, `zdbg_overlay`, opened with F1 or `--overlay`), which goes to any field place such as the drill map, and the developer test programs, two of which run the card game and the casino. The "Where am I" panel names the minigame that is running. See [Debug tools of Episode I](debug-tools.md).
+Without playing to them, the minigames are reached in three ways: the game argument `minigame=` above, the tester panel "Travel" of the debug panels (the code calls them the overlay, `zdbg_overlay`, opened with F1 or `--overlay`) and its action `x1.minigame game=agws|card|casino|drill` (which runs `Runtime.minigameExec` for the three overlay minigames and sets up the return point before jumping to `cf0160` for the drill game), and the developer test programs, two of which run the card game and the casino. The "Where am I" panel names the minigame that is running, and `x1.scene.stall` pauses while an overlay minigame runs. See [Debug tools of Episode I](debug-tools.md).
 
 ## Known limits
 

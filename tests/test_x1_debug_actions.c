@@ -281,6 +281,19 @@ int main(void) {
     CHECK(run("x1.play_time hours=99 minutes=59 seconds=59", result, sizeof(result)) == Z_OK);
     CHECK(x1_debug_play_seconds() <= 99 * 3600 + 59 * 60 + 59);
 
+    /* Minigame action: all four choices are accepted, unknown choice is refused at the gate. */
+    {
+        static const char *const games[] = {"x1.minigame game=agws", "x1.minigame game=card",
+                                            "x1.minigame game=casino", "x1.minigame game=drill"};
+        size_t i;
+
+        for (i = 0; i < sizeof(games) / sizeof(games[0]); i++) {
+            request(games[i]);
+            zdbg_actions_cancel_pending();
+        }
+        CHECK(run("x1.minigame game=bogus", result, sizeof(result)) != Z_OK);
+    }
+
     CHECK(zdbg_session_changes() > 0);
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

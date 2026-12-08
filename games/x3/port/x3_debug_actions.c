@@ -67,6 +67,7 @@ const char *x3_debug_gate_wait_reason(void) {
         {"x3.autosave.wait.menu", "x3.debug.wait.menu"},
         {"x3.autosave.wait.no_player", "x3.debug.wait.no_player"},
         {"x3.autosave.wait.script", "x3.debug.wait.script"},
+        {"x3.autosave.wait.minigame", "x3.debug.wait.minigame"},
     };
     const char *reason;
     size_t i;
@@ -136,6 +137,10 @@ static int sOriginPlace = -1, sOriginEntry = -1, sOriginHasSpot;
 static DoublewordVector4 sOriginSpot;
 /* The map key x3.map asked for, 0 for none. */
 static int sMapSwap;
+/* The place left when x3.minigame started HaKox (place 5010), restored when x3_minigameRun returns. */
+static int sMinigameReturnArmed;
+static int sMinigameReturnPlace = -1, sMinigameReturnEntry = -1, sMinigameReturnHasSpot;
+static DoublewordVector4 sMinigameReturnSpot;
 
 static void origin_keep(void) {
     const RgDispModel *player = x3_RgDispModelFindByKey(0);
@@ -249,6 +254,47 @@ static int run_map(void *user, const int *values, const char *const *texts, char
     args[1] = place;
     result_text(result, size, "x3.debug.map.done", args, 2);
     return Z_OK;
+}
+
+/* ---- Minigame (HaKox) ---- */
+
+static int run_minigame(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    (void)user;
+    (void)values;
+    (void)texts;
+
+    if (!x3_debug_place_exists(5010)) {
+        result_text(result, size, "x3.debug.minigame.no_place", 0, 0);
+        return Z_ERROR_NOT_FOUND;
+    }
+    origin_keep();
+    sMinigameReturnPlace = sOriginPlace;
+    sMinigameReturnEntry = sOriginEntry;
+    sMinigameReturnHasSpot = sOriginHasSpot;
+    sMinigameReturnSpot = sOriginSpot;
+    sMinigameReturnArmed = 1;
+    sMapSwap = 0;
+    x3_placeChangeRequest(5010, ENTRY_STORED);
+    sGateTaken = 1;
+    result_text(result, size, "x3.debug.minigame.done", 0, 0);
+    return Z_OK;
+}
+
+int x3_debug_minigame_return(void) {
+    if (!sMinigameReturnArmed)
+        return 0;
+    sMinigameReturnArmed = 0;
+    if (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_ABORT) {
+        /* Prevent 5010.sb's mapJump(1300, 98) from overriding the soft-reset abort. */
+        GAME_LOOP_BLOCK->loopFlags |= LOOP_FLAG_SLOT_CHANGE_PENDING;
+        return 1;
+    }
+    if (sMinigameReturnHasSpot)
+        x3_placeChangeToPosition((s16)sMinigameReturnPlace, &sMinigameReturnSpot);
+    else
+        x3_placeChangeRequest((s16)sMinigameReturnPlace,
+                              (s16)(sMinigameReturnEntry < 0 ? ENTRY_STORED : sMinigameReturnEntry));
+    return 1;
 }
 
 /* ---- Flags ---- */
@@ -538,6 +584,7 @@ void x3_debug_actions_register(void) {
     add("x3.travel", "x3.debug.action.travel", travel, 2, run_travel, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
     add("x3.travel_back", "x3.debug.action.travel_back", 0, 0, run_travel_back, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
     add("x3.map", "x3.debug.action.map", map, 2, run_map, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
+    add("x3.minigame", "x3.debug.action.minigame", 0, 0, run_minigame, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
     add("x3.flag", "x3.debug.action.flag", flag, 3, run_flag, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
     add("x3.story", "x3.debug.action.story", story, 1, run_story, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
     add("x3.flags_copy", "x3.debug.action.flags_copy", flags_copy_params, 1, run_flags_copy, ZDBG_AT_GAME_GATE,

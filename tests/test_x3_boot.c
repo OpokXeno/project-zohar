@@ -125,6 +125,18 @@ int main(void) {
     check(x3_boot_run_start_scene() == 0 && x3_boot_apply_start_scene(&applied_place, &applied_entry) == 0,
           "the place is used once");
 
+    /* minigame=1 / minigame=hakox alias scene=5010; other values are ignored. */
+    {
+        const char *const mg_bad[] = {"x3", "minigame=nope"};
+        const char *const mg_good[] = {"x3", "minigame=hakox"};
+
+        x3_boot_read_arguments(2, mg_bad);
+        check(x3_boot_run_start_scene() == 0, "invalid minigame= is ignored");
+        x3_boot_read_arguments(2, mg_good);
+        check(x3_boot_run_start_scene() == 1, "minigame=hakox starts a session");
+        check(applied_place == 5010 && applied_entry == -1, "minigame=hakox targets place 5010");
+    }
+
     /* The end of the event: the first end counts. */
     x3_scene_report_frame(1);
     x3_scene_report_frame(1);

@@ -149,6 +149,8 @@ static const char argument_help[] =
     "                         ID is the number of the place (7000 is the first place of a new\n"
     "                         game), ENTRY the entry key of the place, -1 for none (default). The\n"
     "                         game state is that of New Game\n"
+    "  minigame=1|hakox       start the HaKox minigame directly instead of the logos and the title\n"
+    "                         (alias for scene=5010)\n"
     "  debug=1|0              switch on the original's debug text (the font's debug print, which\n"
     "                         the retail build masks off) for the developers' test programs. The\n"
     "                         setting game.x3.debug.menus starts every session this way, and debug=0\n"

@@ -381,6 +381,30 @@ static void draw_travel(void *user) {
             zdbg_tooltip(line);
         }
     }
+
+    /* Direct launchers for all four minigames (x1.minigame). */
+    {
+        static const struct {
+            const char *label_key;
+            const char *command;
+        } kMinigames[] = {
+            {"x1.debug.minigame.agws", "x1.minigame game=agws"},
+            {"x1.debug.minigame.card", "x1.minigame game=card"},
+            {"x1.debug.minigame.casino", "x1.minigame game=casino"},
+            {"x1.debug.minigame.drill", "x1.minigame game=drill"},
+        };
+        int i;
+
+        zdbg_separator();
+        zdbg_text_wrapped("%s", text("x1.debug.travel.minigame_intro"));
+        for (i = 0; i < 4; i++) {
+            if (i == 1 || i == 3)
+                zdbg_same_line();
+            if (zdbg_button(text(kMinigames[i].label_key)))
+                request(kMinigames[i].command);
+            zdbg_tooltip(kMinigames[i].command);
+        }
+    }
 }
 
 /* ---- Battle ---- */

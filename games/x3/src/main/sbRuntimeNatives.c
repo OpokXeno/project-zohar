@@ -246,10 +246,13 @@ int x3_vmClearTrap(SbThread *thread, int *status) {
 }
 
 void x3_minigameRun(void);
+__attribute__((weak)) int x3_debug_minigame_return(void);
 
 /* Script native "minigame": resets the scene overlays (minigameRun). Returns 1. */
 int x3_vmMinigame(SbThread *thread, int *status) {
     x3_minigameRun();
+    if (x3_debug_minigame_return)
+        x3_debug_minigame_return();
     return 1;
 }
 

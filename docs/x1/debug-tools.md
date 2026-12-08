@@ -108,7 +108,7 @@ Each tester panel shows the game's records in plain words, and its buttons queue
 | Panel | What it does | Its actions |
 | --- | --- | --- |
 | Where am I | The place, the mode, the party, the story position and the play time in one sentence to copy into a report | |
-| Travel | Goes to any field place or event scene at an entrance. -1 keeps the stored entrance | `x1.travel`, `x1.travel_back` |
+| Travel | Goes to any field place or event scene at an entrance (-1 keeps the stored entrance), loads a standalone map, or launches any of the four minigames directly (`agws`, `card`, `casino`, `drill`) | `x1.travel`, `x1.travel_back`, `x1.map`, `x1.minigame` |
 | Change the map | Loads any map of the game's map table into the scene that runs, as the original debug menu's Change map row does, and puts the player at an entrance. It is the only way to see the maps no scene loads: Miltia (MC_MIL01), the Uzuki house (MC_UZU01 to MC_UZU08), the U.M.N. rooms (MC_UMN01, MC_UMN02) and others. Maps without a collision file (most MC_EVE sets) show without a floor | `x1.map` |
 | Battle | Starts a battle (a monster set of a think file) with chosen members and level, the configuration screen's switches and gifts, and the battle pilot. The field comes back when it ends | `x1.battle` |
 | Party | Who has joined, the attack line, the leader | `x1.party_member`, `x1.party_attack`, `x1.party_leader` |
@@ -233,7 +233,7 @@ Detectors are checks that only read the game's records and report what looks wro
 | `x1.missing_native` | Scripts call a native that has no function |
 | `x1.save.read` | A save slot that exists cannot be read |
 | `x1.script.wait` | A script has waited more than a minute for a character or the game |
-| `x1.scene.stall` | A scene has done nothing for more than a minute |
+| `x1.scene.stall` | A scene has done nothing for more than a minute (paused during movies, pause menus, and overlay minigames) |
 | `x1.scene.load` | The game has been loading for more than 20 seconds |
 | `x1.battle.stall` | A battle has not gone on for a minute after the enemies' turn began |
 | `x1.limits` | The game's memory or one of its fixed tables is close to full |

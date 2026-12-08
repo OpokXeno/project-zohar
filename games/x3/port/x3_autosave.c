@@ -3,12 +3,14 @@
 
 #include "x3_boot.h"
 #include "x3_module.h"
+#include "x3_overlay.h"
 #include "x3_save_picture.h"
 #include "x3_saves.h"
 #include "x3_text.h"
 #include "main/gameLoop.h"
 #include "main/gameScene.h"
 #include "main/mcSaveImage.h"
+#include "main/xgl_cd.h"
 #include "main/xgl_render.h"
 
 #include "zohar/zlog.h"
@@ -50,6 +52,8 @@ const char *x3_autosave_wait_reason(void) {
 
     if (!x3_boot_in_game() || !(flags & LOOP_FLAG_SCENE_ENABLED))
         return "x3.autosave.wait.not_field";
+    if (x3_overlay_current() == OVERLAY_MINIGAME)
+        return "x3.autosave.wait.minigame";
     if (flags & (CONTROL_LEAVING | CONTROL_BATTLE_REQUEST))
         return "x3.autosave.wait.leaving";
     routine = x3_gameRoutineCurrent ? x3_gameRoutineCurrent() : x3_gameMainPlayStep;
@@ -149,6 +153,8 @@ int x3_save_anywhere_field_ready(void) {
     GameRoutine routine;
 
     if (!x3_boot_in_game() || !(flags & LOOP_FLAG_SCENE_ENABLED))
+        return 0;
+    if (x3_overlay_current() == OVERLAY_MINIGAME)
         return 0;
     if (flags & (CONTROL_LEAVING | CONTROL_BATTLE_REQUEST | CONTROL_LOADING | CONTROL_PARTY_SWITCH |
                  LOOP_FLAG_SCENE_RETURN | CONTROL_NO_MENU))

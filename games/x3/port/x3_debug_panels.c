@@ -8,6 +8,7 @@
 #include "x3_debug_tools.h"
 #include "x3_files.h"
 #include "x3_freecam.h"
+#include "x3_overlay.h"
 #include "main/gameLoop.h"
 #include "main/gameLoopRuntime.h"
 #include "main/gameRoutineStack.h"
@@ -17,6 +18,7 @@
 #include "main/rg_dispmodel.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
+#include "main/xgl_cd.h"
 #include "ov02/calc.h"
 
 #include "zohar/zdbg_content.h"
@@ -75,13 +77,17 @@ bool x3_debug_in_battle(void) {
            routine == x3_gameActorSetupStep;
 }
 
+static bool in_minigame(void) {
+    return x3_debug_in_game() && x3_overlay_current() == OVERLAY_MINIGAME;
+}
+
 static int detector_game_time_runs(void) {
-    return x3_debug_in_game() && !x3_debug_in_battle() &&
+    return x3_debug_in_game() && !x3_debug_in_battle() && !in_minigame() &&
            !(GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_START_MENU_OPEN);
 }
 
 static int detector_script_holds_place(void) {
-    return x3_debug_in_game() && !x3_debug_in_battle() && x3_debug_gate_wait_reason() != 0;
+    return x3_debug_in_game() && !x3_debug_in_battle() && !in_minigame() && x3_debug_gate_wait_reason() != 0;
 }
 
 static int detector_map_id(void) {
@@ -126,7 +132,9 @@ static void where(char *buffer, size_t size, int english) {
     snprintf(money, sizeof(money), "%d", x3_itemCountGet(INVENTORY_KIND_MONEY, 0));
     x3_debug_party_text(party, sizeof(party), english);
     x3_debug_play_time_text(played, sizeof(played));
-    wait = x3_debug_in_battle() ? "x3.debug.wait.battle" : x3_debug_gate_wait_reason();
+    wait = x3_debug_in_battle() ? "x3.debug.wait.battle"
+           : in_minigame()      ? "x3.debug.wait.minigame"
+                                : x3_debug_gate_wait_reason();
     x3_debug_format(state, sizeof(state), english, wait ? wait : "x3.debug.where.in_control", 0, 0);
     x3_debug_format(buffer, size, english, "x3.debug.where.sentence", args, 8);
 }
@@ -155,11 +163,18 @@ void x3_debug_state_text(char *buffer, int size, int detail) {
     snprintf(place, sizeof(place), "%04d", (int)GAME_LOOP_BLOCK->placeNumber);
     if (detail == 0) {
         x3_debug_format(buffer, (size_t)size, 1,
-                        x3_debug_in_battle() ? "x3.debug.state.battle_short" : "x3.debug.state.field_short", args, 1);
+                        x3_debug_in_battle() ? "x3.debug.state.battle_short"
+                        : in_minigame()      ? "x3.debug.state.minigame_short"
+                                             : "x3.debug.state.field_short",
+                        args, 1);
         return;
     }
     if (x3_debug_in_battle()) {
         x3_debug_format(buffer, (size_t)size, 0, "x3.debug.state.battle", args, 1);
+        return;
+    }
+    if (in_minigame()) {
+        x3_debug_format(buffer, (size_t)size, 0, "x3.debug.state.minigame", args, 1);
         return;
     }
     wait = x3_debug_gate_wait_reason();
@@ -182,7 +197,10 @@ static void draw_where(void *user) {
     }
     if (!zdbg_begin_table("where", 2, 0))
         return;
-    row("x3.debug.where.mode", text(x3_debug_in_battle() ? "x3.debug.mode.battle" : "x3.debug.mode.field"),
+    row("x3.debug.where.mode",
+        text(x3_debug_in_battle() ? "x3.debug.mode.battle"
+             : in_minigame()      ? "x3.debug.mode.minigame"
+                                  : "x3.debug.mode.field"),
         ZDBG_STATE_PLAIN, "x3.debug.where.mode.help");
     snprintf(value, sizeof(value), "%04d %s", (int)GAME_LOOP_BLOCK->placeNumber,
              x3_debug_place_label(GAME_LOOP_BLOCK->placeNumber));
@@ -193,7 +211,7 @@ static void draw_where(void *user) {
     row("x3.debug.where.previous", value, ZDBG_STATE_PLAIN, "x3.debug.where.previous.help");
     snprintf(value, sizeof(value), "0x%x", (unsigned int)GAME_LOOP_BLOCK->loopFlags);
     row("x3.debug.where.loop_flags", value, ZDBG_STATE_PLAIN, "x3.debug.where.loop_flags.help");
-    wait = x3_debug_gate_wait_reason();
+    wait = in_minigame() ? "x3.debug.wait.minigame" : x3_debug_gate_wait_reason();
     row("x3.debug.where.control", text(wait ? wait : "x3.debug.where.in_control"),
         wait ? ZDBG_STATE_WARNING : ZDBG_STATE_GOOD, "x3.debug.where.control.help");
     player = x3_RgDispModelFindByKey(0);

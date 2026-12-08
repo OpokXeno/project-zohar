@@ -72,6 +72,9 @@ int x1_MenuFileMain(int mode);
 int x1_PartyAttackerCheck(int id);
 int x1_PartyAttackerSet(int slot_index, int party_id, int attack_position);
 
+/* main/runtime.c */
+void x1_Java_xeno_util_Runtime_minigameExec__I(JThread *thread, VMSlot *arguments, VMSlot *result);
+
 /* ov01: the battle entry's settings and the records of the characters. */
 void x1_battleProc(void);
 int x1_battleRetCodeGet(void);
@@ -550,6 +553,21 @@ static int category_choices(void *user, ZdbgChoice *out, int max) {
     return count;
 }
 
+static const ZdbgChoice minigameChoices[] = {
+    {12, "agws", 0},
+    {13, "card", 0},
+    {14, "casino", 0},
+    {15, "drill", 0},
+};
+
+static int minigame_choices(void *user, ZdbgChoice *out, int max) {
+    int i, count = (int)(sizeof(minigameChoices) / sizeof(minigameChoices[0]));
+    (void)user;
+    for (i = 0; i < count && i < max; i++)
+        out[i] = minigameChoices[i];
+    return count;
+}
+
 int x1_debug_scene_choices(ZdbgChoice *out, int max) {
     return scene_choices(0, out, max);
 }
@@ -671,6 +689,54 @@ static int run_map(void *user, const int *values, const char *const *texts, char
     sGateTaken = 1;
     result_text(result, size, "x1.debug.map.done", args, 2);
     return Z_OK;
+}
+
+/* ---- Minigame ---- */
+
+#define MINIGAME_AGWS 12
+#define MINIGAME_CARD 13
+#define MINIGAME_CASINO 14
+#define MINIGAME_DRILL 15
+#define SCENE_DRILL 0xA0
+
+static int run_minigame(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    int game = values[0];
+    char name[64];
+    const char *args[1] = {name};
+    (void)user;
+    (void)texts;
+
+    if (game == MINIGAME_DRILL) {
+        if (x1_GameLoopState.current_event_id != SCENE_DRILL) {
+            if (!(x1_GameLoopState.current_event_id & 0x10000000)) {
+                sOriginScene = x1_GameLoopState.current_event_id;
+                sOriginEntrance = x1_GameLoopState.entrance;
+            }
+            x1_GameLoopState.user_word = x1_GameLoopState.current_event_id;
+            if (x1_GameLoopState.controlled_actor != 0)
+                x1_GameLoopState.user_position = x1_GameLoopState.controlled_actor->position;
+        }
+        x1_Java_xeno_util_Runtime_jump_sub(SCENE_DRILL, 1);
+        sGateTaken = 1;
+        result_text(result, size, "x1.debug.minigame.drill_started", 0, 0);
+        return Z_OK;
+    }
+    if (game == MINIGAME_AGWS || game == MINIGAME_CARD || game == MINIGAME_CASINO) {
+        VMSlot arg, res;
+        const char *key = game == MINIGAME_AGWS   ? "x1.debug.minigame.agws"
+                          : game == MINIGAME_CARD ? "x1.debug.minigame.card"
+                                                  : "x1.debug.minigame.casino";
+
+        memset(&arg, 0, sizeof(arg));
+        memset(&res, 0, sizeof(res));
+        arg.i = game;
+        x1_Java_xeno_util_Runtime_minigameExec__I(0, &arg, &res);
+        sGateTaken = 1;
+        snprintf(name, sizeof(name), X1_DEBUG_KEY_ARG "%s", key);
+        result_text(result, size, "x1.debug.minigame.returned", args, 1);
+        return Z_OK;
+    }
+    return Z_ERROR_INVALID_ARGUMENT;
 }
 
 /* ---- Battle ---- */
@@ -1145,6 +1211,9 @@ void x1_debug_actions_register(void) {
         {"map", ZDBG_PARAM_CHOICE, 0, 0, 0, map_choices},
         {"entrance", ZDBG_PARAM_INT, -1, 0x7FFF, -1, 0},
     };
+    static const ZdbgParam minigame[] = {
+        {"game", ZDBG_PARAM_CHOICE, 0, 0, MINIGAME_AGWS, minigame_choices},
+    };
     static const ZdbgParam battle[] = {
         {"think", ZDBG_PARAM_INT, 0, 99, 1, 0},
         {"set", ZDBG_PARAM_INT, 0, 99, 1, 0},
@@ -1206,6 +1275,8 @@ void x1_debug_actions_register(void) {
 
     add("x1.travel", "x1.debug.action.travel", "x1.debug.action.travel.help", travel, COUNT(travel), run_travel, 0);
     add("x1.map", "x1.debug.action.map", "x1.debug.action.map.help", map, COUNT(map), run_map, 0);
+    add("x1.minigame", "x1.debug.action.minigame", "x1.debug.action.minigame.help", minigame, COUNT(minigame),
+        run_minigame, 0);
     add("x1.battle", "x1.debug.action.battle", "x1.debug.action.battle.help", battle, COUNT(battle), run_battle, 0);
     add("x1.party_member", "x1.debug.action.party_member", "x1.debug.action.party_member.help", member,
         COUNT(member), run_party_member, 0);

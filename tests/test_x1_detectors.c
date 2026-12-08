@@ -17,10 +17,14 @@
  * Every problem title and advice of the detectors has its English and its Spanish text. */
 #include "x1_detectors.h"
 #include "x1_original_defect.h"
+#include "x1_overlay.h"
 #include "x1_run_report.h"
 #include "x1_script_mem.h"
 #include "main/find_native_method.h"
+#include "main/game.h"
+#include "main/game_loop_state.h"
 #include "main/jni.h"
+#include "main/runtime.h"
 
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
@@ -273,6 +277,53 @@ static void test_stalls(void) {
     for (; frame <= 7900; frame++)
         x1_detect_stall_step(frame, 1, calls, 0, 0, 0x10001010);
     CHECK(count_of("x1.scene.stall") == 1);
+
+    /* Overlay minigames (non-field overlay or RUNTIME_GAME_FLAG_MINIGAME) suppress x1.scene.stall. */
+    {
+        XglTaskScheduler sched;
+        char error[128];
+
+        memset(&sched, 0, sizeof(sched));
+        CHECK(zdbg_action_submit("x1.detectors name=all on=0", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) == Z_OK);
+        CHECK(zdbg_action_submit("x1.detectors name=x1.scene.stall on=1", ZDBG_FROM_COMMAND_LINE, error,
+                                 sizeof(error)) == Z_OK);
+        zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+
+        x1_GameLoopState.scheduler = &sched;
+        x1_GameLoopState.kind = GAME_MODE_CF_MAIN;
+        x1_GameLoopState.current_event_id = 0x210;
+        x1_GameLoopState.flags = 0;
+
+        /* Card game overlay (10): not field overlay, so stall does not fire. */
+        fresh();
+        x1_overlay_load(10);
+        for (frame = 1; frame <= 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 0);
+
+        /* Field overlay (1) with RUNTIME_GAME_FLAG_MINIGAME set: stall does not fire. */
+        fresh();
+        x1_overlay_load(1);
+        x1_GameLoopState.flags = RUNTIME_GAME_FLAG_MINIGAME;
+        for (frame = 1; frame <= 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 0);
+
+        /* Field overlay (1) without minigame flag: stall fires after 60 s. */
+        fresh();
+        x1_GameLoopState.flags = 0;
+        for (frame = 1; frame <= 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 1);
+
+        x1_GameLoopState.scheduler = 0;
+        x1_GameLoopState.kind = 0;
+        x1_GameLoopState.current_event_id = 0;
+        x1_GameLoopState.flags = 0;
+        CHECK(zdbg_action_submit("x1.detectors name=all on=1", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) == Z_OK);
+        zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+        fresh();
+    }
 
     /* Loads: reads that end, then a read that does not. */
     for (frame = 1; frame <= 3000; frame++)

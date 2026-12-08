@@ -287,6 +287,13 @@ static void draw_travel(void *user) {
             request("%s", line);
         zdbg_tooltip(line);
     }
+
+    /* HaKox minigame (place 5010): exiting returns to the place the player left. */
+    zdbg_separator();
+    zdbg_text_wrapped("%s", text("x3.debug.travel.minigame_intro"));
+    if (zdbg_button(text("x3.debug.travel.minigame_go")))
+        zdbg_action_request("x3.minigame");
+    zdbg_tooltip("x3.minigame");
 }
 
 /* ---- Collision ---- */

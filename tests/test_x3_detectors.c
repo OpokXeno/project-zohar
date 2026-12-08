@@ -140,6 +140,14 @@ static void test_waits(void) {
     CHECK(count_of("x3.script.wait") == 0);
 }
 
+static int view_zero(void) {
+    return 0;
+}
+
+static int view_map_5010(void) {
+    return 5010;
+}
+
 static void test_stalls(void) {
     uint64_t frame;
     unsigned long calls = 5;
@@ -156,6 +164,17 @@ static void test_stalls(void) {
     for (frame = 3000; frame < 6000; frame++)
         x3_detect_stall_step(frame, 1, calls, 1, 1040);
     CHECK(count_of("x3.scene.stall") == 0);
+    /* When the game view reports game time does not run (such as during HaKox), scene.stall does not fire. */
+    {
+        static const X3DetectGameView kMinigameView = {view_zero, view_zero, view_map_5010};
+
+        fresh();
+        x3_detectors_set_game_view(&kMinigameView);
+        for (frame = 1; frame < 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x3.scene.stall") == 0);
+        x3_detectors_set_game_view(0);
+    }
 
     fresh();
     for (frame = 1; frame < 500; frame++)

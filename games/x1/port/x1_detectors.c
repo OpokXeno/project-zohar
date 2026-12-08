@@ -4,6 +4,7 @@
 #include "x1_debug_actions.h"
 #include "x1_effect.h"
 #include "x1_movie.h"
+#include "x1_overlay.h"
 #include "x1_script_debug.h"
 #include "x1_script_mem.h"
 #include "main/control_entry.h"
@@ -11,6 +12,7 @@
 #include "main/game.h"
 #include "main/game_loop_state.h"
 #include "main/jni.h"
+#include "main/runtime.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_studio.h"
@@ -192,11 +194,12 @@ void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits
     }
 }
 
-/* Game time for the waits and the stalls: the field or an event running, not paused, no movie. */
+/* Game time for the waits and the stalls: the field or an event running, not paused, no movie, no overlay minigame. */
 static int game_time_runs(void) {
     unsigned kind = x1_GameLoopState.kind;
 
-    return x1_GameLoopState.scheduler != 0 && (kind == GAME_MODE_CF_MAIN || kind == GAME_MODE_CF_EVENT) &&
+    return x1_overlay_current() == 1 && !(x1_GameLoopState.flags & RUNTIME_GAME_FLAG_MINIGAME) &&
+           x1_GameLoopState.scheduler != 0 && (kind == GAME_MODE_CF_MAIN || kind == GAME_MODE_CF_EVENT) &&
            !(x1_GameLoopState.flags & GAME_FLAG_PAUSE) && !x1_movie_stream_open();
 }
 
@@ -739,13 +742,10 @@ static uint64_t scene_signature(void) {
 }
 
 static void check_softlock(void *user, const ZdbgDetectorContext *context) {
-    unsigned kind = x1_GameLoopState.kind;
     int field;
 
     (void)user;
-    field = x1_GameLoopState.scheduler != 0 && (kind == GAME_MODE_CF_MAIN || kind == GAME_MODE_CF_EVENT) &&
-            !(x1_GameLoopState.flags & GAME_FLAG_PAUSE) && !x1_movie_stream_open() && !x1_xglCdReading() &&
-            x1_debug_gate_wait_reason() != 0 && !player_asked();
+    field = game_time_runs() && !x1_xglCdReading() && x1_debug_gate_wait_reason() != 0 && !player_asked();
     x1_detect_softlock_step(context->frame, field, field ? x1_PadData[0].pressed : 0u,
                             field ? x1_PadData[0].direction_pressed : 0u, field ? scene_signature() : 0u);
 }

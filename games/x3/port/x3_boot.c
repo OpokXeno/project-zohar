@@ -290,6 +290,13 @@ void x3_boot_read_arguments(int argc, const char *const *argv) {
         if (strncmp(arg, "scene=", 6) == 0) {
             if (!read_scene(arg + 6))
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not scene=ID[,ENTRY], ignored", arg);
+        } else if (strncmp(arg, "minigame=", 9) == 0) {
+            if (strcmp(arg + 9, "1") == 0 || strcmp(arg + 9, "hakox") == 0) {
+                read_scene("5010");
+            } else {
+                zlog_write(log_channel(), ZLOG_WARN,
+                           "the game argument '%s' is not minigame=1 or minigame=hakox, ignored", arg);
+            }
         } else if (strncmp(arg, "debug=", 6) == 0) {
             if (strcmp(arg + 6, "1") == 0 || strcmp(arg + 6, "0") == 0) {
                 debug_text_set(arg[6] == '1');

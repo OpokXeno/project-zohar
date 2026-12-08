@@ -13,6 +13,7 @@
  *   travel_back  the place the last travel left, at the spot the player stood (placeChangeToPosition, the change of
  *                place by a position that the save's placement uses)
  *   map          the place that runs loads again with another map model in place of the one its list names
+ *   minigame     place 5010 (HaKox), returning to the place and spot the player left when the minigame ends
  *   flag         the script flags of the save image: the bit area (the natives getFlag and setFlag), the flag bytes
  *                (the same natives with the index bit 0x1000), the beaten-enemy bits of the two halves of the word
  *                table and the treasure bits (bitmapSecondSetBit)
@@ -52,6 +53,10 @@ int x3_debug_flags_copy_kept(void);
 /* Called by the load of a place right after its resource list is committed (gameWaitSceneLoad): the map key that
  * x3.map asked for, once, in place of key, the map the list names; key itself when none is asked for. */
 int x3_debug_map_swap(int key);
+/* Called by the script native minigame right after x3_minigameRun returns: when x3.minigame started it, returns
+ * to the place the player left (or prevents 5010.sb's jump from overriding a soft-reset abort). Returns 1 when a
+ * return was armed, 0 otherwise. */
+int x3_debug_minigame_return(void);
 
 /* The kinds of the flag action, as its choices name them. */
 typedef enum X3DebugFlagKind {

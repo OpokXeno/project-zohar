@@ -65,8 +65,8 @@ Panels for testers (group Test):
 
 | Panel | What it shows |
 | --- | --- |
-| `x3.where` | Mode (field or battle), place number and label, entry marker, previous place, loop flags, control state, player position, party, scenario number, play time, money, and under Details the mounted discs, frame count, pending actions, and debug option state |
-| `x3.travel` | Every place with a `cf\NNNN.t` resource list (labeled by kind letter `TDBERMG` and map, event, or first enemy name), entry marker, Travel button, Return button to the place left by the last travel, and below a map selector from the field map key table (`0x01000000` + index, stopping before out-of-range index 284) with entry marker and `x3.map` button |
+| `x3.where` | Mode (field, battle, or minigame), place number and label, entry marker, previous place, loop flags, control state, player position, party, scenario number, play time, money, and under Details the mounted discs, frame count, pending actions, and debug option state |
+| `x3.travel` | Every place with a `cf\NNNN.t` resource list (labeled by kind letter `TDBERMG` and map, event, or first enemy name), entry marker, Travel button, Return button to the place left by the last travel, below a map selector from the field map key table (`0x01000000` + index, stopping before out-of-range index 284) with entry marker and `x3.map` button, and a direct Play HaKox button (`x3.minigame`) |
 | `x3.tester` | Gate status line, flag editor across all five flag kinds, scenario number editor, Keep and Restore flag snapshot buttons, Recover button, and Debug text checkbox |
 | `x3.party` | Both rosters (characters and guests in roster 0, E.S. units in roster 1, active roster marked `*`) with member id, name, level, HP, EP, and leader (`*`) |
 | `x3.members` | Member picker (ids 1 to 10 and 13 to 16), live stats table (in party, level, experience, experience to next level, HP, EP, skill points), Add, Remove, and Make leader buttons, and level, experience, skill point, HP, and EP controls |
@@ -82,7 +82,7 @@ Panels for testers (group Test):
 
 The name lookups in `port/x3_debug_data.c` read party members (1 to 17), enemies (18 to 186), the nine inventory categories (ids 1 to 191), ethers, tech attacks, special attacks, and passive skills directly from the loaded battle data (`batdat.bin`, `x3_battleDataSectionTable`) through the same getters the menus use, stripping control codes and font markup so no game text is embedded in the program. Before `batdat.bin` loads, the name calls return empty strings.
 
-The tester actions that change field state run at the field gate (`x3_debug_gate`, called from `x3_gameMainPlayStep` in `src/main/gameScene.c`). The gate shares the automatic save's conditions (`x3_autosave_wait_reason`), so a queued action waits until the player has control and the panels explain why it waits: not in the field, leaving for another place, a battle is running, a place is loading or fading or switching party, a menu is open, there is no player unit, or a script holds the player. An action that alters the field's course (`x3_debug_action_take_frame`) leaves remaining gate actions for the next frame.
+The tester actions that change field state run at the field gate (`x3_debug_gate`, called from `x3_gameMainPlayStep` in `src/main/gameScene.c`). The gate shares the automatic save's conditions (`x3_autosave_wait_reason`), so a queued action waits until the player has control and the panels explain why it waits: not in the field, leaving for another place, a battle or minigame is running, a place is loading or fading or switching party, a menu is open, there is no player unit, or a script holds the player. An action that alters the field's course (`x3_debug_action_take_frame`) leaves remaining gate actions for the next frame.
 
 Actions declared by `port/x3_debug_actions.c`:
 
@@ -91,6 +91,7 @@ Actions declared by `port/x3_debug_actions.c`:
 | `x3.travel` | `place` 0 to 9999 (1010), `entry` -1 to 32767 (-1) | Checks that `cf\NNNN.t` exists, stores the current place, entry marker, and player position/facing as the return origin, clears any pending map swap, and requests the place change (`x3_placeChangeRequest`, with -1 mapped to stored marker `0xFFFF`) |
 | `x3.travel_back` | none | Returns to the origin saved by the last `x3.travel`, `x3.map`, or `x3.travel_back`, using `x3_placeChangeToPosition` when the player position was saved or `x3_placeChangeRequest` otherwise. Calling it again toggles back |
 | `x3.map` | `map` (field map table choice), `entry` -1 to 32767 (-1) | Reloads the current place and arms `x3_debug_map_swap` so the chosen map model key replaces the place's own map model on load |
+| `x3.minigame` | none | Checks that place 5010 exists, saves the current place and player position, jumps to HaKox (place 5010), and hooks `x3_vmMinigame` (`x3_debug_minigame_return`) to return to the saved spot when HaKox exits (or preserve a soft-reset abort). The game argument `minigame=1` or `minigame=hakox` aliases `scene=5010` |
 | `x3.flag` | `kind` (`bit`, `byte`, `enemy`, `enemy2`, `treasure`), `index` 0 to 2047, `value` 0 to 255 | Reads and writes one flag through the game's own flag calls: `bit` (0 to 1023, 0 or 1), `byte` (0 to 31, 0 to 255), `enemy` (0 to 2047, 0 or 1), `enemy2` (0 to 2047, 0 or 1), and `treasure` (0 to 1023, 0 or 1) |
 | `x3.story` | `value` 0 to `0x7fffffff` | Sets the scenario progress number (`x3_storyProgressSet`) |
 | `x3.flags_copy` | `keep` bool (1) | With `keep=1`, snapshots all five flag areas and the scenario number. With `keep=0`, restores the snapshot |
@@ -238,7 +239,7 @@ Fourteen tester detectors are registered by `x3_detectors_register` (`port/x3_de
 | `x3.values` | An actor or camera position or matrix row became non-finite (`x3.nan`) or moved past 1,000,000 units (`x3.runaway`) |
 | `x3.sound.voices` | Every voice of the sound bank sounded continuously for a second |
 
-The first seven are fed by hooks called directly from the game where the fault happens (`port/x3_detector_hooks.c`). Their per-turn checks arm each hook for the next four frames while the detector is enabled (all seven start armed before the first turn). The remaining seven run once per turn using `X3DetectGameView` from `port/x3_debug_panels.c`. `port/x3_detectors.c` also holds `x3_detect_fall_step` and `x3_detect_softlock_step` ready to be wired for 3-second falls past 2000 units (`x3.fell`) and 30-second soft locks (`x3.softlock`).
+The first seven are fed by hooks called directly from the game where the fault happens (`port/x3_detector_hooks.c`). Their per-turn checks arm each hook for the next four frames while the detector is enabled (all seven start armed before the first turn). The remaining seven run once per turn using `X3DetectGameView` from `port/x3_debug_panels.c`, which excludes overlay 4 (HaKox) from field game time and script-hold checks so `x3.scene.stall` and `x3.script.wait` do not false-fire during the minigame. `port/x3_detectors.c` also holds `x3_detect_fall_step` and `x3_detect_softlock_step` ready to be wired for 3-second falls past 2000 units (`x3.fell`) and 30-second soft locks (`x3.softlock`).
 
 ### Endless loops of the original
 

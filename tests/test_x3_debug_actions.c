@@ -22,10 +22,12 @@
 #include "x3_debug_tester.h"
 #include "x3_debug_tools.h"
 #include "x3_files.h"
+#include "x3_overlay.h"
 #include "main/battle_shared.h"
 #include "main/gameLoop.h"
 #include "main/gameLoopRuntime.h"
 #include "main/partyRoster.h"
+#include "main/xgl_cd.h"
 
 #include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
@@ -145,6 +147,7 @@ static void gate_reset(void) {
 static void test_requests(void) {
     static const char *const good[] = {"x3.travel place=1010 entry=-1",
                                        "x3.travel_back",
+                                       "x3.minigame",
                                        "x3.flag kind=bit index=1023 value=1",
                                        "x3.flag kind=byte index=31 value=255",
                                        "x3.flag kind=enemy2 index=2047 value=0",
@@ -208,6 +211,9 @@ static void test_gate_waits(void) {
     gate_reset();
     sFieldWait = "x3.autosave.wait.leaving";
     CHECK(x3_debug_gate_wait_reason() != 0 && strcmp(x3_debug_gate_wait_reason(), "x3.debug.wait.leaving") == 0);
+    sFieldWait = "x3.autosave.wait.minigame";
+    CHECK(x3_debug_gate_wait_reason() != 0 && strcmp(x3_debug_gate_wait_reason(), "x3.debug.wait.minigame") == 0);
+    sFieldWait = "x3.autosave.wait.leaving";
     /* Without @ready a request that cannot run now is refused with the reason, with it the request waits. */
     CHECK(run_at(ZDBG_AT_GAME_GATE, "x3.story value=7", result, sizeof(result)) != Z_OK);
     CHECK(strstr(result, "leaving") != 0);
@@ -306,6 +312,46 @@ static void test_travel(void) {
     gate_reset();
 }
 
+static void test_minigame(void) {
+    char result[256], text[512];
+    int place, entry;
+
+    gate_reset();
+    CHECK(x3_debug_minigame_return() == 0);
+    GAME_LOOP_BLOCK->placeNumber = 1010;
+    GAME_LOOP_BLOCK->entryMarker = 4;
+    GAME_LOOP_BLOCK->loopFlags = 0;
+    GAME_LOOP_BLOCK->scaleObject = 0;
+    CHECK(run_at(ZDBG_AT_GAME_GATE, "x3.minigame", result, sizeof(result)) == Z_OK);
+    CHECK(sPlaceAsked == 5010 && sEntryAsked == 0xFFFF && !sPositionAsked);
+    CHECK(x3_debug_travel_origin(&place, &entry) && place == 1010 && entry == 4);
+    /* Returning from HaKox restores the saved place and entry marker once. */
+    CHECK(x3_debug_minigame_return() == 1);
+    CHECK(sPlaceAsked == 1010 && sEntryAsked == 4 && !sPositionAsked);
+    CHECK(x3_debug_minigame_return() == 0);
+    /* Under a soft-reset abort, x3_debug_minigame_return sets SLOT_CHANGE_PENDING without requesting a place change. */
+    gate_reset();
+    CHECK(run_at(ZDBG_AT_GAME_GATE, "x3.minigame", result, sizeof(result)) == Z_OK);
+    CHECK(sPlaceAsked == 5010);
+    GAME_LOOP_BLOCK->loopFlags = LOOP_FLAG_ABORT;
+    CHECK(x3_debug_minigame_return() == 1);
+    CHECK((GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_SLOT_CHANGE_PENDING) != 0);
+    CHECK(sPlaceAsked == 5010);
+    GAME_LOOP_BLOCK->loopFlags = 0;
+    /* While overlay 4 (HaKox) is loaded, game_time_runs and script_holds_place return 0 so detectors stay quiet. */
+    x3_overlay_load(OVERLAY_MINIGAME);
+    CHECK(x3_debug_detector_game_view()->game_time_runs() == 0);
+    CHECK(x3_debug_detector_game_view()->script_holds_place() == 0);
+    GAME_LOOP_BLOCK->placeNumber = 5010;
+    x3_debug_state_text(text, sizeof(text), 0);
+    CHECK(strstr(text, "minigame 5010") != 0);
+    x3_debug_where_text(text, sizeof(text));
+    CHECK(strstr(text, "minigame") != 0);
+    x3_overlay_load(OVERLAY_BATTLE);
+    CHECK(x3_debug_detector_game_view()->game_time_runs() == 1);
+    gate_reset();
+}
+
 /* The places of the data: a folder with the scene resource lists of three places. */
 static void test_places(void) {
     static const struct {
@@ -357,6 +403,8 @@ static void test_places(void) {
     sPlaceAsked = -1;
     CHECK(run_at(ZDBG_AT_GAME_GATE, "x3.travel place=1020 entry=-1", result, sizeof(result)) == Z_ERROR_NOT_FOUND);
     CHECK(strstr(result, "1020") != 0 && sPlaceAsked == -1);
+    gate_reset();
+    CHECK(run_at(ZDBG_AT_GAME_GATE, "x3.minigame", result, sizeof(result)) == Z_ERROR_NOT_FOUND);
     gate_reset();
     CHECK(run_at(ZDBG_AT_GAME_GATE, "x3.travel place=7000 entry=-1", result, sizeof(result)) == Z_OK);
     CHECK(sPlaceAsked == 7000);
@@ -524,7 +572,7 @@ static void check_keys(const char *path, const char *english, const char *spanis
 /* The keys the files build: the help of every action, the kinds of flags and the item categories. */
 static void check_built_keys(const char *english, const char *spanish) {
     static const char *const actions[] = {
-        "travel",     "travel_back",  "map",        "flag",      "story",        "flags_copy", "money",
+        "travel",     "travel_back",  "map",        "minigame",  "flag",         "story",      "flags_copy", "money",
         "item",       "recover",      "debug_text", "party_add", "party_remove", "leader",     "level",
         "experience", "skill_points", "hp",         "play_time", "save",         "load",       "battle"};
     static const char *const categories[] = {"consumable", "weapon", "armor", "accessory", "frame",
@@ -568,6 +616,7 @@ int main(void) {
     test_flags();
     test_money_and_items();
     test_travel();
+    test_minigame();
     test_places();
     test_party();
     test_time_and_battle();
