@@ -8,6 +8,7 @@
 #include "x3_saves.h"
 #include "x3_text.h"
 #include "main/gameLoop.h"
+#include "main/gameRoutineStack.h"
 #include "main/gameScene.h"
 #include "main/mcSaveImage.h"
 #include "main/xgl_cd.h"
@@ -19,11 +20,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-
-/* The step stack's top routine (main/gameRoutineStack.c). The stack keeps its top index private, and the entries above
- * the top stay set after a pop, so the port needs this one accessor from the game code. Weak: without it the wait
- * reason rests on the flags alone, which is a little less strict (see plan/_work/x3/reports/runglue.md). */
-__attribute__((weak)) GameRoutine x3_gameRoutineCurrent(void);
 
 /* Frames left of the cross fade or wipe (fixed slot 1) and of the global fade (fixed slot 2) of the filters
  * (main/filter.c). */
@@ -56,7 +52,7 @@ const char *x3_autosave_wait_reason(void) {
         return "x3.autosave.wait.minigame";
     if (flags & (CONTROL_LEAVING | CONTROL_BATTLE_REQUEST))
         return "x3.autosave.wait.leaving";
-    routine = x3_gameRoutineCurrent ? x3_gameRoutineCurrent() : x3_gameMainPlayStep;
+    routine = x3_gameRoutineCurrent();
     if (routine == x3_gameRequestContactBattle || routine == x3_gameRequestScriptedBattle ||
         routine == x3_gameRunBattle || routine == x3_gameSuspendPlaceScript)
         return "x3.autosave.wait.battle";
@@ -159,7 +155,7 @@ int x3_save_anywhere_field_ready(void) {
     if (flags & (CONTROL_LEAVING | CONTROL_BATTLE_REQUEST | CONTROL_LOADING | CONTROL_PARTY_SWITCH |
                  LOOP_FLAG_SCENE_RETURN | CONTROL_NO_MENU))
         return 0;
-    routine = x3_gameRoutineCurrent ? x3_gameRoutineCurrent() : x3_gameMainPlayStep;
+    routine = x3_gameRoutineCurrent();
     if (routine != x3_gameMainPlayStep)
         return 0;
     player = x3_RgDispModelFindByKey(0);

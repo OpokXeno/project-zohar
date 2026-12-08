@@ -17,42 +17,42 @@ struct WindowCreateParam;
 struct HeapMapLayout;
 struct HeapWindowRow;
 
-X3_PENDING int testWindowCreate(struct WindowCreateParam *pParam, int parentWindow) {
+X3_PENDING int x3_testWindowCreate(struct WindowCreateParam *pParam, int parentWindow) {
     ZDBG_STAND_IN();
     return -1;
 }
-X3_PENDING int testWindowFindByName(int parentWindow, const char *pName) {
+X3_PENDING int x3_testWindowFindByName(int parentWindow, const char *pName) {
     ZDBG_STAND_IN();
     return -1;
 }
-X3_PENDING void testWindowShow(int window) {
+X3_PENDING void x3_testWindowShow(int window) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void *testWindowGetUserData(int window) {
+X3_PENDING void *x3_testWindowGetUserData(int window) {
     ZDBG_STAND_IN();
     return 0;
 }
-X3_PENDING void testWindowGetInfo(int window, struct HeapMapLayout *pInfo) {
+X3_PENDING void x3_testWindowGetInfo(int window, struct HeapMapLayout *pInfo) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void testWindowDrawLine(int window, int x0, int y0, int x1, int y1, unsigned int color) {
+X3_PENDING void x3_testWindowDrawLine(int window, int x0, int y0, int x1, int y1, unsigned int color) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void testWindowAddRow(int window, struct HeapWindowRow *pRow) {
+X3_PENDING void x3_testWindowAddRow(int window, struct HeapWindowRow *pRow) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void testWindowClearRows(void) {
+X3_PENDING void x3_testWindowClearRows(void) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void testWindowSetColumnTable(int window, const unsigned char *table) {
+X3_PENDING void x3_testWindowSetColumnTable(int window, const unsigned char *table) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void testWindowSetRefreshCallback(int window, void (*refresh)(int)) {
+X3_PENDING void x3_testWindowSetRefreshCallback(int window, void (*refresh)(int)) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void debugWindowPrintf(const char *pText, int window) {
+X3_PENDING void x3_debugWindowPrintf(const char *pText, int window) {
     ZDBG_STAND_IN();
 }
-X3_PENDING void testOverlayMenuOpen(int menuIndex, int a, int b, int c, int d) {
+X3_PENDING void x3_testOverlayMenuOpen(int menuIndex, int a, int b, int c, int d) {
     ZDBG_STAND_IN();
 }

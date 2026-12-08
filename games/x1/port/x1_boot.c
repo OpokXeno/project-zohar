@@ -48,7 +48,9 @@ static const X1TitleDestination destinations[X1_TITLE_SELECT_COUNT] = {
 TEST_ENTRY void x1_YajimaTest(void);
 TEST_ENTRY void x1_YmineTest(void);
 TEST_ENTRY void x1_YtachiTest(void);
-TEST_ENTRY void x1_TanakaTest(void);
+/* x1_pending.c supplies the weak stand-in when overlay 11 is not linked; keep this reference strong
+ * so COFF linkers do not see two weak externals for x1_TanakaTest in zohar_x1_port. */
+void x1_TanakaTest(void);
 TEST_ENTRY void x1_YamamotoTest(void);
 TEST_ENTRY void x1_EndouTest(void);
 TEST_ENTRY void x1_KarakamaTest(void);

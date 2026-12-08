@@ -7,6 +7,7 @@
 #include "x3_boot.h"
 #include "x3_frame.h"
 #include "main/gameLoop.h"
+#include "main/gameRoutineStack.h"
 #include "main/gameScene.h"
 #include "main/sb_vm.h"
 #include "main/xgl_render.h"
@@ -15,9 +16,6 @@
 
 #include <stdio.h>
 
-/* The step stack's top routine (see x3_autosave.c). Weak: without it the battle is told by loop flag 0x10000 alone and
- * the report leaves out its frames by mode. */
-__attribute__((weak)) GameRoutine x3_gameRoutineCurrent(void);
 /* Script machine counters (x3_script_debug.h). Weak: tests without the debugger omit them cleanly. */
 __attribute__((weak)) unsigned long x3_script_native_calls(void);
 __attribute__((weak)) unsigned int x3_script_fault_count(void);
@@ -80,7 +78,7 @@ void x3_run_report_start(const char *path) {
 
 /* A battle's steps run (the request of a contact battle or a script's, the place script's suspension, the battle). */
 static int battle_running(void) {
-    GameRoutine routine = x3_gameRoutineCurrent ? x3_gameRoutineCurrent() : 0;
+    GameRoutine routine = x3_gameRoutineCurrent();
 
     if (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_BATTLE_REQUEST)
         return 1;
@@ -221,19 +219,16 @@ static void write_section(ZreportWriter *w, void *user) {
         zreport_end_object(w);
     }
     zreport_end_array(w);
-    /* Without the step stack's accessor a battle is told by one loop flag only, and the split would mislead. */
-    if (x3_gameRoutineCurrent) {
-        zreport_begin_array(w, "frames_by_mode", 0);
-        zreport_begin_object(w, 0, 0);
-        zreport_string(w, "mode", "field");
-        zreport_uint(w, "frames", framesInGame - framesBattle);
-        zreport_end_object(w);
-        zreport_begin_object(w, 0, 0);
-        zreport_string(w, "mode", "battle");
-        zreport_uint(w, "frames", framesBattle);
-        zreport_end_object(w);
-        zreport_end_array(w);
-    }
+    zreport_begin_array(w, "frames_by_mode", 0);
+    zreport_begin_object(w, 0, 0);
+    zreport_string(w, "mode", "field");
+    zreport_uint(w, "frames", framesInGame - framesBattle);
+    zreport_end_object(w);
+    zreport_begin_object(w, 0, 0);
+    zreport_string(w, "mode", "battle");
+    zreport_uint(w, "frames", framesBattle);
+    zreport_end_object(w);
+    zreport_end_array(w);
     zreport_begin_object(w, "threads", 0);
     zreport_int(w, "last", lastThreads);
     zreport_int(w, "last_runnable", lastRunnable);

@@ -1,6 +1,7 @@
 /* The actions that change the play's records and the field gate (x3_debug_actions.h). */
 #include "x3_debug_actions.h"
 
+#include "x3_autosave.h"
 #include "x3_debug_data.h"
 #include "x3_debug_places.h"
 #include "x3_debug_tools.h"
@@ -15,10 +16,6 @@
 
 #include <stdio.h>
 #include <string.h>
-
-/* The automatic save's conditions of the field (x3_autosave.c), which the gate shares. Weak: a program that links
- * the debug files without it has no gate condition but the play session. */
-__attribute__((weak)) const char *x3_autosave_wait_reason(void);
 
 /* The game's own place change (gameLoop.c), declared by its callers. */
 void x3_placeChangeRequest(s16 place, s16 entry);
@@ -74,8 +71,6 @@ const char *x3_debug_gate_wait_reason(void) {
 
     if (!x3_debug_in_game())
         return "x3.debug.wait.not_field";
-    if (!x3_autosave_wait_reason)
-        return 0;
     reason = x3_autosave_wait_reason();
     if (reason == 0)
         return 0;

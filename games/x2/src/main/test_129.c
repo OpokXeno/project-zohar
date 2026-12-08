@@ -23,7 +23,7 @@ float x2_tiWaterTwoPi = 6.28318548f;
 
 extern const char x2_testLoadFileDataAssertText[];
 extern const char x2_testLoadFileSourceName[];
-void testCfEventToolRun(void);
+void x2_testCfEventToolRun(void);
 /* m_math.c: the font mode tag text the menu sets as the debug font prefix. */
 extern const int x2_fontModeTagText[];
 
@@ -56,7 +56,7 @@ float x2_tiWaterIntVals[4] = {0.0f, 0.0f, 50.0f, 100.0f};
 
 /* Debug test menu: UP and DOWN move the cursor, CIRCLE runs the highlighted entry, SELECT with START leaves it. */
 void x2_testMenuRun(void) {
-    void (*callbacks[TEST_MENU_ENTRY_COUNT])(void) = {testCfEventToolRun, x2_glowRunScene, x2_tiWaterSceneLoop,
+    void (*callbacks[TEST_MENU_ENTRY_COUNT])(void) = {x2_testCfEventToolRun, x2_glowRunScene, x2_tiWaterSceneLoop,
                                                       x2_tiWaterSceneLoop};
     /* JP: てすと (the fourth label)
      * EN: Test */
