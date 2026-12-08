@@ -177,9 +177,11 @@ fn depth_at(pixel: vec2f) -> f32 {
     return depth_at_tex(depth_full, pixel, u.p[0].x, u.p[0].y);
 }
 
-// The surface's normal at a pixel in camera space, facing the camera: from the normal output when
-// written (transformed from world space by u.p[3..5]), else from the depth plane around it.
-fn surface_normal(pixel: vec2i, z: f32) -> vec3f {
+const NORMAL_CROSS = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
+
+// The surface's normal at a pixel from the normal output alone (in camera space, facing the
+// camera), or zero when none was written.
+fn stored_normal(pixel: vec2i, z: f32) -> vec3f {
     let wn = textureLoad(normal_full, pixel, 0);
     if (wn.w > 0.0) {
         let raw = vec3f(dot(u.p[3].xyz, wn.xyz), dot(u.p[4].xyz, wn.xyz), dot(u.p[5].xyz, wn.xyz));
@@ -189,6 +191,16 @@ fn surface_normal(pixel: vec2i, z: f32) -> vec3f {
             let c = camera_point(vec2f(pixel) + 0.5, z, u.p[1]);
             return select(n, -n, dot(n, c) > 0.0);
         }
+    }
+    return vec3f(0.0);
+}
+
+// The surface's normal at a pixel in camera space, facing the camera: from the normal output when
+// written (transformed from world space by u.p[3..5]), else from the depth plane around it.
+fn surface_normal(pixel: vec2i, z: f32) -> vec3f {
+    let n = stored_normal(pixel, z);
+    if (dot(n, n) > 0.0) {
+        return n;
     }
     return depth_normal_from(depth_full, u.p[0].x, u.p[0].y, u.p[1], pixel, z);
 }
@@ -217,27 +229,25 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0) {
         return vec4f(0.0, 0.0, 0.0, -1.0);
     }
-    let n0 = surface_normal(best, z);
-    if (dot(n0, n0) == 0.0) {
-        return vec4f(0.0, 0.0, 0.0, -1.0);
+    var n0 = stored_normal(best, z);
+    let has_normal = dot(n0, n0) > 0.0;
+    if (!has_normal) {
+        n0 = depth_normal_from(depth_full, u.p[0].x, u.p[0].y, u.p[1], best, z);
+        if (dot(n0, n0) == 0.0) {
+            return vec4f(0.0, 0.0, 0.0, -1.0);
+        }
     }
-    // Smooth the normal across a 3 x 3 neighbourhood of reflective pixels on the same plane and
+    // Smooth the stored normal across the 4-neighbour cross of pixels on the same plane and
     // orientation, keeping crisp corners sharp while removing split-normal seams between faces.
     var n_sum = n0;
-    for (var ny = -1; ny <= 1; ny = ny + 1) {
-        for (var nx = -1; nx <= 1; nx = nx + 1) {
-            if (nx == 0 && ny == 0) {
-                continue;
-            }
-            let np = clamp(best + vec2i(nx, ny), vec2i(0), size);
-            if (textureLoad(reflect_full, np, 0).r <= 0.0) {
-                continue;
-            }
+    if (has_normal) {
+        for (var ni = 0; ni < 4; ni = ni + 1) {
+            let np = clamp(best + NORMAL_CROSS[ni], vec2i(0), size);
             let nd = view_distance(textureLoad(depth_full, np, 0).r, u.p[0].x, u.p[0].y);
             if (nd <= 0.0 || abs(nd - z) >= 0.02 * z) {
                 continue;
             }
-            let nb_n = surface_normal(np, nd);
+            let nb_n = stored_normal(np, nd);
             if (dot(nb_n, n0) > 0.85) {
                 n_sum = n_sum + nb_n;
             }
@@ -496,7 +506,6 @@ struct ShadowReceive {
 const SHADOW_TILE: u32 = 8u;
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 const SHADOW_FLOORS: u32 = 256u;
-const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
 
 fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
     if (owner == 0u || owner > SHADOW_FLOORS) {
@@ -510,7 +519,7 @@ fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
     let tile = SHADOW_TILE;
     let centre = uv * size - vec2f(0.5);
-    let reach = vec2f(1.5 * spacing);
+    let reach = vec2f(0.5 * spacing);
     let last = vec2f(size - 1.0);
     let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) / tile;
     let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) / tile;
@@ -562,7 +571,7 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         let texel = shadow.texel[k];
         let q = shadow.matrix[k] * vec4f(p + n * (texel.x * texel.y * (0.25 + turned)), 1.0);
         let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
-        let margin = (1.5 * texel.w + 2.0) / size;
+        let margin = (0.5 * texel.w + 2.0) / size;
         if (any(uv < vec2f(margin)) || any(uv > vec2f(1.0 - margin)) || q.z > 1.0) {
             continue;
         }
@@ -574,13 +583,11 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         if (tiles.z) {
             return weight_scale;
         }
+        // Fast 2 x 2 bilinear PCF (4 gathers vs 16) for full-resolution reflection shadow attenuation.
         var cover = 0.0;
-        var total = 0.0;
-        for (var j = 0; j < 4; j = j + 1) {
-            for (var i = 0; i < 4; i = i + 1) {
-                let weight = SHADOW_WEIGHTS[i] * SHADOW_WEIGHTS[j];
-                total = total + weight;
-                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(1.5)) * texel.w;
+        for (var j = 0; j < 2; j = j + 1) {
+            for (var i = 0; i < 2; i = i + 1) {
+                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(0.5)) * texel.w;
                 let corner = floor(at);
                 let f = at - corner;
                 let point = (corner + vec2f(1.0)) / size;
@@ -592,12 +599,12 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
                 for (var c = 0; c < 4; c = c + 1) {
                     if (depth > stored[c] && (owner == 0u || words[c] != owner)) {
-                        cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                        cover = cover + bilinear[c] * shadow_floor_keep(words[c], p.y);
                     }
                 }
             }
         }
-        return (cover / total) * weight_scale;
+        return (cover * 0.25) * weight_scale;
     }
     return 0.0;
 }
@@ -621,7 +628,7 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
     }
     let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y);
     var shadow_keep = 1.0;
-    if (u.p[1].z > 0.5 && refl.g <= 0.75) {
+    if (u.p[1].z > 0.5 && refl.g <= 0.75 && upsampled.a > 0.0 && view <= 0.5) {
         let v = camera_point(vec2f(p) + 0.5, z, u.p[2]);
         let c4 = vec4f(v, 1.0);
         let world = vec3f(dot(u.p[3], c4), dot(u.p[4], c4), dot(u.p[5], c4));

@@ -249,6 +249,7 @@ struct ZrFrame {
     bool surface_outputs = false; /* zr_frame_scene_surface_outputs */
     uint8_t scene_reflect = 0;    /* zr_frame_scene_reflect */
     bool reflections = false;     /* zr_frame_reflections */
+    bool has_reflections = false; /* at least one reflective surface draw writes the reflect output */
     /* The lighting records of the frame's draws lit per pixel (zr_frame_scene_lighting), each once,
      * and the record of the scene draws emitted now: 1 + its index, 0 for none. */
     std::vector<ZrGpuLighting> lighting;
@@ -949,8 +950,12 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             variant.params.lighting = f->scene_lighting;
         }
         /* The share of the surface's reflection strip, for the reflect output while it is drawn. */
-        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT)))
+        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT))) {
             variant.params.reflect = f->scene_reflect;
+            if (variant.params.reflect != 0 && variant.desc.has_depth && variant.desc.depth_write && !f->aux_open &&
+                !f->page_open)
+                f->has_reflections = true;
+        }
         if (second) {
             const ZrGpuDrawParams &s = f->second_variant.params;
             variant.desc.second = 1;
@@ -1309,7 +1314,9 @@ void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &
 
 /* The command after which the frame's occlusion runs: the last draw into the game target, outside
  * the auxiliary targets and the pages of effects, of the scene layer, from a scene item, that writes
- * depth. SIZE_MAX for none. */
+ * depth without blending (opaque and alpha-tested surfaces; translucent Z-writing models such as
+ * SEF break/explosion effects run in the translucent pass and must not pull occlusion, bounce,
+ * contact shadows, or reflections past earlier translucent draws). SIZE_MAX for none. */
 size_t occlusion_point(const std::vector<Cmd> &commands) {
     size_t point = SIZE_MAX;
     bool in_aux = false, in_page = false;
@@ -1324,7 +1331,7 @@ size_t occlusion_point(const std::vector<Cmd> &commands) {
         else if (cmd.type == CmdType::PageEnd)
             in_page = false;
         else if (cmd.type == CmdType::Draw && !in_aux && !in_page && cmd.scene && cmd.layer == ZR_LAYER_SCENE &&
-                 writes_outputs(cmd))
+                 writes_outputs(cmd) && !cmd.desc.blend_enable)
             point = i;
     }
     return point;
@@ -1608,19 +1615,33 @@ void ZrContext::execute(ZrFrame *frame) {
      * nothing. */
     const ZrPictureOptions &picture_options = frame->picture;
     const int occlusion_kinds = 1 << ZR_GPU_OUTPUT_BASE_COLOR;
-    const size_t occlusion_after =
-        picture_options.occlusion && frame->picture_view_valid && (output_set & occlusion_kinds) == occlusion_kinds
-            ? occlusion_point(frame->commands)
-            : SIZE_MAX;
+    const bool occlusion_on =
+        picture_options.occlusion && frame->picture_view_valid && (output_set & occlusion_kinds) == occlusion_kinds;
     /* The anti-aliasing of the scene (SMAA, TAA) at the same point, after the occlusion. */
     const bool antialias_at_point =
         picture_options.antialiasing == ZR_ANTIALIASING_SMAA || picture_options.antialiasing == ZR_ANTIALIASING_TAA;
-    const size_t antialias_after = antialias_at_point ? occlusion_point(frame->commands) : SIZE_MAX;
     /* The contact shadows at the same point, after the occlusion and before the anti-aliasing: with the
      * frame's dynamic shadows, its main view and the id output. */
     const bool contact_on = frame->shadow && frame->shadow->contact && frame->shadow->cascades > 0 &&
                             frame->picture_view_valid && (output_set & (1 << ZR_GPU_OUTPUT_ID)) != 0;
-    const size_t contact_after = contact_on ? occlusion_point(frame->commands) : SIZE_MAX;
+    /* The light the scenery throws on the lit surfaces at the same point, before the occlusion, when the
+     * outputs it reads are drawn and the frame has a main view. */
+    const int bounce_kinds = (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
+    const bool bounce_on =
+        picture_options.bounce && frame->picture_view_valid && (output_set & bounce_kinds) == bounce_kinds;
+    /* The screen-space reflections at the same point, after the occlusion and before the
+     * anti-aliasing, when the outputs they read are drawn, the frame has reflective surface draws
+     * and the frame has a main view. */
+    const int reflect_kinds = (1 << ZR_GPU_OUTPUT_REFLECT) | (1 << ZR_GPU_OUTPUT_NORMAL);
+    const bool reflect_on = frame->reflections && frame->has_reflections && frame->picture_view_valid &&
+                            (output_set & reflect_kinds) == reflect_kinds;
+    const size_t scene_point =
+        (occlusion_on || antialias_at_point || contact_on || bounce_on || reflect_on)
+            ? occlusion_point(frame->commands)
+            : SIZE_MAX;
+    const size_t occlusion_after = occlusion_on ? scene_point : SIZE_MAX;
+    const size_t antialias_after = antialias_at_point ? scene_point : SIZE_MAX;
+    const size_t contact_after = contact_on ? scene_point : SIZE_MAX;
     if (contact_state && shadows.load() != ZR_SHADOWS_DYNAMIC)
         zr_contact::release(gpu, contact_state);
     if (contact_after != SIZE_MAX && !contact_state)
@@ -1629,13 +1650,7 @@ void ZrContext::execute(ZrFrame *frame) {
      * translucent scene draws then take into account. */
     bool occluded = false;
     bool occluded_done = false;
-    /* The light the scenery throws on the lit surfaces at the same point, before the occlusion, when the
-     * outputs it reads are drawn and the frame has a main view. */
-    const int bounce_kinds = (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
-    const size_t bounce_after =
-        picture_options.bounce && frame->picture_view_valid && (output_set & bounce_kinds) == bounce_kinds
-            ? occlusion_point(frame->commands)
-            : SIZE_MAX;
+    const size_t bounce_after = bounce_on ? scene_point : SIZE_MAX;
     if (bounce_state && !picture_options.bounce)
         zr_bounce::release(gpu, bounce_state);
     if (bounce_after != SIZE_MAX && !bounce_state)
@@ -1650,13 +1665,7 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_picture::release_antialias(gpu, picture_state);
     if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow) && !picture_state)
         picture_state = zr_picture::create();
-    /* The screen-space reflections at the same point, after the occlusion and before the
-     * anti-aliasing, when the outputs they read are drawn and the frame has a main view. */
-    const int reflect_kinds = (1 << ZR_GPU_OUTPUT_REFLECT) | (1 << ZR_GPU_OUTPUT_NORMAL);
-    const size_t reflect_after =
-        frame->reflections && frame->picture_view_valid && (output_set & reflect_kinds) == reflect_kinds
-            ? occlusion_point(frame->commands)
-            : SIZE_MAX;
+    const size_t reflect_after = reflect_on ? scene_point : SIZE_MAX;
     if (reflect_state && !frame->reflections)
         zr_reflect::release(gpu, reflect_state);
     if (reflect_after != SIZE_MAX && !reflect_state)
@@ -1729,11 +1738,7 @@ void ZrContext::execute(ZrFrame *frame) {
     bool page_is_native = false;
     bool pass_outputs = false, outputs_clear = false;
     if (output_set > 0)
-        plan_output_passes(frame->commands, output_passes,
-                           occlusion_after != SIZE_MAX   ? occlusion_after
-                           : antialias_after != SIZE_MAX ? antialias_after
-                                                         : contact_after != SIZE_MAX ? contact_after
-                                                         : reflect_after != SIZE_MAX ? reflect_after : bounce_after);
+        plan_output_passes(frame->commands, output_passes, scene_point);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = false;
         if (pass_color != target || output_set <= 0) {

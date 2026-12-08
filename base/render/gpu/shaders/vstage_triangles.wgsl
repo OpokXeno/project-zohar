@@ -46,6 +46,8 @@ const R_LOCAL: u32 = 4u;
 const R_MODES: u32 = 6u; // bits 0 and 1: 0 no face test, 1 the stored face normals, 2 from the positions, bit 4: keep_beyond
 const ZERO: u32 = 0u;
 const ONE: u32 = 0x3f800000u;
+// Trivial frustum rejection outcode bits (w <= 0, x < -4w, x > 4w, y < -w, y > w).
+const FRUSTUM_MASK: u32 = 128u | 256u | 512u | 1024u | 2048u;
 
 fn position(v: u32) -> vec3<u32> {
     return vec3<u32>(W[v * 3u], W[v * 3u + 1u], W[v * 3u + 2u]);
@@ -130,7 +132,7 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
     if ((f & 4u) == 0u) {
         return;
     }
-    let run = f >> 7u;
+    let run = f >> 12u;
     let t = v - 2u * (run + 1u);
     let R = P[H_RUNS] + run * RUN_WORDS;
     let item_index = P[R + R_ITEM];
@@ -138,7 +140,7 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
     let f0 = F[v - 2u];
     // 0 kept, 1 dropped by the clip rule, 2 dropped by the face test.
     var decision = 0u;
-    if (((f | f1 | f0) & 1u) != 0u) {
+    if (((f | f1 | f0) & 1u) != 0u || ((f & f1 & f0) & FRUSTUM_MASK) != 0u) {
         decision = 1u;
     } else {
         let mode = P[R + R_MODES] & 3u;

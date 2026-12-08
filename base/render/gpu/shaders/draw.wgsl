@@ -359,19 +359,27 @@ fn part_half(word: u32, at: u32) -> f32 {
 //   bit 3: the color written is S = clamp(p Cs + q) with p = p1 C + p0 and q = q1 C + q0, the
 //          coefficients in halves in bits 8, 12, 16 and 20 (with Cs and S from 0 to 1)
 //   bit 4: the alpha written is C - 1, a factor for the target, instead of the pixel's alpha
+// Applies the blend_part linear transform and alpha output for a pixel that already passed the
+// factor discard in prepare_layered.
+fn blend_part_keep(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
+    let part = draw.light.y;
+    if ((part & 8u) == 0u) {
+        return vec4f(rgb * shade / 255.0, min(alpha / 128.0, 1.0));
+    }
+    let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
+    let p = part_half(part, 8u) * factor + part_half(part, 12u);
+    let q = part_half(part, 16u) * factor + part_half(part, 20u);
+    let s = clamp(p * (rgb * shade / 255.0) + vec3f(q), vec3f(0.0), vec3f(1.0));
+    return vec4f(s, select(min(alpha / 128.0, 1.0), factor - 1.0, (part & 16u) != 0u));
+}
+
 fn blend_part(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
     let part = draw.light.y;
     let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
     if (DISCARDS && (part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
         discard;
     }
-    if ((part & 8u) == 0u) {
-        return vec4f(rgb * shade / 255.0, min(alpha / 128.0, 1.0));
-    }
-    let p = part_half(part, 8u) * factor + part_half(part, 12u);
-    let q = part_half(part, 16u) * factor + part_half(part, 20u);
-    let s = clamp(p * (rgb * shade / 255.0) + vec3f(q), vec3f(0.0), vec3f(1.0));
-    return vec4f(s, select(min(alpha / 128.0, 1.0), factor - 1.0, (part & 16u) != 0u));
+    return blend_part_keep(rgb, alpha, alpha_whole, shade);
 }
 
 // The color of a pixel: the texture function, the alpha test and its discards, the fog, the
@@ -456,18 +464,19 @@ fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: b
     return rgb;
 }
 
-// draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
-// a pixel lit here), and the second layer's by shade2.
-fn shaded_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
-    let color = layered_color(in, shade, shade2);
-    if (!DITHER) {
-        return color;
-    }
-    return vec4f(color.rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0), color.a);
+// Intermediate state of a surviving pixel after texture sampling, alpha test, factor discard and
+// premultiply, before shade (shadow / post-occlusion AO) and the second layer are applied.
+struct LayeredStage {
+    rgb: vec3f,
+    alpha: f32,
+    alpha_whole: f32,
+    texel2: vec4f,
 }
 
-// The color of shaded_color before the dither.
-fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
+// Samples the layer textures, runs the texture function, alpha test and blend_part factor discards,
+// and premultiplies when applicable. Post-discard work (shadows, occlusion_sample) runs only for
+// pixels that survive this stage.
+fn prepare_layered(in: VertexOut) -> LayeredStage {
     // With point sampling the original takes the texel that contains the coordinate, and its
     // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
     // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
@@ -501,17 +510,44 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     if (DISCARDS && layer.passes == (draw.flags.z != 0u)) {
         discard;
     }
-    var first: vec4f;
-    if ((draw.light.y & 8u) != 0u) {
-        first = blend_part(layer.rgb, layer.alpha, layer.alpha_whole, shade);
-    } else {
-        let rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
-        first = blend_part(rgb, layer.alpha, layer.alpha_whole, shade);
+    let part = draw.light.y;
+    let factor = select(layer.alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
+    if (DISCARDS && (part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
+        discard;
     }
+    var rgb = layer.rgb;
+    if ((part & 8u) == 0u) {
+        rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
+    }
+    return LayeredStage(rgb, layer.alpha, layer.alpha_whole, texel2);
+}
+
+// Applies shade/shade2, optional second layer and optional dither to a surviving pixel.
+fn finish_shaded(in: VertexOut, stage: LayeredStage, shade: vec3f, shade2: vec3f) -> vec4f {
+    var color = blend_part_keep(stage.rgb, stage.alpha, stage.alpha_whole, shade);
+    if (SECOND_LAYER) {
+        color = with_second(color, in, stage.texel2, shade2);
+    }
+    if (!DITHER) {
+        return color;
+    }
+    return vec4f(color.rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0), color.a);
+}
+
+// draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
+// a pixel lit here), and the second layer's by shade2.
+fn shaded_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
+    return finish_shaded(in, prepare_layered(in), shade, shade2);
+}
+
+// The color of shaded_color before the dither.
+fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
+    let stage = prepare_layered(in);
+    let first = blend_part_keep(stage.rgb, stage.alpha, stage.alpha_whole, shade);
     if (!SECOND_LAYER) {
         return first;
     }
-    return with_second(first, in, texel2, shade2);
+    return with_second(first, in, stage.texel2, shade2);
 }
 
 // The second layer over the first layer's color: the first as the target stores it, plus the second

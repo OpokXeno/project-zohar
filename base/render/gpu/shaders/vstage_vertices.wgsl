@@ -36,7 +36,8 @@
 // position after the shape blend and the joints for the face test of the triangle pass, a flag
 // word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, bit 3
 // kept beyond the original's clip volume (stage_positions's beyond), bits 4..6 widescreen side-guard
-// flags (horiz_only, x_neg, x_pos), the run's index from bit 7 on, and what the extra outputs know of the vertex (ZrGpuSurface, with the
+// flags (horiz_only, x_neg, x_pos), bits 7..11 trivial frustum rejection outcodes (behind, left,
+// right, bottom, top), the run's index from bit 12 on, and what the extra outputs know of the vertex (ZrGpuSurface, with the
 // second strip's vertex too): its position in the frame before (x, y and q, q 0 for none) for the
 // motion output, its position in the world and its normal there.
 //
@@ -229,8 +230,12 @@ const ONE: u32 = 0x3f800000u;
 const HALF: u32 = 0x3f000000u;
 const F110: u32 = 0x42dc0000u;
 const F128: u32 = 0x43000000u;
-// stage_positions's kClipGuard (16384).
-const CLIP_GUARD: u32 = 0x46800000u;
+// stage_positions's kClipGuard (4096) and direct_clip w ≈ 0 bounds.
+const CLIP_GUARD: u32 = 0x45800000u;
+const DIRECT_CLIP_W: u32 = 0x3c000000u;     // 1 / 128 = 0.0078125
+const DIRECT_CLIP_BOUND: u32 = 0x46800000u; // 16384.0
+const FOUR: u32 = 0x40800000u;
+const NEG_FOUR: u32 = 0xc0800000u;
 const F255: u32 = 0x437f0000u;
 const F16777215: u32 = 0x4b7fffffu;
 // The largest float, which the console's division by 0 gives.
@@ -525,7 +530,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let second = P[R + R_SECOND];
     let second_kind = (P[R + R_MODES] >> 2u) & 3u;
     let ends_triangle = select(0u, 4u, i >= 2u);
-    let flag_word = ends_triangle | (run_index << 7u);
+    let flag_word = ends_triangle | (run_index << 12u);
 
     // The position, through the shape blend and the joints.
     let pa = A[B + B_POSITIONS] + j * 4u;
@@ -610,25 +615,46 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         if (!inside && sides_in && w_nonzero && (x_gt(ZERO, w) || x_lt(clip.z, x_sub(ZERO, limit)))) {
             inside = true;
         }
-        // Zero dead-zone across w = 0: keep any finite vertex not behind the far plane as direct
-        // homogeneous clip-space coordinates (q = 0) instead of dropping the triangle.
-        if (!inside) {
-            let finite = x_le(x_abs(clip.x), LARGEST) && x_le(x_abs(clip.y), LARGEST) &&
-                         x_le(x_abs(clip.z), LARGEST) && x_le(limit, LARGEST);
-            if (finite && (x_le(w, ZERO) || x_le(clip.z, limit))) {
+        // Zero dead-zone across w = 0: only when |w| is genuinely near zero and clip coordinates
+        // are bounded (never drop a real non-zero w to 0, and restore early-out on off-screen
+        // vertices).
+        if (!inside && x_le(limit, DIRECT_CLIP_W)) {
+            let ax = x_abs(clip.x);
+            let ay = x_abs(clip.y);
+            let az = x_abs(clip.z);
+            let bounded = x_le(ax, DIRECT_CLIP_BOUND) && x_le(ay, DIRECT_CLIP_BOUND) && x_le(az, DIRECT_CLIP_BOUND);
+            let non_origin = x_gt(ax, ZERO) || x_gt(ay, ZERO) || x_gt(az, ZERO);
+            if (bounded && non_origin && (x_le(w, ZERO) || x_le(clip.z, limit))) {
                 inside = true;
                 direct_clip = true;
             }
         }
     }
-    // A vertex kept beyond the original's volume, plus widescreen side-guard flags (stage_ground_guard).
+    // A vertex kept beyond the original's volume, plus widescreen side-guard flags (stage_ground_guard)
+    // and trivial frustum half-space outcodes (triangle_pass).
     var beyond = 0u;
     if (inside) {
-        if ((flags & FLAG_NO_CLIP_TEST) == 0u &&
-            (direct_clip ||
-             !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) &&
-               x_gt(limit, ZERO)))) {
-            beyond = beyond | 8u;
+        if ((flags & FLAG_NO_CLIP_TEST) == 0u) {
+            if (direct_clip ||
+                !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) &&
+                  x_gt(limit, ZERO))) {
+                beyond = beyond | 8u;
+            }
+            if (x_le(w, ZERO)) {
+                beyond = beyond | 128u;
+            }
+            if (x_lt(clip.x, x_mul(NEG_FOUR, w))) {
+                beyond = beyond | 256u;
+            }
+            if (x_gt(clip.x, x_mul(FOUR, w))) {
+                beyond = beyond | 512u;
+            }
+            if (x_lt(clip.y, x_sub(ZERO, w))) {
+                beyond = beyond | 1024u;
+            }
+            if (x_gt(clip.y, w)) {
+                beyond = beyond | 2048u;
+            }
         }
         if (!direct_clip && x_gt(w, ZERO) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit)) {
             beyond = beyond | 16u;

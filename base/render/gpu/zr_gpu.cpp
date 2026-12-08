@@ -320,9 +320,18 @@ struct ZrGpuDevice {
     WGPUBuffer resolve_uniforms[4] = {};
     int resolve_next = 0;
     /* The parameters of the image passes (zr_gpu_image_pass): one buffer of kImageUniformSlots
-     * blocks, used in turn. */
+     * blocks, used in turn, with a small cache of bind groups keyed by (program, inputs). */
     WGPUBuffer image_uniforms = nullptr;
     uint32_t image_next = 0;
+    struct ImageGroupEntry {
+        WGPUBindGroup group = nullptr;
+        const ZrGpuImageProgram *program = nullptr;
+        int input_count = 0;
+        ZrGpuTexture *inputs[ZR_GPU_IMAGE_INPUTS] = {};
+    };
+    static constexpr int kImageGroupCacheSize = 64;
+    ImageGroupEntry image_groups[kImageGroupCacheSize] = {};
+    int image_group_next = 0;
     WGPUShaderModule draw_shader = nullptr, present_shader = nullptr;
     /* The draw programs of the passes with extra outputs, per set (made on first use), and
      * whether a set can be drawn: 0 not tried, 1 yes, -1 no. */
@@ -343,14 +352,22 @@ struct ZrGpuDevice {
     int lighting_support = 0;
     /* Post-occlusion ambient occlusion for translucent draws (zr_gpu_set_occlusion): the occluded
      * variants of the draw and lit programs, their bind-group and pipeline layouts, the parameter
-     * uniform buffer (k, c, cell, 0), the cached bind group and the bound textures/parameters. */
+     * uniform buffer (k, c, cell, 0), a 2-slot bind-group cache (matching AO history ping-pong)
+     * and the bound textures/parameters. */
     WGPUShaderModule draw_occlude_shader = nullptr, lit_occlude_shader = nullptr;
     WGPUBindGroupLayout occlusion_layout = nullptr;
     WGPUPipelineLayout draw_occlude_layout = nullptr, lit_occlude_layout = nullptr;
     WGPUBuffer occlusion_uniform = nullptr;
-    WGPUBindGroup occlusion_group = nullptr;
+    struct OcclusionGroupSlot {
+        WGPUBindGroup group = nullptr;
+        ZrGpuTexture *factor = nullptr;
+        ZrGpuTexture *distance = nullptr;
+    };
+    static constexpr int kOcclusionGroupSlots = 2;
+    OcclusionGroupSlot occlusion_groups[kOcclusionGroupSlots] = {};
+    int occlusion_group_next = 0;
+    WGPUBindGroup occlusion_group_active = nullptr;
     ZrGpuTexture *occlusion_factor = nullptr, *occlusion_distance = nullptr;
-    ZrGpuTexture *occlusion_group_factor = nullptr, *occlusion_group_distance = nullptr;
     float occlusion_params[4] = {};
     bool occluded_recorded = false;
     /* Shadow maps: whether the device can draw them (0 not tried, 1 yes, -1 no), the program and the
@@ -1007,14 +1024,19 @@ std::string occlusion_tail(int group, bool lit) {
     if (lit) {
         tail += "@fragment\n"
                 "fn fs_lit_occlude(in: VertexOutputs) -> @location(0) vec4f {\n"
+                "    let plane = cross(dpdy(in.world), dpdx(in.world));\n"
+                "    let v = lit_vertex(in);\n"
+                "    let stage = prepare_layered(v);\n"
+                "    let shades = lit_shades(in, plane);\n"
                 "    let occ = occlusion_sample(occ_factor, occ_distance, occ_params, in.position.xy, in.position.z);\n"
-                "    return lit_color_with(in, occ);\n"
+                "    return finish_shaded(v, stage, shades.shade * occ, shades.shade2 * occ);\n"
                 "}\n";
     } else {
         tail += "@fragment\n"
                 "fn fs_main_occlude(in: VertexOut) -> @location(0) vec4f {\n"
+                "    let stage = prepare_layered(in);\n"
                 "    let occ = occlusion_sample(occ_factor, occ_distance, occ_params, in.position.xy, in.position.z);\n"
-                "    return shaded_color(in, occ, occ);\n"
+                "    return finish_shaded(in, stage, occ, occ);\n"
                 "}\n";
     }
     return tail;
@@ -2024,12 +2046,31 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     }
 
     /* Post-occlusion ambient occlusion bind group and parameters for translucent draws. */
+    d->occlusion_group_active = nullptr;
     if (d->occlusion_layout && d->occluded_recorded) {
         ZrGpuTexture *occ_f = d->occlusion_factor && d->occlusion_distance ? d->occlusion_factor : d->white;
         ZrGpuTexture *occ_d = d->occlusion_factor && d->occlusion_distance ? d->occlusion_distance : d->white;
-        if (!d->occlusion_group || d->occlusion_group_factor != occ_f || d->occlusion_group_distance != occ_d) {
-            if (d->occlusion_group)
-                wgpuBindGroupRelease(d->occlusion_group);
+        for (int i = 0; i < ZrGpuDevice::kOcclusionGroupSlots; i++) {
+            if (d->occlusion_groups[i].group && d->occlusion_groups[i].factor == occ_f &&
+                d->occlusion_groups[i].distance == occ_d) {
+                d->occlusion_group_active = d->occlusion_groups[i].group;
+                break;
+            }
+        }
+        if (!d->occlusion_group_active) {
+            int slot = -1;
+            for (int i = 0; i < ZrGpuDevice::kOcclusionGroupSlots; i++) {
+                if (!d->occlusion_groups[i].group) {
+                    slot = i;
+                    break;
+                }
+            }
+            if (slot < 0) {
+                slot = d->occlusion_group_next;
+                d->occlusion_group_next = (d->occlusion_group_next + 1) % ZrGpuDevice::kOcclusionGroupSlots;
+                wgpuBindGroupRelease(d->occlusion_groups[slot].group);
+                d->occlusion_groups[slot] = {};
+            }
             WGPUBindGroupEntry entries[3] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
                                              WGPU_BIND_GROUP_ENTRY_INIT};
             entries[0].binding = 0;
@@ -2043,9 +2084,10 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             group_desc.layout = d->occlusion_layout;
             group_desc.entryCount = 3;
             group_desc.entries = entries;
-            d->occlusion_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
-            d->occlusion_group_factor = occ_f;
-            d->occlusion_group_distance = occ_d;
+            d->occlusion_groups[slot].group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+            d->occlusion_groups[slot].factor = occ_f;
+            d->occlusion_groups[slot].distance = occ_d;
+            d->occlusion_group_active = d->occlusion_groups[slot].group;
         }
         const float zero[4] = {};
         const float *params = d->occlusion_factor && d->occlusion_distance ? d->occlusion_params : zero;
@@ -2070,6 +2112,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     bool lighting_bound = false;
     bool bound_lit = false; /* the bound pipeline lights each pixel (its layout is the lit one) */
     bool bound_occlude = false;
+    bool bound_has_second = false;
     int occlusion_bound_slot = -1;
     /* The map whose touched tiles were cleared last, for its layers up to shadow_cleared_layer. */
     const ZrGpuShadowMap *shadow_cleared = nullptr;
@@ -2125,6 +2168,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             bound_texture = nullptr;
             stencil_known = constant_known = uniform_known = scissor_known = false;
             lighting_bound = false;
+            bound_lit = bound_occlude = bound_has_second = false;
             occlusion_bound_slot = -1;
             if (d->vertex_stream.buffer)
                 wgpuRenderPassEncoderSetVertexBuffer(pass, 0, d->vertex_stream.buffer, 0, WGPU_WHOLE_SIZE);
@@ -2178,18 +2222,24 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             if (cmd.pipeline->pipeline != bound_pipeline) {
                 wgpuRenderPassEncoderSetPipeline(pass, cmd.pipeline->pipeline);
                 /* Immediate data and higher bind groups do not outlive a change of pipeline layout
-                 * (between draw, lit, draw_occlude and lit_occlude layouts). */
+                 * (between draw, lit, draw_occlude and lit_occlude layouts), and a change between
+                 * single-layer and second-layer pipelines invalidates any reused texture group. */
+                const bool second_changed = bound_pipeline && cmd.pipeline->second != bound_has_second;
                 const bool layout_changed =
-                    bound_pipeline && (cmd.pipeline->lit != bound_lit || cmd.pipeline->occlude != bound_occlude);
+                    bound_pipeline &&
+                    (cmd.pipeline->lit != bound_lit || cmd.pipeline->occlude != bound_occlude || second_changed);
                 if (layout_changed) {
                     if (d->immediates)
                         uniform_known = false;
+                    if (second_changed)
+                        bound_texture = nullptr;
                     lighting_bound = false;
                     occlusion_bound_slot = -1;
                 }
                 bound_pipeline = cmd.pipeline->pipeline;
                 bound_lit = cmd.pipeline->lit;
                 bound_occlude = cmd.pipeline->occlude;
+                bound_has_second = cmd.pipeline->second;
                 stats.pipeline_sets++;
             }
             /* A pipeline whose mask test is off and that keeps or inverts the bit does not read
@@ -2221,8 +2271,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             /* An untextured draw does not use its sample (draw.wgsl, flags.x 0), so it keeps the
              * group an earlier draw of the pass bound. The first draw of a pass binds white. */
             WGPUBindGroup group = cmd.texture2 ? texture_pair_group(d, texture, cmd.sampler, cmd.texture2, cmd.sampler2)
-                                  : !cmd.texture && bound_texture ? bound_texture
-                                                                  : texture_group(d, texture, cmd.sampler);
+                                  : !cmd.texture && !cmd.pipeline->second && bound_texture ? bound_texture
+                                                                                           : texture_group(d, texture, cmd.sampler);
             if (group != bound_texture) {
                 wgpuRenderPassEncoderSetBindGroup(pass, d->immediates ? 0 : 1, group, 0, nullptr);
                 bound_texture = group;
@@ -2238,12 +2288,12 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 }
             }
             if (cmd.pipeline->occlude) {
-                if (!d->occlusion_group)
+                if (!d->occlusion_group_active)
                     break;
                 const int occ_slot = (d->immediates ? 1 : 2) + (cmd.pipeline->lit ? 1 : 0);
                 if (occlusion_bound_slot != occ_slot) {
-                    wgpuRenderPassEncoderSetBindGroup(pass, static_cast<uint32_t>(occ_slot), d->occlusion_group, 0,
-                                                     nullptr);
+                    wgpuRenderPassEncoderSetBindGroup(pass, static_cast<uint32_t>(occ_slot), d->occlusion_group_active,
+                                                     0, nullptr);
                     occlusion_bound_slot = occ_slot;
                     stats.bind_group_sets++;
                 }
@@ -2347,6 +2397,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             bound_second[0] = bound_second[1] = nullptr;
             stencil_known = constant_known = uniform_known = scissor_known = false;
             lighting_bound = false;
+            bound_lit = bound_occlude = bound_has_second = false;
             occlusion_bound_slot = -1;
             if (d->shadow_group)
                 wgpuRenderPassEncoderSetBindGroup(pass, 0, d->shadow_group, 0, nullptr);
@@ -2437,7 +2488,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             rp.timestampWrites = time_pass(d, cmd.timing, times);
             WGPURenderPassEncoder image = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
             wgpuRenderPassEncoderSetPipeline(image, cmd.resolve);
-            wgpuRenderPassEncoderSetBindGroup(image, 0, cmd.group, 0, nullptr);
+            const uint32_t image_offset = cmd.uniform;
+            wgpuRenderPassEncoderSetBindGroup(image, 0, cmd.group, 1, &image_offset);
             wgpuRenderPassEncoderSetScissorRect(image, static_cast<uint32_t>(cmd.sx), static_cast<uint32_t>(cmd.sy),
                                                 static_cast<uint32_t>(cmd.sw), static_cast<uint32_t>(cmd.sh));
             /* A program that reads the shadow map takes the lighting group of this work's lit draws, and
@@ -3103,10 +3155,13 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuPipelineLayoutRelease(d->lit_layout);
         if (d->lighting_layout)
             wgpuBindGroupLayoutRelease(d->lighting_layout);
-        if (d->occlusion_group)
-            wgpuBindGroupRelease(d->occlusion_group);
-        d->occlusion_group = nullptr;
-        d->occlusion_group_factor = d->occlusion_group_distance = nullptr;
+        for (auto &slot : d->occlusion_groups) {
+            if (slot.group)
+                wgpuBindGroupRelease(slot.group);
+            slot = {};
+        }
+        d->occlusion_group_active = nullptr;
+        d->occlusion_group_next = 0;
         d->occlusion_factor = d->occlusion_distance = nullptr;
         if (d->occlusion_uniform)
             wgpuBufferRelease(d->occlusion_uniform);
@@ -3169,6 +3224,12 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             if (buffer)
                 wgpuBufferRelease(buffer);
         }
+        for (auto &entry : d->image_groups) {
+            if (entry.group)
+                wgpuBindGroupRelease(entry.group);
+            entry = {};
+        }
+        d->image_group_next = 0;
         if (d->image_uniforms)
             wgpuBufferRelease(d->image_uniforms);
         if (d->present_shader)
@@ -3391,13 +3452,30 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
         d->occlusion_distance = nullptr;
         std::memset(d->occlusion_params, 0, sizeof(d->occlusion_params));
     }
-    if (d->occlusion_group_factor == t || d->occlusion_group_distance == t) {
-        if (d->occlusion_group) {
-            wgpuBindGroupRelease(d->occlusion_group);
-            d->occlusion_group = nullptr;
+    for (auto &slot : d->occlusion_groups) {
+        if (slot.factor == t || slot.distance == t) {
+            if (slot.group) {
+                if (d->occlusion_group_active == slot.group)
+                    d->occlusion_group_active = nullptr;
+                wgpuBindGroupRelease(slot.group);
+            }
+            slot = {};
         }
-        d->occlusion_group_factor = nullptr;
-        d->occlusion_group_distance = nullptr;
+    }
+    for (auto &entry : d->image_groups) {
+        if (!entry.group)
+            continue;
+        bool uses = false;
+        for (int i = 0; i < entry.input_count; i++) {
+            if (entry.inputs[i] == t) {
+                uses = true;
+                break;
+            }
+        }
+        if (uses) {
+            wgpuBindGroupRelease(entry.group);
+            entry = {};
+        }
     }
     for (WGPUBindGroup group : t->bind_groups) {
         if (group)
@@ -4440,6 +4518,7 @@ ZrGpuImageProgram *image_program_make(ZrGpuDevice *d, const char *source, const 
     entries[0].binding = 0;
     entries[0].visibility = WGPUShaderStage_Fragment;
     entries[0].buffer.type = WGPUBufferBindingType_Uniform;
+    entries[0].buffer.hasDynamicOffset = true;
     entries[0].buffer.minBindingSize = ZR_GPU_IMAGE_UNIFORM_BYTES;
     entries[1].binding = 1;
     entries[1].visibility = WGPUShaderStage_Fragment;
@@ -4555,9 +4634,18 @@ ZrGpuImageProgram *image_program_make(ZrGpuDevice *d, const char *source, const 
 void zr_gpu_image_program_destroy(ZrGpuDevice *d, ZrGpuImageProgram *p) {
     if (!p)
         return;
-    if (d && !d->commands.empty()) {
-        end_open_pass(d);
-        flush_work(d);
+    if (d) {
+        if (!d->commands.empty()) {
+            end_open_pass(d);
+            flush_work(d);
+        }
+        for (auto &entry : d->image_groups) {
+            if (entry.program == p) {
+                if (entry.group)
+                    wgpuBindGroupRelease(entry.group);
+                entry = {};
+            }
+        }
     }
     wgpuRenderPipelineRelease(p->pipeline);
     wgpuBindGroupLayoutRelease(p->layout);
@@ -4585,16 +4673,11 @@ bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *
         area[2] = x1 - x0;
         area[3] = y1 - y0;
     }
-    WGPUBindGroupEntry entries[2 + ZR_GPU_IMAGE_INPUTS];
-    for (WGPUBindGroupEntry &e : entries)
-        e = WGPU_BIND_GROUP_ENTRY_INIT;
     for (int i = 0; i < p->input_count; i++) {
         ZrGpuTexture *t = inputs ? inputs[i] : nullptr;
         WGPUTextureView view = !t ? nullptr : p->inputs[i] == ZR_GPU_IMAGE_DEPTH ? t->depth_view : t->view;
         if (!view)
             return false;
-        entries[2 + i].binding = static_cast<uint32_t>(2 + i);
-        entries[2 + i].textureView = view;
     }
     end_open_pass(d);
     const uint64_t offset = static_cast<uint64_t>(d->image_next) * kUniformStride;
@@ -4603,16 +4686,64 @@ bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *
     if (uniform && bytes > 0)
         std::memcpy(block, uniform, static_cast<size_t>(bytes));
     wgpuQueueWriteBuffer(d->queue, d->image_uniforms, offset, block, sizeof(block));
-    entries[0].binding = 0;
-    entries[0].buffer = d->image_uniforms;
-    entries[0].offset = offset;
-    entries[0].size = sizeof(block);
-    entries[1].binding = 1;
-    entries[1].sampler = d->samplers[ZR_SAMPLER_LINEAR | ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V];
-    WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-    group_desc.layout = p->layout;
-    group_desc.entryCount = static_cast<size_t>(2 + p->input_count);
-    group_desc.entries = entries;
+    WGPUBindGroup group = nullptr;
+    for (const auto &entry : d->image_groups) {
+        if (!entry.group || entry.program != p || entry.input_count != p->input_count)
+            continue;
+        bool same = true;
+        for (int i = 0; i < p->input_count; i++) {
+            if (entry.inputs[i] != inputs[i]) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            group = entry.group;
+            break;
+        }
+    }
+    if (!group) {
+        WGPUBindGroupEntry entries[2 + ZR_GPU_IMAGE_INPUTS];
+        for (WGPUBindGroupEntry &e : entries)
+            e = WGPU_BIND_GROUP_ENTRY_INIT;
+        entries[0].binding = 0;
+        entries[0].buffer = d->image_uniforms;
+        entries[0].offset = 0;
+        entries[0].size = sizeof(block);
+        entries[1].binding = 1;
+        entries[1].sampler = d->samplers[ZR_SAMPLER_LINEAR | ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V];
+        for (int i = 0; i < p->input_count; i++) {
+            ZrGpuTexture *t = inputs[i];
+            entries[2 + i].binding = static_cast<uint32_t>(2 + i);
+            entries[2 + i].textureView = p->inputs[i] == ZR_GPU_IMAGE_DEPTH ? t->depth_view : t->view;
+        }
+        WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+        group_desc.layout = p->layout;
+        group_desc.entryCount = static_cast<size_t>(2 + p->input_count);
+        group_desc.entries = entries;
+        group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+        if (!group)
+            return false;
+        int slot = -1;
+        for (int i = 0; i < ZrGpuDevice::kImageGroupCacheSize; i++) {
+            if (!d->image_groups[i].group) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0) {
+            slot = d->image_group_next;
+            d->image_group_next = (d->image_group_next + 1) % ZrGpuDevice::kImageGroupCacheSize;
+            wgpuBindGroupRelease(d->image_groups[slot].group);
+            d->image_groups[slot] = {};
+        }
+        d->image_groups[slot].group = group;
+        d->image_groups[slot].program = p;
+        d->image_groups[slot].input_count = p->input_count;
+        for (int i = 0; i < p->input_count; i++)
+            d->image_groups[slot].inputs[i] = inputs[i];
+    }
+    wgpuBindGroupAddRef(group);
     Cmd cmd;
     cmd.type = CmdType::Image;
     cmd.color = target;
@@ -4624,7 +4755,8 @@ bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *
     cmd.resolve = p->pipeline;
     cmd.timing = p->timed;
     cmd.lit_group = p->shadowed;
-    cmd.group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+    cmd.uniform = static_cast<uint32_t>(offset);
+    cmd.group = group;
     d->commands.push_back(cmd);
     target->alpha_high = 255;
     return true;

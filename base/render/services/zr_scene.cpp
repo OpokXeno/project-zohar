@@ -764,7 +764,8 @@ struct Scene {
      * the positions of now with their fraction for motion computation. */
     std::vector<float> previous_blend, previous_positions, now_xy;
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
-    std::vector<uint8_t> clip, skip, beyond;
+    std::vector<uint8_t> clip, skip;
+    std::vector<uint16_t> beyond;
     std::vector<uint32_t> triangles; /* corners of the triangles of a strip, 3 per triangle */
     /* A strip taken apart into its triangles (break_up_run). */
     std::vector<float> break_positions, break_normals, break_tex_t, break_colors;
@@ -807,6 +808,15 @@ struct Scene {
             float radius = 0, x = 0, y = 0, z = 0; /* the centre in the light's axes, x and y in whole texels */
             float nearest = 0;                     /* the light's side of the nearest caster */
         } cascade[zr_shadow::kCascades];
+        struct ShadowRange {
+            uint32_t first, count;
+            ZrImage *image;
+            int sampler;
+            uint8_t alpha_test;
+            uint8_t alpha_ref;
+            float window[4];
+        };
+        std::vector<ShadowRange> scratch_ranges;
         zr_shadow::Frame *out = nullptr;
     } shadow;
     int32_t card_view = -1;
@@ -1336,14 +1346,18 @@ void stage_normalize(float *normals, uint32_t count) {
  * which would otherwise fill the picture (the U.M.N. room of Episode I's Woglinde). So a triangle with a
  * vertex beyond the original's volume is kept only when it lies flat in the world, as the ground does
  * (stage_ground_guard). */
-constexpr float kClipGuard = 16384.0f;
+constexpr float kClipGuard = 4096.0f;
+constexpr float kDirectClipW = 1.0f / 128.0f;
+constexpr float kDirectClipBound = 16384.0f;
+/* Trivial frustum half-space outcode bits in beyond[] (w <= 0, x < -4w, x > 4w, y < -w, y > w). */
+constexpr uint16_t kFrustumOutMask = 0x10u | 0x20u | 0x40u | 0x80u | 0x100u;
 
 /* The steps every family shares for the vertices of one strip: the multiplication by the
  * clip matrix with its clip test, the divide (or direct homogeneous clip coordinates at w ≈ 0),
  * the screen position in sixteenths of a pixel, the depth, the texture coordinates and the fog.
  * clip[i] is not 0 for a vertex outside the clip volume. */
 void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint8_t *clip, float *xy = nullptr,
-                     uint8_t *beyond = nullptr, float *xyz = nullptr, bool unsnapped = false) {
+                     uint16_t *beyond = nullptr, float *xyz = nullptr, bool unsnapped = false) {
     const float *m = in.clip_matrix;
     const ZrViewParams &view = *in.view;
     const int32_t origin_x = static_cast<int32_t>(view.draw_origin[0] * 16.0f);
@@ -1368,25 +1382,39 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
             /* A vertex behind the camera or in front of the near plane is kept as well (kClipGuard). */
             if (!inside && sides_in && w_nonzero && (w < 0.0f || z < -limit))
                 inside = true;
-            /* Zero dead-zone across w = 0: keep any finite vertex not behind the far plane as direct
-             * homogeneous clip-space coordinates (q = 0) instead of dropping the triangle. */
-            if (!inside) {
-                const bool finite = std::fabs(x) <= FLT_MAX && std::fabs(y) <= FLT_MAX && std::fabs(z) <= FLT_MAX &&
-                                    limit <= FLT_MAX;
-                if (finite && (w <= 0.0f || z <= limit)) {
+            /* Zero dead-zone across w = 0: only when |w| is genuinely near zero and clip coordinates
+             * are bounded (never drop a real non-zero w to 0, and restore early-out on off-screen
+             * vertices). */
+            if (!inside && limit <= kDirectClipW) {
+                const float ax = std::fabs(x), ay = std::fabs(y), az = std::fabs(z);
+                const bool bounded = ax <= kDirectClipBound && ay <= kDirectClipBound && az <= kDirectClipBound;
+                const bool non_origin = ax > 0.0f || ay > 0.0f || az > 0.0f;
+                if (bounded && non_origin && (w <= 0.0f || z <= limit)) {
                     inside = true;
                     direct_clip = true;
                 }
             }
         }
-        /* A vertex kept beyond the original's volume, plus widescreen side-guard flags (stage_ground_guard). */
+        /* A vertex kept beyond the original's volume, plus widescreen side-guard flags
+         * (stage_ground_guard) and trivial frustum half-space outcodes (stage_assemble). */
         if (beyond) {
-            uint8_t flags = 0;
+            uint16_t flags = 0;
             if (inside) {
-                if (!in.no_clip_test &&
-                    (direct_clip ||
-                     !(std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f)))
-                    flags |= 1u;
+                if (!in.no_clip_test) {
+                    if (direct_clip ||
+                        !(std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f))
+                        flags |= 1u;
+                    if (w <= 0.0f)
+                        flags |= 0x10u;
+                    if (x < -4.0f * w)
+                        flags |= 0x20u;
+                    if (x > 4.0f * w)
+                        flags |= 0x40u;
+                    if (y < 0.0f - w)
+                        flags |= 0x80u;
+                    if (y > w)
+                        flags |= 0x100u;
+                }
                 if (!direct_clip && w > 0.0f && std::fabs(y) <= limit && std::fabs(z) <= limit)
                     flags |= 2u;
                 if (x < 0.0f)
@@ -2238,16 +2266,18 @@ void stage_facing_drop(const StageInput &in, uint32_t count, uint8_t *skip) {
  *   (b) all 3 vertices lie strictly on one side (all clip.x < 0 or all clip.x > 0, beyond bits 2/3)
  *       and either all 3 vertices are only horizontally outside the clip volume (beyond bit 1) or
  *       its camera-space geometric normal faces sideways (n_cam.x^2 > n_cam.z^2). */
-void stage_ground_guard(const StageInput &in, uint32_t count, const uint8_t *beyond, uint8_t *skip) {
+void stage_ground_guard(const StageInput &in, uint32_t count, const uint16_t *beyond, uint8_t *skip) {
     const float *w = in.world;
     const float *m = in.clip_matrix;
     const float lx2 = (m[0] * m[0] + m[4] * m[4]) + m[8] * m[8];
     const float lz2 = (m[3] * m[3] + m[7] * m[7]) + m[11] * m[11];
     for (uint32_t i = 2; i < count; i++) {
-        const uint8_t b0 = beyond[i - 2], b1 = beyond[i - 1], b2 = beyond[i];
+        const uint16_t b0 = beyond[i - 2], b1 = beyond[i - 1], b2 = beyond[i];
         if (!((b0 | b1 | b2) & 1u))
             continue;
-        const uint8_t all = b0 & b1 & b2;
+        const uint16_t all = b0 & b1 & b2;
+        if (all & kFrustumOutMask)
+            continue;
         if ((all & 2u) && (all & (4u | 8u)))
             continue;
         const float *p2 = in.positions + i * 4ull;
@@ -2273,10 +2303,11 @@ void stage_ground_guard(const StageInput &in, uint32_t count, const uint8_t *bey
 /* Walks a strip and appends the corners of the triangles that survive, as indices into the
  * strip: a triangle is dropped when one of its three vertices is outside the clip volume, or
  * when the face test marked it. */
-void stage_assemble(const uint8_t *clip, const uint8_t *skip, uint32_t count, std::vector<uint32_t> &triangles,
-                    uint32_t &rejected, uint32_t &culled) {
+void stage_assemble(const uint8_t *clip, const uint16_t *beyond, const uint8_t *skip, uint32_t count,
+                    std::vector<uint32_t> &triangles, uint32_t &rejected, uint32_t &culled) {
     for (uint32_t i = 2; i < count; i++) {
-        if (clip[i] | clip[i - 1] | clip[i - 2]) {
+        if ((clip[i] | clip[i - 1] | clip[i - 2]) ||
+            (beyond && ((beyond[i] & beyond[i - 1] & beyond[i - 2]) & kFrustumOutMask) != 0)) {
             rejected++;
             continue;
         }
@@ -2295,10 +2326,12 @@ void stage_assemble(const uint8_t *clip, const uint8_t *skip, uint32_t count, st
 /* The triangles of a strip taken apart (break_up_run), three vertices each: as stage_assemble, without
  * the face test, which the break-up does not make. skip is the ground guard's mark at the third
  * vertex of a triangle, or null. */
-void break_up_assemble(const uint8_t *clip, const uint8_t *skip, uint32_t count, std::vector<uint32_t> &triangles,
-                       uint32_t &rejected) {
+void break_up_assemble(const uint8_t *clip, const uint16_t *beyond, const uint8_t *skip, uint32_t count,
+                       std::vector<uint32_t> &triangles, uint32_t &rejected) {
     for (uint32_t i = 2; i < count; i += 3) {
-        if (clip[i] | clip[i - 1] | clip[i - 2] | (skip ? skip[i] : 0)) {
+        if ((clip[i] | clip[i - 1] | clip[i - 2]) ||
+            (beyond && ((beyond[i] & beyond[i - 1] & beyond[i - 2]) & kFrustumOutMask) != 0) ||
+            (skip && skip[i])) {
             rejected++;
             continue;
         }
@@ -5249,11 +5282,11 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         if (second_strip)
             scene.second.resize(count);
         const bool unsnapped = zr_frame_unsnapped(f);
-        scene.xyz.assign(static_cast<size_t>(count) * 3, 0.0f);
+        scene.xyz.resize(static_cast<size_t>(count) * 3);
         /* The positions of now with their fraction, for the motion. */
         float *now_xy = nullptr;
         if (previous.kind == zr_history::kMoved) {
-            scene.now_xy.assign(static_cast<size_t>(count) * 2, 0.0f);
+            scene.now_xy.resize(static_cast<size_t>(count) * 2);
             now_xy = scene.now_xy.data();
         }
         scene.beyond.resize(count);
@@ -5283,7 +5316,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             skip = scene.skip.data();
         }
         if (!pr.keep_beyond &&
-            std::any_of(scene.beyond.begin(), scene.beyond.end(), [](uint8_t b) { return (b & 1u) != 0; })) {
+            std::any_of(scene.beyond.begin(), scene.beyond.end(), [](uint16_t b) { return (b & 1u) != 0; })) {
             if (!skip)
                 scene.skip.assign(count, 0);
             stage_ground_guard(in, count, scene.beyond.data(), scene.skip.data());
@@ -5305,7 +5338,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     cf.expected[at + i].y = scene.xyz[i * 3 + 1];
                     cf.expected[at + i].z = scene.xyz[i * 3 + 2];
                 }
-                cf.expected_flags[at + i] = static_cast<uint8_t>((scene.clip[i] ? 1 : 0) | (skip && skip[i] ? 2 : 0));
+                const bool frustum_drop =
+                    i >= 2 && ((scene.beyond[i] & scene.beyond[i - 1] & scene.beyond[i - 2]) & kFrustumOutMask) != 0;
+                cf.expected_flags[at + i] =
+                    static_cast<uint8_t>((scene.clip[i] ? 1 : 0) | ((skip && skip[i]) || frustum_drop ? 2 : 0));
             }
             if (card_second != zr_vstage::kNone) {
                 cf.expected_second.resize(cf.seconds);
@@ -5328,9 +5364,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         scene.triangles.clear();
         uint32_t rejected = 0, culled = 0;
         if (break_up)
-            break_up_assemble(scene.clip.data(), skip, count, scene.triangles, rejected);
+            break_up_assemble(scene.clip.data(), scene.beyond.data(), skip, count, scene.triangles, rejected);
         else
-            stage_assemble(scene.clip.data(), skip, count, scene.triangles, rejected, culled);
+            stage_assemble(scene.clip.data(), scene.beyond.data(), skip, count, scene.triangles, rejected, culled);
         stats.triangles_rejected += rejected;
         stats.triangles_culled += culled;
         stats.triangles_out += n - 2 - rejected - culled;
@@ -6401,7 +6437,8 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     Scene work;
     std::vector<Zr2dVertex> strip, second;
     std::vector<uint32_t> highlight;
-    std::vector<uint8_t> clip_flags, skip_flags, beyond_flags;
+    std::vector<uint8_t> clip_flags, skip_flags;
+    std::vector<uint16_t> beyond_flags;
     std::vector<uint32_t> triangles;
     for (uint32_t run = 0; run < kRuns; run++) {
         const uint32_t start = run_start[run], n = run_count[run];
@@ -6944,7 +6981,7 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         const uint8_t *skip = skip_flags.data();
         triangles.clear();
         uint32_t rejected = 0, culled = 0;
-        stage_assemble(clip_flags.data(), skip, n, triangles, rejected, culled);
+        stage_assemble(clip_flags.data(), beyond_flags.data(), skip, n, triangles, rejected, culled);
         expected_counts.push_back(n - 2 - rejected - culled);
         expected_counts.push_back(rejected);
         expected_counts.push_back(culled);
@@ -7577,47 +7614,18 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
         const bool tested = item->state.alpha_test != ZR_ATEST_ALWAYS && item->state.alpha_test != ZR_ATEST_NEVER;
         if (item->state.alpha_test == ZR_ATEST_NEVER || (item->state.blend != ZR_BLEND_NONE && !tested))
             return;
-    } else {
-        bool any_casts = false;
-        for (uint32_t r = 0; r < block.info.run_count; r++) {
-            const Run &run = model->runs[block.info.first_run + r];
-            const ZrState &rs =
-                run.material < item->material_count ? item->material_states[run.material] : item->state;
-            if (rs.alpha_test == ZR_ATEST_NEVER)
-                continue;
-            const bool rt = rs.alpha_test != ZR_ATEST_ALWAYS;
-            if (rs.blend != ZR_BLEND_NONE && !rt)
-                continue;
-            any_casts = true;
-            break;
-        }
-        if (!any_casts)
-            return;
     }
     const int mask = shadow_mask(sp, sphere);
     if (!mask)
         return;
-    const ZrModel::ShadowBlock *sb = shadow_block(f, scene, model, item->block);
-    if (!sb)
-        return;
-    zr_shadow::Frame &out = *sp.out;
 
     /* The runs, joined where they follow each other with the same image and alpha test (or none). */
+    const ZrModel::ShadowBlock *sb = nullptr;
     const BoundSet *bound = nullptr;
     bool bound_looked = false;
-    struct Range {
-        uint32_t first, count;
-        ZrImage *image;
-        int sampler;
-        uint8_t alpha_test;
-        uint8_t alpha_ref;
-        float window[4];
-    };
-    std::vector<Range> ranges;
+    auto &ranges = sp.scratch_ranges;
+    ranges.clear();
     for (uint32_t r = 0; r < block.info.run_count; r++) {
-        const uint32_t count = sb->run_count[r];
-        if (count == 0)
-            continue;
         const Run &run = model->runs[block.info.first_run + r];
         const ZrState &run_state =
             (item->material_states && run.material < item->material_count) ? item->material_states[run.material] : item->state;
@@ -7625,6 +7633,14 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
             continue;
         const bool run_tested = run_state.alpha_test != ZR_ATEST_ALWAYS;
         if (run_state.blend != ZR_BLEND_NONE && !run_tested)
+            continue;
+        if (!sb) {
+            sb = shadow_block(f, scene, model, item->block);
+            if (!sb)
+                return;
+        }
+        const uint32_t count = sb->run_count[r];
+        if (count == 0)
             continue;
         const Material &material = model->materials[run.material];
         ZrImage *image = nullptr;
@@ -7656,10 +7672,12 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
             ranges.back().count += count;
             continue;
         }
-        ranges.push_back(Range{first, count, image, sampler, range_atest, range_aref, {map[0], map[1], map[2], map[3]}});
+        ranges.push_back(Scene::ShadowPass::ShadowRange{
+            first, count, image, sampler, range_atest, range_aref, {map[0], map[1], map[2], map[3]}});
     }
     if (ranges.empty())
         return;
+    zr_shadow::Frame &out = *sp.out;
 
     const float r = std::fabs(sphere[3]);
     const float z = dot3f(sphere, sp.forward);
@@ -7706,7 +7724,7 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
     for (int k = 0; k < sp.count; k++) {
         if (!(mask & (1 << k)))
             continue;
-        for (const Range &range : ranges) {
+        for (const Scene::ShadowPass::ShadowRange &range : ranges) {
             ZrGpuShadowDraw draw = {};
             draw.item = item_index;
             draw.cascade = static_cast<uint32_t>(k);
