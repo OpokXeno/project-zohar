@@ -682,12 +682,11 @@ void x2_xglRenderGlobalFadeSet(float r, float g, float b, float a) {
                                   (((int)(b * 255.0f) & 0xff) << 16) + (((int)(a * 128.0f) & 0xff) << 24);
 }
 
-/* A sprite over the whole picture, in the coordinates of the original's picture, which lies
- * in the middle of a wider one. Corners with four fraction bits. */
+/* A sprite over the whole picture, in picture coordinates (ZR_ANCHOR_PICTURE). Corners with four fraction bits. */
 static void xglRenderScreenSprite(Zr2dVertex corners[2], u32 rgba, u32 z) {
     memset(corners, 0, 2 * sizeof(corners[0]));
-    corners[0].x = -(x2_frame_picture_extend() << 4);
-    corners[1].x = (ZR_GAME_WIDTH + x2_frame_picture_extend()) << 4;
+    corners[0].x = 0;
+    corners[1].x = x2_frame_picture_width() << 4;
     corners[1].y = RENDER_HEIGHT << 4;
     corners[0].z = corners[1].z = z;
     corners[0].rgba = corners[1].rgba = rgba;
@@ -777,6 +776,7 @@ static void xglRenderGlobalFade(void) {
     frame = x2_frame_current();
     if (frame != 0) {
         zr_state_default(&state);
+        state.anchor = ZR_ANCHOR_PICTURE;
         state.depth_test = ZR_DEPTH_ALWAYS;
         state.depth_write = 1;
         if (alpha != 0 && color != 0) {

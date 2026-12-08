@@ -9,6 +9,7 @@
 #include "main/step_loop.h"
 #include "main/filter.h"
 #include "x3_draw.h"
+#include "x3_frame.h"
 #include "x3_freecam.h"
 #include "x3_page.h"
 #include "zohar/zdbg_freecam.h"
@@ -1889,35 +1890,44 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
     windowRight <<= 4;
     windowTop <<= 4;
     windowBottom <<= 4;
-    for (sectorIndex = 0; sectorIndex < clampedSectorCount; sectorIndex++) {
-        f32 angle;
-        f32 cosine;
-        f32 sine;
-        f32 rimScale;
-        s32 rimX;
-        s32 rimY;
-        s32 rimU;
-        s32 rimV;
-        s32 randomStretch;
+    {
+        const int frameWidth = x3_frame_picture_width();
 
-        angle = zgs_console_div(6.283184f, (f32)clampedSectorCount) * (f32)sectorIndex;
-        sine = x3_xglSin(angle);
-        cosine = x3_xglCos(angle);
-        randomStretch = (s32)x3_xglSRand() % (__builtin_abs(stretch) + 1);
-        rimScale = (f32)randomStretch * stretchScale + 1.0f;
-        rimX = (f32)radius * cosine;
-        rimY = (f32)radius * sine;
-        texelU = (f32)rimX * rimScale;
-        texelV = (f32)rimY * rimScale;
-        texelV += fixedCenterY;
-        rimX += fixedCenterX;
-        rimY += fixedCenterY;
-        rimU = x3_interpolateLinear(texelU + fixedCenterX, windowLeft, windowRight, 0, 0x1000);
-        rimV = x3_interpolateLinear(texelV, windowTop, windowBottom, 0, 0x1000);
-        /* The rim's colour is the centre's with alpha 0. */
-        filterVertex(entry, rimX + 0x6FF8, rimY + 0x71F7, (u32)depth, (u32)red | ((u32)green << 8) | ((u32)blue << 16),
-                     WAVY_BLUR2_U(rimU + 0x1000), WAVY_BLUR2_V(rimV + 0x1000));
-        entry++;
+        for (sectorIndex = 0; sectorIndex < clampedSectorCount; sectorIndex++) {
+            f32 angle;
+            f32 cosine;
+            f32 sine;
+            f32 rimScale;
+            s32 rimX;
+            s32 rimY;
+            s32 rimU;
+            s32 rimV;
+            s32 randomStretch;
+
+            angle = zgs_console_div(6.283184f, (f32)clampedSectorCount) * (f32)sectorIndex;
+            sine = x3_xglSin(angle);
+            cosine = x3_xglCos(angle);
+            randomStretch = (s32)x3_xglSRand() % (__builtin_abs(stretch) + 1);
+            rimScale = (f32)randomStretch * stretchScale + 1.0f;
+            if (frameWidth > ZR_GAME_WIDTH) {
+                rimX = (s32)((f32)radius * cosine * zgs_console_div((f32)ZR_GAME_WIDTH, (f32)frameWidth));
+            } else {
+                rimX = (f32)radius * cosine;
+            }
+            rimY = (f32)radius * sine;
+            texelU = (f32)rimX * rimScale;
+            texelV = (f32)rimY * rimScale;
+            texelV += fixedCenterY;
+            rimX += fixedCenterX;
+            rimY += fixedCenterY;
+            rimU = x3_interpolateLinear(texelU + fixedCenterX, windowLeft, windowRight, 0, 0x1000);
+            rimV = x3_interpolateLinear(texelV, windowTop, windowBottom, 0, 0x1000);
+            /* The rim's colour is the centre's with alpha 0. */
+            filterVertex(entry, rimX + 0x6FF8, rimY + 0x71F7, (u32)depth,
+                         (u32)red | ((u32)green << 8) | ((u32)blue << 16), WAVY_BLUR2_U(rimU + 0x1000),
+                         WAVY_BLUR2_V(rimV + 0x1000));
+            entry++;
+        }
     }
 
     /* Close the fan with the first rim vertex. */
@@ -4679,6 +4689,7 @@ void x3_filterRingDraw(FilterRing *ring) {
          * kept, and the mask follows the alpha written. */
         X3DrawVertex fan[38];
         X3PageDraw draw;
+        const int frameWidth = x3_frame_picture_width();
 
         filterDrawValues(&draw, RENDER_PAGES.work_buffer_base, -1, 0);
         draw.test = DRAW_TEST_ALWAYS;
@@ -4689,7 +4700,11 @@ void x3_filterRingDraw(FilterRing *ring) {
             angle = (f32)i * 0.17453289f;
             sinAngle = x3_xglSin(angle);
             cosAngle = x3_xglCos(angle);
-            pointX = (s32)(radiusX * cosAngle);
+            if (frameWidth > ZR_GAME_WIDTH) {
+                pointX = (s32)((f32)radiusX * cosAngle * zgs_console_div((f32)ZR_GAME_WIDTH, (f32)frameWidth));
+            } else {
+                pointX = (s32)(radiusX * cosAngle);
+            }
             pointY = (s32)(radiusY * sinAngle);
             pointY += 224;
             pointY <<= 4;
@@ -5117,7 +5132,7 @@ void x3_filterSoftFocusDraw(BlurParams *blurParams, XglPacket *packet) {
     /* The work page's corner added back over the camera window of the display, its texels held to the corner. */
     blurDrawValues(&draw, BLUR_DRAW_PAGE, BLUR_WORK_PAGE);
     draw.colorMask = ZR_WRITE_RGB;
-    x3_pageDrawScissor(&draw, (s32)win[0], (s32)win[2], (s32)win[1], (s32)win[3]);
+    x3_pageDrawScissor(&draw, (s32)win[0], (s32)win[2] - 1, (s32)win[1], (s32)win[3] - 1);
     x3_pageDrawClamp(&draw, 0, BLUR_SHRUNK_WIDTH, 0, BLUR_SHRUNK_HEIGHT);
     x3_pageDrawBlend(&draw, 0, 2, 2, 1, 0x80);
     x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
@@ -5219,7 +5234,7 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     /* The blurred corner over the camera window of the display, where the mask is clear or by depth. */
     blurDrawValues(&draw, BLUR_DRAW_PAGE, BLUR_SPARE_PAGE);
     draw.colorMask = ZR_WRITE_RGB;
-    x3_pageDrawScissor(&draw, (s32)win[0], (s32)win[2], (s32)win[1], (s32)win[3]);
+    x3_pageDrawScissor(&draw, (s32)win[0], (s32)win[2] - 1, (s32)win[1], (s32)win[3] - 1);
     x3_pageDrawClamp(&draw, 0, 319, 0, 279);
     draw.test = depthTest ? 0x34000 : DRAW_TEST_GEQUAL;
     switch (blendMode) {
@@ -5282,7 +5297,7 @@ void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     filterDrawValues(&draw, RENDER_PAGES.work_buffer_base, RENDER_PAGES.display_buffer_base, 1);
     draw.test = DRAW_TEST_ALWAYS;
     draw.colorMask = ZR_WRITE_RGB;
-    x3_pageDrawScissor(&draw, left, right, top, bottom);
+    x3_pageDrawScissor(&draw, left, right - 1, top, bottom - 1);
     x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
                       BLUR_WINDOW_BOTTOM_Y(win), left * 16, top * 16, right * 16, bottom * 16, 0, DRAW_RGBA_NEUTRAL);
 
@@ -5290,7 +5305,7 @@ void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
     draw.test = 0x20000;
     draw.colorMask = ZR_WRITE_RGB;
-    x3_pageDrawScissor(&draw, left, right, top, bottom);
+    x3_pageDrawScissor(&draw, left, right - 1, top, bottom - 1);
     switch (blendMode) {
     case 1: x3_pageDrawBlendMode(&draw, 1, fix); break;
     case 2: x3_pageDrawBlendMode(&draw, 2, fix); break;
@@ -7047,8 +7062,6 @@ void x3_slotInvokeHandler(SlotControlBlock *slotControl, XglPacket *packet) {
     case 13:
     case 17:
     case 18:
-    case 28:
-    case 38:
         x3_pageRoundSet(1);
         break;
     case 4:

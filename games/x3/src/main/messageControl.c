@@ -6,7 +6,10 @@
 #include "main/buttonPicture.h"
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "main/gs_packet_setup.h"
+#include "x3_frame.h"
+#include "zohar/zstep.h"
 
 /* Port: the original queued a function and an argument word for a scratch packet batch (xglPacketScratchBegin, the
  * batch pointers, xglPacketScratchFlush). The packet batch is gone. A queued call draws through the 2D interface when
@@ -78,6 +81,12 @@ void x3_messageFrameDraw(XglPacket *packet);
 /* Draw list of the message windows: 40 entries, each a text step or a selection box. */
 #define DRAW_LIST_COUNT 40
 static void *sMessageDrawList[DRAW_LIST_COUNT];
+/* PORT: sorted snapshot of the draw list and dim alpha from the logic frame for high-FPS draw runs. */
+static void *sDrawListSnapshot[DRAW_LIST_COUNT];
+static s32 sDrawListSnapshotCount;
+static uint64_t sDrawListSnapshotLogic = ~(uint64_t)0;
+static f32 sMessageDimAlphaPrev;
+static f32 sMessageDimAlphaCurr;
 /* The hook slot of the message windows: slot X3_RENDER_HOOK_FRAME_UPDATE of the final packet callbacks (the original
  * named it gFrameUpdateHooks). */
 #define gFrameUpdateHook (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_FRAME_UPDATE])
@@ -101,6 +110,12 @@ void x3_messageSystemInit(void) {
     x3_eventPictureReset();
     x3_messageNativesRegister();
     memset(sMessageDrawList, 0, sizeof(sMessageDrawList));
+    memset(sDrawListSnapshot, 0, sizeof(sDrawListSnapshot));
+    sDrawListSnapshotCount = 0;
+    sDrawListSnapshotLogic = ~(uint64_t)0;
+    sMessageDimAlphaPrev = 0.0f;
+    sMessageDimAlphaCurr = 0.0f;
+    x3_textStepShowReset();
     x3_gMessageDimAlpha = 0.0f;
     x3_gMessageMinigameFlag = 0;
     gFrameUpdateHook = x3_messageFrameDraw;
@@ -136,10 +151,12 @@ void x3_drawListRender(void);
 void x3_messageFrameDraw(XglPacket *packet) {
     (void)packet;
     x3_eventPictureDraw();
-    x3_drawListSortByKey();
+    if (!x3_StepDrawRun) {
+        x3_drawListSortByKey();
+    }
     x3_drawListRender();
     x3_messageModeLabelDraw();
-    if (x3_gMessageMinigameFlag == 0) {
+    if (!x3_StepDrawRun && x3_gMessageMinigameFlag == 0) {
         x3_talkPartnerRefresh();
     }
 }
@@ -147,6 +164,13 @@ void x3_messageFrameDraw(XglPacket *packet) {
 /* The darkening of the whole picture behind the first window that needs it (windowFrame.c). The fade covers the whole
  * picture, wide pictures included. */
 void x3_fadeLayerAppend(f32 fadeAmount);
+
+static void dimFrameDrawShown(f32 *dimAlpha) {
+    if (*dimAlpha != 0.0f) {
+        x3_fadeLayerAppend(*dimAlpha);
+        *dimAlpha = 0.0f;
+    }
+}
 
 /* Draws the dark frame behind the first window that needs it when gMessageDimAlpha is nonzero, then clears the alpha.
  * The original selected the frame page of the packet batch (gsMakeFrame(0)) before the fade layer: the fade now draws
@@ -164,6 +188,11 @@ void x3_messageBlockShutdown(void);
  * face cache. */
 void x3_messageSystemShutdown(void) {
     gFrameUpdateHook = 0;
+    sDrawListSnapshotCount = 0;
+    sDrawListSnapshotLogic = ~(uint64_t)0;
+    sMessageDimAlphaPrev = 0.0f;
+    sMessageDimAlphaCurr = 0.0f;
+    x3_textStepShowReset();
     x3_messageBlockShutdown();
     x3_faceCacheClear();
 }
@@ -252,38 +281,84 @@ void x3_selectBoxDrawEntry(void *drawEntry);
  * to selectBoxDrawEntry; the dark frame (dimFrameDraw) is drawn once before the first entry that needs it, then the
  * list is cleared. */
 void x3_drawListRender(void) {
+    const uint64_t logic = x3_xglStepPictureLogicFrame();
     TextStepHead *drawEntry;
     s32 i;
     s32 dimFrameDrawn;
+    f32 dimAlpha;
 
     dimFrameDrawn = 0;
-    x3_xglFontFlush();
+    if (x3_StepDrawRun) {
+        x3_frame_keep_replay(X3_KEEP_MSG_TEXT);
+    } else {
+        x3_frame_keep_begin();
+        x3_xglFontFlush();
+        x3_frame_keep_end(X3_KEEP_MSG_TEXT);
+    }
     x3_balloonBatchPendingClear();
-    if (sMessageDrawList[0] != 0) {
+    if (!x3_StepDrawRun) {
+        sDrawListSnapshotCount = 0;
+        for (i = 0; i < DRAW_LIST_COUNT; i++) {
+            if (sMessageDrawList[i] != 0) {
+                sDrawListSnapshot[sDrawListSnapshotCount++] = sMessageDrawList[i];
+            }
+        }
+        if (sDrawListSnapshotLogic != ~(uint64_t)0 && sDrawListSnapshotLogic + 1 == logic) {
+            sMessageDimAlphaPrev = sMessageDimAlphaCurr;
+        } else {
+            sMessageDimAlphaPrev = x3_gMessageDimAlpha;
+        }
+        sMessageDimAlphaCurr = x3_gMessageDimAlpha;
+        sDrawListSnapshotLogic = logic;
+    } else if (sDrawListSnapshotLogic != logic) {
+        return;
+    }
+    dimAlpha = sMessageDimAlphaCurr;
+    if (zstep_active() && x3_StepShown < 1.0f) {
+        dimAlpha = sMessageDimAlphaPrev + (sMessageDimAlphaCurr - sMessageDimAlphaPrev) * x3_StepShown;
+    }
+    if (sDrawListSnapshotCount > 0) {
         x3_fontTexturePrepare();
     }
-    for (i = 0; i < DRAW_LIST_COUNT; i++) {
-        drawEntry = sMessageDrawList[i];
+    for (i = 0; i < sDrawListSnapshotCount; i++) {
+        drawEntry = sDrawListSnapshot[i];
         if (drawEntry != 0) {
             if (dimFrameDrawn == 0 && (drawEntry->drawKind != 1 || (((TextStep *)drawEntry)->textFlags & 1) == 0)) {
                 x3_balloonBatchFlushIfPending();
                 dimFrameDrawn = 1;
-                x3_dimFrameDraw();
+                dimFrameDrawShown(&dimAlpha);
             }
             switch (drawEntry->drawKind) {
-            case 1: x3_textStepDrawIfVisible((TextStep *)drawEntry); break;
-            case 2: x3_selectBoxDrawEntry(drawEntry); break;
+            case 1:
+                x3_textStepShowBegin((TextStep *)drawEntry, x3_StepShown);
+                x3_npcBalloonShowBegin((TextStep *)drawEntry, x3_StepShown);
+                x3_textStepDrawIfVisible((TextStep *)drawEntry);
+                x3_xglFontFlush();
+                /* Port: the balloon's text has been drawn into the work page by the flush above, so the balloon is
+                 * pasted now. The original pasted it when the next balloon began or at the end, and the draws of a
+                 * window between them set the picture as the target themselves. */
+                x3_balloonBatchFlushIfPending();
+                x3_npcBalloonShowEnd();
+                x3_textStepShowEnd();
+                break;
+            case 2:
+                x3_selectBoxDrawEntry(drawEntry);
+                x3_xglFontFlush();
+                x3_balloonBatchFlushIfPending();
+                break;
+            default:
+                x3_xglFontFlush();
+                x3_balloonBatchFlushIfPending();
+                break;
             }
-            x3_xglFontFlush();
-            /* Port: the balloon's text has been drawn into the work page by the flush above, so the balloon is pasted
-             * now. The original pasted it when the next balloon began or at the end, and the draws of a window
-             * between them set the picture as the target themselves. */
-            x3_balloonBatchFlushIfPending();
         }
     }
     x3_balloonBatchFlushIfPending();
-    x3_dimFrameDraw();
-    memset(sMessageDrawList, 0, sizeof(sMessageDrawList));
+    dimFrameDrawShown(&dimAlpha);
+    if (!x3_StepDrawRun) {
+        x3_gMessageDimAlpha = 0.0f;
+        memset(sMessageDrawList, 0, sizeof(sMessageDrawList));
+    }
 }
 
 /* The default text speed and the minigame flag, the data the text steps read. */

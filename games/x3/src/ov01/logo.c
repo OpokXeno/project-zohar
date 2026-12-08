@@ -509,6 +509,7 @@ void x3_logoDrawCreditBand(const CreditPicture *creditPicture, int level) {
         x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
         x3_draw_blend(&state, 0, 1, 0, 1, 0);
         state.anchor = ZR_ANCHOR_FILL;
+        state.area_scaled = 1;
         memset(corners, 0, sizeof(corners));
         corners[0].x = X3_DRAW_X(0x6FF8);
         corners[0].y = X3_DRAW_Y(0x71F7);

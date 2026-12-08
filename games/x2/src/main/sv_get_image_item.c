@@ -509,11 +509,25 @@ static void svProgramRows(const SvQueuedRecord *record, int drawMode, float rows
     svProgramScaleRows(rows, &record->coords.x);
 }
 
-/* Whether a point in clip space lies outside: x, y or z beyond the magnitude of its w. */
-static int svProgramOutside(const float point[4]) {
-    float w = fabsf(point[3]);
+/* Whether a point in clip space lies outside the expanded clip volume: x and y stay within 256
+ * times |w|; near-plane vertices (z < -|w|) are kept, and when allowBehind is set (3D boards with
+ * true homogeneous q = 1 / w), behind-camera vertices (w < 0) are kept for GPU clipping.
+ * Comparisons are written so that NaN counts as outside. */
+static int svProgramOutside(const float point[4], int allowBehind) {
+    float w = point[3];
+    float limit = fabsf(w);
+    float side = limit * 256.0f;
 
-    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side)) {
+        return 1;
+    }
+    if (fabsf(point[2]) <= limit || point[2] < -limit) {
+        return 0;
+    }
+    if (allowBehind && w < 0.0f && point[2] == point[2]) {
+        return 0;
+    }
+    return 1;
 }
 
 /* The texture position of a vertex: the corner of the unit quad plus the layer's offset, s and t divided by its third
@@ -558,21 +572,33 @@ static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
             perspective[corner] = 1.0f;
         }
     } else {
+        int isBoard = drawMode >= 5 && drawMode <= 10;
+        int anyInFront = 0;
+
+        if (!isBoard && !(clip[0][3] > 0.0f)) {
+            return;
+        }
         for (corner = 0; corner < 4; corner++) {
-            if (svProgramOutside(clip[corner])) {
+            if (svProgramOutside(clip[corner], isBoard)) {
                 return;
             }
+            if (clip[corner][3] > 0.0f) {
+                anyInFront = 1;
+            }
+        }
+        if (isBoard && !anyInFront) {
+            return;
         }
         for (corner = 0; corner < 4; corner++) {
             /* Boards divide each corner by its own w and keep 1 / w for the texture; the other modes divide every
              * corner by the first corner's w. */
-            float q = drawMode >= 5 && drawMode <= 10 ? zgs_console_div(1.0f, clip[corner][3])
-                                                      : zgs_console_div(1.0f, clip[0][3]);
+            float q = isBoard ? zgs_console_div(1.0f, clip[corner][3])
+                              : zgs_console_div(1.0f, clip[0][3]);
 
             divided[corner][0] = clip[corner][0] * q;
             divided[corner][1] = clip[corner][1] * q;
             divided[corner][2] = clip[corner][2] * q;
-            perspective[corner] = drawMode >= 5 && drawMode <= 10 ? q : 1.0f;
+            perspective[corner] = isBoard ? q : 1.0f;
         }
     }
     for (layer = 0; layer < record->layers; layer++) {
@@ -3563,6 +3589,7 @@ extern const Matrix4 x2_svEffectProjectionMatrix;
 void x2_svDrawEffectRecords3D(void) {
     SefEntryCounts *kindEntries;
     Matrix inverse;
+    Matrix4 volumeProjection;
     XglCamera *camera;
     int i;
 
@@ -3571,8 +3598,11 @@ void x2_svDrawEffectRecords3D(void) {
     camera = x2_xglStudioGetActiveCamera();
     QuadwordCopyMatrix(svEffectCameraMatrices[0], camera->travel.transform);
     x2_xglMatrixInverse(&inverse, (Matrix *)&camera->volume[0].viewMatrix);
-    /* MMathMulMatrix only reads its operands. */
-    x2_MMathMulMatrix(&svEffectCameraMatrices[1], &inverse.rows, (Matrix4 *)&x2_svEffectProjectionMatrix);
+    memcpy(volumeProjection, x2_svEffectProjectionMatrix, sizeof(Matrix4));
+    if (x2_sRender.reso.frame_width > 512) {
+        volumeProjection[0][0] *= 512.0f / (float)x2_sRender.reso.frame_width;
+    }
+    x2_MMathMulMatrix(&svEffectCameraMatrices[1], &inverse.rows, &volumeProjection);
     memset(&svEffectLightSet, 0, sizeof(svEffectLightSet));
     QuadwordCopy(&svEffectLightSet.viewDirection, x2_vu0IdentityMatrix);
     x2_sefCullSchedulerEntries();

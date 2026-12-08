@@ -61,7 +61,7 @@ void x3_ui2d_depth_write(int on) {
 void x3_ui2d_scissor(int x0, int y0, int x1, int y1) {
     ui_init();
     ui.state.scissor_enable = 0;
-    if (x0 <= 0 && y0 <= 0 && x1 >= ZR_GAME_WIDTH - 1 + x3_frame_span_widening() && y1 >= ZR_GAME_HEIGHT - 1) {
+    if (x0 <= 0 && y0 <= 0 && x1 >= ZR_GAME_WIDTH - 1 && y1 >= ZR_GAME_HEIGHT - 1) {
         return;
     }
     x3_draw_scissor(&ui.state, x0, x1, y0, y1);
@@ -194,6 +194,9 @@ static void ui_draw(ZrState *state, int kind, int flags, const X3DrawVertex *ver
 
     if (!(flags & X3_UI2D_BLEND)) {
         state->blend = ZR_BLEND_NONE;
+    }
+    if (flags & X3_UI2D_AREA_SCALED) {
+        state->area_scaled = 1;
     }
     if (kind == X3_DRAW_SPRITES || kind == X3_DRAW_POINTS || (flags & X3_UI2D_GOURAUD)) {
         /* A sprite takes its second corner's colour, as x3_draw_primitives draws it. */

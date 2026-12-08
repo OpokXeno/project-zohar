@@ -124,13 +124,7 @@ void x3_dialogueBandDraw(const WindowBoxView *sprite) {
     channelAlphas[0] = zgs_console_to_uint((sprite->fontMask >> 24) * alphaScale);
     channelAlphas[1] = zgs_console_to_uint((sprite->boxColour >> 24) * alphaScale);
     windowBoxQueueState((sprite->fontMask & 0x00FFFFFF) | (channelAlphas[0] << 24));
-    {
-        int savedAnchor = x3_frame_anchor();
-
-        x3_frame_anchor_set(ZR_ANCHOR_SPAN);
-        x3_xglFontDrawBoxBlend(&rect, 4, (sprite->boxColour & 0x00FFFFFF) | (channelAlphas[1] << 24), 1);
-        x3_frame_anchor_set(savedAnchor);
-    }
+    x3_xglFontDrawBoxBlend(&rect, 4, (sprite->boxColour & 0x00FFFFFF) | (channelAlphas[1] << 24), 1);
 }
 
 /* The GS 12.4 rect of a window box from its coords (0x7000/0x7200 origin). */
@@ -455,6 +449,7 @@ void x3_balloonTailPasteDraw(void) {
         x3_scratchWindowLocalToScreen(bottomRight, &sTailState.sourceSnapshot.x);
         x3_njb_init(&builder);
         x3_njb_atlas(&builder, 936);
+        builder.state.filter_linear = 1;
         x3_njb_test_word(&builder, 0x3000D);
         x3_njb_blend_word(&builder, 0x64ULL | ((u64)sTailPasteAlpha << 32));
         x3_njb_depth_write(&builder, 0);

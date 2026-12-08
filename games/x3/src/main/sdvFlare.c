@@ -437,7 +437,7 @@ void x3_sdvFlareBlockDraw(SdvFlareOwner *block, int resourceType) {
         x3__CurMatrixSet(&camera->volume[0].viewMatrix);
         x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
         if (x3__CurRotTransPersClipScreen(&screen, &position) != 0) {
-            return;
+            continue;
         }
 
         gsOffsetX = screen.x - originX16;
@@ -503,7 +503,7 @@ void x3_sdvFlareBlockDraw(SdvFlareOwner *block, int resourceType) {
             sprite = &x3_gSdvFlareSprites[head->tag];
         }
         if (sprite == 0) {
-            return;
+            continue;
         }
         /* B31: a head with all 16 image records claimed has no null entry after them, and the original
            read the word after the array. The walk stops at the end of the array. */

@@ -18,6 +18,7 @@
 #include "quadword.h"
 #include "vu0_macro.h"
 #include "x3_draw.h"
+#include "x3_frame.h"
 #include "x3_page.h"
 
 extern s32 x3_sefEffectRecordCount;
@@ -504,6 +505,8 @@ void x3_sefRectEffectRelease(s32 errorCode) {
  * none is left, 3 ends it and clears the callback. The screen is cut into SHATTER_ROWS x SHATTER_COLUMNS hexagons laid
  * on the camera's near plane, each is drawn as a textured triangle fan from a half-size copy of the screen. */
 #define SHATTER_ROWS 29
+/* PORT: maximum horizontal shard rows for widescreen pictures (covers up to 32:9 / width <= 1718). */
+#define SHATTER_MAX_ROWS 96
 #define SHATTER_COLUMNS 14
 #define SHATTER_PI 3.1415927f
 /* The depth test word of the draws: on, always passing (the depth is never written). */
@@ -545,12 +548,16 @@ typedef struct ShatterShard {
 unsigned int x3_gShatterState = 3;
 /* The shards still visible in the last frame of state 2. */
 static int gShatterActiveShardCount = 0;
-static ShatterShard gShatterShards[SHATTER_ROWS][SHATTER_COLUMNS];
+/* PORT: horizontal shard count and grid width seeded from the wide picture width (29 and 512 at 4:3, wider on
+ * widescreen so hexagons stay regular and cover the full wide picture without horizontal stretching). */
+static s32 gShatterRows = SHATTER_ROWS;
+static s32 gShatterWidth = 512;
+static ShatterShard gShatterShards[SHATTER_MAX_ROWS][SHATTER_COLUMNS];
 /* PORT: between-frame snapshot of the shatter transition shards so draw runs and sub-step pictures interpolate
  * without mutating gShatterShards. */
-static ShatterShard shatterBefore[SHATTER_ROWS][SHATTER_COLUMNS];
-static ShatterShard shatterAfter[SHATTER_ROWS][SHATTER_COLUMNS];
-static unsigned char shatterDrawn[SHATTER_ROWS][SHATTER_COLUMNS];
+static ShatterShard shatterBefore[SHATTER_MAX_ROWS][SHATTER_COLUMNS];
+static ShatterShard shatterAfter[SHATTER_MAX_ROWS][SHATTER_COLUMNS];
+static unsigned char shatterDrawn[SHATTER_MAX_ROWS][SHATTER_COLUMNS];
 static unsigned int shatterKeptState = 3;
 static int shatterKeptValid = 0;
 static unsigned long long shatterKeptLogic = ~0ull;
@@ -587,10 +594,11 @@ static void shatterDrawValues(X3PageDraw *draw, s32 targetBase, s32 textureBase)
 }
 
 /* The texture place of a hexagon corner in the half-size copy, in sixteenths of a texel. The corner is given in the
- * texels of the picture, offset by one picture size so that it stays positive. The original let the texture repeat at
- * its edges, here a place outside the copy takes the edge texel. */
-static s32 shatterTextureU(s32 textureX) {
-    s32 place = (s32)zgs_console_to_ulong((f32)(textureX << 4) * 0.5f + 4.0f) - SHATTER_COPY_UNITS;
+ * texels of the picture (spanning width wide-picture pixels), offset by one picture width so that it stays positive.
+ * The original let the texture repeat at its edges, here a place outside the copy takes the edge texel. */
+static s32 shatterTextureU(s32 textureX, s32 width) {
+    s32 place =
+        (s32)zgs_console_to_ulong((f32)(textureX << 4) * zgs_console_div(256.0f, (f32)width) + 4.0f) - SHATTER_COPY_UNITS;
 
     return place < 0 ? 0 : (place > SHATTER_COPY_UNITS - 1 ? SHATTER_COPY_UNITS - 1 : place);
 }
@@ -601,9 +609,9 @@ static s32 shatterTextureV(s32 textureY) {
     return place < 0 ? 0 : (place > SHATTER_COPY_UNITS - 1 ? SHATTER_COPY_UNITS - 1 : place);
 }
 
-/* One vertex of a projected hexagon corner. */
-static void shatterVertex(X3DrawVertex *vertex, const ShatterVector *corner, u32 rgba, s32 u, s32 v) {
-    vertex->x = X3_DRAW_X(corner->wordLanes[0]);
+/* One vertex of a projected hexagon corner, relative to the active camera's horizontal drawing origin originX16. */
+static void shatterVertex(X3DrawVertex *vertex, const ShatterVector *corner, s32 originX16, u32 rgba, s32 u, s32 v) {
+    vertex->x = corner->wordLanes[0] - originX16;
     vertex->y = X3_DRAW_Y(corner->wordLanes[1]);
     vertex->z = (u32)corner->wordLanes[2];
     vertex->rgba = rgba;
@@ -616,11 +624,25 @@ static void shatterVertex(X3DrawVertex *vertex, const ShatterVector *corner, u32
 static void shatterSeedShards(void) {
     s32 row;
     s32 column;
+    s32 width;
     Vector4 direction;
     Matrix4 turn;
     s32 gridLeft;
 
-    for (row = 0; row < SHATTER_ROWS; row++) {
+    width = x3_frame_picture_width();
+    if (width < 512) {
+        width = 512;
+    }
+    if (width > (SHATTER_MAX_ROWS - 1) * 18 + 8) {
+        width = (SHATTER_MAX_ROWS - 1) * 18 + 8;
+    }
+    gShatterWidth = width;
+    gShatterRows = (gShatterWidth + 8) / 18 + 1;
+    if (gShatterRows > SHATTER_MAX_ROWS) {
+        gShatterRows = SHATTER_MAX_ROWS;
+    }
+
+    for (row = 0; row < gShatterRows; row++) {
         for (column = 0; column < SHATTER_COLUMNS; column++) {
             ShatterShard *shard = &gShatterShards[row][column];
 
@@ -638,9 +660,9 @@ static void shatterSeedShards(void) {
             Vu0SetOrigin(&direction);
             gridLeft = row * 18;
             if (column & 1) {
-                direction.x = (gridLeft + 9) / 512.0f - 0.5f;
+                direction.x = zgs_console_div((f32)(gridLeft + 9), (f32)gShatterWidth) - 0.5f;
             } else {
-                direction.x = gridLeft / 512.0f - 0.5f;
+                direction.x = zgs_console_div((f32)gridLeft, (f32)gShatterWidth) - 0.5f;
             }
             direction.y = -((column * 36) / 448.0f - 0.5f);
             Vu0SefScaleVectorXYZ(&direction, &direction, 10.0f);
@@ -753,7 +775,7 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
     Vector4 nearWidth;
     Vector4 nearHeight;
     Matrix viewMatrix;
-    Vector4 grid[SHATTER_ROWS][SHATTER_COLUMNS];
+    Vector4 grid[SHATTER_MAX_ROWS][SHATTER_COLUMNS];
     Matrix4 rotation;
     Vector4 scaled;
     ShatterVector screen[SHATTER_COLUMNS][7];
@@ -762,6 +784,11 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
     int drawnDelay[SHATTER_COLUMNS];
     s32 row;
     s32 column;
+    s32 rows;
+    s32 gridWidth;
+    s32 frameWidth;
+    s32 pictureWidth;
+    s32 originX16;
     Matrix4 *cameraView;
     struct XglCamera *camera;
     f32 gridScaleX;
@@ -771,6 +798,20 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
     X3PageDraw fanDraw;
     X3PageDraw outlineDraw;
 
+    rows = gShatterRows;
+    if (rows < 1) {
+        rows = SHATTER_ROWS;
+    } else if (rows > SHATTER_MAX_ROWS) {
+        rows = SHATTER_MAX_ROWS;
+    }
+    gridWidth = gShatterWidth >= 512 ? gShatterWidth : 512;
+    frameWidth = x3_gRenderStateBlock.frame_width >= 512 ? x3_gRenderStateBlock.frame_width : 512;
+    pictureWidth = x3_frame_picture_width();
+    if (pictureWidth < 512) {
+        pictureWidth = 512;
+    }
+    originX16 = (2048 - frameWidth / 2) << 4;
+
     viewMatrix = x3_xglStudioGetActiveCamera()->travel.transform;
     viewMatrix.rows[3][0] = viewMatrix.rows[3][1] = viewMatrix.rows[3][2] = 0.0f;
     viewMatrix.rows[3][3] = 1.0f;
@@ -779,14 +820,14 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
     nearTop = x3_xglStudioGetActiveCamera()->volume[0].vertex[0].vector;
     Vu0SubVectorXYZ(&nearWidth, &nearRight, &nearOrigin);
     Vu0SubVectorXYZ(&nearHeight, &nearTop, &nearOrigin);
-    gridScaleX = x3_MMathCalcLength(&nearWidth) / 512.0f * 1.01f;
+    gridScaleX = zgs_console_div(x3_MMathCalcLength(&nearWidth), (f32)gridWidth) * 1.01f;
     gridScaleY = x3_MMathCalcLength(&nearHeight) / 448.0f * 1.01f;
-    for (row = 0; row < SHATTER_ROWS; row++) {
+    for (row = 0; row < rows; row++) {
         for (column = 0; column < SHATTER_COLUMNS; column++) {
             if (column & 1) {
-                gridX = (row * 18 + 9) / 512.0f;
+                gridX = zgs_console_div((f32)(row * 18 + 9), (f32)gridWidth);
             } else {
-                gridX = (row * 18) / 512.0f;
+                gridX = zgs_console_div((f32)(row * 18), (f32)gridWidth);
             }
             gridY = (column * 36) / 448.0f;
             Vu0SefScaleVectorXYZ(&scaled, &nearWidth, gridX);
@@ -799,13 +840,18 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
     shatterClearOutlinePage();
 
     /* The shards of state 2: the fans are drawn into the shown screen from the copy with the alpha of the shard, the
-     * outlines of the flying ones into the outline page. */
+     * outlines of the flying ones into the outline page. PORT: MMathRotTransPers already projects across the wide
+     * camera frustum, so draw in wide-picture coordinates (ZR_ANCHOR_PICTURE) rather than scaling X a second time
+     * under ZR_ANCHOR_FILL, then restore ZR_ANCHOR_FILL before the full-screen glow pass. */
+    x3_pageAnchorSet(ZR_ANCHOR_PICTURE);
     shatterDrawValues(&fanDraw, SHATTER_SCREEN_PAGE, SHATTER_COPY_PAGE);
+    x3_pageDrawScissor(&fanDraw, 0, pictureWidth - 1, 0, 447);
     x3_pageDrawBlend(&fanDraw, 0, 1, 0, 1, 0x80);
     shatterDrawValues(&outlineDraw, SHATTER_OUTLINE_PAGE, -1);
+    x3_pageDrawScissor(&outlineDraw, 0, pictureWidth - 1, 0, 447);
     x3_pageDrawBlend(&outlineDraw, 0, 1, 0, 1, 0x80);
 
-    for (row = 0; row < SHATTER_ROWS; row++) {
+    for (row = 0; row < rows; row++) {
         for (column = 0; column < SHATTER_COLUMNS; column++) {
             const ShatterShard *shard = &shards[row][column];
             f32 halfWidth = gridScaleX * 18.0f * 0.5f;
@@ -905,27 +951,27 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
 
                 /* The offsets keep the texture places positive, the same as the original's. */
                 textureX = (column & 1) ? row * 18 + 9 : row * 18;
-                textureX += 512;
+                textureX += gridWidth;
                 textureY = column * 36 + 448;
                 rgba = 0x80808080u & 0x00FFFFFFu;
                 rgba |=
                     (u32)(int)((1.0f - x3_xglSin((shardAlpha / 128.0f * 90.0f + 90.0f) / 180.0f * SHATTER_PI)) * 128.0f)
                     << 24;
-                centerU = shatterTextureU(textureX);
+                centerU = shatterTextureU(textureX, gridWidth);
                 centerV = shatterTextureV(textureY);
                 firstV = shatterTextureV(textureY - 24);
-                rightU = shatterTextureU(textureX + 9);
+                rightU = shatterTextureU(textureX + 9, gridWidth);
                 upperV = shatterTextureV(textureY - 12);
                 lowerV = shatterTextureV(textureY + 12);
                 lastV = shatterTextureV(textureY + 24);
-                leftU = shatterTextureU(textureX - 9);
-                shatterVertex(&fan[0], &screen[column][0], rgba, centerU, centerV);
-                shatterVertex(&fan[1], &screen[column][1], rgba, centerU, firstV);
-                shatterVertex(&fan[2], &screen[column][2], rgba, rightU, upperV);
-                shatterVertex(&fan[3], &screen[column][3], rgba, rightU, lowerV);
-                shatterVertex(&fan[4], &screen[column][4], rgba, centerU, lastV);
-                shatterVertex(&fan[5], &screen[column][5], rgba, leftU, lowerV);
-                shatterVertex(&fan[6], &screen[column][6], rgba, leftU, upperV);
+                leftU = shatterTextureU(textureX - 9, gridWidth);
+                shatterVertex(&fan[0], &screen[column][0], originX16, rgba, centerU, centerV);
+                shatterVertex(&fan[1], &screen[column][1], originX16, rgba, centerU, firstV);
+                shatterVertex(&fan[2], &screen[column][2], originX16, rgba, rightU, upperV);
+                shatterVertex(&fan[3], &screen[column][3], originX16, rgba, rightU, lowerV);
+                shatterVertex(&fan[4], &screen[column][4], originX16, rgba, centerU, lastV);
+                shatterVertex(&fan[5], &screen[column][5], originX16, rgba, leftU, lowerV);
+                shatterVertex(&fan[6], &screen[column][6], originX16, rgba, leftU, upperV);
                 fan[7] = fan[1];
                 x3_pageDrawPrimitives(&fanDraw, X3_DRAW_TRIANGLE_FAN, fan, 8);
             }
@@ -943,7 +989,7 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
                 s32 corner;
 
                 for (corner = 0; corner < 6; corner++) {
-                    shatterVertex(&outline[corner], &screen[column][corner + 1], rgba, 0, 0);
+                    shatterVertex(&outline[corner], &screen[column][corner + 1], originX16, rgba, 0, 0);
                 }
                 outline[6] = outline[0];
                 x3_pageDrawPrimitives(&outlineDraw, X3_DRAW_LINE_STRIP, outline, 7);
@@ -951,6 +997,7 @@ static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int inter
         }
     }
     x3_pageDone();
+    x3_pageAnchorSet(ZR_ANCHOR_FILL);
     shatterDrawGlow();
 }
 
@@ -1004,7 +1051,7 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
         if (zstep_active() && prevState == 2 && shatterKeptValid) {
             int anyVisible = 0;
 
-            for (row = 0; row < SHATTER_ROWS; row++) {
+            for (row = 0; row < gShatterRows; row++) {
                 for (column = 0; column < SHATTER_COLUMNS; column++) {
                     shatterBefore[row][column] = gShatterShards[row][column];
                     shatterAfter[row][column] = gShatterShards[row][column];
@@ -1040,9 +1087,9 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
     }
 
     if (zstep_active()) {
-        memcpy(shatterBefore, gShatterShards, sizeof(gShatterShards));
+        memcpy(shatterBefore, gShatterShards, (size_t)gShatterRows * sizeof(gShatterShards[0]));
     }
-    for (row = 0; row < SHATTER_ROWS; row++) {
+    for (row = 0; row < gShatterRows; row++) {
         for (column = 0; column < SHATTER_COLUMNS; column++) {
             ShatterShard *shard = &gShatterShards[row][column];
 
@@ -1070,7 +1117,7 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
         }
     }
     if (zstep_active()) {
-        memcpy(shatterAfter, gShatterShards, sizeof(gShatterShards));
+        memcpy(shatterAfter, gShatterShards, (size_t)gShatterRows * sizeof(gShatterShards[0]));
         shatterKeptState = 2;
         shatterKeptValid = 1;
         shatterKeptLogic = x3_xglStepPictureLogicFrame();

@@ -386,6 +386,10 @@ float x3_XenoActorPoseMoment(int way, float from, float frame, float advance, fl
  * step on the pieces of a logic frame (the player): its matrix is made from them in place of the
  * matrix along its logic step. */
 void x3_XenoActorStepPlace(struct XenoActor *actor, const Vector4 *position, const Vector4 *rotation);
+/* PORT: the world position that a picture at r (0 to 1) of a logic frame shows for an actor: its
+ * per-picture place (x3_XenoActorStepPlace) when it takes its own step, else its interpolated
+ * position between the last two logic frames when paired, else actor->position. */
+void x3_XenoActorStepShowPosition(const XenoActor *actor, float r, Vector4 *out);
 /* PORT: a matrix of an actor's form on its way from from to to at r (0 to 1): the place and the
  * lengths of the rows along a line, the turn along the shorter arc. At r 1 it is to. */
 void x3_XenoActorStepMatrixAt(float out[4][4], const float from[4][4], const float to[4][4], float r);

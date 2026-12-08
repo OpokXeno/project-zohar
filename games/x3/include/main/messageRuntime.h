@@ -82,4 +82,8 @@ void x3_messageBlockShutdown(void);
 s32 x3_talkWindowStart(char *path, s32 playMode, s32 channel, s32 playParam);
 s32 x3_eventMessagesEnd(void);
 
+/* PORT: draw-time re-projection of NPC balloons using the interpolated camera and speaker position. */
+void x3_npcBalloonShowBegin(TextStep *step, f32 r);
+void x3_npcBalloonShowEnd(void);
+
 #endif /* INCLUDE_MAIN_MESSAGERUNTIME_H */

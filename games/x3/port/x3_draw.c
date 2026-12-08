@@ -1,6 +1,7 @@
 /* The 2D draws of the game on the render services (x3_draw.h). */
 #include "x3_draw.h"
 
+#include "x3_balloon.h"
 #include "x3_frame.h"
 #include "x3_picture.h"
 #include "x3_symbols.h"
@@ -157,12 +158,18 @@ static void draw_vertex(Zr2dVertex *out, const X3DrawVertex *in, int width, int 
 void x3_draw_primitives(const ZrState *state, int kind, const X3DrawVertex *vertices, int count, int width,
                         int height) {
     ZrFrame *frame = x3_frame_current();
+    ZrState masked;
     Zr2dVertex batch[DRAW_BATCH];
     int used = 0;
     int i;
 
     if (!frame || count <= 0)
         return;
+    if (x3_balloonWorkRgbOnly()) {
+        masked = *state;
+        masked.color_mask &= (uint8_t)~ZR_WRITE_A;
+        state = &masked;
+    }
     zr_2d_set_state(frame, state);
     switch (kind) {
     case X3_DRAW_SPRITES:

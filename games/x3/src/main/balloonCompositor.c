@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/textStep.h"
+#include "main/windowFrame.h"
 #include "main/xgl_font.h"
 #include "shared.h"
 #include "x3_balloon.h"
@@ -15,13 +16,6 @@ unsigned char x3_gInvNativeOwnerText[4] = "inv";
 
 /* Nonzero while a balloon sits in the work page and has not been pasted. */
 static s32 sBalloonBatchPending;
-
-/* The balloon's frame, drawn into the work page by the window frame code (windowFrame.c): rect is (0, 0, width, height)
- * in the work page, tailPoint the tail's aim in the work page (null without a tail), colourBits the step's first colour
- * word. */
-void x3_balloonFrameDraw(const f32 *rect, const f32 *tailPoint, u32 colourBits);
-/* The part of the tail that lies outside the balloon, drawn on the picture after the paste (windowFrame.c). */
-void x3_balloonTailPasteDraw(void);
 
 /* The viewport of a window and the size of its source, set for the conversion between screen and work page points
  * (cameraWave.c). */
@@ -116,10 +110,11 @@ void x3_balloonPaste(void) {
 
     x3_balloonWorkEnd();
     x3_balloonPasteSprite(sHeader.workRect, sHeader.rectOut, sHeader.pasteAlpha);
+    x3_balloonTailPasteAlphaSet(sHeader.pasteAlpha);
     x3_balloonTailPasteDraw();
     step = sHeader.loadedFrom;
     if (step != 0 && (step->statusBits & 0x200)) {
-        fade = 1.0f - step->frameCount / 12.0f;
+        fade = 1.0f - x3_textStepShownFlashFrame(step) / 12.0f;
         alpha = zgs_console_to_uint(fade * 96.0f * step->visibility);
         fade = 1.0f - fade * fade;
         fade = fade * 240.0f;
@@ -287,6 +282,7 @@ void x3_balloonDrawToWorkPage(TextStep *step) {
     }
     x3_balloonWorkBegin();
     x3_balloonFrameDraw(sHeader.workRect, sHeader.hasTail ? sHeader.tailLocal : 0, (u32)step->colourText);
+    x3_balloonWorkLockAlpha();
 }
 
 /* Expands the paste rect outwards by an offset that shrinks as progress grows ((1 - progress)^2 * 640), writes the

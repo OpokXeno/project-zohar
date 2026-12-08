@@ -4,7 +4,9 @@
 #include "main/messageRuntime.h"
 #include "main/cameraShared.h"
 #include "main/xenoActor.h"
+#include "main/xgl_thread.h"
 #include "vu0_macro.h"
+#include "zohar/zstep.h"
 
 /* The balloon slot is the TalkBalloon of the message block (main/messageRuntime.h). The speaker is the model key that
  * rgDispModelGetActorId turns into the actor each frame. */
@@ -164,4 +166,132 @@ f32 x3_speakerHearingFalloff(f32 falloffRadius, XenoActor *originPoint, XenoActo
         pointStrength = pointStrength * (-(pointDistance - falloffRadius) / 1.5f);
     }
     return pointStrength;
+}
+
+/* PORT: draw-time re-projection of an active NPC balloon at x3_StepShown using the currently active
+ * interpolated camera (x3_xglStudioStepShow) and interpolated speaker/player positions
+ * (x3_XenoActorStepShowPosition). Restores all logic-frame fields right after drawing. */
+typedef struct NpcBalloonShowSaved {
+    TextStep *step;
+    Vector4 position;
+    Vector4 anchor;
+    f32 planeOffset[2];
+    f32 rectLeft;
+    f32 rectTop;
+    f32 rectRight;
+    f32 rectBottom;
+    f32 visibility;
+    s32 textFlags;
+} NpcBalloonShowSaved;
+
+static NpcBalloonShowSaved sNpcBalloonShowSaved;
+
+void x3_npcBalloonShowBegin(TextStep *step, f32 r) {
+    NpcBalloon *balloon = 0;
+    XenoActor *playerPoint;
+    XenoActor *speakerRecord;
+    DoublewordAlignedVector4 slotWorldPos;
+    Vector4 offsetVector;
+    Vector4 anchoredPos;
+    f32 scaledOffset[2];
+    f32 halfScaledOffset[2];
+    f32 cosAngle;
+    f32 sinAngle;
+    f32 stepRatio;
+    f32 stepSpeed;
+    s32 i;
+
+    sNpcBalloonShowSaved.step = 0;
+    if (!zstep_active() || r >= 1.0f || step == 0 || !(step->textFlags & TEXT_STEP_FLAG_BALLOON)) {
+        return;
+    }
+    for (i = 0; i < TALK_BALLOON_COUNT; i++) {
+        if (x3_gMessageBlock.slots[i].active != 0 && &x3_gMessageBlock.slots[i].step == step) {
+            balloon = &x3_gMessageBlock.slots[i];
+            break;
+        }
+    }
+    if (balloon == 0 || balloon->sideAngle == 1000.0f) {
+        return;
+    }
+    speakerRecord = x3_rgDispModelGetActorId(balloon->speaker);
+    if (speakerRecord == 0) {
+        return;
+    }
+    playerPoint = x3_rgDispModelGetActorId(0);
+
+    sNpcBalloonShowSaved.step = step;
+    sNpcBalloonShowSaved.position = step->position;
+    sNpcBalloonShowSaved.anchor = step->anchor;
+    sNpcBalloonShowSaved.planeOffset[0] = step->planeOffset[0];
+    sNpcBalloonShowSaved.planeOffset[1] = step->planeOffset[1];
+    sNpcBalloonShowSaved.rectLeft = step->rectLeft;
+    sNpcBalloonShowSaved.rectTop = step->rectTop;
+    sNpcBalloonShowSaved.rectRight = step->rectRight;
+    sNpcBalloonShowSaved.rectBottom = step->rectBottom;
+    sNpcBalloonShowSaved.visibility = step->visibility;
+    sNpcBalloonShowSaved.textFlags = step->textFlags;
+
+    x3_XenoActorStepShowPosition(speakerRecord, r, (Vector4 *)&slotWorldPos);
+    slotWorldPos.y += speakerRecord->extents.y * 0.95f;
+
+    cosAngle = cosf(balloon->sideAngle);
+    sinAngle = sinf(balloon->sideAngle);
+    x3_xglStudioCameraPlaneOffset(&offsetVector, cosAngle * 0.25f, sinAngle * -0.25f);
+    VuAddVector4(&anchoredPos, &offsetVector, &slotWorldPos);
+    x3_textStepSetPosition(step, &anchoredPos);
+    x3_vec2Scale(scaledOffset, &step->offsetX, balloon->scale * 0.016666668f);
+    x3_vec2Scale(halfScaledOffset, scaledOffset, 0.5f);
+    x3_xglStudioCameraPlaneOffset(&offsetVector, (halfScaledOffset[0] * cosAngle) - halfScaledOffset[0],
+                                  scaledOffset[1] + 0.25f);
+    VuAddVector4(&offsetVector, &anchoredPos, &offsetVector);
+    x3_balloonSetRectFromPoint(step, &offsetVector, scaledOffset);
+    x3_stepStateFetchOffset(&stepRatio, &stepSpeed, step);
+    stepSpeed = stepSpeed * (balloon->scale * 1.25f);
+    stepRatio = zgs_console_div((step->rectBottom - step->rectTop), (stepSpeed * 16.0f));
+    if (stepRatio > 1.0f) {
+        stepRatio = zgs_console_div(1.0f, stepRatio);
+        x3_vec2Scale(scaledOffset, scaledOffset, stepRatio);
+        x3_vec2Scale(halfScaledOffset, scaledOffset, 0.5f);
+        x3_xglStudioCameraPlaneOffset(&offsetVector, (halfScaledOffset[0] * cosAngle) - halfScaledOffset[0],
+                                      scaledOffset[1] + (stepRatio * 0.25f));
+        VuAddVector4(&offsetVector, &anchoredPos, &offsetVector);
+        x3_balloonSetRectFromPoint(step, &offsetVector, scaledOffset);
+    }
+    if (playerPoint != 0) {
+        Vector4 playerPos;
+        Vector4 speakerPos;
+        f32 pointDistance;
+        f32 falloffStrength;
+
+        x3_XenoActorStepShowPosition(playerPoint, r, &playerPos);
+        x3_XenoActorStepShowPosition(speakerRecord, r, &speakerPos);
+        falloffStrength = speakerRecord->cameraFalloff;
+        pointDistance = x3_xglPointLength(&playerPos, &speakerPos);
+        if (balloon->hearRange < pointDistance) {
+            falloffStrength = 0.0f;
+        } else if ((balloon->hearRange - 1.5f) <= pointDistance) {
+            falloffStrength = falloffStrength * (-(pointDistance - balloon->hearRange) / 1.5f);
+        }
+        x3_textStepSetVisibility(step, falloffStrength);
+    }
+}
+
+void x3_npcBalloonShowEnd(void) {
+    TextStep *step = sNpcBalloonShowSaved.step;
+
+    if (step == 0) {
+        return;
+    }
+    step->position = sNpcBalloonShowSaved.position;
+    step->anchor = sNpcBalloonShowSaved.anchor;
+    step->planeOffset[0] = sNpcBalloonShowSaved.planeOffset[0];
+    step->planeOffset[1] = sNpcBalloonShowSaved.planeOffset[1];
+    step->rectLeft = sNpcBalloonShowSaved.rectLeft;
+    step->rectTop = sNpcBalloonShowSaved.rectTop;
+    step->rectRight = sNpcBalloonShowSaved.rectRight;
+    step->rectBottom = sNpcBalloonShowSaved.rectBottom;
+    step->visibility = sNpcBalloonShowSaved.visibility;
+    step->textFlags = sNpcBalloonShowSaved.textFlags;
+    sNpcBalloonShowSaved.step = 0;
 }

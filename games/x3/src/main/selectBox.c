@@ -6,6 +6,8 @@
 #include "main/textStepMeasure.h"
 #include "main/windowFrame.h"
 #include "main/xgl_font.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 
 void x3_drawListInsert(void *drawObject);
 void x3_scratchBatchRunCallbacks(void);
@@ -67,6 +69,18 @@ void x3_objectPositionSetLocal(struct ObjectPosition *position, f32 x, f32 y) {
 
 void x3_selectBoxCursorStep(struct SelectBox *box);
 
+/* PORT: snapshot of selection box fade and cursor bar scroll for high-FPS draw runs without
+ * mutating logic state. */
+static struct SelectBox *sSelectBoxStepTarget;
+static uint64_t sSelectBoxFadeLogic = ~(uint64_t)0;
+static s32 sSelectBoxBeforeFlags;
+static s32 sSelectBoxAfterFlags;
+static f32 sSelectBoxBeforeFade;
+static f32 sSelectBoxAfterFade;
+static uint64_t sSelectBoxScrollLogic = ~(uint64_t)0;
+static f32 sSelectBoxBeforeScroll;
+static f32 sSelectBoxAfterScroll;
+
 /* Per-frame update of an active selection box: runs the cursor step unless gGameLoopRuntimeStorage[0] has bit 0x4000,
  * then queues the box in the draw list while it is still active. */
 void x3_selectBoxUpdate(struct SelectBox *box) {
@@ -74,10 +88,19 @@ void x3_selectBoxUpdate(struct SelectBox *box) {
 
     layerFlagWord = box->boxFlags;
     if (layerFlagWord & 1) {
+        const s32 beforeFlags = box->boxFlags;
+        const f32 beforeFade = box->fadeLevel;
+
         if (!(x3_gGameLoopRuntimeStorage.loopFlags & LOOP_FLAG_START_MENU_OPEN)) {
             x3_selectBoxCursorStep(box);
         }
         if (box->boxFlags & 1) {
+            sSelectBoxStepTarget = box;
+            sSelectBoxFadeLogic = x3_xglStepLogicFrame();
+            sSelectBoxBeforeFlags = beforeFlags;
+            sSelectBoxAfterFlags = box->boxFlags;
+            sSelectBoxBeforeFade = beforeFade;
+            sSelectBoxAfterFade = box->fadeLevel;
             x3_drawListInsert(box);
         }
     }
@@ -215,26 +238,50 @@ static char gSelectBoxRowText[2048];
  * windowBoxDraw draws the box, the cursor bar eases toward the cursor row (27 pixels per row) and the visible
  * rows are printed inside the box with the cursor row marked. */
 void x3_selectBoxRender(struct SelectBox *box) {
+    const uint64_t logic = x3_xglStepPictureLogicFrame();
+    const s32 savedFlags = box->boxFlags;
+    const f32 savedFade = box->fadeLevel;
+    s32 restoreFade = 0;
     char *firstRowId;
     char *lastRowId;
     char *middleRowId;
     s32 scrollDistance;
+    f32 shownScroll;
     f32 boxTop;
     f32 *boxRect;
     char *rowText;
 
+    if (!x3_StepDrawRun && !(savedFlags & 6)) {
+        scrollDistance = 27 * (box->cursorRow - box->firstVisibleRow);
+        box->scrollTarget = (f32)scrollDistance;
+        if (box->scroll == -9999.0f) {
+            sSelectBoxBeforeScroll = (f32)scrollDistance;
+            box->scroll = (f32)scrollDistance;
+        } else {
+            sSelectBoxBeforeScroll = box->scroll;
+            box->scroll = ((f32)scrollDistance - box->scroll) * 0.5f + box->scroll;
+        }
+        sSelectBoxAfterScroll = box->scroll;
+        sSelectBoxScrollLogic = logic;
+        sSelectBoxStepTarget = box;
+    }
+    if (zstep_active() && x3_StepShown < 1.0f && sSelectBoxStepTarget == box && sSelectBoxFadeLogic == logic &&
+        (sSelectBoxBeforeFlags & 6)) {
+        box->fadeLevel = sSelectBoxBeforeFade + (sSelectBoxAfterFade - sSelectBoxBeforeFade) * x3_StepShown;
+        if (!(sSelectBoxAfterFlags & 6)) {
+            box->boxFlags = sSelectBoxBeforeFlags;
+        }
+        restoreFade = 1;
+    }
     if (box->boxFlags & 6) {
         x3_windowBoxAnimatedDraw((const WindowBoxView *)box);
     } else {
         x3_windowBoxDraw((const WindowBoxView *)box);
-        scrollDistance = 27 * (box->cursorRow - box->firstVisibleRow);
-        box->scrollTarget = (f32)scrollDistance;
-        if (box->scroll == -9999.0f) {
-            box->scroll = (f32)scrollDistance;
-        } else {
-            box->scroll = ((f32)scrollDistance - box->scroll) * 0.5f + box->scroll;
+        shownScroll = box->scroll;
+        if (zstep_active() && x3_StepShown < 1.0f && sSelectBoxStepTarget == box && sSelectBoxScrollLogic == logic) {
+            shownScroll = sSelectBoxBeforeScroll + (sSelectBoxAfterScroll - sSelectBoxBeforeScroll) * x3_StepShown;
         }
-        boxTop = box->posY + 4.0f + box->scroll - 1.0f;
+        boxTop = box->posY + 4.0f + shownScroll - 1.0f;
         boxRect = x3_gSelectBoxCursorRect;
         boxRect[1] = boxTop;
         boxRect[3] = boxTop + 27.0f + 2.0f;
@@ -249,6 +296,10 @@ void x3_selectBoxRender(struct SelectBox *box) {
         x3_xglFontPrint((s32)(box->posX + 16.0f), (s32)(box->posY + 4.0f), 0xFFFFFF, rowText);
     }
     x3_scratchBatchRunCallbacks();
+    if (restoreFade) {
+        box->boxFlags = savedFlags;
+        box->fadeLevel = savedFade;
+    }
 }
 
 /* One fade-in step of a selection box (+0.1 per call, clamped at 1.0).

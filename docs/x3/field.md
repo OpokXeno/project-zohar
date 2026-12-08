@@ -111,8 +111,8 @@ On displays wider than 4:3, `x3_frame_anchor_set` (`port/x3_frame.c`) keeps fiel
 
 - **Right edge (`ZR_ANCHOR_RIGHT`).** Field trap and range indicators (`njPlane.c`), button key guides (`keyGuide.c`), status banners (`hudBanner.c`), and prompt icons (`messageRuntime.c`).
 - **Left edge (`ZR_ANCHOR_LEFT`).** Help-line text (`helpLine.c`) and left-aligned text prompts (`textStep.c`).
-- **Spanning and full-width (`ZR_ANCHOR_SPAN`, `ZR_ANCHOR_FILL`).** Full-width window bars (`windowFrame.c`, `helpLine.c`, `fontQueue.c`) and full-screen fades (`gifFade.c`, `filter.c`, `gifState.c`).
-- **Centred (`ZR_ANCHOR_CENTRE`).** Dialogue windows, choice boxes, and speech balloons (`port/x3_balloon.c`).
+- **Spanning and full-width (`ZR_ANCHOR_SPAN`, `ZR_ANCHOR_FILL`).** Full-width menu help and dimmer bars (`helpLine.c`, `fontQueue.c`) and full-screen fades (`windowFrame.c`, `gifFade.c`, `filter.c`, `gifState.c`).
+- **Centred (`ZR_ANCHOR_CENTRE`).** Dialogue windows (`windowFrame.c`), choice boxes, and speech balloons (`port/x3_balloon.c`).
 
 ## From the field into a battle and back
 

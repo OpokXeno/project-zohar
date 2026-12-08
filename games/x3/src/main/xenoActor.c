@@ -2494,6 +2494,49 @@ void x3_XenoActorStepPlace(XenoActor *actor, const Vector4 *position, const Vect
     xenoStepPlaceCount++;
 }
 
+void x3_XenoActorStepShowPosition(const XenoActor *actor, float r, Vector4 *out) {
+    int i;
+
+    if (out == 0) {
+        return;
+    }
+    if (actor == 0) {
+        memset(out, 0, sizeof(*out));
+        return;
+    }
+    if (r >= 1.0f) {
+        *out = actor->position;
+        return;
+    }
+    for (i = 0; i < xenoStepPlaceCount; i++) {
+        if (xenoStepPlaceActors[i] == actor) {
+            *out = xenoStepPlacePositions[i];
+            return;
+        }
+    }
+    if (xenoTickDrawLogic == x3_xglStepPictureLogicFrame()) {
+        const int other = xenoStepBank ^ 1;
+
+        for (i = 0; i < xenoStepCount[xenoStepBank]; i++) {
+            if (xenoStepActors[xenoStepBank][i] == actor) {
+                const XenoStepForm *form = &xenoStepForms[xenoStepBank][i];
+
+                if (form->before >= 0 && form->before < xenoStepCount[other]) {
+                    const XenoStepForm *old = &xenoStepForms[other][form->before];
+
+                    out->x = old->position.x + (form->position.x - old->position.x) * r;
+                    out->y = old->position.y + (form->position.y - old->position.y) * r;
+                    out->z = old->position.z + (form->position.z - old->position.z) * r;
+                    out->w = form->position.w;
+                    return;
+                }
+                break;
+            }
+        }
+    }
+    *out = actor->position;
+}
+
 /* The actor's matrix made by the draw from the place and turn that the picture shows for it, when
  * it takes its own step. Returns 0 when it does not. */
 static int xenoStepPlaced(XenoActor *actor) {
@@ -3414,8 +3457,15 @@ void x3_XenoActorDisp(void) {
             }
         }
     }
-    if (drawShadows) {
-        const int interpShadow = zstep_active() && x3_StepShown < 1.0f && !x3_frame_dynamic_shadows();
+    if (x3_frame_dynamic_shadows()) {
+        for (i = 0; i < x3_XenoActorPoolCount; i++) {
+            actor = ((XenoActor **)x3_XenoActorActiveTable)[i];
+            if (actor != 0 && !(actor->attr & 0x8)) {
+                x3_actorDrawShadowByType(actor);
+            }
+        }
+    } else if (drawShadows) {
+        const int interpShadow = zstep_active() && x3_StepShown < 1.0f;
 
         x3_ACT_DrawShadowBegin();
         for (i = 0; i < x3_XenoActorPoolCount; i++) {

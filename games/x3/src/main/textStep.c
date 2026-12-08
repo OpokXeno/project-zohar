@@ -7,8 +7,10 @@
 #include "main/textStepRows.h"
 #include "main/textStepState.h"
 #include "gs.h"
+#include "main/xgl_thread.h"
 #include "x3_frame.h"
 #include "x3_original_defect.h"
+#include "zohar/zstep.h"
 
 #include "main/textPacketWrite.h"
 extern u8 x3_gTextStepCounter;
@@ -242,10 +244,183 @@ void x3_textStepStartPageChange(TextStep *textStep, s32 requestedStepIndex) {
     }
 }
 
+/* PORT: sub-frame interpolation of TextStep animation timers (openTimer, changeProgress, flash
+ * frameCount, visibility) between two logic frames. */
+#define TEXT_STEP_SHOW_MAX 40
+
+typedef struct TextStepShowEntry {
+    TextStep *step;
+    s32 textFlags;
+    s32 beforeStatusBits;
+    s32 afterStatusBits;
+    f32 beforeOpenTimer;
+    f32 afterOpenTimer;
+    f32 beforeChangeProgress;
+    f32 afterChangeProgress;
+    s8 beforeFrameCount;
+    s8 afterFrameCount;
+    f32 beforeVisibility;
+    f32 afterVisibility;
+} TextStepShowEntry;
+
+static TextStepShowEntry sTextStepShowCurr[TEXT_STEP_SHOW_MAX];
+static TextStepShowEntry sTextStepShowPrev[TEXT_STEP_SHOW_MAX];
+static s32 sTextStepShowCurrCount;
+static s32 sTextStepShowPrevCount;
+static uint64_t sTextStepShowLogic = ~(uint64_t)0;
+static uint64_t sTextStepShowPrevLogic = ~(uint64_t)0;
+
+static TextStep *sTextStepShowDrawing;
+static s32 sTextStepShowActive;
+static s32 sTextStepSavedStatusBits;
+static f32 sTextStepSavedOpenTimer;
+static f32 sTextStepSavedChangeProgress;
+static f32 sTextStepSavedVisibility;
+static f32 sTextStepShowFlashFrame;
+
+void x3_textStepShowReset(void) {
+    sTextStepShowCurrCount = 0;
+    sTextStepShowPrevCount = 0;
+    sTextStepShowLogic = ~(uint64_t)0;
+    sTextStepShowPrevLogic = ~(uint64_t)0;
+    sTextStepShowDrawing = 0;
+    sTextStepShowActive = 0;
+}
+
+static void textStepShowRecord(uint64_t logic, TextStep *textStep, s32 beforeStatusBits, f32 beforeOpenTimer,
+                               f32 beforeChangeProgress, s8 beforeFrameCount) {
+    TextStepShowEntry *entry = 0;
+    f32 beforeVisibility;
+    s32 i;
+
+    if (logic != sTextStepShowLogic) {
+        if (sTextStepShowCurrCount > 0) {
+            memcpy(sTextStepShowPrev, sTextStepShowCurr, (size_t)sTextStepShowCurrCount * sizeof(TextStepShowEntry));
+        }
+        sTextStepShowPrevCount = sTextStepShowCurrCount;
+        sTextStepShowPrevLogic = sTextStepShowLogic;
+        sTextStepShowCurrCount = 0;
+        sTextStepShowLogic = logic;
+    }
+    for (i = 0; i < sTextStepShowCurrCount; i++) {
+        if (sTextStepShowCurr[i].step == textStep) {
+            entry = &sTextStepShowCurr[i];
+            entry->textFlags = textStep->textFlags;
+            entry->afterStatusBits = textStep->statusBits;
+            entry->afterOpenTimer = textStep->openTimer;
+            entry->afterChangeProgress = textStep->changeProgress;
+            entry->afterFrameCount = textStep->frameCount;
+            entry->afterVisibility = textStep->visibility;
+            return;
+        }
+    }
+    if (sTextStepShowCurrCount >= TEXT_STEP_SHOW_MAX) {
+        return;
+    }
+    beforeVisibility = textStep->visibility;
+    if (sTextStepShowPrevLogic != ~(uint64_t)0 && sTextStepShowPrevLogic + 1 == logic) {
+        for (i = 0; i < sTextStepShowPrevCount; i++) {
+            if (sTextStepShowPrev[i].step == textStep && sTextStepShowPrev[i].textFlags == textStep->textFlags) {
+                beforeVisibility = sTextStepShowPrev[i].afterVisibility;
+                break;
+            }
+        }
+    }
+    entry = &sTextStepShowCurr[sTextStepShowCurrCount++];
+    entry->step = textStep;
+    entry->textFlags = textStep->textFlags;
+    entry->beforeStatusBits = beforeStatusBits;
+    entry->afterStatusBits = textStep->statusBits;
+    entry->beforeOpenTimer = beforeOpenTimer;
+    entry->afterOpenTimer = textStep->openTimer;
+    entry->beforeChangeProgress = beforeChangeProgress;
+    entry->afterChangeProgress = textStep->changeProgress;
+    entry->beforeFrameCount = beforeFrameCount;
+    entry->afterFrameCount = textStep->frameCount;
+    entry->beforeVisibility = beforeVisibility;
+    entry->afterVisibility = textStep->visibility;
+}
+
+void x3_textStepShowBegin(TextStep *step, f32 r) {
+    const TextStepShowEntry *entry = 0;
+    s32 shownStatusBits;
+    s32 i;
+
+    sTextStepShowDrawing = 0;
+    sTextStepShowActive = 0;
+    if (!zstep_active() || r >= 1.0f || step == 0 || sTextStepShowLogic != x3_xglStepPictureLogicFrame()) {
+        return;
+    }
+    for (i = 0; i < sTextStepShowCurrCount; i++) {
+        if (sTextStepShowCurr[i].step == step) {
+            entry = &sTextStepShowCurr[i];
+            break;
+        }
+    }
+    if (entry == 0) {
+        return;
+    }
+    sTextStepSavedStatusBits = step->statusBits;
+    sTextStepSavedOpenTimer = step->openTimer;
+    sTextStepSavedChangeProgress = step->changeProgress;
+    sTextStepSavedVisibility = step->visibility;
+    sTextStepShowDrawing = step;
+    sTextStepShowActive = 1;
+    sTextStepShowFlashFrame = (f32)step->frameCount;
+
+    shownStatusBits = entry->afterStatusBits;
+    if (entry->beforeStatusBits & 0x6) {
+        step->openTimer = entry->beforeOpenTimer + (entry->afterOpenTimer - entry->beforeOpenTimer) * r;
+        if ((entry->beforeStatusBits & 0x2) && !(entry->afterStatusBits & 0x2)) {
+            shownStatusBits = (shownStatusBits & ~0x200) | (entry->beforeStatusBits & 0x62);
+        }
+    }
+    if (entry->beforeStatusBits & 0x10) {
+        step->changeProgress =
+            entry->beforeChangeProgress + (entry->afterChangeProgress - entry->beforeChangeProgress) * r;
+        if (!(entry->afterStatusBits & 0x10)) {
+            shownStatusBits |= 0x10;
+        }
+    }
+    if (entry->beforeStatusBits & 0x200) {
+        sTextStepShowFlashFrame =
+            (f32)entry->beforeFrameCount + ((f32)entry->afterFrameCount - (f32)entry->beforeFrameCount) * r;
+        if (!(entry->afterStatusBits & 0x200)) {
+            shownStatusBits |= 0x200;
+        }
+    }
+    step->statusBits = shownStatusBits;
+    step->visibility = entry->beforeVisibility + (entry->afterVisibility - entry->beforeVisibility) * r;
+}
+
+void x3_textStepShowEnd(void) {
+    if (sTextStepShowActive && sTextStepShowDrawing != 0) {
+        sTextStepShowDrawing->statusBits = sTextStepSavedStatusBits;
+        sTextStepShowDrawing->openTimer = sTextStepSavedOpenTimer;
+        sTextStepShowDrawing->changeProgress = sTextStepSavedChangeProgress;
+        sTextStepShowDrawing->visibility = sTextStepSavedVisibility;
+    }
+    sTextStepShowDrawing = 0;
+    sTextStepShowActive = 0;
+}
+
+f32 x3_textStepShownFlashFrame(const TextStep *step) {
+    if (sTextStepShowActive && sTextStepShowDrawing == step) {
+        return sTextStepShowFlashFrame;
+    }
+    return (f32)step->frameCount;
+}
+
 /* Per-frame update of an active step: runs the draw mode and textStepStateUpdate unless game loop flag 0x4000 is set,
  * then drawListInsert while the step stays active. */
 void x3_textStepUpdateFrame(TextStep *textStep) {
     if (textStep->statusBits & 1) {
+        const uint64_t logic = x3_xglStepLogicFrame();
+        const s32 beforeStatusBits = textStep->statusBits;
+        const f32 beforeOpenTimer = textStep->openTimer;
+        const f32 beforeChangeProgress = textStep->changeProgress;
+        const s8 beforeFrameCount = textStep->frameCount;
+
         if (!(x3_gGameLoopRuntimeStorage.loopFlags & LOOP_FLAG_START_MENU_OPEN)) {
             if (textStep->textFlags & 1) {
                 x3_textSetBalloonMode(1);
@@ -255,6 +430,8 @@ void x3_textStepUpdateFrame(TextStep *textStep) {
             x3_textStepStateUpdate(textStep);
         }
         if (textStep->statusBits & 1) {
+            textStepShowRecord(logic, textStep, beforeStatusBits, beforeOpenTimer, beforeChangeProgress,
+                               beforeFrameCount);
             x3_drawListInsert(textStep);
         }
     }

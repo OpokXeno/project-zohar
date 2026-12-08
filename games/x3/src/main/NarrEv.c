@@ -255,6 +255,7 @@ static void narrEvFillScreen(const ZrState *state, uint32_t rgba) {
     X3DrawVertex corners[2];
 
     fillState.anchor = ZR_ANCHOR_FILL;
+    fillState.area_scaled = 1;
     memset(corners, 0, sizeof(corners));
     corners[0].x = X3_DRAW_X((x3_gNarrEvOriginX * 16) - 8);
     corners[0].y = X3_DRAW_Y((x3_gNarrEvOriginY * 16) - 9);

@@ -98,7 +98,7 @@ static void primWholePicture(const FontPrim *prim) {
     const int anchor = x3_frame_anchor();
 
     x3_frame_anchor_set(ZR_ANCHOR_FILL);
-    x3_ui2d_draw(X3_DRAW_SPRITES, 0, prim->vertices, prim->count);
+    x3_ui2d_draw(X3_DRAW_SPRITES, X3_UI2D_AREA_SCALED, prim->vertices, prim->count);
     x3_frame_anchor_set(anchor);
 }
 

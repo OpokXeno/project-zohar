@@ -9,6 +9,8 @@
 #include "main/battleCamShotShared.h"
 
 #include "main/filter.h"
+#include "main/xgl_render.h"
+#include "zohar/zr.h"
 /* Messages in a thread's queue (sbQueueReset: first 0, last 0xF). */
 #define SB_QUEUE_LAST 0xF
 
@@ -367,11 +369,36 @@ int x3_vmFilterMonochrome(SbThread *vm, int *status) {
 
 XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 
+/* PORT: camera->screen.window is widened to frame_width pixels for 3D projection, while the page layer (x3_page.h)
+ * works in the original 512 x 448 coordinates and widens its draws through ZR_ANCHOR_FILL. Map the window's horizontal
+ * bounds back to [0, 512] when wider than 4:3, leaving 4:3 untouched. */
+static void cameraPageWindow(const XglCamera *camera, float out[4]) {
+    const int frameWidth = x3_gRenderStateBlock.frame_width;
+
+    out[0] = camera->screen.window.component[0];
+    out[1] = camera->screen.window.component[1];
+    out[2] = camera->screen.window.component[2];
+    out[3] = camera->screen.window.component[3];
+    if (frameWidth <= ZR_GAME_WIDTH) {
+        return;
+    }
+    if (out[0] == 0.0f && out[2] == (float)frameWidth) {
+        out[0] = 0.0f;
+        out[2] = (float)ZR_GAME_WIDTH;
+    } else {
+        const float scale = zgs_console_div((float)ZR_GAME_WIDTH, (float)frameWidth);
+
+        out[0] *= scale;
+        out[2] *= scale;
+    }
+}
+
 /* VM native (the "Negaposi" method): sends command 0x46 with subId 6, built from the active camera window: word 0 is
    0xffffff, words 1-2 the window centre, words 3-4 its size, then three VM args. */
 int x3_vmFilterNegaposi(SbThread *vm, int *status) {
     s32 packet[SB_PACKET_WORDS] = {0};
     XglCamera *camera;
+    float win[4];
     s32 left;
     s32 top;
     s32 width;
@@ -381,10 +408,11 @@ int x3_vmFilterNegaposi(SbThread *vm, int *status) {
     s32 packetThirdWord;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    left = (s32)camera->screen.window.component[0];
-    top = (s32)camera->screen.window.component[1];
-    width = (s32)camera->screen.window.component[2] - left;
-    height = (s32)camera->screen.window.component[3] - top;
+    cameraPageWindow(camera, win);
+    left = (s32)win[0];
+    top = (s32)win[1];
+    width = (s32)win[2] - left;
+    height = (s32)win[3] - top;
     packet[0] = 0xffffff;
     packet[1] = left + (width >> 1);
     packet[2] = top + (height >> 1);
@@ -457,6 +485,7 @@ int x3_vmFilterGradation(SbThread *vm, int *status) {
 int x3_vmFilterGradFrame(SbThread *vm, int *status) {
     s32 packet[SB_PACKET_WORDS] = {0};
     XglCamera *camera;
+    float win[4];
     s32 left;
     s32 top;
     s32 right;
@@ -474,10 +503,11 @@ int x3_vmFilterGradFrame(SbThread *vm, int *status) {
     s32 packetNinthWord;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    left = (s32)camera->screen.window.component[0];
-    top = (s32)camera->screen.window.component[1];
-    right = (s32)camera->screen.window.component[2];
-    bottom = (s32)camera->screen.window.component[3];
+    cameraPageWindow(camera, win);
+    left = (s32)win[0];
+    top = (s32)win[1];
+    right = (s32)win[2];
+    bottom = (s32)win[3];
     packetFirstWord = x3_vmArgGet(vm, 1);
     packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);

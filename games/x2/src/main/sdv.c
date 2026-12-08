@@ -1236,7 +1236,11 @@ int x2_sdvTransOffset(int *screen, int *offset, int part, int depth, Vector4Elem
     scale->component[0] = (deltaX < 0 ? -deltaX : deltaX) >> 4;
     deltaY = screen[1] - edge[1];
     scale->component[1] = (deltaY < 0 ? -deltaY : deltaY) >> 4;
-    screen[0] = (screen[0] >> 4) - 0x700;
+    if (x2_sRender.reso.frame_width > 512) {
+        screen[0] = 256 + (int)((float)((screen[0] >> 4) - 0x800) * 512.0f / (float)x2_sRender.reso.frame_width);
+    } else {
+        screen[0] = (screen[0] >> 4) - 0x700;
+    }
     screen[1] = (screen[1] >> 4) - 0x720;
     if (depth != 0) {
         screen[2] += depth << 8;
@@ -1589,7 +1593,11 @@ void x2_sdvDrawSpecial(SdvSpecial *special) {
                 defocusParams[4] = key->width;
                 defocusParams[5] = key->height;
             } else {
-                defocusParams[4] = scale.component[0];
+                if (x2_sRender.reso.frame_width > 512) {
+                    defocusParams[4] = (int)(scale.component[0] * 512.0f / (float)x2_sRender.reso.frame_width);
+                } else {
+                    defocusParams[4] = scale.component[0];
+                }
                 defocusParams[5] = scale.component[1];
                 if (record->clip != 0) {
                     /* keep the box inside the screen */
@@ -1610,11 +1618,23 @@ void x2_sdvDrawSpecial(SdvSpecial *special) {
                         defocusParams[5] -= overshoot;
                     }
                     if (x2_sefActiveOwnerKey == SDV_BATTLE_MODE) {
-                        if ((unsigned int)defocusParams[4] < (unsigned int)defocusParams[5]) {
-                            defocusParams[5] = defocusParams[4];
-                        }
-                        if ((unsigned int)defocusParams[5] < (unsigned int)defocusParams[4]) {
-                            defocusParams[4] = defocusParams[5];
+                        if (x2_sRender.reso.frame_width > 512) {
+                            int wideHalfX = (int)((float)defocusParams[4] * (float)x2_sRender.reso.frame_width / 512.0f);
+
+                            if ((unsigned int)wideHalfX < (unsigned int)defocusParams[5]) {
+                                defocusParams[5] = wideHalfX;
+                            }
+                            if ((unsigned int)defocusParams[5] < (unsigned int)wideHalfX) {
+                                defocusParams[4] =
+                                    (int)((float)defocusParams[5] * 512.0f / (float)x2_sRender.reso.frame_width);
+                            }
+                        } else {
+                            if ((unsigned int)defocusParams[4] < (unsigned int)defocusParams[5]) {
+                                defocusParams[5] = defocusParams[4];
+                            }
+                            if ((unsigned int)defocusParams[5] < (unsigned int)defocusParams[4]) {
+                                defocusParams[4] = defocusParams[5];
+                            }
                         }
                     }
                 }
@@ -2592,23 +2612,35 @@ typedef struct SdvAlterVertex {
 } SdvAlterVertex;
 
 /* A vertex through the clip matrix of the effects (w 1) and divided by its w: the vertex of the 2D interface, with its
- * texture position kept with 1 / w, and whether it lies outside the clip volume. */
-static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const float stScale[2]) {
+ * texture position kept with 1 / w, and whether it lies outside the expanded clip volume. Sets *inFront to 1 when
+ * w > 0. Comparisons are written so that NaN counts as outside. */
+static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const float stScale[2],
+                           unsigned char *inFront) {
     const float (*clip)[4] = (const float (*)[4])x2_effect_view_clip();
     float point[4];
     float divided[3];
     float q;
     float w;
+    float limit;
+    float side;
     float s = vertex->st[0];
     float t = vertex->st[1];
     int lane;
 
+    *inFront = 0;
     for (lane = 0; lane < 4; lane++) {
         point[lane] = vertex->xyz[0] * clip[0][lane] + vertex->xyz[1] * clip[1][lane];
         point[lane] = point[lane] + vertex->xyz[2] * clip[2][lane];
         point[lane] = point[lane] + clip[3][lane];
     }
-    q = zgs_console_div(1.0f, point[3]);
+    w = point[3];
+    limit = fabsf(w);
+    side = limit * 256.0f;
+    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side) ||
+        !(fabsf(point[2]) <= limit || point[2] < -limit || (w < 0.0f && point[2] == point[2]))) {
+        return 1;
+    }
+    q = zgs_console_div(1.0f, w);
     divided[0] = point[0] * q;
     divided[1] = point[1] * q;
     divided[2] = point[2] * q;
@@ -2617,22 +2649,25 @@ static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const 
         t = zgs_console_div(t, vertex->st[2]);
     }
     x2_effect_vertex(out, divided, s * stScale[0], t * stScale[1], vertex->st[2] * q, x2_effect_rgba(vertex->rgba));
-    w = fabsf(point[3]);
-    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+    *inFront = w > 0.0f ? 1 : 0;
+    return 0;
 }
 
 /* Draws a triangle strip of count vertices as the program kicked it: a vertex that closes a triangle with a vertex
- * outside the clip volume draws nothing (its triangle is left out, the strip goes on). */
+ * outside the clip volume, or with all three vertices behind the camera, draws nothing (its triangle is left out, the
+ * strip goes on). */
 static void sdvAlterDrawBand(const ZrState *state, const SdvAlterVertex *band, int count, const float stScale[2]) {
     Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
     Zr2dVertex triangles[3 * SDV_ALTER_STRIP_VERTICES];
     unsigned char outside[SDV_ALTER_STRIP_VERTICES];
+    unsigned char inFront[SDV_ALTER_STRIP_VERTICES];
     int used = 0;
     int i;
 
     for (i = 0; i < count; i++) {
-        outside[i] = (unsigned char)sdvAlterProject(&projected[i], &band[i], stScale);
-        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2]) {
+        outside[i] = (unsigned char)sdvAlterProject(&projected[i], &band[i], stScale, &inFront[i]);
+        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2] &&
+            (inFront[i] || inFront[i - 1] || inFront[i - 2])) {
             triangles[used++] = projected[i - 2];
             triangles[used++] = projected[i - 1];
             triangles[used++] = projected[i];
@@ -2672,6 +2707,7 @@ static void sdvAlterDrawStrip(const SdvStripHeader *header, int count, int strip
     if (strip) {
         Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
         unsigned char outside[SDV_ALTER_STRIP_VERTICES];
+        unsigned char inFront[SDV_ALTER_STRIP_VERTICES];
 
         for (i = 0; i < count; i++) {
             SdvAlterVertex vertex;
@@ -2680,8 +2716,8 @@ static void sdvAlterDrawStrip(const SdvStripHeader *header, int count, int strip
             vertex.st[2] = 1.0f;
             memcpy(vertex.rgba, in[i * 2].rgba, sizeof(vertex.rgba));
             memcpy(vertex.xyz, in[i * 2 + 1].f, sizeof(vertex.xyz));
-            outside[i] = (unsigned char)sdvAlterProject(&projected[i], &vertex, stScale);
-            if (i >= 1 && !outside[i] && !outside[i - 1]) {
+            outside[i] = (unsigned char)sdvAlterProject(&projected[i], &vertex, stScale, &inFront[i]);
+            if (i >= 1 && !outside[i] && !outside[i - 1] && (inFront[i] || inFront[i - 1])) {
                 x2_effect_draw(&state, X2_EFFECT_LINE_STRIP, &projected[i - 1], 2);
             }
         }
@@ -3335,11 +3371,25 @@ static void sefParticleApply(float out[4], const float v[4], const float m[4][4]
     memcpy(out, r, sizeof(r));
 }
 
-/* Whether a point in clip space lies outside: x, y or z beyond the magnitude of its w. */
-static int sefParticleOutside(const float point[4]) {
-    float w = fabsf(point[3]);
+/* Whether a point in clip space lies outside the expanded clip volume: x and y stay within 256
+ * times |w|; near-plane vertices (z < -|w|) are kept, and when allowBehind is set (3D spinning
+ * particles with true homogeneous q = 1 / w), behind-camera vertices (w < 0) are kept for GPU
+ * clipping. Comparisons are written so that NaN counts as outside. */
+static int sefParticleOutside(const float point[4], int allowBehind) {
+    float w = point[3];
+    float limit = fabsf(w);
+    float side = limit * 256.0f;
 
-    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side)) {
+        return 1;
+    }
+    if (fabsf(point[2]) <= limit || point[2] < -limit) {
+        return 0;
+    }
+    if (allowBehind && w < 0.0f && point[2] == point[2]) {
+        return 0;
+    }
+    return 1;
 }
 
 extern const Matrix4 x2_svUnitQuadCornerMatrix;
@@ -3378,6 +3428,8 @@ static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsi
         int corner;
         int row;
         int outside = 0;
+        int allowBehind = sefParticleProgram.alternate != 0;
+        int anyInFront = 0;
 
         if (sefParticleProgram.alternate && drawnBefore) {
             sefParticleApply(center, secondTexture, sefParticleProgram.modelView);
@@ -3407,7 +3459,17 @@ static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsi
                 clip[corner][lane] = clip[corner][lane] + at[2] * rows[2][lane];
                 clip[corner][lane] = clip[corner][lane] + center[lane];
             }
-            outside |= sefParticleOutside(clip[corner]);
+            outside |= sefParticleOutside(clip[corner], allowBehind);
+            if (clip[corner][3] > 0.0f) {
+                anyInFront = 1;
+            }
+        }
+        if (allowBehind) {
+            if (!anyInFront) {
+                outside = 1;
+            }
+        } else if (!(clip[0][3] > 0.0f)) {
+            outside = 1;
         }
         drawnBefore = !outside;
         if (outside) {

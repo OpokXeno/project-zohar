@@ -18,6 +18,10 @@ void x3_balloonWorkBegin(void);
 void x3_balloonWorkEnd(void);
 /* 1 while the work page is open. */
 int x3_balloonWorkIsOpen(void);
+/* Locks the open work page's alpha channel so later draws only write RGB. */
+void x3_balloonWorkLockAlpha(void);
+/* 1 while the work page is open and its alpha channel is locked. */
+int x3_balloonWorkRgbOnly(void);
 
 /* One textured sprite into the work page, for the frame pieces. The corners are values of the original's vertex registers
  * (sixteenths of a unit with the drawing origin added, as the code of the window frame computes them), u and v are texels

@@ -710,12 +710,16 @@ static void sefRibbonRotatePoint(AlignedVector4 *point, const float (*matrix)[4]
 }
 
 /* A corner through the camera's clip matrix and divided by its w, as a vertex of the 2D interface with the texture
- * position s, t. Returns 1 when the corner lies outside the clip volume. */
-static int sefRibbonProject(Zr2dVertex *out, const SefRibbonDraw *draw, const float corner[3], float s, float t) {
+ * position s, t. Returns 1 when the corner lies outside the expanded clip volume; when inside, sets *inFront if w > 0.
+ * Comparisons are written so that NaN counts as outside. */
+static int sefRibbonProject(Zr2dVertex *out, const SefRibbonDraw *draw, const float corner[3], float s, float t,
+                            int *inFront) {
     float point[4];
     float divided[3];
     float q;
     float w;
+    float limit;
+    float side;
     int lane;
 
     for (lane = 0; lane < 4; lane++) {
@@ -723,15 +727,21 @@ static int sefRibbonProject(Zr2dVertex *out, const SefRibbonDraw *draw, const fl
         point[lane] = point[lane] + corner[2] * draw->clip[2][lane];
         point[lane] = point[lane] + draw->clip[3][lane];
     }
-    w = fabsf(point[3]);
-    if (point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w) {
+    w = point[3];
+    limit = fabsf(w);
+    side = limit * 256.0f;
+    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side) ||
+        !(fabsf(point[2]) <= limit || point[2] < -limit || (w < 0.0f && point[2] == point[2]))) {
         return 1;
     }
-    q = zgs_console_div(1.0f, point[3]);
+    q = zgs_console_div(1.0f, w);
     divided[0] = point[0] * q;
     divided[1] = point[1] * q;
     divided[2] = point[2] * q;
     x3_effect_vertex(out, divided, s * draw->stScale[0], t * draw->stScale[1], q, x3_effect_rgba(draw->rgba));
+    if (w > 0.0f) {
+        *inFront = 1;
+    }
     return 0;
 }
 
@@ -749,6 +759,7 @@ static void sefRibbonDrawKey(const SefRibbonDraw *draw, const float (*axes)[4], 
     float centre[3];
     float axis[2][3];
     float size;
+    int anyInFront = 0;
     int corner;
     int lane;
 
@@ -768,9 +779,12 @@ static void sefRibbonDrawKey(const SefRibbonDraw *draw, const float (*axes)[4], 
             position[lane] = position[lane] + axis[1][lane] * (cornerSign[corner][1] * draw->half[1]);
         }
         if (sefRibbonProject(&quad[corner], draw, position, draw->texU + (cornerSign[corner][0] + 1.0f) * 0.5f,
-                             draw->texV + (cornerSign[corner][1] + 1.0f) * 0.5f)) {
+                             draw->texV + (cornerSign[corner][1] + 1.0f) * 0.5f, &anyInFront)) {
             return;
         }
+    }
+    if (!anyInFront) {
+        return;
     }
     x3_effect_draw(&draw->state, X3_EFFECT_STRIP, quad, 4);
 }

@@ -4,9 +4,11 @@
 #include "main/textStep.h"
 #include "main/windowFrame.h"
 #include "main/xgl_font.h"
+#include "main/xgl_thread.h"
 #include "shared.h"
 #include "vu0_macro.h"
 #include "x3_ui2d.h"
+#include "zohar/zstep.h"
 
 /* Port: the label text that the original built in the effect scratchpad is a static buffer, the owner is the real
  * TextStep (the original read it through a view of its 32-bit layout) and the keyword text is a real pointer. The
@@ -53,6 +55,14 @@ static f32 sFollowTagScaledPosition[4];
 static s32 sFollowTagGsPosition[8];
 static char sLabelText[KEYWORD_LABEL_TEXT_SIZE];
 
+/* PORT: snapshot of FollowSlot.blend before/after each logic frame step for smooth high-FPS
+ * interpolation across the -3.5f wrap. */
+static f32 sKeywordBlendBefore[KEYWORD_LABEL_COUNT];
+static f32 sKeywordBlendAfter[KEYWORD_LABEL_COUNT];
+static const char *sKeywordBlendKey[KEYWORD_LABEL_COUNT];
+static u8 sKeywordBlendValid[KEYWORD_LABEL_COUNT];
+static uint64_t sKeywordBlendLogic = ~(uint64_t)0;
+
 FollowSlot *x3_keywordLabelFindByText(const char *keywordText);
 void x3_blendWeightSetFull(f32 *value);
 s32 x3_talkPartnerGet(void);
@@ -69,6 +79,27 @@ void x3_buttonPictureQueueAlphaTest(void *tagPosition);
 /* Clears the whole 8-slot keyword label table, so every slot becomes free. */
 void x3_keywordLabelsClear(void) {
     memset(x3_gKeywordLabels, 0, sizeof(x3_gKeywordLabels));
+    memset(sKeywordBlendValid, 0, sizeof(sKeywordBlendValid));
+    sKeywordBlendLogic = ~(uint64_t)0;
+}
+
+static f32 keywordLabelShownBlend(const FollowSlot *slot) {
+    s32 index = (s32)(slot - x3_gKeywordLabels);
+
+    if (zstep_active() && x3_StepShown < 1.0f && sKeywordBlendLogic == x3_xglStepPictureLogicFrame() && index >= 0 &&
+        index < KEYWORD_LABEL_COUNT && sKeywordBlendValid[index] && sKeywordBlendKey[index] == slot->keywordText &&
+        sKeywordBlendAfter[index] == slot->blend) {
+        const f32 before = sKeywordBlendBefore[index];
+        const f32 after = sKeywordBlendAfter[index];
+        const f32 target = after > before ? (after - 3.5f) : after;
+        f32 shown = before + (target - before) * x3_StepShown;
+
+        if (shown < -3.5f) {
+            shown += 3.5f;
+        }
+        return shown;
+    }
+    return slot->blend;
 }
 
 /* Per-frame update of the follow slots: steps the blend of every bound, active slot. While the owner's
@@ -80,11 +111,16 @@ void x3_keywordLabelsUpdate(void) {
     s32 followSlotNumber;
     TextStep *followedObject;
 
+    sKeywordBlendLogic = x3_xglStepLogicFrame();
     followSlot = x3_gKeywordLabels;
     for (followSlotNumber = 0; followSlotNumber < KEYWORD_LABEL_COUNT; followSlotNumber++) {
         if ((followSlot->keywordText != 0) && (followSlot->active != 0)) {
             followedObject = followSlot->owner;
+            sKeywordBlendBefore[followSlotNumber] = followSlot->blend;
             x3_followBlendStep(&followSlot->blend);
+            sKeywordBlendAfter[followSlotNumber] = followSlot->blend;
+            sKeywordBlendKey[followSlotNumber] = followSlot->keywordText;
+            sKeywordBlendValid[followSlotNumber] = 1;
             if (followedObject->visibility < 1.0f) {
                 x3_rgDispModelSetBalloonAnchor(followedObject->auxValue, 0);
             } else {
@@ -93,6 +129,8 @@ void x3_keywordLabelsUpdate(void) {
                 Vu0AddVector(&followSlot->screenPosition, &followedObject->anchor, &scaledOffset);
                 x3_rgDispModelSetBalloonAnchor(followedObject->auxValue, &followSlot->screenPosition);
             }
+        } else {
+            sKeywordBlendValid[followSlotNumber] = 0;
         }
         followSlot++;
     }
@@ -137,7 +175,8 @@ void x3_keywordLabelsDraw(const char *firstText, const char *lastText) {
             f32 *scaledPosition = sFollowTagScaledPosition;
             s32 *gsPosition = sFollowTagGsPosition;
             char *scratch = sLabelText;
-            f32 *blend = &followSlot->blend;
+            f32 shownBlend = keywordLabelShownBlend(followSlot);
+            f32 *blend = &shownBlend;
 
             scaledPosition[0] = (f32)(s32)(followSlot->source.value[0] * followSlot->owner->offsetX);
             gsPosition[0] = (s32)scaledPosition[0];

@@ -12,6 +12,7 @@
 #define PASTE_TEST_WORD 0x3000Du
 
 static int sWorkOpen;
+static int sWorkRgbOnly;
 static int sWorkAnchor;
 static uint32_t sWorkDrawn;
 
@@ -19,6 +20,7 @@ static uint32_t sWorkDrawn;
 static void balloonWorkSync(void) {
     if (sWorkOpen && sWorkDrawn != x3_frame_drawn()) {
         sWorkOpen = 0;
+        sWorkRgbOnly = 0;
     }
 }
 
@@ -37,6 +39,7 @@ void x3_balloonWorkBegin(void) {
     x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     zr_target_aux_begin(frame, WORK_WIDTH, WORK_HEIGHT);
     sWorkOpen = 1;
+    sWorkRgbOnly = 0;
     sWorkDrawn = x3_frame_drawn();
 }
 
@@ -48,6 +51,7 @@ void x3_balloonWorkEnd(void) {
         return;
     }
     sWorkOpen = 0;
+    sWorkRgbOnly = 0;
     frame = x3_frame_current();
     if (frame != 0) {
         zr_target_aux_end(frame);
@@ -60,6 +64,15 @@ int x3_balloonWorkIsOpen(void) {
     return sWorkOpen;
 }
 
+void x3_balloonWorkLockAlpha(void) {
+    sWorkRgbOnly = 1;
+}
+
+int x3_balloonWorkRgbOnly(void) {
+    balloonWorkSync();
+    return sWorkRgbOnly && sWorkOpen;
+}
+
 void x3_balloonWorkSprite(uint64_t tex0, int u0, int v0, int u1, int v1, int x0, int y0, int x1, int y1, uint32_t rgba) {
     ZrState state;
     X3DrawVertex vertices[2];
@@ -67,7 +80,6 @@ void x3_balloonWorkSprite(uint64_t tex0, int u0, int v0, int u1, int v1, int x0,
     int height = 0;
 
     x3_draw_state(&state);
-    x3_draw_blend(&state, 0, 1, 0, 1, 0);
     x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 0, 0);
     x3_draw_texture_word(&state, tex0, &width, &height);
     vertices[0].x = X3_DRAW_X(x0);
@@ -91,7 +103,7 @@ static void pasteState(ZrState *state) {
     state->texture.kind = ZR_TEXTURE_AUX;
     state->texture_function = ZR_TFX_MODULATE;
     state->texture_alpha = 1;
-    state->filter_linear = 0;
+    state->filter_linear = 1;
     state->depth_write = 0;
 }
 

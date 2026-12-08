@@ -61,7 +61,8 @@ static inline void x3_ui2d_vertex(X3DrawVertex *vertex, uint32_t x, uint32_t y, 
 enum {
     X3_UI2D_GOURAUD = 1, /* the colours of the vertices are mixed, else each primitive takes its last vertex's */
     X3_UI2D_TEXTURED = 2,
-    X3_UI2D_BLEND = 4 /* the blend takes part, else the source replaces the picture */
+    X3_UI2D_BLEND = 4,      /* the blend takes part, else the source replaces the picture */
+    X3_UI2D_AREA_SCALED = 8 /* full-picture -0.5 px biased coordinates (0x6FF8..0x8FF8) scaled as areas */
 };
 
 /* Draws vertices as primitives of a kind of x3_draw.h (X3_DRAW_SPRITES, X3_DRAW_TRIANGLE_STRIP...) with the state.

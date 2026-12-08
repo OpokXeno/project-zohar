@@ -14,6 +14,7 @@
 #include "main/xglCdReadQueue.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "main/mcSaveImage.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
@@ -549,7 +550,7 @@ void x3_messageModeLabelDraw(void) {
     if (gMessageBlock.eventWindow[1].statusBits & 1) {
         x3_facePictureDraw(&gMessageBlock.face[1]);
     }
-    if (x3_gameStateIsPlace()) {
+    if ((!x3_StepDrawRun || x3_xglRenderFontAgain) && x3_gameStateIsPlace()) {
         if (gMessageBlock.modeFadeTimer != 0) {
             int savedAnchor = x3_frame_anchor();
 

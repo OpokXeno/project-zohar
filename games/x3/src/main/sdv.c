@@ -24,6 +24,7 @@
 #include "main/sv_get_image_item.h"
 #include "main/sc_get.h"
 #include "main/xgl_matrix_stack.h"
+#include "main/xgl_render.h"
 
 /* Defined in xgl_2.c, which no header declares yet. */
 void x3_xglMatrix2Quaternion(Matrix *quaternionOut, Matrix *rotationMatrix);
@@ -906,7 +907,18 @@ int x3_sdvProjectEffectPoint(int screen[4], const int point[4], int positionKind
     x3_MMathRotTransPersClip((Vector4 *)secondVertex, camera, &modelView.m, &size);
     screenSize[0] = abs(screen[0] - secondVertex[0]) >> 4;
     screenSize[1] = abs(screen[1] - secondVertex[1]) >> 4;
-    screen[0] = (screen[0] >> 4) - 0x700;
+    {
+        int frameWidth = x3_gRenderStateBlock.frame_width;
+        int projectedX = screen[0] >> 4;
+
+        /* PORT: all callers feed 512-wide filter.c space stretched via ZR_ANCHOR_FILL; remap wide
+         * projected X back into [0 .. 512] so off-center impacts are not displaced horizontally twice. */
+        if (frameWidth > ZR_GAME_WIDTH) {
+            screen[0] = ((projectedX - (2048 - frameWidth / 2)) * ZR_GAME_WIDTH) / frameWidth;
+        } else {
+            screen[0] = projectedX - 0x700;
+        }
+    }
     screen[1] = (screen[1] >> 4) - 0x720;
     if (depth != 0) {
         screen[2] += depth << 8;
@@ -2454,23 +2466,35 @@ typedef struct SdvAlterVertex {
 } SdvAlterVertex;
 
 /* A vertex through the clip matrix of the effects (w 1) and divided by its w: the vertex of the 2D interface, with its
- * texture position kept with 1 / w, and whether it lies outside the clip volume. */
-static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const float stScale[2]) {
+ * texture position kept with 1 / w, and whether it lies outside the expanded clip volume. Sets *inFront to 1 when w > 0.
+ * Comparisons are written so that NaN counts as outside. */
+static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const float stScale[2],
+                           unsigned char *inFront) {
     const float (*clip)[4] = (const float (*)[4])x3_effect_view_clip();
     float point[4];
     float divided[3];
     float q;
     float w;
+    float limit;
+    float side;
     float s = vertex->st[0];
     float t = vertex->st[1];
     int lane;
 
+    *inFront = 0;
     for (lane = 0; lane < 4; lane++) {
         point[lane] = vertex->xyz[0] * clip[0][lane] + vertex->xyz[1] * clip[1][lane];
         point[lane] = point[lane] + vertex->xyz[2] * clip[2][lane];
         point[lane] = point[lane] + clip[3][lane];
     }
-    q = zgs_console_div(1.0f, point[3]);
+    w = point[3];
+    limit = fabsf(w);
+    side = limit * 256.0f;
+    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side) ||
+        !(fabsf(point[2]) <= limit || point[2] < -limit || (w < 0.0f && point[2] == point[2]))) {
+        return 1;
+    }
+    q = zgs_console_div(1.0f, w);
     divided[0] = point[0] * q;
     divided[1] = point[1] * q;
     divided[2] = point[2] * q;
@@ -2479,22 +2503,25 @@ static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const 
         t = zgs_console_div(t, vertex->st[2]);
     }
     x3_effect_vertex(out, divided, s * stScale[0], t * stScale[1], vertex->st[2] * q, x3_effect_rgba(vertex->rgba));
-    w = fabsf(point[3]);
-    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+    *inFront = w > 0.0f ? 1 : 0;
+    return 0;
 }
 
 /* Draws a triangle strip of count vertices as the program kicked it: a vertex that closes a triangle with a vertex
- * outside the clip volume draws nothing (its triangle is left out, the strip goes on). */
+ * outside the clip volume, or with all three vertices behind the camera, draws nothing (its triangle is left out, the
+ * strip goes on). */
 static void sdvAlterDrawBand(const ZrState *state, const SdvAlterVertex *band, int count, const float stScale[2]) {
     Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
     Zr2dVertex triangles[3 * SDV_ALTER_STRIP_VERTICES];
     unsigned char outside[SDV_ALTER_STRIP_VERTICES];
+    unsigned char inFront[SDV_ALTER_STRIP_VERTICES];
     int used = 0;
     int i;
 
     for (i = 0; i < count; i++) {
-        outside[i] = (unsigned char)sdvAlterProject(&projected[i], &band[i], stScale);
-        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2]) {
+        outside[i] = (unsigned char)sdvAlterProject(&projected[i], &band[i], stScale, &inFront[i]);
+        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2] &&
+            (inFront[i] || inFront[i - 1] || inFront[i - 2])) {
             triangles[used++] = projected[i - 2];
             triangles[used++] = projected[i - 1];
             triangles[used++] = projected[i];
@@ -2525,10 +2552,11 @@ static void sdvAlterDrawStrip(const SdvAlterVertex *in, int count, int lines, u6
     if (lines) {
         Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
         unsigned char outside[SDV_ALTER_STRIP_VERTICES];
+        unsigned char inFront[SDV_ALTER_STRIP_VERTICES];
 
         for (i = 0; i < count; i++) {
-            outside[i] = (unsigned char)sdvAlterProject(&projected[i], &in[i], stScale);
-            if (i >= 1 && !outside[i] && !outside[i - 1]) {
+            outside[i] = (unsigned char)sdvAlterProject(&projected[i], &in[i], stScale, &inFront[i]);
+            if (i >= 1 && !outside[i] && !outside[i - 1] && (inFront[i] || inFront[i - 1])) {
                 x3_effect_draw(&state, X3_EFFECT_LINE_STRIP, &projected[i - 1], 2);
             }
         }
@@ -2579,6 +2607,7 @@ static void sdvAlterClearFrameAlpha(void) {
     x3_draw_state(&state);
     x3_draw_test_word(&state, 0x30000);
     state.color_mask = ZR_WRITE_A;
+    state.anchor = ZR_ANCHOR_FILL;
     x3_draw_fill(&state, 0, 0, 512, 448, 0, 0);
 }
 

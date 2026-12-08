@@ -347,6 +347,14 @@ static SvViewUpload svProgramView;
 static DrawStatePacket svProgramState;
 /* Lane z of the first record of the batch (svFogValue): nonzero when the record's scale applies before its point. */
 static int svProgramScaleFirst;
+/* PORT: set while drawing a multi-quad 2D sprite record whose non-full-width quads combine to span
+ * the full 4:3 width (e.g. 2-half, 4-quadrant, speedline frames), promoting them to ZR_ANCHOR_FILL. */
+static int svProgramWide2d;
+/* PORT: set while drawing a camera-locked 3D line (lineKind == 7) projected through the 4:3-centered
+ * volume projection matrix. */
+static int svProgramVolumeLocked;
+/* Margin tolerance (in 4:3 pixels) for full-width coverage checks (matching EFFECT_COVER_MARGIN). */
+#define SV_WIDE_COVER_MARGIN 24.0f
 
 /* The records a batch can hold: the list is sent at SV_DRAW_LIST_FLUSH_THRESHOLD quadwords, which is at most 31 records
  * of the smallest kind, and a polygon pass is sent on its own. */
@@ -438,6 +446,62 @@ static void svProgramPlace(float rows[4][4], const SvQueuedRecord *record) {
     }
 }
 
+/* Builds the four rows for a 2D screen sprite (modes 3 and 4), scaled by coords. */
+static void svProgramRows2d(const float (*matrix)[4], const Vector4 *position, const Vector4 *point,
+                            const Vector4 *scale, const Vector4 *coords, int scaleFirst, float rows[4][4]) {
+    const float *s = &scale->x;
+    const float pt[4] = {point->x, point->y, point->z, 1.0f};
+    int row;
+    int lane;
+
+    memcpy(rows, matrix, sizeof(float) * 12);
+    if (scaleFirst) {
+        for (row = 0; row < 3; row++) {
+            for (lane = 0; lane < 4; lane++) {
+                rows[row][lane] *= s[row];
+            }
+        }
+        for (lane = 0; lane < 4; lane++) {
+            rows[3][lane] = (&position->x)[lane] * s[3];
+        }
+        svProgramApply(rows[3], pt, rows);
+    } else {
+        memcpy(rows[3], &position->x, sizeof(rows[3]));
+        svProgramApply(rows[3], pt, rows);
+        svProgramScaleRows(rows, s);
+    }
+    svProgramScaleRows(rows, &coords->x);
+}
+
+/* Computes the horizontal screen bounds (in 4:3 pixels) of one 2D screen sprite quad. */
+static void svSprite2dXBounds(const float (*matrix)[4], const Vector4 *position, const Vector4 *point,
+                              const Vector4 *scale, const Vector4 *coords, int scaleFirst,
+                              const float (*corners)[4], float scaleX, float offsetX, float *outMinX,
+                              float *outMaxX) {
+    float rows[4][4];
+    float minX = 1.0e9f;
+    float maxX = -1.0e9f;
+    int corner;
+
+    svProgramRows2d(matrix, position, point, scale, coords, scaleFirst, rows);
+    for (corner = 0; corner < 4; corner++) {
+        const float at[4] = {corners[corner][0], corners[corner][1], corners[corner][2], 1.0f};
+        float clip[4];
+        float sx;
+
+        svProgramApply(clip, at, rows);
+        sx = clip[0] * scaleX + offsetX - (float)X3_DRAW_ORIGIN_X;
+        if (sx < minX) {
+            minX = sx;
+        }
+        if (sx > maxX) {
+            maxX = sx;
+        }
+    }
+    *outMinX = minX;
+    *outMaxX = maxX;
+}
+
 /* The four rows the corners of a record go through, by draw mode:
  *   1, 2: billboard. The record's matrix through the base matrix of the state block (the camera's turn), its point
  *         through the clip matrix as row 3.
@@ -470,29 +534,9 @@ static void svProgramRows(const SvQueuedRecord *record, int drawMode, float rows
         break;
     case 3:
     case 4:
-        memcpy(rows, matrix, sizeof(float) * 12);
-        if (svProgramScaleFirst) {
-            for (row = 0; row < 3; row++) {
-                for (lane = 0; lane < 4; lane++) {
-                    rows[row][lane] *= scale[row];
-                }
-            }
-            for (lane = 0; lane < 4; lane++) {
-                rows[3][lane] = (&record->position.x)[lane] * scale[3];
-            }
-            {
-                const float point[4] = {record->point.x, record->point.y, record->point.z, 1.0f};
-
-                svProgramApply(rows[3], point, rows);
-            }
-        } else {
-            const float point[4] = {record->point.x, record->point.y, record->point.z, 1.0f};
-
-            memcpy(rows[3], &record->position.x, sizeof(rows[3]));
-            svProgramApply(rows[3], point, rows);
-            svProgramScaleRows(rows, scale);
-        }
-        break;
+        svProgramRows2d(matrix, &record->position, &record->point, &record->scale, &record->coords, svProgramScaleFirst,
+                        rows);
+        return;
     case 11:
     case 12:
         svProgramApply(center, &record->position.x, clip);
@@ -520,11 +564,25 @@ static void svProgramRows(const SvQueuedRecord *record, int drawMode, float rows
     svProgramScaleRows(rows, &record->coords.x);
 }
 
-/* Whether a point in clip space lies outside: x, y or z beyond the magnitude of its w. */
-static int svProgramOutside(const float point[4]) {
-    float w = fabsf(point[3]);
+/* Whether a point in clip space lies outside the expanded clip volume: x and y stay within 256
+ * times |w|; near-plane vertices (z < -|w|) are kept, and when allowBehind is set (3D boards with
+ * true homogeneous q = 1 / w), behind-camera vertices (w < 0) are kept for GPU clipping.
+ * Comparisons are written so that NaN counts as outside. */
+static int svProgramOutside(const float point[4], int allowBehind) {
+    float w = point[3];
+    float limit = fabsf(w);
+    float side = limit * 256.0f;
 
-    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+    if (!(limit > 0.0f) || !(fabsf(point[0]) <= side) || !(fabsf(point[1]) <= side)) {
+        return 1;
+    }
+    if (fabsf(point[2]) <= limit || point[2] < -limit) {
+        return 0;
+    }
+    if (allowBehind && w < 0.0f && point[2] == point[2]) {
+        return 0;
+    }
+    return 1;
 }
 
 /* The texture position of a vertex: the corner of the unit quad plus the layer's offset, s and t divided by its third
@@ -544,8 +602,10 @@ static void svProgramTexture(Zr2dVertex *vertex, const float corner[4], const Ve
     vertex->q = q * perspective;
 }
 
-/* Draws one record of a sprite mode as the program kicked it: both layers of a pair with the same corners. */
-static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
+/* Draws one record of a sprite mode as the program kicked it: both layers of a pair with the same corners.
+ * wideAnchorFill promotes a centered 2D sprite to ZR_ANCHOR_FILL; wideStretchX scales a camera-locked 3D
+ * quad's divided x by frame_width / 512 so multi-quad camera-locked overlays span >4:3. */
+static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode, int wideAnchorFill, float wideStretchX) {
     const float (*corners)[4] = (const float (*)[4])svProgramState.corners;
     const float (*unit)[4] = (const float (*)[4])svProgramView.viewMatrix;
     unsigned int clamp = (unsigned int)svProgramState.clamp.data;
@@ -569,21 +629,33 @@ static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
             perspective[corner] = 1.0f;
         }
     } else {
+        int isBoard = drawMode >= 5 && drawMode <= 10;
+        int anyInFront = 0;
+
+        if (!isBoard && !(clip[0][3] > 0.0f)) {
+            return;
+        }
         for (corner = 0; corner < 4; corner++) {
-            if (svProgramOutside(clip[corner])) {
+            if (svProgramOutside(clip[corner], isBoard)) {
                 return;
             }
+            if (clip[corner][3] > 0.0f) {
+                anyInFront = 1;
+            }
+        }
+        if (isBoard && !anyInFront) {
+            return;
         }
         for (corner = 0; corner < 4; corner++) {
             /* Boards divide each corner by its own w and keep 1 / w for the texture; the other modes divide every
              * corner by the first corner's w. */
-            float q = drawMode >= 5 && drawMode <= 10 ? zgs_console_div(1.0f, clip[corner][3])
-                                                      : zgs_console_div(1.0f, clip[0][3]);
+            float q = isBoard ? zgs_console_div(1.0f, clip[corner][3])
+                              : zgs_console_div(1.0f, clip[0][3]);
 
-            divided[corner][0] = clip[corner][0] * q;
+            divided[corner][0] = clip[corner][0] * q * wideStretchX;
             divided[corner][1] = clip[corner][1] * q;
             divided[corner][2] = clip[corner][2] * q;
-            perspective[corner] = drawMode >= 5 && drawMode <= 10 ? q : 1.0f;
+            perspective[corner] = isBoard ? q : 1.0f;
         }
     }
     for (layer = 0; layer < record->layers; layer++) {
@@ -593,6 +665,9 @@ static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
 
         if (!x3_effect_state(&state, record->tex0[layer], record->test[layer], record->alpha[layer], clamp, stScale)) {
             continue;
+        }
+        if (wideAnchorFill && state.anchor == ZR_ANCHOR_CENTRE) {
+            state.anchor = ZR_ANCHOR_FILL;
         }
         for (corner = 0; corner < 4; corner++) {
             x3_effect_vertex(&vertices[corner], divided[corner], 0.0f, 0.0f, 1.0f, x3_effect_rgba(record->color));
@@ -633,13 +708,115 @@ static void svProgramDrawPolygon(const SvQueuedRecord *record) {
 
 /* Runs the program of drawMode over the records of the batch, in their order, and empties the batch. */
 static void svProgramRun(int drawMode) {
+    int wideAnchorFill = 0;
+    float wideStretchX = 1.0f;
     int i;
+
+    if (x3_gRenderStateBlock.frame_width > ZR_GAME_WIDTH) {
+        if (drawMode == 3 || drawMode == 4) {
+            if (svProgramWide2d) {
+                wideAnchorFill = 1;
+            } else if (svQueueCount > 1) {
+                const float (*corners)[4] = (const float (*)[4])svProgramState.corners;
+                float nonFullMinX = 1.0e9f;
+                float nonFullMaxX = -1.0e9f;
+                int nonFullCount = 0;
+
+                for (i = 0; i < svQueueCount; i++) {
+                    float qMinX;
+                    float qMaxX;
+
+                    svSprite2dXBounds((const float (*)[4])svQueue[i].matrix, &svQueue[i].position, &svQueue[i].point,
+                                      &svQueue[i].scale, &svQueue[i].coords, svProgramScaleFirst, corners,
+                                      svProgramView.scale.x, svProgramView.offset.x, &qMinX, &qMaxX);
+                    if (!(qMinX <= SV_WIDE_COVER_MARGIN && qMaxX >= (float)ZR_GAME_WIDTH - SV_WIDE_COVER_MARGIN)) {
+                        if (qMinX < nonFullMinX) {
+                            nonFullMinX = qMinX;
+                        }
+                        if (qMaxX > nonFullMaxX) {
+                            nonFullMaxX = qMaxX;
+                        }
+                        nonFullCount++;
+                    }
+                }
+                if (nonFullCount > 1 && nonFullMinX <= SV_WIDE_COVER_MARGIN &&
+                    nonFullMaxX >= (float)ZR_GAME_WIDTH - SV_WIDE_COVER_MARGIN) {
+                    wideAnchorFill = 1;
+                }
+            }
+        } else if (drawMode > 0 && drawMode < 13 && svProgramVolumeLocked && svQueueCount > 1) {
+            /* Camera-locked 3D (lineKind == 7) multi-quad batch: if multiple non-full-width quads
+             * combine to span the 4:3 middle [extend .. extend + 512], stretch the batch's X to
+             * cover the wide frame. */
+            const float (*corners)[4] = (const float (*)[4])svProgramState.corners;
+            int isBoard = drawMode >= 5 && drawMode <= 10;
+            float frameWidth = (float)x3_gRenderStateBlock.frame_width;
+            float extend = (frameWidth - (float)ZR_GAME_WIDTH) * 0.5f;
+            float originX = 2048.0f - (float)(x3_gRenderStateBlock.frame_width / 2);
+            float nonFullMinX = 1.0e9f;
+            float nonFullMaxX = -1.0e9f;
+            int nonFullCount = 0;
+
+            for (i = 0; i < svQueueCount; i++) {
+                float rows[4][4];
+                float clip[4][4];
+                float qMinX = 1.0e9f;
+                float qMaxX = -1.0e9f;
+                int corner;
+                int ok = 1;
+
+                svProgramRows(&svQueue[i], drawMode, rows);
+                for (corner = 0; corner < 4; corner++) {
+                    const float at[4] = {corners[corner][0], corners[corner][1], corners[corner][2], 1.0f};
+
+                    svProgramApply(clip[corner], at, rows);
+                    if (!(clip[corner][3] > 0.0f) || svProgramOutside(clip[corner], isBoard)) {
+                        ok = 0;
+                        break;
+                    }
+                }
+                if (!ok) {
+                    continue;
+                }
+                for (corner = 0; corner < 4; corner++) {
+                    float q = isBoard ? zgs_console_div(1.0f, clip[corner][3])
+                                      : zgs_console_div(1.0f, clip[0][3]);
+                    float sx = (clip[corner][0] * q) * svProgramView.scale.x + svProgramView.offset.x - originX;
+
+                    if (sx < qMinX) {
+                        qMinX = sx;
+                    }
+                    if (sx > qMaxX) {
+                        qMaxX = sx;
+                    }
+                }
+                if (!(qMinX <= extend + SV_WIDE_COVER_MARGIN &&
+                      qMaxX >= extend + (float)ZR_GAME_WIDTH - SV_WIDE_COVER_MARGIN)) {
+                    if (qMinX < nonFullMinX) {
+                        nonFullMinX = qMinX;
+                    }
+                    if (qMaxX > nonFullMaxX) {
+                        nonFullMaxX = qMaxX;
+                    }
+                    nonFullCount++;
+                }
+            }
+            if (nonFullCount > 1 && nonFullMinX <= extend + SV_WIDE_COVER_MARGIN &&
+                nonFullMaxX >= extend + (float)ZR_GAME_WIDTH - SV_WIDE_COVER_MARGIN) {
+                float wideMargin = extend * 0.5f < SV_WIDE_COVER_MARGIN ? extend * 0.5f : SV_WIDE_COVER_MARGIN;
+
+                if (!(nonFullMinX <= wideMargin && nonFullMaxX >= frameWidth - wideMargin)) {
+                    wideStretchX = frameWidth / (float)ZR_GAME_WIDTH;
+                }
+            }
+        }
+    }
 
     for (i = 0; i < svQueueCount; i++) {
         if (drawMode == 13 || drawMode == 14) {
             svProgramDrawPolygon(&svQueue[i]);
         } else if (drawMode > 0 && drawMode < 13) {
-            svProgramDrawQuad(&svQueue[i], drawMode);
+            svProgramDrawQuad(&svQueue[i], drawMode, wideAnchorFill, wideStretchX);
         }
     }
     svQueueCount = 0;
@@ -2640,6 +2817,7 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
         }
     }
     if (svDrawMode != 0) {
+        svProgramVolumeLocked = usesItemMatrix != 0 && lineKind == 7 && s19Bit3Flag == 0;
         x3_svDrawSetState(modeFlags & 0x200, SV_LINE_ALPHA_KIND(drawItem), (signed char)drawItem->imageMode);
         x3_svDrawSubmitMode();
         x3_svDrawListAppend(SV_DRAW_LIST_FLUSH_CODE, 0, x3_svTransformOrder);
@@ -2759,6 +2937,7 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
         }
     }
     x3_svDrawListFlush(x3_svDrawList.list.end_index - x3_svDrawList.list.begin_index);
+    svProgramVolumeLocked = 0;
     sv_emit_line_end();
 }
 
@@ -2927,6 +3106,7 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
                                             x3_gSdvCameraPartTransform.scale);
                     x3_svDrawStatePacket->baseMatrix[3][3] = 1.0f;
                 }
+                svProgramVolumeLocked = facesCamera && lineKind == 7 && !useRawViewMatrix;
                 x3_svDrawSetState(SV_LINE_FLAGS(lineData) & 0x200, SV_LINE_ALPHA_KIND(lineData),
                                   (signed char)lineData->imageMode);
                 x3_svDrawSubmitMode();
@@ -2980,6 +3160,7 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
         }
     }
     x3_svDrawListFlush(x3_svDrawList.list.end_index - x3_svDrawList.list.begin_index);
+    svProgramVolumeLocked = 0;
 }
 
 /* Adds each drawn point of the pairs' lines to the depth sort, with the z of its position through viewMatrix as
@@ -3114,6 +3295,73 @@ int x3_sefBuildEffectMatrix(const Vector4 *rotation, const Vector4 *translation,
                             Matrix4 *effectMatrix);
 void x3_sefRibbonDraw(unsigned int emitterIndex, int *lastResourceType);
 
+/* PORT: returns 1 when the 2D sprite lines of one effect record contain multiple non-full-width quads
+ * whose combined horizontal span covers the full 4:3 width (e.g. 2-half 256x448, 4-quadrant 256x224,
+ * or multi-quad speedlines/bursts split across one or more SvDrawItem lines). */
+static int svRecordIsMultiQuadWide2d(const SvLineSortKey *pairs, int pairCount) {
+    float corners[4][4];
+    SefPoint *depthSlots = (SefPoint *)x3_sevGetPtAllocator2(0);
+    int showFlagged = x3_svSceneFlags & 0x2;
+    float scaleX = x3_svViewUpload.scale.x;
+    float offsetX = x3_svViewUpload.offset.x;
+    float nonFullMinX = 1.0e9f;
+    float nonFullMaxX = -1.0e9f;
+    int nonFullCount = 0;
+    int pairIndex;
+
+    memcpy(corners, x3_gSvDrawStateTableD.words, sizeof(corners));
+    for (pairIndex = 0; pairIndex < pairCount; pairIndex++) {
+        SvDrawItem *item;
+        int remainingRows;
+        int scaleFirst;
+        int i;
+
+        if (pairs[pairIndex].on != 0) {
+            continue;
+        }
+        item = (SvDrawItem *)x3_sefGetLineAdr(pairs[pairIndex].lineIndex);
+        if (SV_LINE_KIND(item) != 8) {
+            continue;
+        }
+        if ((SV_LINE_IMAGE_FLAGS(item) & 0x10) != 0 && showFlagged == 0) {
+            continue;
+        }
+        scaleFirst = item->partKeys != 0 ? (SEF_KEY_HEADER(item->partKeys, -1) != 0) : 1;
+        remainingRows = item->pointCount;
+        for (i = 0; i < SV_ENTRY_COUNT && remainingRows > 0; i++) {
+            int pointHandleSlot = item->pointHandles[i];
+            SefPoint *slot;
+            Vector4 coords;
+            float qMinX;
+            float qMaxX;
+
+            if (pointHandleSlot < 0) {
+                continue;
+            }
+            slot = depthSlots + pointHandleSlot;
+            remainingRows--;
+            if (slot->color[3] == 0 || SV_POINT_IMAGE(slot)->resourceKind != 4) {
+                continue;
+            }
+            coords = svImageCoords(SV_POINT_IMAGE(slot));
+            svSprite2dXBounds((const float (*)[4])slot->matrix, (const Vector4 *)&slot->position,
+                              (const Vector4 *)&slot->partValue, (const Vector4 *)&slot->scale, &coords, scaleFirst,
+                              (const float (*)[4])corners, scaleX, offsetX, &qMinX, &qMaxX);
+            if (!(qMinX <= SV_WIDE_COVER_MARGIN && qMaxX >= (float)ZR_GAME_WIDTH - SV_WIDE_COVER_MARGIN)) {
+                if (qMinX < nonFullMinX) {
+                    nonFullMinX = qMinX;
+                }
+                if (qMaxX > nonFullMaxX) {
+                    nonFullMaxX = qMaxX;
+                }
+                nonFullCount++;
+            }
+        }
+    }
+    return nonFullCount > 1 && nonFullMinX <= SV_WIDE_COVER_MARGIN &&
+           nonFullMaxX >= (float)ZR_GAME_WIDTH - SV_WIDE_COVER_MARGIN;
+}
+
 /* Draws one effect record: sets its owners and matrices as the current ones, then draws its lines in sort order. */
 void x3_svDrawEntry(int recordIndex) {
     SefEffectRecord *record;
@@ -3166,6 +3414,11 @@ void x3_svDrawEntry(int recordIndex) {
         svColourScale = (const Vector4 *)&record->color;
     }
     svRecordScale = svColourScale;
+    svProgramWide2d = 0;
+    if (x3__draw3D == SV_RENDER_2D_SPRITE && x3_gRenderStateBlock.frame_width > ZR_GAME_WIDTH &&
+        record->effectKey != 0x1006402Fu) {
+        svProgramWide2d = svRecordIsMultiQuadWide2d(svSortedPairs, pairCount);
+    }
     if (x3__draw3D == SV_RENDER_2D && (record->ownerGroupFlags & 0x800000)) {
         x3_svSortLineSlotsByDepth(record, svSortedPairs, pairCount, viewMatrix);
         x3_svDrawSortedLines(record);
@@ -3190,6 +3443,7 @@ void x3_svDrawEntry(int recordIndex) {
             }
         }
     }
+    svProgramWide2d = 0;
 }
 
 /* Transforms a point by the clip transform (the camera's view matrix that sefCullSchedulerEntries sets); a null input
@@ -3481,6 +3735,7 @@ const Matrix4 x3_gSvVolumeProjectionMatrix = {{0.264445007f, 0.0f, 0.0f, 0.0f},
  * draws each visible kind. */
 void x3_svDrawEffectRecords3D(void) {
     Matrix4 volumeMatrix;
+    Matrix4 volumeProjection;
     XglCamera *camera;
     SefDrawKindCounts *drawKindCounts;
     int drawKindIndex;
@@ -3490,7 +3745,11 @@ void x3_svDrawEffectRecords3D(void) {
     camera = x3_xglStudioGetActiveCamera();
     memcpy(x3_gSvItemMatrixPair[0], camera->travel.transform.rows, sizeof(Matrix4));
     x3_MMathInvertAffineMatrix(&volumeMatrix, camera->volume[0].viewMatrix[0]);
-    x3_MMathMulMatrix(&x3_gSvItemMatrixPair[1], &volumeMatrix, (Matrix4 *)&x3_gSvVolumeProjectionMatrix);
+    memcpy(volumeProjection, x3_gSvVolumeProjectionMatrix, sizeof(Matrix4));
+    if (x3_gRenderStateBlock.frame_width > 512) {
+        volumeProjection[0][0] *= 512.0f / (float)x3_gRenderStateBlock.frame_width;
+    }
+    x3_MMathMulMatrix(&x3_gSvItemMatrixPair[1], &volumeMatrix, &volumeProjection);
     memset(x3_gSvVertexViewVectors, 0, 0x180);
     x3_gSvVertexViewVectors[6] = zgs_vec_load(x3_vu0IdentityMatrix[0]);
     x3_sefCullSchedulerEntries();

@@ -591,6 +591,7 @@ void x3_sceneDrawLayers(XglPacket *packet);
 void x3_sceneDispatchFrame(XglPacket *packet);
 void x3_sceneShatterTransitionUpdate(XglPacket *packet);
 void x3_placedRecordsDrawCallback(XglPacket *packet);
+void x3_messageFrameDraw(XglPacket *packet);
 
 /* The slots that draw again in a draw run: the effects' glow, 2D and 3D passes (slots 1, 4, 8 and 16, seft.c),
  * the model library's entry group five (slot 13), the screen effects and filters (gifState, filter, shatter,
@@ -607,7 +608,8 @@ static int renderHookDrawsAgain(int index, XglRenderFadeCallback function) {
            function == x3_gifStateDrawEchoBlur || function == x3_gifStateModeDraw || function == x3_slotSendFrame ||
            function == x3_slotSetFixedValue || function == x3_sceneShatterTransitionUpdate ||
            function == x3_gifFadeFrameCallback || function == x3_sceneDrawLayers ||
-           function == x3_sceneDispatchFrame || function == x3_placedRecordsDrawCallback;
+           function == x3_sceneDispatchFrame || function == x3_placedRecordsDrawCallback ||
+           function == x3_messageFrameDraw;
 }
 
 static void xglRenderFinalPacketAgain(void) {
@@ -700,12 +702,11 @@ void x3_xglRenderGlobalFadeSet(float red, float green, float blue, float alpha) 
                                   (((int)(blue * 255.0f) & 0xff) << 16) + (((int)(alpha * 128.0f) & 0xff) << 24);
 }
 
-/* A sprite over the whole picture, in the coordinates of the original's picture, which lies in the middle of a wider
- * one. Corners with four fraction bits. */
+/* A sprite over the whole picture, in picture coordinates (ZR_ANCHOR_PICTURE). Corners with four fraction bits. */
 static void xglRenderScreenSprite(Zr2dVertex corners[2], u32 rgba, u32 z) {
     memset(corners, 0, 2 * sizeof(corners[0]));
-    corners[0].x = -(x3_frame_picture_extend() << 4);
-    corners[1].x = (ZR_GAME_WIDTH + x3_frame_picture_extend()) << 4;
+    corners[0].x = 0;
+    corners[1].x = x3_frame_picture_width() << 4;
     corners[1].y = RENDER_FRAME_HEIGHT << 4;
     corners[0].z = corners[1].z = z;
     corners[0].rgba = corners[1].rgba = rgba;
@@ -792,6 +793,7 @@ static void xglRenderGlobalFadeDraw(void) {
     frame = x3_frame_current();
     if (frame != 0 && alpha != 0 && color != 0) {
         zr_state_default(&state);
+        state.anchor = ZR_ANCHOR_PICTURE;
         state.depth_test = ZR_DEPTH_ALWAYS;
         state.depth_write = 0;
         state.blend = ZR_BLEND_FIXED;
@@ -822,6 +824,7 @@ static void xglRenderBrightnessDraw(void) {
     frame = x3_frame_current();
     if (frame != 0) {
         zr_state_default(&state);
+        state.anchor = ZR_ANCHOR_PICTURE;
         state.depth_test = ZR_DEPTH_ALWAYS;
         state.depth_write = 0;
         state.blend = ZR_BLEND_DARKEN_FIXED;

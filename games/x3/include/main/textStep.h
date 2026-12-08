@@ -119,4 +119,10 @@ void x3_balloonSetRectFromPoint(TextStep *balloon, const Vector4 *anchor, const 
 s32 x3_textStepMeasureRect(f32 *rectOut, char *windowStart, char *cursor, char *extraTextEnd, TextStep *textStep);
 void x3_textStepStateUpdate(TextStep *textStep);
 
+/* PORT: sub-frame interpolation of TextStep animation timers for high-FPS draw runs. */
+void x3_textStepShowReset(void);
+void x3_textStepShowBegin(TextStep *step, f32 r);
+void x3_textStepShowEnd(void);
+f32 x3_textStepShownFlashFrame(const TextStep *step);
+
 #endif /* INCLUDE_MAIN_TEXTSTEP_H */

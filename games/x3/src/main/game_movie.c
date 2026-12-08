@@ -128,6 +128,7 @@ void x3_pauseRefBackdrop(void) {
     x3_draw_blend(&state, 0, 1, 0, 1, 0);
     x3_draw_test(&state, 1, 0, 0, 1, 0, 0, 1, 1);
     state.anchor = ZR_ANCHOR_FILL;
+    state.area_scaled = 1;
     memset(corners, 0, sizeof(corners));
     corners[0].x = X3_DRAW_X(SCREEN_SPRITE_X0);
     corners[0].y = X3_DRAW_Y(SCREEN_SPRITE_Y0);
@@ -843,9 +844,11 @@ static void moviePlayerFillShortFrame(void) {
     ZrState state;
 
     x3_draw_state(&state);
+    state.anchor = ZR_ANCHOR_FILL;
     x3_draw_test(&state, 1, 0, 0, 2, 0, 0, 1, 1);
     x3_draw_fill(&state, 0, 55, 512, 375, 0, 0);
     x3_draw_state(&state);
+    state.anchor = ZR_ANCHOR_FILL;
     x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
     x3_draw_fill(&state, 0, 0, 512, 55, 0, 0);
     x3_draw_fill(&state, 0, 375, 512, 448, 0, 0);
