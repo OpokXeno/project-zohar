@@ -117,17 +117,17 @@ int main(int argc, char **argv) {
 
     /* ---- Steps stop at both ends, and the reset is of that row alone ---- */
     const SettingsRow music = row_of(&s, "audio.volume.music");
-    ZTEST_CHECK_STR(settings_row_value(&s, music).c_str(), "100");
+    ZTEST_CHECK_STR(settings_row_value(&s, music).c_str(), "100%");
     settings_row_step(&s, music, 1);
     ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 100);
     settings_row_step(&s, music, -1);
+    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 99);
+    settings_row_step(&s, music, -10); /* a held arrow: the next ten */
     ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 90);
-    zcfg_set_int(audio.music, 47); /* between two steps, from the settings file */
-    settings_row_step(&s, music, 1);
-    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 50);
     zcfg_set_int(audio.music, 47);
-    settings_row_step(&s, music, -1);
-    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 40);
+    settings_row_step(&s, music, 5);
+    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 50);
+    ZTEST_CHECK(settings_row_long(music));
     zcfg_set_int(audio.effects, 30);
     settings_row_reset(&s, music);
     ZTEST_CHECK(zcfg_get_int(audio.music) == 100 && zcfg_get_int(audio.effects) == 30);
@@ -157,6 +157,51 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* ---- A setting with a fraction has every hundredth of its range, its default among them ---- */
+    zcfg_set_bool(zcfg_find(r, "video.lighting"), true);
+    for (const SettingsRow &row : settings_rows_list(&s, 1)) {
+        if (!row.option || zcfg_type(row.option) != ZCFG_FLOAT || !settings_row_enabled(&s, row))
+            continue;
+        double min = 0, max = 0;
+        zcfg_range(row.option, &min, &max);
+        const std::string first = settings_row_value(&s, row);
+        while (settings_row_can_step(&s, row, -1))
+            settings_row_step(&s, row, -1);
+        int steps = 0, met = settings_row_value(&s, row) == first;
+        for (; settings_row_can_step(&s, row, 1) && steps < 1000; steps++) {
+            settings_row_step(&s, row, 1);
+            met += settings_row_value(&s, row) == first;
+        }
+        ZTEST_CHECK_EQ(steps, static_cast<int>((max - min) * 100.0 + 0.5));
+        ZTEST_CHECK_EQ(met, 1);
+        settings_row_reset(&s, row);
+    }
+
+    /* ---- The exclusive modes: every size alone and with its refresh rates, as the program reads them ---- */
+    zcfg_set_int(display.window_mode, ZP_EXCLUSIVE);
+    const SettingsRow resolution = row_of(&s, "video.exclusive_resolution");
+    ZTEST_CHECK(settings_row_enabled(&s, resolution));
+    for (size_t i = 0; i < s.resolutions.size(); i++) {
+        int width = 0, height = 0, rate = 0;
+        ZTEST_CHECK_STR(zcfg_get_string(resolution.option), s.resolutions[i].c_str());
+        ZTEST_CHECK(display_parse_resolution(zcfg_get_string(resolution.option), &width, &height, &rate));
+        ZTEST_CHECK((rate > 0) == (s.resolutions[i].find('@') != std::string::npos));
+        settings_row_step(&s, resolution, 1);
+    }
+    zcfg_set_string(resolution.option, "1920x1080@59.94");
+    ZTEST_CHECK_STR(settings_row_value(&s, resolution).c_str(), "1920 x 1080, 59.94 Hz");
+    settings_row_reset(&s, resolution);
+    zcfg_reset(display.window_mode);
+
+    /* ---- The system's language is a choice of its own ---- */
+    const SettingsRow language = row_of(&s, "ui.language");
+    settings_row_reset(&s, language);
+    ZTEST_CHECK_STR(zcfg_get_string(language.option), "auto");
+    settings_row_step(&s, language, 1);
+    ZTEST_CHECK(std::strcmp(zcfg_get_string(language.option), "auto") != 0);
+    settings_row_step(&s, language, -1);
+    ZTEST_CHECK_STR(zcfg_get_string(language.option), "auto");
+
     const SettingsRow pause = row_of(&s, "video.pause_unfocused");
     settings_row_step(&s, pause, 1);
     ZTEST_CHECK(zcfg_get_bool(display.pause_unfocused));
@@ -173,13 +218,14 @@ int main(int argc, char **argv) {
     settings_row_step(&s, row_of(&s, "video.antialiasing"), 1);
     ZTEST_CHECK(settings_row_enabled(&s, level));
 
-    /* ---- A path: Right asks for one, Left takes it away ---- */
+    /* ---- A folder: the row selects one, shows it and clears it ---- */
     const SettingsRow dump = row_of(&s, "files.dump_textures");
-    ZTEST_CHECK(settings_row_can_step(&s, dump, 1) && !settings_row_can_step(&s, dump, -1));
-    ZTEST_CHECK_EQ(settings_row_step(&s, dump, 1), SETTINGS_LINK_DUMP);
+    ZTEST_CHECK(dump.kind == SETTINGS_ROW_PATH && dump.link == SETTINGS_LINK_DUMP);
+    ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "Select");
     zcfg_set_string(dump.option, "/some/where/pictures");
-    ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "pictures");
-    ZTEST_CHECK_EQ(settings_row_step(&s, dump, -1), SETTINGS_LINK_NONE);
+    ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "/some/where/pictures");
+    ZTEST_CHECK_STR(settings_row_description(dump).c_str(), "/some/where/pictures");
+    settings_row_reset(&s, dump);
     ZTEST_CHECK_STR(zcfg_get_string(dump.option), "");
 
     /* ---- The page of the saves: a game without data says so, a save that cannot be exported is greyed ---- */

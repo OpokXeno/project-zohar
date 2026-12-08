@@ -20,12 +20,14 @@ namespace {
 
 using Move = HomeMove;
 
-/* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. */
 /* RmlUi keeps the letters of every text size it has drawn, and each size of the window has its own. They
  * are freed after this many sizes, and when the window has kept its size for this long. */
 const int kMostSizes = 64;
 const uint64_t kSizeKeptNs = 300000000ull;
-const uint64_t kRepeatFirstNs = 400000000ull, kRepeatNextNs = 120000000ull;
+/* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. Along a long scale of the
+ * settings it goes on every 0.05 s, by 5 after a second and a half and by 10 after three. */
+const uint64_t kRepeatFirstNs = 400000000ull, kRepeatNextNs = 120000000ull, kRepeatLongNs = 50000000ull;
+const uint64_t kRepeatBy5Ns = 1500000000ull, kRepeatBy10Ns = 3000000000ull;
 /* A chosen menu entry dips for a moment (.is-pressed). */
 const uint64_t kPressNs = 120000000ull;
 /* The left stick counts as a direction past half its travel. */
@@ -144,7 +146,8 @@ struct LauncherHome {
     std::string menu_focus = "play"; /* the menu entry that gets the focus back */
 
     Move held = MOVE_NONE; /* a held key or button, repeated */
-    uint64_t repeat_ns = 0;
+    uint64_t repeat_ns = 0, held_ns = 0; /* when it goes on, and since when it is held */
+    bool held_pointer = false;           /* it is an arrow under the mouse */
     Move stick = MOVE_NONE;
     int stick_x = 0, stick_y = 0;
     bool stick_waits = false; /* the stick was bound: it does nothing until it is let go */
@@ -342,11 +345,11 @@ void set_on_quit(LauncherHome *h, bool on) {
     keep_screen_focus(h);
 }
 
-void move_in_settings(LauncherHome *h, Move move) {
+void move_in_settings(LauncherHome *h, Move move, int size = 1) {
     LauncherSettings *s = h->settings;
     if (launcher_settings_live(s, nullptr, nullptr)) {
         if (move == MOVE_LEFT || move == MOVE_RIGHT || move == MOVE_RESET)
-            launcher_settings_move(s, move);
+            launcher_settings_move(s, move, size);
         else if (move == MOVE_SELECT || move == MOVE_BACK || move == MOVE_MENU)
             launcher_settings_end_live(s);
         return;
@@ -370,7 +373,7 @@ void move_in_settings(LauncherHome *h, Move move) {
         return;
     }
     if (move != MOVE_BACK) {
-        launcher_settings_move(s, move);
+        launcher_settings_move(s, move, size);
     } else if (!launcher_settings_back(s)) {
         if (h->in_game)
             h->action = HOME_RESUME;
@@ -379,14 +382,14 @@ void move_in_settings(LauncherHome *h, Move move) {
     }
 }
 
-void do_move(LauncherHome *h, Move move) {
+void do_move(LauncherHome *h, Move move, int size = 1) {
     keep_focus(h);
     if (h->dialog_open) {
         dialog_move(h, move);
         return;
     }
     if (h->screen == SCREEN_SETTINGS) {
-        move_in_settings(h, move);
+        move_in_settings(h, move, size);
         return;
     }
     if (h->screen == SCREEN_MODS) {
@@ -420,7 +423,30 @@ void start_held(LauncherHome *h, Move move) {
     if (!repeats(move))
         return;
     h->held = move;
-    h->repeat_ns = zp_time_ns() + kRepeatFirstNs;
+    h->held_pointer = false;
+    h->held_ns = zp_time_ns();
+    h->repeat_ns = h->held_ns + kRepeatFirstNs;
+}
+
+/* An arrow of a value is pressed with the mouse. */
+void hold_arrow(LauncherHome *h, Move move) {
+    start_held(h, move);
+    h->held_pointer = true;
+}
+
+void let_go_arrow(LauncherHome *h) {
+    if (h->held_pointer)
+        h->held = MOVE_NONE;
+    h->held_pointer = false;
+}
+
+/* The held direction goes on. */
+void repeat_held(LauncherHome *h, uint64_t now) {
+    const bool sideways = h->held == MOVE_LEFT || h->held == MOVE_RIGHT;
+    const bool fast = sideways && h->screen == SCREEN_SETTINGS && !h->dialog_open && launcher_settings_long(h->settings);
+    const uint64_t held = now - h->held_ns;
+    h->repeat_ns = now + (fast ? kRepeatLongNs : kRepeatNextNs);
+    do_move(h, h->held, !fast || held < kRepeatBy5Ns ? 1 : held < kRepeatBy10Ns ? 5 : 10);
 }
 
 void stop_held(LauncherHome *h, Move move) {
@@ -550,8 +576,8 @@ bool pointer_in_game(LauncherHome *h, Rml::Event &event) {
     const bool click = event.GetId() == Rml::EventId::Click;
     if (launcher_settings_live(h->settings, nullptr, nullptr)) {
         Rml::Element *arrow = launcher_with_class(target, "arrow");
-        if (click && arrow)
-            do_move(h, arrow->IsClassSet("arrow-left") ? MOVE_LEFT : MOVE_RIGHT);
+        if (event.GetId() == Rml::EventId::Mousedown && arrow && event.GetParameter("button", 0) == 0)
+            hold_arrow(h, arrow->IsClassSet("arrow-left") ? MOVE_LEFT : MOVE_RIGHT);
         else if (click && !launcher_with_class(target, "live-strip"))
             launcher_settings_end_live(h->settings); /* a click beside the strip */
         return true;
@@ -573,10 +599,13 @@ void PointerListener::ProcessEvent(Rml::Event &event) {
     if (home_->screen != SCREEN_MAIN && !home_->dialog_open) {
         if (home_->in_game && pointer_in_game(home_, event))
             return;
-        if (home_->screen == SCREEN_SETTINGS)
-            launcher_settings_pointer(home_->settings, event);
-        else
+        if (home_->screen == SCREEN_MODS) {
             launcher_mods_pointer(home_->mods, event);
+            return;
+        }
+        const Move arrow = launcher_settings_pointer(home_->settings, event);
+        if (arrow != MOVE_NONE)
+            hold_arrow(home_, arrow);
         return;
     }
     Rml::Element *target = event.GetTargetElement();
@@ -823,11 +852,23 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         if (move == MOVE_NONE)
             return false;
         h->pad_family = -1;
+        /* A value of the settings goes on at its own pace, until the key is let go. */
+        if (h->screen == SCREEN_SETTINGS && !h->dialog_open && (move == MOVE_LEFT || move == MOVE_RIGHT)) {
+            if (!event->b)
+                start_held(h, move);
+            return true;
+        }
         /* The system repeats a held key itself. */
         if (event->b && !repeats(move))
             return true;
         do_move(h, move);
         return true;
+    }
+    case ZP_EVENT_KEY_UP: {
+        const Move move = key_move(c, event->a);
+        if (move == MOVE_LEFT || move == MOVE_RIGHT)
+            stop_held(h, move);
+        return false;
     }
     case ZP_EVENT_GAMEPAD_BUTTON: {
         const Move move = pad_move(c, event->b, h->screen);
@@ -866,8 +907,14 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
     case ZP_EVENT_MOUSE_MOVE:
         zui_event(h->ui, event);
         follow_pointer(h);
+        if (!launcher_with_class(h->context->GetHoverElement(), "arrow"))
+            let_go_arrow(h);
         return true;
     case ZP_EVENT_MOUSE_BUTTON:
+        if (!event->b)
+            let_go_arrow(h);
+        zui_event(h->ui, event);
+        return true;
     case ZP_EVENT_MOUSE_WHEEL: zui_event(h->ui, event); return true;
     case ZP_EVENT_FOCUS_LOST:
     case ZP_EVENT_GAMEPAD_REMOVED:
@@ -1107,10 +1154,8 @@ const ZrGpuStyledList *home_build(LauncherHome *h) {
         zui_trim(h->ui);
         h->sizes = 0;
     }
-    if (h->held != MOVE_NONE && now >= h->repeat_ns) {
-        do_move(h, h->held);
-        h->repeat_ns = now + kRepeatNextNs;
-    }
+    if (h->held != MOVE_NONE && now >= h->repeat_ns)
+        repeat_held(h, now);
     if (h->pressed && now >= h->pressed_until) {
         h->pressed->SetClass("is-pressed", false);
         h->pressed = nullptr;

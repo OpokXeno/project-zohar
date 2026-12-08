@@ -24,6 +24,7 @@ enum SettingsRowKind {
     SETTINGS_ROW_BIND,      /* a control with its keys and its gamepad buttons */
     SETTINGS_ROW_LINK,      /* opens a page of its own, or asks something of the launcher */
     SETTINGS_ROW_ITEM,      /* the same with a text at its end: a save and its date */
+    SETTINGS_ROW_PATH,      /* a folder in a box: choosing the row selects one, the reset clears it */
     SETTINGS_ROW_TEXT       /* a line that cannot be chosen */
 };
 
@@ -108,7 +109,8 @@ struct SettingsRows {
     /* What the system has, read when a category is shown. The sound devices are read at the first change
      * of the device, because reading them starts the system's sound. */
     std::vector<std::string> resolutions; /* as video.exclusive_resolution has them */
-    int displays = 0, primary_display = 0;
+    std::vector<std::string> displays; /* their names */
+    int primary_display = 0;
     std::vector<std::string> devices;
     bool devices_read = false;
     bool in_game = false; /* shown over a running game: a change that waits says so */
@@ -140,8 +142,11 @@ std::string settings_row_binding(SettingsRows *s, const SettingsRow &row, bool k
 bool settings_row_enabled(SettingsRows *s, const SettingsRow &row);
 /* Whether a value has another one to the left (-1) or right (1). */
 bool settings_row_can_step(SettingsRows *s, const SettingsRow &row, int direction);
-/* One step to the left (-1) or right (1). Stops at the ends. Returns a link when the step needs the
- * launcher (a file to choose), else SETTINGS_LINK_NONE. */
+/* Whether the row is a long scale, which a held arrow runs through faster. */
+bool settings_row_long(const SettingsRow &row);
+/* One step to the left (-1) or right (1). A number takes the smallest step there is, or with a larger
+ * direction goes to the next multiple of that many of them. Stops at the ends. Returns a link when the step
+ * needs the launcher (a file to choose), else SETTINGS_LINK_NONE. */
 int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction);
 /* Back to the default, this row alone. */
 void settings_row_reset(SettingsRows *s, const SettingsRow &row);

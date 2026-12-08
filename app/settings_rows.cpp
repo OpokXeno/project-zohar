@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <tuple>
 
 namespace {
 
@@ -132,9 +133,9 @@ struct Tuning {
     const char *key, *name;
     int min, max, step;
 };
-const Tuning kTuning[] = {{INPUT_DEAD_ZONE, "dead_zone", "input.dead_zone", 0, 50, 5},
-                          {INPUT_THRESHOLD, "threshold", "input.threshold", 10, 90, 10},
-                          {INPUT_SENSITIVITY, "sensitivity", "input.sensitivity", 50, 200, 10},
+const Tuning kTuning[] = {{INPUT_DEAD_ZONE, "dead_zone", "input.dead_zone", 0, 90, 1},
+                          {INPUT_THRESHOLD, "threshold", "input.threshold", 1, 100, 1},
+                          {INPUT_SENSITIVITY, "sensitivity", "input.sensitivity", 10, 400, 1},
                           {INPUT_SWAP_STICKS, "swap_sticks", "input.swap_sticks", 0, 1, 0},
                           {INPUT_INVERT_RIGHT_X, "invert_right_x", "input.invert_right_x", 0, 1, 0},
                           {INPUT_INVERT_RIGHT_Y, "invert_right_y", "input.invert_right_y", 0, 1, 0},
@@ -156,6 +157,9 @@ const Described kDescribed[] = {{"video.field_rate", "launcher.options.about.fie
                                 {"video.dither", "launcher.options.about.dither"},
                                 {"game.x1.limit.battle_file_areas", "launcher.options.about.battle_file_areas"},
                                 {"debug.tester_tools", "launcher.options.about.tester_tools"}};
+
+/* The smallest step of a setting with a fraction: it reads with two decimals. */
+const double kFraction = 0.01;
 
 /* ui.font_size is in pixels above the built-in size. */
 const int kFontSize = 13;
@@ -198,10 +202,12 @@ SettingsRow named_row(int kind, const std::string &name, int link = SETTINGS_LIN
 SettingsRow option_row(ZcfgOption *o) {
     SettingsRow row;
     row.option = o;
-    if (is(o, "ui.font"))
+    if (is(o, "ui.font")) {
         row.link = SETTINGS_LINK_FONT;
-    else if (is(o, "files.dump_textures"))
+    } else if (is(o, "files.dump_textures")) {
+        row.kind = SETTINGS_ROW_PATH;
         row.link = SETTINGS_LINK_DUMP;
+    }
     return row;
 }
 
@@ -557,31 +563,50 @@ int display_index(const SettingsRows *s, const ZcfgOption *o) {
     return value < 0 ? s->primary_display : value;
 }
 
+/* A display mode as video.exclusive_resolution has it. */
+std::string mode_text(const ZpDisplayMode &m, bool with_rate) {
+    std::string text = std::to_string(m.width) + "x" + std::to_string(m.height);
+    if (with_rate) {
+        char rate[32];
+        std::snprintf(rate, sizeof(rate), "@%.6g", m.refresh_millihertz / 1000.0);
+        text += rate;
+    }
+    return text;
+}
+
 void read_displays(SettingsRows *s) {
     ZpDisplayInfo displays[16];
-    s->displays = std::min(zp_display_list(displays, 16), 16);
+    const int display_count = std::clamp(zp_display_list(displays, 16), 0, 16);
+    s->displays.clear();
     /* The primary display is the one at the desktop's origin. */
     s->primary_display = 0;
-    for (int i = 0; i < s->displays; i++)
+    for (int i = 0; i < display_count; i++) {
+        s->displays.push_back(displays[i].name);
         if (displays[i].x == 0 && displays[i].y == 0)
             s->primary_display = i;
-    /* The sizes of the chosen display, each once and the smallest first. */
+    }
+    /* The sizes of the chosen display, the smallest first, each alone and then with its refresh rates. */
     s->resolutions = {"desktop"};
     const ZcfgOption *display = zcfg_find(s->registry, "video.display");
     const int index = display ? display_index(s, display) : -1;
-    if (index < 0 || index >= s->displays)
+    if (index < 0 || index >= display_count)
         return;
     std::vector<ZpDisplayMode> modes(static_cast<size_t>(std::max(0, displays[index].mode_count)));
     const int room = static_cast<int>(modes.size());
     const int count = room > 0 ? zp_display_modes(index, modes.data(), room) : 0;
     modes.resize(static_cast<size_t>(std::clamp(count, 0, room)));
-    std::vector<std::pair<int, int>> sizes;
-    for (const ZpDisplayMode &m : modes)
-        sizes.push_back({m.width, m.height});
-    std::sort(sizes.begin(), sizes.end());
-    sizes.erase(std::unique(sizes.begin(), sizes.end()), sizes.end());
-    for (const auto &size : sizes)
-        s->resolutions.push_back(std::to_string(size.first) + "x" + std::to_string(size.second));
+    std::sort(modes.begin(), modes.end(), [](const ZpDisplayMode &a, const ZpDisplayMode &b) {
+        return std::tie(a.width, a.height, a.refresh_millihertz) < std::tie(b.width, b.height, b.refresh_millihertz);
+    });
+    const auto add = [s](const std::string &text) {
+        if (std::find(s->resolutions.begin(), s->resolutions.end(), text) == s->resolutions.end())
+            s->resolutions.push_back(text);
+    };
+    for (const ZpDisplayMode &m : modes) {
+        add(mode_text(m, false));
+        if (m.refresh_millihertz > 0)
+            add(mode_text(m, true));
+    }
 }
 
 void read_devices(SettingsRows *s) {
@@ -613,6 +638,7 @@ std::vector<std::string> list_of(const SettingsRows *s, const ZcfgOption *o) {
     if (is(o, "video.exclusive_resolution")) {
         list = s->resolutions;
     } else if (is(o, "ui.language")) {
+        list = {"auto"};
         for (const UiLanguage &l : ui_languages())
             list.push_back(l.code);
     } else if (is(o, "audio.device")) {
@@ -622,22 +648,16 @@ std::vector<std::string> list_of(const SettingsRows *s, const ZcfgOption *o) {
     return list;
 }
 
-/* The next whole step of a scale from min to max, from a value that may lie between two steps or
- * beyond the ends. Returns false when there is none in that direction. */
+/* The next multiple of step within min and max, from a value that may lie between two of them or beyond
+ * the ends. Returns false when there is none in that direction. */
 bool next_step(double value, double min, double max, double step, int direction, double *next) {
     const double slack = 0.01;
-    const double at = (value - min) / step;
+    const double at = value / step;
     if (direction > 0 ? value >= max - slack * step : value <= min + slack * step)
         return false;
     const double to = direction > 0 ? std::floor(at + slack) + 1.0 : std::ceil(at - slack) - 1.0;
-    *next = std::clamp(min + to * step, min, max);
+    *next = std::clamp(to * step, min, max);
     return true;
-}
-
-/* A setting with a fraction reads as a percentage of its range. */
-double percent_of(const ZcfgOption *o, double *min, double *max) {
-    zcfg_range(o, min, max);
-    return *max > *min ? (static_cast<double>(zcfg_get_float(o)) - *min) / (*max - *min) * 100.0 : 0.0;
 }
 
 /* Whether the list offers a choice: a graphics backend of another system is left out. */
@@ -673,24 +693,31 @@ const Tuning *tuning_of(int field) {
 std::string option_value(const SettingsRows *s, const ZcfgOption *o) {
     const std::string text = zcfg_type(o) == ZCFG_STRING ? zcfg_get_string(o) : "";
     if (is(o, "video.display")) {
-        const int index = display_index(s, o);
-        const std::string name = ui_format("launcher.options.display", {std::to_string(index + 1)});
-        return index < std::max(1, s->displays) ? name : ui_format("settings.audio.device.absent", {name});
+        const int index = zcfg_get_int(o);
+        if (index < 0)
+            return ui_text("settings.display.primary");
+        const size_t at = static_cast<size_t>(index);
+        const std::string name = at < s->displays.size() ? s->displays[at] : std::string(ui_text("settings.display.absent"));
+        return ui_format("settings.display.entry", {std::to_string(index), name});
     }
     if (is(o, "video.exclusive_resolution")) {
         if (text == "desktop")
             return ui_text("launcher.options.desktop");
         const size_t x = text.find('x');
-        return x == std::string::npos ? text : text.substr(0, x) + " x " + text.substr(x + 1);
+        if (x == std::string::npos)
+            return text;
+        const size_t rate = std::min(text.find('@'), text.size());
+        const std::string size = text.substr(0, x) + " x " + text.substr(x + 1, rate - x - 1);
+        return rate == text.size() ? size : size + ", " + text.substr(rate + 1) + " Hz";
     }
     if (is(o, "ui.language"))
-        return language_of(o).name;
+        return text == "auto" ? ui_format("launcher.options.language_auto", {language_of(o).name}) : language_of(o).name;
     if (is(o, "ui.font"))
         return text.empty() ? ui_text("launcher.options.built_in") : file_name(text);
     if (is(o, "ui.font_size"))
         return std::to_string(kFontSize + zcfg_get_int(o));
     if (is(o, "files.dump_textures"))
-        return text.empty() ? ui_text("launcher.options.off") : file_name(text);
+        return text.empty() ? std::string(ui_text("launcher.home.select")) : text;
     if (is(o, "audio.device")) {
         if (text.empty())
             return ui_text("settings.audio.device.default");
@@ -701,10 +728,11 @@ std::string option_value(const SettingsRows *s, const ZcfgOption *o) {
     switch (zcfg_type(o)) {
     case ZCFG_BOOL: return on_off(zcfg_get_bool(o));
     case ZCFG_ENUM: return choice_text(o, zcfg_get_int(o));
-    case ZCFG_INT: return std::to_string(zcfg_get_int(o));
+    case ZCFG_INT: return std::to_string(zcfg_get_int(o)) + (starts_with(zcfg_key(o), "audio.volume.") ? "%" : "");
     case ZCFG_FLOAT: {
-        double min = 0, max = 0;
-        return std::to_string(std::lround(percent_of(o, &min, &max)));
+        char number[64];
+        std::snprintf(number, sizeof(number), "%.2f", static_cast<double>(zcfg_get_float(o)));
+        return number;
     }
     default: return text;
     }
@@ -712,13 +740,13 @@ std::string option_value(const SettingsRows *s, const ZcfgOption *o) {
 
 void step_display(SettingsRows *s, ZcfgOption *o, int direction) {
     read_displays(s);
-    const int index = display_index(s, o) + direction;
-    ZpDisplayInfo displays[16];
-    if (index < 0 || index >= std::min(zp_display_list(displays, 16), 16))
+    /* -1 is the primary display, whichever that is. */
+    const int index = std::max(-1, zcfg_get_int(o)) + direction;
+    if (index < -1 || index >= static_cast<int>(s->displays.size()))
         return;
     /* The name first, then the number, as display_set_display does: one change of the window. */
     if (ZcfgOption *name = zcfg_find(s->registry, "video.display_name"))
-        zcfg_set_string(name, displays[index].name);
+        zcfg_set_string(name, index < 0 ? "" : s->displays[static_cast<size_t>(index)].c_str());
     zcfg_set_int(o, index);
     read_displays(s);
 }
@@ -731,18 +759,18 @@ int next_choice(const ZcfgOption *o, int direction) {
     return value >= 0 && zcfg_enum_name(o, value) ? value : -1;
 }
 
-/* The next value of a number. Returns false when there is none in that direction. */
-bool next_number(const ZcfgOption *o, int direction, double *next) {
+/* The next value of a number, size times its smallest step away. Returns false when there is none in that
+ * direction. */
+bool next_number(const ZcfgOption *o, int direction, int size, double *next) {
     double min = 0, max = 0;
-    if (zcfg_type(o) == ZCFG_FLOAT) {
-        if (!next_step(percent_of(o, &min, &max), 0.0, 100.0, 10.0, direction, next))
-            return false;
-        *next = min + (max - min) * *next / 100.0;
-        return true;
-    }
     zcfg_range(o, &min, &max);
-    const double step = starts_with(zcfg_key(o), "audio.volume.") ? 10.0 : 1.0;
-    return next_step(zcfg_get_int(o), min, max, step, direction, next);
+    if (zcfg_type(o) == ZCFG_INT)
+        return next_step(zcfg_get_int(o), min, max, size, direction, next);
+    const double value = static_cast<double>(zcfg_get_float(o));
+    if (!next_step(value / kFraction, min / kFraction, max / kFraction, size, direction, next))
+        return false;
+    *next = std::clamp(*next * kFraction, min, max);
+    return true;
 }
 
 bool option_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
@@ -751,22 +779,22 @@ bool option_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
     if (row.link != SETTINGS_LINK_NONE)
         return (zcfg_get_string(o)[0] == 0) == (direction > 0);
     if (is(o, "video.display")) {
-        const int index = display_index(s, o) + direction;
-        return index >= 0 && index < s->displays;
+        const int index = std::max(-1, zcfg_get_int(o)) + direction;
+        return index >= -1 && index < static_cast<int>(s->displays.size());
     }
     const std::vector<std::string> list = list_of(s, o);
     if (!list.empty())
-        return next_in_list(list, is(o, "ui.language") ? language_of(o).code : zcfg_get_string(o), direction) >= 0;
+        return next_in_list(list, zcfg_get_string(o), direction) >= 0;
     switch (zcfg_type(o)) {
     case ZCFG_BOOL: return zcfg_get_bool(o) != (direction > 0);
     case ZCFG_ENUM: return next_choice(o, direction) >= 0;
     case ZCFG_INT:
-    case ZCFG_FLOAT: return next_number(o, direction, &next);
+    case ZCFG_FLOAT: return next_number(o, direction, 1, &next);
     default: return false;
     }
 }
 
-int step_option(SettingsRows *s, const SettingsRow &row, int direction) {
+int step_option(SettingsRows *s, const SettingsRow &row, int direction, int size) {
     ZcfgOption *o = row.option;
     if (row.link != SETTINGS_LINK_NONE) {
         /* Without a file on the left, with one that the player chooses on the right. */
@@ -779,8 +807,7 @@ int step_option(SettingsRows *s, const SettingsRow &row, int direction) {
         if (is(o, "audio.device"))
             read_devices(s);
         const std::vector<std::string> list = list_of(s, o);
-        const int next =
-            next_in_list(list, is(o, "ui.language") ? language_of(o).code : zcfg_get_string(o), direction);
+        const int next = next_in_list(list, zcfg_get_string(o), direction);
         if (next >= 0)
             zcfg_set_string(o, list[static_cast<size_t>(next)].c_str());
     } else if (zcfg_type(o) == ZCFG_BOOL) {
@@ -791,7 +818,7 @@ int step_option(SettingsRows *s, const SettingsRow &row, int direction) {
             zcfg_set_int(o, next);
     } else {
         double next = 0;
-        if (!next_number(o, direction, &next))
+        if (!next_number(o, direction, size, &next))
             return SETTINGS_LINK_NONE;
         if (zcfg_type(o) == ZCFG_INT)
             zcfg_set_int(o, static_cast<int>(std::lround(next)));
@@ -886,6 +913,8 @@ std::string settings_row_description(const SettingsRow &row) {
         return ui_text("input.round.help");
     if (row.program == "bug_note" && row.setting == SETTINGS_CONTROL_NONE)
         return ui_text("launcher.options.about.bug_note");
+    if (row.kind == SETTINGS_ROW_PATH)
+        return zcfg_get_string(row.option); /* the box may be too short for it */
     for (const Described &d : kDescribed)
         if (is(row.option, d.key))
             return ui_text(d.text);
@@ -994,12 +1023,27 @@ bool settings_row_can_step(SettingsRows *s, const SettingsRow &row, int directio
     return t->step ? next_step(value, t->min, t->max, t->step, direction, &next) : (value != 0) != (direction > 0);
 }
 
+bool settings_row_long(const SettingsRow &row) {
+    const double many = 30.0; /* a shorter scale is walked through at the pace of a list */
+    if (const Tuning *t = tuning_of(row.tuning))
+        return t->max - t->min > many;
+    const ZcfgOption *o = row.option;
+    if (row.kind != SETTINGS_ROW_VALUE || !o || is(o, "video.display"))
+        return false;
+    const bool fraction = zcfg_type(o) == ZCFG_FLOAT;
+    double min = 0, max = 0;
+    if (fraction || zcfg_type(o) == ZCFG_INT)
+        zcfg_range(o, &min, &max);
+    return is(o, "video.exclusive_resolution") || (max - min) / (fraction ? kFraction : 1.0) > many;
+}
+
 int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
     if (row.kind != SETTINGS_ROW_VALUE || !settings_row_enabled(s, row))
         return SETTINGS_LINK_NONE;
+    const int size = std::max(1, std::abs(direction));
     direction = direction < 0 ? -1 : 1;
     if (row.option)
-        return step_option(s, row, direction);
+        return step_option(s, row, direction, size);
     if (row.setting != SETTINGS_CONTROL_NONE) {
         const Choices c = choices_of(s, row);
         int at = -1;
@@ -1021,7 +1065,7 @@ int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
         double next = 0;
         if (!t->step)
             input_set_tuning(s->input, tuned(row), t->field, direction > 0);
-        else if (next_step(input_tuning_value(s->input, tuned(row), t->field), t->min, t->max, t->step, direction,
+        else if (next_step(input_tuning_value(s->input, tuned(row), t->field), t->min, t->max, t->step * size, direction,
                            &next))
             input_set_tuning(s->input, tuned(row), t->field, static_cast<int>(std::lround(next)));
     }

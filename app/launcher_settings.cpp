@@ -15,7 +15,8 @@ namespace {
  * this often, when the launcher draws at all. */
 const uint64_t kReadAgainNs = 500000000ull;
 /* The widths of a value and of a binding, in rem (ui/launcher.rcss). */
-const float kValueWidth = 17.0f, kValueWidthInGame = 15.0f, kBindWidth = 13.0f, kItemWidth = 34.0f;
+const float kValueWidth = 17.0f, kValueWidthInGame = 15.0f, kBindWidth = 13.0f, kItemWidth = 34.0f,
+            kPathWidth = 19.0f, kPathWidthInGame = 15.0f;
 
 /* What the screen asks in a dialog besides the conflict of a binding. */
 enum Ask {
@@ -43,7 +44,7 @@ struct Shown {
     SettingsRow row;
     Rml::Element *element = nullptr, *name = nullptr;
     Rml::Element *value = nullptr; /* the value, or the keys of a binding */
-    Rml::Element *pad = nullptr;   /* the gamepad buttons of a binding */
+    Rml::Element *pad = nullptr;   /* the gamepad buttons of a binding, or what clears a folder */
     std::string texts[3];          /* what those three say */
     bool enabled = false;
 };
@@ -119,6 +120,11 @@ void write_rows(LauncherSettings *s, bool again) {
                   s->rows.in_game ? kValueWidthInGame : kValueWidth, again);
             launcher_mark_arrows(r.value->GetParentNode(), settings_row_can_step(&s->rows, r.row, -1),
                                  settings_row_can_step(&s->rows, r.row, 1));
+        } else if (r.row.kind == SETTINGS_ROW_PATH) {
+            write(s, r, 1, r.value, settings_row_value(&s->rows, r.row),
+                  s->rows.in_game ? kPathWidthInGame : kPathWidth, again);
+            write(s, r, 2, r.pad, ui_text("launcher.controls.clear"), 0.0f, false);
+            r.element->SetClass("has-path", zcfg_get_string(r.row.option)[0] != 0);
         } else if (r.row.kind == SETTINGS_ROW_ITEM) {
             const bool waits = static_cast<int>(i) == s->listening;
             write(s, r, 1, r.value,
@@ -165,6 +171,8 @@ const char *row_markup(const SettingsRow &row) {
     case SETTINGS_ROW_VALUE: return LAUNCHER_ROW_START LAUNCHER_ROW_VALUE;
     case SETTINGS_ROW_BIND: return LAUNCHER_ROW_START "<span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
     case SETTINGS_ROW_LINK: return LAUNCHER_ROW_START;
+    case SETTINGS_ROW_PATH:
+        return LAUNCHER_ROW_START "<div class=\"value\"><span class=\"path-clear\"/><span class=\"path-box\"/></div>";
     case SETTINGS_ROW_ITEM: return LAUNCHER_ROW_START "<div class=\"value\"><span class=\"item-text\"/></div>";
     case SETTINGS_ROW_BIND_HEAD:
         return "<span class=\"row-name\"/><span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
@@ -179,7 +187,8 @@ void build_rows(LauncherSettings *s) {
     for (const SettingsRow &row : settings_rows_page(&s->rows, s->page)) {
         Rml::ElementPtr made = s->document->CreateElement("div");
         const bool chosen = row.kind == SETTINGS_ROW_VALUE || row.kind == SETTINGS_ROW_BIND ||
-                            row.kind == SETTINGS_ROW_LINK || row.kind == SETTINGS_ROW_ITEM;
+                            row.kind == SETTINGS_ROW_LINK || row.kind == SETTINGS_ROW_ITEM ||
+                            row.kind == SETTINGS_ROW_PATH;
         made->SetClassNames(chosen                                ? "row"
                             : row.kind == SETTINGS_ROW_HEAD      ? "rows-head"
                             : row.kind == SETTINGS_ROW_BIND_HEAD ? "bind-head"
@@ -194,6 +203,9 @@ void build_rows(LauncherSettings *s) {
         else if (row.kind != SETTINGS_ROW_BIND_HEAD)
             r.name = r.element;
         if (row.kind == SETTINGS_ROW_VALUE) {
+            r.value = r.element->GetChild(3)->GetChild(1);
+        } else if (row.kind == SETTINGS_ROW_PATH) {
+            r.pad = r.element->GetChild(3)->GetChild(0);
             r.value = r.element->GetChild(3)->GetChild(1);
         } else if (row.kind == SETTINGS_ROW_ITEM) {
             r.value = r.element->GetChild(3)->GetChild(0);
@@ -574,23 +586,30 @@ std::string launcher_settings_reset_text(const LauncherSettings *s) {
             s->focus >= 0 && s->shown[static_cast<size_t>(s->focus)].row.setting == SETTINGS_CONTROL_MODE;
         return source ? ui_text("launcher.mods.remove") : "";
     }
+    const SettingsRow *row = s->focus >= 0 ? &s->shown[static_cast<size_t>(s->focus)].row : nullptr;
+    if (row && row->kind == SETTINGS_ROW_PATH)
+        return zcfg_get_string(row->option)[0] ? ui_text("launcher.controls.clear") : "";
     const bool defaults = s->page.kind != SETTINGS_PAGE_SAVES && s->page.kind != SETTINGS_PAGE_LICENSES;
     return defaults ? ui_text("launcher.options.default") : "";
 }
 
-void launcher_settings_move(LauncherSettings *s, HomeMove move) {
+void launcher_settings_move(LauncherSettings *s, HomeMove move, int size) {
     launcher_settings_keep_focus(s);
     switch (move) {
     case MOVE_UP: focus_step(s, -1); break;
     case MOVE_DOWN: focus_step(s, 1); break;
-    case MOVE_LEFT: step_value(s, -1); break;
-    case MOVE_RIGHT: step_value(s, 1); break;
+    case MOVE_LEFT: step_value(s, -size); break;
+    case MOVE_RIGHT: step_value(s, size); break;
     case MOVE_SELECT: choose(s); break;
     case MOVE_RESET: reset_row(s); break;
     case MOVE_PREV:
     case MOVE_NEXT: launcher_settings_show(s, s->page.category + (move == MOVE_PREV ? -1 : 1)); break;
     default: break;
     }
+}
+
+bool launcher_settings_long(const LauncherSettings *s) {
+    return s->focus >= 0 && settings_row_long(s->shown[static_cast<size_t>(s->focus)].row);
 }
 
 bool launcher_settings_at_end(const LauncherSettings *s) {
@@ -632,13 +651,13 @@ void launcher_settings_end_live(LauncherSettings *s) {
     s->live = false;
 }
 
-void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
+HomeMove launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
     Rml::Element *target = event.GetTargetElement();
     if (Rml::Element *tab = launcher_with_class(target, "category")) {
         for (int i = 0; event == Rml::EventId::Click && i < s->tabs->GetNumChildren(); i++)
             if (s->tabs->GetChild(i) == tab)
                 launcher_settings_show(s, i);
-        return;
+        return MOVE_NONE;
     }
     Rml::Element *element = launcher_with_class(target, "row");
     int index = -1;
@@ -646,21 +665,27 @@ void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
         if (s->shown[i].element == element && s->shown[i].enabled)
             index = static_cast<int>(i);
     if (index < 0)
-        return;
+        return MOVE_NONE;
     /* Only a pointer that really moves takes the focus: a list that scrolls under it does not. */
     if (event == Rml::EventId::Mousemove || event == Rml::EventId::Mousedown) {
         if (index != s->focus)
             set_focus(s, index);
-        if (event == Rml::EventId::Mousedown && !launcher_with_class(target, "arrow") &&
-            activates(s, s->shown[static_cast<size_t>(index)].row))
+        if (event != Rml::EventId::Mousedown || launcher_with_class(target, "path-clear"))
+            return MOVE_NONE;
+        if (Rml::Element *arrow = launcher_with_class(target, "arrow")) {
+            if (event.GetParameter("button", 0) == 0)
+                return arrow->IsClassSet("arrow-left") ? MOVE_LEFT : MOVE_RIGHT;
+        } else if (activates(s, s->shown[static_cast<size_t>(index)].row)) {
             press(s, index, zp_time_ns() + kRowPressNs);
+        }
     } else if (event == Rml::EventId::Click) {
         set_focus(s, index);
-        if (Rml::Element *arrow = launcher_with_class(target, "arrow"))
-            step_value(s, arrow->IsClassSet("arrow-left") ? -1 : 1);
-        else
+        if (launcher_with_class(target, "path-clear"))
+            reset_row(s);
+        else if (!launcher_with_class(target, "arrow"))
             choose(s);
     }
+    return MOVE_NONE;
 }
 
 void launcher_settings_keep_focus(LauncherSettings *s) {

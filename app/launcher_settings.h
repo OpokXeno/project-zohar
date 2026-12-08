@@ -53,8 +53,10 @@ void launcher_settings_returned(LauncherSettings *s);
 /* The words of the bar for the focused row: what choosing it does, and its default, "" for none. */
 std::string launcher_settings_select_text(const LauncherSettings *s);
 std::string launcher_settings_reset_text(const LauncherSettings *s);
-/* MOVE_BACK is the caller's. */
-void launcher_settings_move(LauncherSettings *s, HomeMove move);
+/* MOVE_BACK is the caller's. size: the step that Left and Right take in a number (settings_row_step). */
+void launcher_settings_move(LauncherSettings *s, HomeMove move, int size = 1);
+/* Whether the focused row is a long scale, which a held Left or Right runs through faster. */
+bool launcher_settings_long(const LauncherSettings *s);
 /* Over a game, the button under the list: whether Down goes on to it, that it has the focus now (the text
  * beside the list is then empty), and the way back up, to the last row. */
 bool launcher_settings_at_end(const LauncherSettings *s);
@@ -66,8 +68,9 @@ bool launcher_settings_live(LauncherSettings *s, std::string *name, std::string 
 /* Whether the focused setting has another value in a direction. */
 bool launcher_settings_can_step(LauncherSettings *s, int direction);
 void launcher_settings_end_live(LauncherSettings *s);
-/* An event of the pointer inside the document. */
-void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event);
+/* An event of the pointer inside the document. Returns MOVE_LEFT or MOVE_RIGHT when it pressed an arrow of the
+ * focused row, which the caller then moves for as long as it is held. */
+HomeMove launcher_settings_pointer(LauncherSettings *s, Rml::Event &event);
 /* Gives the focus back to its row: after a click beside the rows, a dialog or another page. */
 void launcher_settings_keep_focus(LauncherSettings *s);
 /* The window has another size, or something outside the screen changed a setting. */
