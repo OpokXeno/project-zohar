@@ -2,8 +2,9 @@
 
 #include "engine/zgc_font_twin.h"
 
-#include <cstdio>
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <map>
 
@@ -68,6 +69,153 @@ bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &er
     out.opacity_slot = (m.flags & 0x2000) ? m.opacity_slot : kPxyScrollNone;
     out.vertex_format = m.vertex_format;
     return true;
+}
+
+inline bool is_non_finite_bits(uint32_t bits) {
+    return (bits & 0x7F800000u) == 0x7F800000u;
+}
+
+inline bool vec3_has_non_finite(const float *v) {
+    uint32_t bits[3];
+    std::memcpy(bits, v, sizeof(bits));
+    return is_non_finite_bits(bits[0]) || is_non_finite_bits(bits[1]) || is_non_finite_bits(bits[2]);
+}
+
+inline double console_bits_value(uint32_t bits) {
+    const uint32_t exponent = bits & 0x7F800000u;
+    double magnitude;
+    if (exponent == 0x7F800000u) {
+        magnitude = std::ldexp(1.0 + static_cast<double>(bits & 0x007FFFFFu) * 0x1p-23, 128);
+    } else if (exponent == 0) {
+        magnitude = 0.0;
+    } else {
+        float value;
+        std::memcpy(&value, &bits, 4);
+        return static_cast<double>(value);
+    }
+    return (bits & 0x80000000u) ? -magnitude : magnitude;
+}
+
+/* Replaces any vertex normal with an all-ones exponent field (e.g. 0xffc00000 in retail
+ * Xenosaga II/III PXY models) by its finite stand-in (console value times 2^-32, matching
+ * x1_model_twin.cpp wide_normals). */
+void repair_wide_normals(std::vector<float> &normals) {
+    for (size_t i = 0; i + 3 <= normals.size(); i += 3) {
+        float *n = &normals[i];
+        if (!vec3_has_non_finite(n))
+            continue;
+        for (int k = 0; k < 3; k++) {
+            uint32_t bits;
+            std::memcpy(&bits, &n[k], 4);
+            n[k] = static_cast<float>(std::ldexp(console_bits_value(bits), -32));
+        }
+    }
+}
+
+/* Repairs non-finite stored face normals (such as 0xffc00000 from retail Xenosaga II/III PXY
+ * exporters) using geometric strip normals oriented by each block's majority finite face-normal
+ * sign (+1.0f against strip_sign * cross(p1 - p0, p2 - p0) by default). */
+void repair_face_normals(ModelTwin &twin) {
+    bool any_bad = false;
+    for (float lane : twin.face_normals) {
+        uint32_t bits;
+        std::memcpy(&bits, &lane, 4);
+        if (is_non_finite_bits(bits)) {
+            any_bad = true;
+            break;
+        }
+    }
+    if (!any_bad)
+        return;
+
+    for (const ModelTwinBlock &b : twin.blocks) {
+        if (!(b.arrays & kModelTwinFaceNormals) || b.first[4] == kModelTwinNone)
+            continue;
+        double sign_sum = 0.0;
+        bool has_bad = false;
+        for (uint32_t r = 0; r < b.run_count; r++) {
+            const ModelTwinRun &run = twin.runs[b.first_run + r];
+            for (uint32_t i = 0; i < run.vertex_count; i++) {
+                const uint32_t v = run.first_vertex + i;
+                if (v < b.first_vertex || v - b.first_vertex >= b.vertex_count)
+                    continue;
+                const size_t fn_at = (static_cast<size_t>(b.first[4]) + (v - b.first_vertex)) * 3;
+                if (fn_at + 3 > twin.face_normals.size())
+                    continue;
+                const float *fn = &twin.face_normals[fn_at];
+                if (vec3_has_non_finite(fn)) {
+                    has_bad = true;
+                    continue;
+                }
+                if (i < 2 || static_cast<size_t>(v) * 4 + 3 > twin.positions.size())
+                    continue;
+                const float *p0 = &twin.positions[static_cast<size_t>(v - 2) * 4];
+                const float *p1 = &twin.positions[static_cast<size_t>(v - 1) * 4];
+                const float *p2 = &twin.positions[static_cast<size_t>(v) * 4];
+                const double a[3] = {static_cast<double>(p1[0]) - p0[0], static_cast<double>(p1[1]) - p0[1],
+                                     static_cast<double>(p1[2]) - p0[2]};
+                const double e[3] = {static_cast<double>(p2[0]) - p0[0], static_cast<double>(p2[1]) - p0[1],
+                                     static_cast<double>(p2[2]) - p0[2]};
+                const double strip_sign = (i & 1u) ? 1.0 : -1.0;
+                const double g[3] = {strip_sign * (a[1] * e[2] - a[2] * e[1]),
+                                     strip_sign * (a[2] * e[0] - a[0] * e[2]),
+                                     strip_sign * (a[0] * e[1] - a[1] * e[0])};
+                const double fn_len = std::sqrt(static_cast<double>(fn[0]) * fn[0] +
+                                                static_cast<double>(fn[1]) * fn[1] +
+                                                static_cast<double>(fn[2]) * fn[2]);
+                if (fn_len > 0.0) {
+                    const double d = (g[0] * fn[0] + g[1] * fn[1] + g[2] * fn[2]) / fn_len;
+                    if (std::isfinite(d))
+                        sign_sum += d;
+                }
+            }
+        }
+        if (!has_bad)
+            continue;
+        const double block_sign = sign_sum < 0.0 ? -1.0 : 1.0;
+        for (uint32_t r = 0; r < b.run_count; r++) {
+            const ModelTwinRun &run = twin.runs[b.first_run + r];
+            for (uint32_t i = 0; i < run.vertex_count; i++) {
+                const uint32_t v = run.first_vertex + i;
+                if (v < b.first_vertex || v - b.first_vertex >= b.vertex_count)
+                    continue;
+                const size_t fn_at = (static_cast<size_t>(b.first[4]) + (v - b.first_vertex)) * 3;
+                if (fn_at + 3 > twin.face_normals.size())
+                    continue;
+                float *fn = &twin.face_normals[fn_at];
+                if (!vec3_has_non_finite(fn))
+                    continue;
+                if (i < 2 || static_cast<size_t>(v) * 4 + 3 > twin.positions.size()) {
+                    fn[0] = fn[1] = fn[2] = 0.0f;
+                    continue;
+                }
+                const float *p0 = &twin.positions[static_cast<size_t>(v - 2) * 4];
+                const float *p1 = &twin.positions[static_cast<size_t>(v - 1) * 4];
+                const float *p2 = &twin.positions[static_cast<size_t>(v) * 4];
+                const double a[3] = {static_cast<double>(p1[0]) - p0[0], static_cast<double>(p1[1]) - p0[1],
+                                     static_cast<double>(p1[2]) - p0[2]};
+                const double e[3] = {static_cast<double>(p2[0]) - p0[0], static_cast<double>(p2[1]) - p0[1],
+                                     static_cast<double>(p2[2]) - p0[2]};
+                const double s = block_sign * ((i & 1u) ? 1.0 : -1.0);
+                const double g[3] = {s * (a[1] * e[2] - a[2] * e[1]), s * (a[2] * e[0] - a[0] * e[2]),
+                                     s * (a[0] * e[1] - a[1] * e[0])};
+                const double len = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+                if (len > 0.0 && std::isfinite(len)) {
+                    fn[0] = static_cast<float>(g[0] / len);
+                    fn[1] = static_cast<float>(g[1] / len);
+                    fn[2] = static_cast<float>(g[2] / len);
+                } else {
+                    fn[0] = fn[1] = fn[2] = 0.0f;
+                }
+            }
+        }
+    }
+    for (float &lane : twin.face_normals) {
+        uint32_t bits;
+        std::memcpy(&bits, &lane, 4);
+        if (is_non_finite_bits(bits))
+            lane = 0.0f;
+    }
 }
 
 } // namespace
@@ -237,6 +385,8 @@ bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin,
     }
     if (any_emboss)
         twin.emboss_vectors = std::move(emboss);
+    repair_wide_normals(twin.normals);
+    repair_face_normals(twin);
     return true;
 }
 

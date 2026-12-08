@@ -2496,6 +2496,133 @@ void material_keep_beyond(ZrTextureSet *set, const uint8_t set_key[16]) {
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* Non-finite stored face normals (0xffc00000, -qNaN in retail Xenosaga II/III PXY models) are
+ * repaired at model load from strip geometry oriented by each block's majority finite face-normal
+ * sign (+1 by default), and raw non-finite vertex normals become wide-normal stand-ins. */
+void nan_face_normals(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    const uint32_t qnan_bits = 0xFFC00000u;
+    float qnan = 0.0f;
+    std::memcpy(&qnan, &qnan_bits, 4);
+
+    /* Three non-overlapping triangles in one strip:
+     *   tri 0 (i=2, even): strip_geo = (0, 0, -10000) -> front at (85, 125)
+     *   tri 1 (i=3, odd):  strip_geo = (0, 0, -10000) -> front at (145, 130)
+     *   tri 2 (i=4, even): strip_geo = (0, 0, +10000) -> back  at (200, 145) */
+    const std::vector<TestVertex> strip = {
+        vertex(60, 100, 0, 160, 120, 80), vertex(160, 100, 0, 160, 120, 80), vertex(60, 200, 0, 160, 120, 80),
+        vertex(160, 200, 0, 160, 120, 80), vertex(260, 100, 0, 160, 120, 80),
+    };
+
+    std::vector<FeatureMaterial> materials(1);
+    std::vector<FeatureBlock> blocks(4);
+
+    /* Block 0: finite tri 0 agrees with +strip_geo (+1); tri 1 (front) and tri 2 (back) are -qNaN. */
+    blocks[0].name = "nan_face_pos";
+    blocks[0].vertices = strip;
+    blocks[0].face_normals = {qnan, qnan, qnan, qnan, qnan, qnan, 0, 0, -1, qnan, qnan, qnan, qnan, qnan, qnan};
+
+    /* Block 1: finite tri 0 has opposite sign (-1); repaired tri 1 becomes back and tri 2 becomes front. */
+    blocks[1].name = "nan_face_neg";
+    blocks[1].vertices = strip;
+    blocks[1].face_normals = {qnan, qnan, qnan, qnan, qnan, qnan, 0, 0, 1, qnan, qnan, qnan, qnan, qnan, qnan};
+
+    /* Block 2: no finite face normals at all -> default sign (+1) keeps front-facing tri 0. */
+    blocks[2].name = "nan_face_all";
+    blocks[2].vertices = {strip[0], strip[1], strip[2]};
+    blocks[2].face_normals = {qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan, qnan};
+
+    /* Block 3: raw 0xffc00000 in vertex normals -> repaired to -1.5 * 2^96 wide-normal stand-in. */
+    blocks[3].name = "nan_normal_wide";
+    blocks[3].vertices = corner(128);
+    for (TestVertex &v : blocks[3].vertices)
+        v.normal[0] = v.normal[1] = v.normal[2] = qnan;
+
+    uint8_t key[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = static_cast<uint8_t>(0xE0 + i);
+    const std::vector<uint8_t> twin = build_feature_twin(key, blocks, materials, set_key);
+    ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+    ZTEST_CHECK(model != nullptr);
+    if (!model)
+        return;
+
+    const ZrViewParams view = pixel_view();
+    ZrLightParams lights = {};
+    lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = lights.ambient[3] = 1.0f;
+    lights.camera[0] = 256.0f;
+    lights.camera[1] = 224.0f;
+    lights.camera[2] = 1000.0f;
+
+    ZrLightParams wide_lights = lights;
+    wide_lights.ambient[0] = wide_lights.ambient[1] = wide_lights.ambient[2] = 0.25f;
+    wide_lights.direction[0][0] = -1.0f;
+    wide_lights.color[0][0] = 1.0f;
+
+    auto draw_block = [&](uint32_t block, uint16_t sides, const ZrLightParams &l) {
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, block);
+        it.key = 0x9900u + block;
+        it.lights = &l;
+        it.sides = sides;
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        zr_scene_settle(ctx);
+        read();
+    };
+
+    for (int stage :
+         {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST, ZR_VERTEX_STAGE_COMPARE}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        ZrVertexStageCompare before = {}, after = {};
+        if (stage == ZR_VERTEX_STAGE_COMPARE)
+            zr_scene_vertex_stage_compare(&before);
+
+        /* Block 0 front pass: tri 0 (finite) and tri 1 (repaired -qNaN) drawn; tri 2 (repaired back) culled. */
+        draw_block(0, ZR_SIDES_FRONT, lights);
+        ZTEST_CHECK(near(85, 125, 160, 120, 80, 1));
+        ZTEST_CHECK(near(145, 130, 160, 120, 80, 1));
+        ZTEST_CHECK(background(200, 145));
+
+        /* Block 0 back pass: only tri 2 drawn. */
+        draw_block(0, ZR_SIDES_BACK, lights);
+        ZTEST_CHECK(background(85, 125));
+        ZTEST_CHECK(background(145, 130));
+        ZTEST_CHECK(near(200, 145, 160, 120, 80, 1));
+
+        /* Block 1 front pass (majority sign -1): only tri 2 drawn; tri 0 and tri 1 culled. */
+        draw_block(1, ZR_SIDES_FRONT, lights);
+        ZTEST_CHECK(background(85, 125));
+        ZTEST_CHECK(background(145, 130));
+        ZTEST_CHECK(near(200, 145, 160, 120, 80, 1));
+
+        /* Block 2 front pass (all -qNaN -> default sign +1): tri 0 drawn. */
+        draw_block(2, ZR_SIDES_FRONT, lights);
+        ZTEST_CHECK(near(85, 125, 160, 120, 80, 1));
+
+        if (stage == ZR_VERTEX_STAGE_COMPARE) {
+            zr_scene_vertex_stage_compare(&after);
+            const ZrVertexStageDiff &d0 = before.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_LIGHT];
+            const ZrVertexStageDiff &d1 = after.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_LIGHT];
+            ZTEST_CHECK(d1.vertices > d0.vertices);
+            ZTEST_CHECK_EQ(d1.differ - d0.differ, 0u);
+            ZTEST_CHECK(d1.triangles > d0.triangles);
+            ZTEST_CHECK_EQ(d1.triangles_differ - d0.triangles_differ, 0u);
+        }
+
+        /* Block 3: raw 0xffc00000 vertex normals -> wide-normal stand-in saturates light 0 (red). */
+        draw_block(3, ZR_SIDES_BOTH, wide_lights);
+        ZTEST_CHECK(near(133, 133, 255, 32, 32, 1));
+    }
+
+    zr_model_close(model);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
 int main(int argc, char **argv) {
     zlog_add_console_sink();
     /* The stage is defined in the console's float mode, as on the game thread. */
@@ -4453,6 +4580,7 @@ int main(int argc, char **argv) {
     field_light(set, set_key);
     map_depth_offset(set, set_key);
     material_keep_beyond(set, set_key);
+    nan_face_normals(set, set_key);
 
     /* ---- A caller outside the console's float mode is caught ---- */
     {
