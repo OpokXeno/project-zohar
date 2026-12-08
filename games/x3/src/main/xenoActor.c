@@ -2080,9 +2080,6 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
             }
             QuadwordCopy(&actor->previousPosition, &actor->position);
             QuadwordCopy(actor->angle, &angles);
-            if (actor->resetFlags & XENO_FLAG_SKIP_DELTA) {
-                xenoPoseMarkCut(actor);
-            }
             actor->resetFlags &= ~0x800;
         }
         if (actor->resetFlags & 0x200) {
@@ -3698,6 +3695,7 @@ void x3_XenoActorResetSolverBodies(XenoActor *actor) {
     dynamics = (TiHrcDynamics *)BYTE_OFFSET(package->hrcData, package->hrcData->dynamicsOffset);
     solverBody = package->dynMat;
     x3_XenoActorWrapRotation(actor);
+    xenoPoseMarkCut(actor);
     if (solverBody == 0) {
         return;
     }
@@ -3729,7 +3727,6 @@ void x3_XenoActorWrapRotation(XenoActor *actor) {
         actor->angle[2] += 6.2831855f;
     }
     actor->resetFlags |= XENO_FLAG_SKIP_DELTA;
-    xenoPoseMarkCut(actor);
 }
 
 /* Moves the actor to its transformed position on the selected axes (moveX, moveY, moveZ) and shifts every joint record

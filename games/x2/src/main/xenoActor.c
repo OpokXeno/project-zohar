@@ -766,19 +766,6 @@ static XenoPoseRecord *xenoPoseRecordFor(XenoActor *actor, uint64_t logic) {
     return record;
 }
 
-static void xenoPoseMarkCut(XenoActor *actor) {
-    const uint64_t logic = x2_xglStepLogicFrame();
-    XenoPoseRecord *record;
-
-    if (!zstep_active() || x2_StepDrawRun || actor == 0) {
-        return;
-    }
-    record = xenoPoseRecordFor(actor, logic);
-    if (record != 0) {
-        record->cutLogic = logic;
-    }
-}
-
 static int xenoPoseWasCut(const XenoActor *actor, uint64_t logic) {
     const XenoPoseRecord *record = xenoPoseFind(actor);
 
@@ -1405,9 +1392,6 @@ void x2_XenoActorUpdateTree(XenoActor *actor) {
                 QuadwordCopy(&actor->previousPosition, &actor->position);
                 QuadwordCopy(actor->angle, &angles);
             } else {
-                if (actor->flags & XENO_FLAG_SKIP_DELTA) {
-                    xenoPoseMarkCut(actor);
-                }
                 actor->flags &= ~XENO_FLAG_SKIP_DELTA;
             }
             if (actor->flags & XENO_FLAG_RESET_CHANNEL) {
@@ -2784,7 +2768,6 @@ void x2_XenoActorWrapRotation(XenoActor *actor) {
         actor->angle[2] += 6.2831855f;
     }
     actor->flags |= XENO_FLAG_SKIP_DELTA;
-    xenoPoseMarkCut(actor);
 }
 
 /* XenoActorApplyRootOffset: moves the actor to its transformed position on the selected axes and shifts every joint
