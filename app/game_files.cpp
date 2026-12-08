@@ -97,12 +97,3 @@ bool folder_bytes_free(const std::string &folder, uint64_t &bytes) {
     bytes = static_cast<uint64_t>(space.available);
     return true;
 }
-
-uint64_t folder_part_bytes(const std::string &folder) {
-    uint64_t bytes = 0;
-    std::error_code ec;
-    for (fs::directory_iterator it(to_path(folder), ec), end; !ec && it != end; it.increment(ec))
-        if (it->path().extension() == ".part")
-            bytes += file_bytes(it->path());
-    return bytes;
-}

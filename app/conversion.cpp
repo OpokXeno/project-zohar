@@ -79,7 +79,8 @@ ConvertResult convert_game_disc(const DiscMatch &match, const ZGameConverter *ga
     /* Whether the data fit, before anything is written. A drive that does not say is tried. */
     uint64_t free_bytes = static_cast<uint64_t>(control.test_free_bytes);
     if (control.test_free_bytes >= 0 || folder_bytes_free(folder, free_bytes)) {
-        const uint64_t needed = disc_bytes_needed(match.disc), done = folder_part_bytes(folder);
+        const uint64_t needed = disc_bytes_needed(match.disc);
+        const uint64_t done = game->bytes_done ? game->bytes_done(match.disc, folder.c_str()) : 0;
         if (needed > done && needed - done > free_bytes) {
             result.outcome = ConvertOutcome::NoSpace;
             result.bytes_needed = needed - done;

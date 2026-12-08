@@ -26,7 +26,5 @@ bool game_files_remove(const ZGameModule *game, const std::string &folder, std::
 uint64_t disc_bytes_needed(ZdDisc *disc);
 /* The room left for a folder that may not be there yet. False when the system does not say. */
 bool folder_bytes_free(const std::string &folder, uint64_t &bytes);
-/* The bytes of the parts a stopped conversion left in the folder, which the next one continues. */
-uint64_t folder_part_bytes(const std::string &folder);
 
 #endif

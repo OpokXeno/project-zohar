@@ -4,6 +4,8 @@
 
 #include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <system_error>
 
 namespace zgc {
 
@@ -50,6 +52,13 @@ std::string pack_manifest(const std::string &pack_path) {
     }
     zpk_close(pack);
     return text;
+}
+
+uint64_t pack_file_bytes(const std::string &path) {
+    /* The program's paths are UTF-8 on every system. */
+    std::error_code ec;
+    const uintmax_t size = std::filesystem::file_size(std::u8string(path.begin(), path.end()), ec);
+    return ec ? 0 : static_cast<uint64_t>(size);
 }
 
 std::string manifest_value(const std::string &manifest, const char *key) {

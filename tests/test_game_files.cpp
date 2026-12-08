@@ -56,7 +56,6 @@ int main(int argc, char **argv) {
     write_bytes(dir / "data" / "render2.zpk", 100000);
     write_bytes(dir / "data" / "saves" / "slot.zsav", 70);
     ZTEST_CHECK_EQ(game_files_bytes(&game, folder), 106234);
-    ZTEST_CHECK_EQ(folder_part_bytes(folder), 30);
 
     std::string failed;
     ZTEST_CHECK(game_files_remove(&game, folder, failed));
