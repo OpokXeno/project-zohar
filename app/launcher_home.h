@@ -4,7 +4,8 @@
  *
  * Input: Up and Down (keys, D-pad, left stick) change the episode, Left and Right move along the
  * menu, Enter or the bottom face button chooses. The pointer focuses a menu entry by pointing at it
- * and chooses it by a click; a click on an episode selects it.
+ * and chooses it by a click; a click on an episode selects it. Tab, the left face button or a click on
+ * its prompt in the bar asks for the data of the selected episode.
  *
  * A dialog over the main screen leads through setting a game up (the launcher says what it shows).
  * While it is open it takes all the input: Left and Right move along its buttons, Enter or the bottom
@@ -26,7 +27,8 @@ enum HomeAction {
     HOME_SETTINGS,
     HOME_MODS,
     HOME_QUIT,
-    HOME_EPISODE /* an episode was clicked */
+    HOME_EPISODE, /* an episode was clicked */
+    HOME_DATA     /* the selected episode's game data */
 };
 
 /* One line of the episode list. */
@@ -53,6 +55,7 @@ struct HomeDialog {
     float progress = -1.0f; /* 0 to 1, less than 0 for no bar */
     std::string step;       /* beside the bar */
     std::string message;    /* what went wrong, or a warning */
+    bool message_good = false; /* or what went well, in the colour of what is done */
     std::vector<HomeDialogButton> buttons;
 };
 enum { HOME_DIALOG_NONE = 0, HOME_DIALOG_BACK = -1 };
@@ -64,8 +67,10 @@ void home_resize(LauncherHome *h, int width, int height);
 /* Takes the event when it is the main screen's. */
 bool home_event(LauncherHome *h, const ZpEvent *event);
 /* Sets the list, the texts in the interface language and the line of the bar. Changes the document
- * only where something changed, so it can be called every frame. */
-void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, const std::string &status);
+ * only where something changed, so it can be called every frame. has_data shows the prompt for the
+ * selected episode's data. */
+void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, const std::string &status,
+                 bool has_data);
 /* The index of the selected episode in the list. */
 int home_selected(const LauncherHome *h);
 /* The entry chosen since the last call, once. */

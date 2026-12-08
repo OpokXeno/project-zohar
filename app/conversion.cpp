@@ -1,5 +1,7 @@
 #include "conversion.h"
 
+#include "game_files.h"
+
 #include "zohar/zfs.h"
 
 #include <cstdlib>
@@ -73,6 +75,17 @@ ConvertResult convert_game_disc(const DiscMatch &match, const ZGameConverter *ga
         while (!result.detail.empty() && result.detail.back() == '\n')
             result.detail.pop_back();
         return result;
+    }
+    /* Whether the data fit, before anything is written. A drive that does not say is tried. */
+    uint64_t free_bytes = static_cast<uint64_t>(control.test_free_bytes);
+    if (control.test_free_bytes >= 0 || folder_bytes_free(folder, free_bytes)) {
+        const uint64_t needed = disc_bytes_needed(match.disc), done = folder_part_bytes(folder);
+        if (needed > done && needed - done > free_bytes) {
+            result.outcome = ConvertOutcome::NoSpace;
+            result.bytes_needed = needed - done;
+            result.bytes_free = free_bytes;
+            return result;
+        }
     }
     ZGameConvertJob job;
     job_start(job, folder, control);

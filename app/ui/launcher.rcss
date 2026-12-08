@@ -274,6 +274,9 @@ body {
   gap: 2.2rem;
   white-space: nowrap;
 }
+/* not in the demo: shown for a game that has converted data */
+#prompt-data-box { display: none; }
+#prompt-data-box.is-shown { display: block; }
 .key {
   font-family: Orbitron;
   font-weight: 700;
@@ -317,10 +320,11 @@ body {
 .dialog-value { flex: 1; font-family: Saira; font-weight: 500; color: var(--mid); }
 .dialog-value.is-good { color: #6fe6f0; }
 #dialog-progress.is-shown { display: flex; align-items: center; gap: 1.6rem; margin-top: 2rem; }
-.convert-track { flex: 1; height: 0.5rem; border-radius: 0.25rem; background-color: #17208499; }
-.convert-fill { width: 0; height: 0.5rem; border-radius: 0.25rem; background-color: var(--line-hi); box-shadow: #5257ffcc 0px 0px 0.6rem; }
+.convert-track { display: block; flex: 1; height: 0.5rem; border-radius: 0.25rem; background-color: #17208499; }
+.convert-fill { display: block; width: 0; height: 0.5rem; border-radius: 0.25rem; background-color: var(--line-hi); box-shadow: #5257ffcc 0px 0px 0.6rem; }
 .convert-step { font-family: Saira; font-weight: 600; font-size: 1.5rem; color: #6fe6f0; white-space: nowrap; }
 .confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 1rem; margin-top: 2.4rem; }
+#dialog-message.is-good { color: #6fe6f0; }
 .dialog-button {
   position: relative;
   display: block;

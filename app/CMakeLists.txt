@@ -6,9 +6,17 @@ cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
 # The steps that convert any game's disc through its converter (conversion.h), shared by the
 # launcher, zconv and the tests. It knows no game: the converters are given to it.
-add_library(zohar_app_convert STATIC conversion.cpp disc_choice.cpp disc_packs.cpp)
+add_library(zohar_app_convert STATIC conversion.cpp disc_choice.cpp disc_packs.cpp game_files.cpp)
 target_include_directories(zohar_app_convert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(zohar_app_convert PUBLIC zohar_base PRIVATE zohar_warnings)
+
+# The program's paths are UTF-8. On Windows the C and C++ libraries read a path in the process's code
+# page, so a program that opens the player's files asks for UTF-8 in its manifest (Windows 10 1903 and
+# later): without it a path with letters outside the system's own language cannot be opened.
+add_library(zohar_utf8 INTERFACE)
+if(WIN32)
+    target_link_options(zohar_utf8 INTERFACE "LINKER:/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/utf8.manifest")
+endif()
 
 if(NOT TARGET zohar_x1_main)
     return()
@@ -16,7 +24,7 @@ endif()
 add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp float_trap.cpp problem_report.cpp launcher.cpp display.cpp audio_options.cpp input_options.cpp
     program_controls.cpp input_screen.cpp launcher_home.cpp ui_plate.cpp mods.cpp speed_control.cpp texture_dump.cpp
     settings_view.cpp ui_strings.cpp ui_widgets.cpp autosave.cpp heap_trim.cpp)
-target_link_libraries(zohar PRIVATE zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
+target_link_libraries(zohar PRIVATE zohar_utf8 zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party
 # component, the version it is pinned at and the license and notice texts the release carries for

@@ -21,6 +21,8 @@ struct ConvertControl {
     /* Converts a disc that is not complete (ZGameDiscIdentity.complete) as far as its archives can
      * be read, for an expert's study of a damaged or reworked disc. */
     bool skip_checks = false;
+    /* A test only: the room taken as left on the drive, less than 0 to ask the system. */
+    int64_t test_free_bytes = -1;
 };
 
 /* A disc and the game it belongs to. The disc stays open until the match is destroyed. */
@@ -46,6 +48,7 @@ enum class ConvertOutcome {
     NotVerified,   /* a written pack did not pass the check */
     RenderStopped, /* stopped while the render pack was built: no render pack is left */
     RenderFailed,  /* the render pack could not be built */
+    NoSpace,       /* the folder's drive has too little room for the disc's data: nothing was written */
 };
 
 struct ConvertResult {
@@ -53,6 +56,7 @@ struct ConvertResult {
     std::vector<std::string> packs; /* the packs written and checked in this run */
     bool render_built = false;      /* the render pack was built in this run */
     uint64_t files_written = 0, files_resumed = 0;
+    uint64_t bytes_needed = 0, bytes_free = 0; /* of NoSpace: the room still needed, and what is left */
     std::string detail; /* the converter's words for a failure, or what a disc that is not complete misses */
 };
 

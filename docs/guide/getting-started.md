@@ -69,6 +69,7 @@ Inside the user folder, Episode I uses these places:
 | --- | --- |
 | `data/x1/main.zpk` | The main pack: the files of your disc, converted |
 | `data/x1/render.zpk` | The render pack: pictures, fonts and models of the disc decoded for drawing |
+| `data/x1/discs.txt` | The disc you chose in the launcher |
 | `data/x1/saves/` | Your save slots |
 | `data/logs/` | The log of the last runs |
 | `data/problem_reports/` | Problem reports, when you save one |
@@ -84,6 +85,8 @@ Conversion reads the disc once and writes two packs into `data/x1/`. The main pa
 The conversion takes a while, and both ways of running it show progress and can be stopped.
 
 ### With the launcher
+
+Start `zohar` without options, choose the game and press Play. The launcher asks for your disc, then offers to convert it, and then plays. [The launcher](running.md#the-launcher) describes each step, and how to check or delete the converted data later. The Play page, which Settings leads to, does the same in one form:
 
 Start `zohar` without options and the launcher opens. For a game without data it shows a sentence that asks for your disc, a field for the disc's path with a button that opens a file dialog, and a Convert button. Press Convert and the launcher runs the conversion on a thread of its own, with a progress bar and a Stop button. It first checks that the disc is one of this game's, then reads it into the game's packs, verifies each pack it wrote by reading every entry back, and then builds the render pack.
 

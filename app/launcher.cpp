@@ -5,6 +5,7 @@
 #include "conversion.h"
 #include "debug_wiring.h"
 #include "disc_choice.h"
+#include "game_files.h"
 #include "problem_report.h"
 #include "audio_options.h"
 #include "display.h"
@@ -68,6 +69,14 @@ struct Conversion {
     std::vector<std::string> message_args;
     std::string detail;
     bool succeeded = false;
+    bool checking = false; /* it reads the packs that are there and writes nothing. The main thread's */
+};
+
+/* What the main screen's dialog shows of a game. */
+enum SetupView {
+    SETUP_VIEW_STEP = 0, /* the step the game is at */
+    SETUP_VIEW_DATA,     /* its data: their size, checking and deleting them */
+    SETUP_VIEW_DELETE    /* the question before they are deleted */
 };
 
 /* The disc field of a game's section. */
@@ -180,8 +189,13 @@ struct SetupScreen {
     bool open = false;                            /* the dialog shows */
     size_t game = 0;                              /* for this game */
     std::string message;                          /* what went wrong in the last step, or a warning */
+    std::string good; /* the last message that says something went well: shown as such while it is the message */
     bool converting = false;                      /* a conversion started here has not been reported */
     size_t converting_game = 0;
+    SetupView view = SETUP_VIEW_STEP;
+    std::vector<uint64_t> bytes; /* the size of each game's converted data (game_files.h) */
+    uint64_t bytes_free = 0;     /* on the drive of the dialog's game, 0 when not known */
+    int64_t test_free = -1;      /* tests only, --launcher-open free=BYTES: the room a conversion finds */
     int waiting_before = 0; /* the discs that waited when the last one was started */
     SetupPick pick;
     SetupCheck check;
@@ -219,6 +233,7 @@ struct Launcher {
     /* Tests only: --launcher-open mouse=XxY holds the pointer at that point of the window, so that
      * a hidden run's picture shows what the pointer's hover does. */
     float test_mouse_x = -1.0f, test_mouse_y = -1.0f;
+    bool test_click = false; /* click=XxY: and clicks there once, on the main screen */
     ModsScreen mods;
     SettingsScreen settings;
     int frames = 0;                  /* drawn so far */
@@ -282,6 +297,16 @@ bool read_data_state(Launcher *l, bool now) {
     return true;
 }
 
+/* A size in MiB or GiB. */
+std::string size_text(uint64_t bytes) {
+    char text[32];
+    if (bytes >= (1ull << 30))
+        std::snprintf(text, sizeof(text), "%.2f GiB", static_cast<double>(bytes) / static_cast<double>(1ull << 30));
+    else
+        std::snprintf(text, sizeof(text), "%.1f MiB", static_cast<double>(bytes) / static_cast<double>(1ull << 20));
+    return text;
+}
+
 /* Converts a disc into the data of its game, or with an empty disc path builds the render pack
  * of the game alone. game is the game whose section asked for it, or null for the game the disc
  * belongs to (--launcher-open convert=DISC). The steps are those of app/conversion.h: the disc's
@@ -291,6 +316,7 @@ bool read_data_state(Launcher *l, bool now) {
 void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path) {
     Conversion &c = l->conversion;
     ConvertControl control;
+    control.test_free_bytes = l->setup.test_free;
     control.stop_requested = [&c]() { return c.cancel.load(); };
     control.progress = [&c](const ZGameConvertProgress &p) {
         c.bytes_done.store(p.bytes_done);
@@ -329,8 +355,12 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
         case ConvertOutcome::NotVerified: outcome = "launcher.convert.not_verified"; break;
         case ConvertOutcome::RenderStopped: outcome = "launcher.convert.render_stopped"; break;
         case ConvertOutcome::RenderFailed: outcome = "launcher.convert.render_failed"; break;
+        case ConvertOutcome::NoSpace:
+            outcome = "launcher.convert.no_space";
+            args = {size_text(result.bytes_needed), size_text(result.bytes_free)};
+            break;
         }
-        if (!ok)
+        if (!ok && result.outcome != ConvertOutcome::Stopped && result.outcome != ConvertOutcome::RenderStopped)
             detail = result.detail;
     };
     if (disc_path.empty()) {
@@ -754,6 +784,11 @@ void apply_open_words(Launcher *l) {
     std::string mouse;
     if (open_word(l->args.launcher_open, "mouse", &mouse))
         std::sscanf(mouse.c_str(), "%fx%f", &l->test_mouse_x, &l->test_mouse_y);
+    if (open_word(l->args.launcher_open, "click", &mouse))
+        l->test_click = std::sscanf(mouse.c_str(), "%fx%f", &l->test_mouse_x, &l->test_mouse_y) == 2;
+    std::string room;
+    if (open_word(l->args.launcher_open, "free", &room))
+        l->setup.test_free = std::atoll(room.c_str());
     std::string setup_game;
     if (open_word(l->args.launcher_open, "setup", &setup_game)) {
         for (size_t i = 0; i < app_games().size(); i++) {
@@ -762,6 +797,8 @@ void apply_open_words(Launcher *l) {
                 l->setup.game = l->setup.pick.game = i;
             }
         }
+        if (open_word(l->args.launcher_open, "data", nullptr))
+            l->setup.view = SETUP_VIEW_DATA;
         l->setup.pick.ready = l->setup.pick.open = open_word(l->args.launcher_open, "disc", &l->setup.pick.path);
     }
     open_word(l->args.launcher_open, "import", &l->saves_test_import);
@@ -784,6 +821,7 @@ void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
     Conversion &c = l->conversion;
     if (c.thread.joinable())
         c.thread.join();
+    c.checking = false;
     c.cancel.store(false);
     c.bytes_done.store(0);
     c.bytes_total.store(0);
@@ -804,6 +842,66 @@ void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
     });
 }
 
+/* Reads every pack of the game's data back on the conversion's thread, as a conversion does with the
+ * packs it wrote. */
+void start_data_check(Launcher *l, const ZGameModule *game) {
+    Conversion &c = l->conversion;
+    if (c.thread.joinable())
+        c.thread.join();
+    c.checking = true;
+    c.cancel.store(false);
+    c.bytes_done.store(0);
+    c.bytes_total.store(0);
+    {
+        std::lock_guard<std::mutex> lock(c.mutex);
+        c.stage = "verify";
+        c.game = game;
+        c.disc = -1;
+        c.message.clear();
+        c.message_args.clear();
+        c.detail.clear();
+    }
+    c.running.store(true);
+    c.thread = std::thread([l, game]() {
+        zp_thread_set_name("data check");
+        Conversion &c = l->conversion;
+        /* One bar for all the packs, each as long as its file. */
+        std::vector<std::pair<std::string, uint64_t>> packs;
+        uint64_t total = 0, before = 0;
+        for (const std::string &name : game_pack_names(game)) {
+            std::error_code ec;
+            const std::string path = game_folder(game) + "/" + name;
+            const uintmax_t size = std::filesystem::file_size(path, ec);
+            if (!ec) {
+                packs.emplace_back(path, static_cast<uint64_t>(size));
+                total += static_cast<uint64_t>(size);
+            }
+        }
+        c.bytes_total.store(total);
+        int result = packs.empty() ? Z_ERROR_NOT_FOUND : Z_OK;
+        std::string error;
+        for (size_t i = 0; i < packs.size() && result == Z_OK; i++) {
+            const uint64_t size = packs[i].second;
+            ConvertControl control;
+            control.stop_requested = [&c]() { return c.cancel.load(); };
+            control.progress = [&c, before, size](const ZGameConvertProgress &p) {
+                const double part =
+                    p.bytes_total ? static_cast<double>(p.bytes_done) / static_cast<double>(p.bytes_total) : 1.0;
+                c.bytes_done.store(before + static_cast<uint64_t>(part * static_cast<double>(size)));
+            };
+            result = verify_pack(packs[i].first, control, error);
+            before += size;
+        }
+        std::lock_guard<std::mutex> lock(c.mutex);
+        c.succeeded = result == Z_OK;
+        if (result != Z_ERROR_BUSY) {
+            c.message = result == Z_OK ? "launcher.setup.data_good" : "launcher.setup.data_bad";
+            c.detail = error;
+        }
+        c.running.store(false);
+    });
+}
+
 /* Before a game starts: the generated layer of its active mods (mods.h), on the conversion's thread,
  * built when the cache folder does not have it so that the game does not build it at its start.
  * Its progress shows in the game's section like a conversion's. */
@@ -815,6 +913,7 @@ void start_mod_layer(Launcher *l, const ZGameModule *game) {
     Conversion &c = l->conversion;
     if (c.thread.joinable())
         c.thread.join();
+    c.checking = false;
     c.cancel.store(false);
     c.bytes_done.store(0);
     c.bytes_total.store(0);
@@ -1173,16 +1272,6 @@ std::string mods_conflict_text(const ModsConflictRow &c) {
     return ui_format(key, {c.path, c.winner, c.loser});
 }
 
-/* The size of a copy, in MiB or GiB. */
-std::string mods_size_text(uint64_t bytes) {
-    char text[32];
-    if (bytes >= (1ull << 30))
-        std::snprintf(text, sizeof(text), "%.2f GiB", static_cast<double>(bytes) / static_cast<double>(1ull << 30));
-    else
-        std::snprintf(text, sizeof(text), "%.1f MiB", static_cast<double>(bytes) / static_cast<double>(1ull << 20));
-    return text;
-}
-
 /* The mod's name for a message: its manifest's name, else its id. */
 std::string mods_manifest_name(const ZmodManifest &m) {
     return m.name[0] ? m.name : m.id;
@@ -1478,7 +1567,7 @@ void draw_mods_game(Launcher *l, size_t index) {
     if (screen.stage == MODS_STAGE_COPYING && screen.stage_game == index && screen.job) {
         const uint64_t done = screen.job->state.done.load(), total = screen.job->state.total.load();
         ui_wrapped(ui_format("launcher.mods.add.copying", {mods_manifest_name(screen.job->plan.manifest),
-                                                           mods_size_text(done), mods_size_text(total)})
+                                                           size_text(done), size_text(total)})
                        .c_str());
         ImGui::ProgressBar(
             total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f,
@@ -1911,6 +2000,11 @@ enum SetupButton {
     SETUP_BUTTON_GRAPHICS,
     SETUP_BUTTON_PLAY,
     SETUP_BUTTON_STOP,
+    SETUP_BUTTON_CHECK,
+    SETUP_BUTTON_OPEN_FOLDER,
+    SETUP_BUTTON_DELETE, /* asks first */
+    SETUP_BUTTON_DELETE_YES,
+    SETUP_BUTTON_DELETE_NO,
     SETUP_BUTTON_HIDE, /* Close, while a conversion goes on */
     SETUP_BUTTON_CLOSE
 };
@@ -1991,7 +2085,7 @@ std::string setup_status(Launcher *l, size_t index) {
     case SETUP_CONVERTING: {
         if (l->play_requested)
             return ui_text("launcher.mods.building");
-        return std::string(ui_text("launcher.home.converting")) + " " + setup_percent(l->conversion);
+        return std::string(ui_text(l->conversion.checking ? "launcher.home.checking" : "launcher.home.converting")) + " " + setup_percent(l->conversion);
     }
     case SETUP_READY:
         if (l->session && l->play_game == game)
@@ -2006,12 +2100,17 @@ std::string setup_status(Launcher *l, size_t index) {
     return ui_text(several ? "launcher.home.no_discs" : "launcher.home.no_disc");
 }
 
-/* Which of the chosen discs are there now. */
+/* Which of the chosen discs are there now, and the room the data take. */
 void setup_look(Launcher *l) {
     SetupScreen &s = l->setup;
     for (size_t i = 0; i < s.chosen.size(); i++)
         for (size_t disc = 0; disc < s.chosen[i].size(); disc++)
             s.present[i][disc] = disc_choice_present(s.chosen[i][disc]);
+    s.bytes.clear();
+    for (const ZGameModule *game : app_games())
+        s.bytes.push_back(game_files_bytes(game, game_folder(game)));
+    if (!folder_bytes_free(game_folder(app_games()[s.game]), s.bytes_free))
+        s.bytes_free = 0;
 }
 
 void setup_start(Launcher *l) {
@@ -2027,8 +2126,42 @@ void setup_open(Launcher *l, size_t index) {
     SetupScreen &s = l->setup;
     if (!s.open || s.game != index)
         s.message.clear();
+    s.view = SETUP_VIEW_STEP;
     s.open = true;
     s.game = index;
+}
+
+/* The game plays from its data now. */
+bool setup_playing(const Launcher *l, size_t index) {
+    return l->session && l->play_game == app_games()[index];
+}
+
+void setup_open_data(Launcher *l, size_t index) {
+    setup_open(l, index);
+    l->setup.view = SETUP_VIEW_DATA;
+    setup_look(l);
+}
+
+/* Deletes the converted data of the dialog's game. The dialog then shows what the game needs next: its
+ * disc, or the conversion of the one chosen before. */
+void setup_delete(Launcher *l) {
+    SetupScreen &s = l->setup;
+    const ZGameModule *game = app_games()[s.game];
+    s.view = SETUP_VIEW_DATA;
+    if (l->conversion.running.load() || l->play_requested || setup_playing(l, s.game))
+        return;
+    std::string failed;
+    const bool removed = game_files_remove(game, game_folder(game), failed);
+    read_data_state(l, true);
+    setup_look(l);
+    if (removed) {
+        s.view = SETUP_VIEW_STEP;
+        s.message = s.good = ui_text("launcher.setup.delete_done");
+        zlog_write(l->log, ZLOG_INFO, "setup: the data of %s were deleted", game->id);
+    } else {
+        s.message = ui_format("launcher.setup.delete_failed", {failed});
+        zlog_write(l->log, ZLOG_WARN, "setup: %s of %s could not be deleted", failed.c_str(), game->id);
+    }
 }
 
 /* The system's dialog may answer on another thread: it leaves the path for setup_poll. */
@@ -2166,11 +2299,21 @@ void setup_poll(Launcher *l) {
     {
         std::lock_guard<std::mutex> lock(l->conversion.mutex);
         succeeded = l->conversion.succeeded;
-        message = message_text(l->conversion.message, l->conversion.message_args);
+        if (!l->conversion.message.empty())
+            message = message_text(l->conversion.message, l->conversion.message_args);
         detail = l->conversion.detail;
     }
     read_data_state(l, true);
     setup_look(l);
+    if (l->conversion.checking) {
+        /* A check that was stopped says nothing. */
+        if (message.empty() && !s.open)
+            return;
+        setup_open_data(l, s.converting_game);
+        s.message = message + setup_detail(l, detail);
+        s.good = succeeded ? s.message : "";
+        return;
+    }
     if (!succeeded) {
         s.message.clear();
         setup_open(l, s.converting_game);
@@ -2210,14 +2353,52 @@ HomeDialog setup_dialog(Launcher *l) {
         d.step = std::string(ui_text(setup_stage_key(stage))) + "  " + setup_percent(c);
         if (several && disc >= 0)
             d.step = disc_name(disc) + "  " + d.step;
+        if (c.checking) {
+            d.title = ui_format("launcher.setup.data_checking", {game->label});
+            d.text = ui_text("launcher.setup.data_checking_text");
+        }
         button(SETUP_BUTTON_HIDE, "launcher.setup.hide");
         button(SETUP_BUTTON_STOP, "launcher.convert.stop");
         return d;
     }
     d.message = s.message;
+    d.message_good = !s.message.empty() && s.message == s.good;
     if (s.check.started) {
         d.title = ui_text("launcher.setup.checking");
         d.message.clear();
+        return d;
+    }
+    const bool busy = c.running.load() || l->play_requested, playing = setup_playing(l, s.game);
+    if (s.view == SETUP_VIEW_DELETE) {
+        /* Cancel first: the focus starts on it. */
+        d.title = ui_format("launcher.setup.delete_title", {game->label});
+        d.text = ui_format("launcher.setup.delete_text", {size_text(s.bytes[s.game])});
+        button(SETUP_BUTTON_DELETE_NO, "launcher.setup.delete_no");
+        if (!busy && !playing)
+            button(SETUP_BUTTON_DELETE_YES, "launcher.setup.delete_yes");
+        return d;
+    }
+    if (s.view == SETUP_VIEW_DATA) {
+        d.title = ui_format("launcher.setup.data", {game->label});
+        d.text = ui_text("launcher.setup.data_text");
+        for (int disc = 0; several && disc < game->disc_count; disc++) {
+            const bool there = state.discs[static_cast<size_t>(disc)];
+            d.rows.push_back(
+                {disc_name(disc), ui_text(there ? "launcher.disc_converted" : "launcher.disc_missing"), there});
+        }
+        d.rows.push_back({ui_text("launcher.setup.data_size"), size_text(s.bytes[s.game]), false});
+        if (s.bytes_free)
+            d.rows.push_back({ui_text("launcher.setup.data_free"), size_text(s.bytes_free), false});
+        if (d.message.empty() && playing)
+            d.message = ui_text("launcher.setup.data_playing");
+        else if (d.message.empty() && c.running.load())
+            d.message = ui_text("launcher.setup.other_running");
+        if (!busy && state.main)
+            button(SETUP_BUTTON_CHECK, "launcher.setup.data_check");
+        button(SETUP_BUTTON_OPEN_FOLDER, "launcher.setup.data_folder");
+        if (!busy && !playing && s.bytes[s.game])
+            button(SETUP_BUTTON_DELETE, "launcher.setup.data_delete");
+        button(SETUP_BUTTON_CLOSE, "launcher.setup.close");
         return d;
     }
     const std::vector<int> waiting = setup_waiting_discs(l, s.game);
@@ -2338,14 +2519,54 @@ void setup_button(Launcher *l, int id) {
             setup_play(l, s.game);
         break;
     case SETUP_BUTTON_STOP: l->conversion.cancel.store(true); break;
+    case SETUP_BUTTON_CHECK:
+        if (l->conversion.running.load() || l->play_requested)
+            break;
+        s.message.clear();
+        s.converting = true;
+        s.converting_game = s.game;
+        start_data_check(l, app_games()[s.game]);
+        break;
+    case SETUP_BUTTON_OPEN_FOLDER:
+        s.message =
+            zp_open_folder(game_folder(app_games()[s.game]).c_str()) ? "" : ui_text("launcher.setup.data_no_folder");
+        break;
+    case SETUP_BUTTON_DELETE:
+        s.message.clear();
+        s.view = SETUP_VIEW_DELETE;
+        break;
+    case SETUP_BUTTON_DELETE_YES: setup_delete(l); break;
+    case SETUP_BUTTON_DELETE_NO: s.view = SETUP_VIEW_DATA; break;
     case SETUP_BUTTON_HIDE:
     case SETUP_BUTTON_CLOSE:
-    case HOME_DIALOG_BACK: s.open = false; break;
+    case HOME_DIALOG_BACK:
+        /* Back from the question goes to the data it was asked from. */
+        if (id == HOME_DIALOG_BACK && s.view == SETUP_VIEW_DELETE)
+            s.view = SETUP_VIEW_DATA;
+        else
+            s.open = false;
+        break;
     default: break;
     }
 }
 
 } // namespace
+
+/* Tests only (click=XxY): the pointer's events of one click, a frame apart, once the screen is laid out. */
+void test_click(Launcher *l) {
+    const int step = l->frames - 30;
+    if (!l->test_click || step < 0 || step > 2)
+        return;
+    ZpEvent event = {};
+    event.type = step == 0 ? ZP_EVENT_MOUSE_MOVE : ZP_EVENT_MOUSE_BUTTON;
+    event.x = l->test_mouse_x;
+    event.y = l->test_mouse_y;
+    if (step > 0) {
+        event.a = 1;
+        event.b = step == 1;
+    }
+    home_event(l->home, &event);
+}
 
 /* The main screen's frame: its list of episodes from the games' data, the dialog that sets a game up,
  * and what was chosen on them. */
@@ -2363,7 +2584,8 @@ void home_frame(Launcher *l) {
     const int selected = home_selected(l->home);
     const bool listed = selected >= 0 && selected < static_cast<int>(games.size());
     const size_t index = listed ? static_cast<size_t>(selected) : 0;
-    home_update(l->home, episodes, listed ? setup_status(l, index) : std::string());
+    home_update(l->home, episodes, listed ? setup_status(l, index) : std::string(),
+                listed && l->setup.bytes[index] > 0);
 
     setup_button(l, home_take_dialog(l->home));
     switch (home_take_action(l->home)) {
@@ -2375,6 +2597,10 @@ void home_frame(Launcher *l) {
         /* A click on a game that cannot be played yet goes on with setting it up. */
         if (listed && setup_step(l, index) != SETUP_READY)
             setup_open(l, index);
+        break;
+    case HOME_DATA:
+        if (listed)
+            setup_open_data(l, index);
         break;
     case HOME_SETTINGS:
         l->on_home = false;
@@ -2529,6 +2755,7 @@ int app_run_launcher(const AppArgs &args) {
         }
         watch_memory(&l);
         if (l.home && l.on_home) {
+            test_click(&l);
             home_frame(&l);
             zr_context_set_overlay(l.render, nullptr);
             zr_context_set_interface(l.render, home_build(l.home));

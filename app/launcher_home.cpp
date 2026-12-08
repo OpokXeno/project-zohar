@@ -13,7 +13,7 @@
 
 namespace {
 
-enum Move { MOVE_NONE = 0, MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_SELECT, MOVE_BACK };
+enum Move { MOVE_NONE = 0, MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_SELECT, MOVE_BACK, MOVE_DATA };
 
 /* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. */
 const uint64_t kRepeatFirstNs = 400000000ull, kRepeatNextNs = 120000000ull;
@@ -28,8 +28,8 @@ int source_code(const char *text) {
 }
 
 struct Codes {
-    int up, down, left, right, enter, keypad_enter, space, escape;
-    int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east;
+    int up, down, left, right, enter, keypad_enter, space, escape, data;
+    int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east, pad_west;
     int axis_x, axis_y;
 };
 
@@ -43,12 +43,14 @@ Codes read_codes() {
     c.keypad_enter = source_code("key:KeypadEnter");
     c.space = source_code("key:Space");
     c.escape = source_code("key:Escape");
+    c.data = source_code("key:Tab");
     c.pad_up = source_code("pad:dpup");
     c.pad_down = source_code("pad:dpdown");
     c.pad_left = source_code("pad:dpleft");
     c.pad_right = source_code("pad:dpright");
     c.pad_south = source_code("pad:south");
     c.pad_east = source_code("pad:east");
+    c.pad_west = source_code("pad:west");
     c.axis_x = source_code("axis:leftx+");
     c.axis_y = source_code("axis:lefty+");
     return c;
@@ -103,11 +105,13 @@ struct LauncherHome {
     int selected = 0;
     std::string status, texts_language;
     HomeAction action = HOME_NONE;
+    bool has_data = false; /* the prompt for the data shows */
 
     bool dialog_open = false;
     HomeDialog dialog;       /* what the document shows of it */
     std::string dialog_rows; /* and its rows, as the document's text */
     int dialog_choice = HOME_DIALOG_NONE;
+    int dialog_focused = 0; /* the index of the button that had the focus last */
     std::string menu_focus = "play"; /* the menu entry that gets the focus back */
 
     Move held = MOVE_NONE; /* a held key or button, repeated */
@@ -209,7 +213,27 @@ void dialog_move(LauncherHome *h, Move move) {
         row->GetChild(std::clamp(focus + (move == MOVE_LEFT ? -1 : 1), 0, count - 1))->Focus();
 }
 
+/* A click beside the entries takes the focus from them: it goes back to the entry that had it, so that
+ * the keys and the gamepad always have one to act on. */
+void keep_focus(LauncherHome *h) {
+    if (h->dialog_open) {
+        Rml::Element *row = dialog_buttons(h);
+        const int focus = dialog_focus(h), count = row->GetNumChildren();
+        if (focus >= 0)
+            h->dialog_focused = focus;
+        else if (count > 0)
+            row->GetChild(std::clamp(h->dialog_focused, 0, count - 1))->Focus();
+        return;
+    }
+    Rml::Element *focused = h->context->GetFocusElement();
+    if (focused && focused->IsClassSet("menu-item"))
+        h->menu_focus = focused->GetId();
+    else if (Rml::Element *item = h->document->GetElementById(h->menu_focus))
+        item->Focus();
+}
+
 void do_move(LauncherHome *h, Move move) {
+    keep_focus(h);
     if (h->dialog_open) {
         dialog_move(h, move);
         return;
@@ -221,6 +245,10 @@ void do_move(LauncherHome *h, Move move) {
     case MOVE_LEFT: press_key(h->context, Rml::Input::KI_LEFT); break;
     case MOVE_RIGHT: press_key(h->context, Rml::Input::KI_RIGHT); break;
     case MOVE_SELECT: choose(h, h->context->GetFocusElement()); break;
+    case MOVE_DATA:
+        if (h->has_data)
+            h->action = HOME_DATA;
+        break;
     case MOVE_BACK:
     case MOVE_NONE: break;
     }
@@ -228,7 +256,7 @@ void do_move(LauncherHome *h, Move move) {
 
 void start_held(LauncherHome *h, Move move) {
     do_move(h, move);
-    if (move == MOVE_SELECT || move == MOVE_BACK)
+    if (move == MOVE_SELECT || move == MOVE_BACK || move == MOVE_DATA)
         return;
     h->held = move;
     h->repeat_ns = zp_time_ns() + kRepeatFirstNs;
@@ -252,6 +280,8 @@ Move key_move(const Codes &c, int code) {
         return MOVE_SELECT;
     if (code == c.escape)
         return MOVE_BACK;
+    if (code == c.data)
+        return MOVE_DATA;
     return MOVE_NONE;
 }
 
@@ -268,6 +298,8 @@ Move pad_move(const Codes &c, int code) {
         return MOVE_SELECT;
     if (code == c.pad_east)
         return MOVE_BACK;
+    if (code == c.pad_west)
+        return MOVE_DATA;
     return MOVE_NONE;
 }
 
@@ -281,10 +313,20 @@ const char *select_key(int family) {
     }
 }
 
+/* And of the button for the game data. */
+const char *data_key(int family) {
+    switch (family) {
+    case -1: return "Tab";
+    case ZP_GAMEPAD_SHAPES: return "\xE2\x96\xA1"; /* the square */
+    case ZP_GAMEPAD_NINTENDO: return "Y";
+    default: return "X";
+    }
+}
+
 void PointerListener::ProcessEvent(Rml::Event &event) {
     Rml::Element *target = event.GetTargetElement();
     while (target && !target->IsClassSet("menu-item") && !target->IsClassSet("episode") &&
-           !target->IsClassSet("dialog-button"))
+           !target->IsClassSet("dialog-button") && target->GetId() != "prompt-data-box")
         target = target->GetParentNode();
     if (!target)
         return;
@@ -300,6 +342,11 @@ void PointerListener::ProcessEvent(Rml::Event &event) {
     /* The dialog's backdrop covers the rest; a click that still gets here is not for it. */
     if (home_->dialog_open)
         return;
+    if (target->GetId() == "prompt-data-box") {
+        if (event.GetId() == Rml::EventId::Click)
+            do_move(home_, MOVE_DATA);
+        return;
+    }
     if (target->IsClassSet("menu-item")) {
         if (event.GetId() == Rml::EventId::Mouseover)
             target->Focus();
@@ -400,7 +447,7 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         h->pad_family = -1;
         /* The system repeats a held key itself. A held Enter chooses once: it must not run through
          * the steps of the dialog. */
-        if (event->b && (move == MOVE_SELECT || move == MOVE_BACK))
+        if (event->b && (move == MOVE_SELECT || move == MOVE_BACK || move == MOVE_DATA))
             return true;
         do_move(h, move);
         return true;
@@ -442,7 +489,8 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
     }
 }
 
-void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, const std::string &status) {
+void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, const std::string &status,
+                 bool has_data) {
     bool layout = episodes.size() != h->episodes.size();
     for (size_t i = 0; !layout && i < episodes.size(); i++)
         layout = episodes[i].title != h->episodes[i].title || episodes[i].subtitle != h->episodes[i].subtitle ||
@@ -465,6 +513,10 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
     set_text(h->document, "prompt-episode", ui_text("launcher.home.change_episode"));
     set_text(h->document, "prompt-select", ui_text("launcher.home.select"));
     set_text(h->document, "select-key", select_key(h->pad_family));
+    set_text(h->document, "prompt-data", ui_text("launcher.home.data"));
+    set_text(h->document, "data-key", data_key(h->pad_family));
+    h->has_data = has_data;
+    h->document->GetElementById("prompt-data-box")->SetClass("is-shown", has_data);
     set_text(h->document, "status", status);
 }
 
@@ -495,12 +547,10 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
     }
     const bool opened = !h->dialog_open;
     if (opened) {
+        keep_focus(h);
         h->dialog_open = true;
         h->held = MOVE_NONE;
         h->dialog_choice = HOME_DIALOG_NONE;
-        if (Rml::Element *focused = h->context->GetFocusElement())
-            if (focused->IsClassSet("menu-item"))
-                h->menu_focus = focused->GetId();
         d->GetElementById("dialog")->SetClass("is-open", true);
     }
     const auto show = [d](const char *id, bool shown) { d->GetElementById(id)->SetClass("is-shown", shown); };
@@ -508,6 +558,7 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
     set_text(d, "dialog-text", dialog->text);
     set_text(d, "dialog-message", dialog->message);
     set_text(d, "dialog-step", dialog->step);
+    d->GetElementById("dialog-message")->SetClass("is-good", dialog->message_good);
     show("dialog-text", !dialog->text.empty());
     show("dialog-message", !dialog->message.empty());
     show("dialog-progress", dialog->progress >= 0.0f);
@@ -572,6 +623,7 @@ void home_reset_focus(LauncherHome *h) {
 }
 
 const ZrGpuStyledList *home_build(LauncherHome *h) {
+    keep_focus(h);
     const uint64_t now = zp_time_ns();
     if (h->held != MOVE_NONE && now >= h->repeat_ns) {
         do_move(h, h->held);

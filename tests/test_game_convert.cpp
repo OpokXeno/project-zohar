@@ -486,6 +486,19 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(state.render && !state.render_current && !state.can_start());
     }
 
+    {
+        /* Too little room on the drive: nothing is written. */
+        const std::filesystem::path folder = dir / "data" / "x1_no_room";
+        DiscMatch m;
+        match_disc((dir / "x1_japan").string(), games, m);
+        ConvertControl control;
+        control.test_free_bytes = 1000;
+        ConvertResult result = convert_game_disc(m, &x1_game_converter, folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::NoSpace);
+        ZTEST_CHECK(result.bytes_needed > 1000 && result.bytes_free == 1000);
+        ZTEST_CHECK(!std::filesystem::exists(folder / "main.zpk") && !std::filesystem::exists(folder / "main.zpk.part"));
+    }
+
     /* ---- The check of a written pack ---- */
     {
         ConvertControl control;

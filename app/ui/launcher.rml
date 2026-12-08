@@ -28,6 +28,7 @@
   <div class="bar">
     <span class="status" id="status"/>
     <div class="prompts">
+      <span id="prompt-data-box"><span class="key" id="data-key">Tab</span><span id="prompt-data"/></span>
       <span><span class="key">▲▼</span><span id="prompt-episode"/></span>
       <span><span class="key" id="select-key">A</span><span id="prompt-select"/></span>
     </div>

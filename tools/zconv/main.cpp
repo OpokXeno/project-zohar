@@ -506,6 +506,11 @@ static int cmd_convert(const char *path, const char *output, bool skip_checks) {
     case ConvertOutcome::NotVerified:
         std::fprintf(stderr, "\nzconv: verification failed: %s\n", result.detail.c_str());
         return 1;
+    case ConvertOutcome::NoSpace:
+        std::fprintf(stderr, "zconv: not enough free space: %llu MiB needed, %llu MiB free\n",
+                     static_cast<unsigned long long>(result.bytes_needed >> 20),
+                     static_cast<unsigned long long>(result.bytes_free >> 20));
+        return 1;
     default: std::fprintf(stderr, "\nzconv: %s\n", result.detail.c_str()); return 1;
     }
     std::printf("written: %llu files (%llu kept from an earlier run)\n",

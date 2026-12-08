@@ -98,6 +98,16 @@ These options are short forms of `--set` for the display settings described [bel
 
 ## The launcher
 
+The launcher opens on its main screen: the list of games, the menu (Play, Settings, Mods, Quit) and a bar with the state of the selected game. The arrow keys, the D-pad or the left stick move, Enter or the bottom face button chooses, and the mouse works throughout. Play starts a game that is ready and otherwise opens a dialog for the next step, as does a click on that game:
+
+- A game with no data and no chosen disc is greyed. The dialog asks for your copy, a file or a folder, and says why when it cannot use it.
+- A chosen disc that is not converted is named in the dialog with a Convert button, and the bar says "Disc not converted". The choice is kept in `data/<game>/discs.txt`, so it is still there at the next start.
+- A conversion shows its progress. Hide leaves it running, with its progress in the bar, and Stop keeps what was done for the next one. It does not start when the drive has too little free space for the disc.
+
+Tab, the left face button or a click on "Game data" in the bar opens the data of a game that has some: their size and the free space, Check data, which reads every file back and says whether one is damaged, Open folder, and Delete data, which asks first. Deleting removes the converted packs and what a stopped conversion left. The saves, the mods and the disc image stay. It is not offered while the game plays.
+
+The pages below open from Settings and Mods, and Escape goes back to the main screen.
+
 The launcher is one window of 900 x 600 pixels. A bar at its left names five pages and holds the Quit entry. While the Settings page is shown, the bar also lists its categories under it. Each page has a title at its top, and its one main action (Play, Convert, Import, Export) is the only button filled with the accent colour. The other buttons are quieter, and fields are dark wells with a thin edge, so that a field and a button are told apart at a glance.
 
 | Page | What it shows |
@@ -143,6 +153,8 @@ The words of `--launcher-open` are separated by commas.
 | `game=ID` | With `convert=DISC`: converts from the section of that game, as a person would, so that a disc of another game is refused. With `mods` or `saves`: the game whose tab of that page is shown first |
 | `import=PATH`, `export=SLOT:PATH` | For tests of the Saves page: they import that source, or export that slot to that file, for the game of `game=ID` (the first game by default) as if the system's chooser had returned the path. They go with `saves` |
 | `mouse=XxY` | For pictures of a hidden run: holds the pointer at that point of the window, in its own units, so that the picture shows what hovering there does |
+| `setup=ID` | Opens the dialog of the main screen that sets that game up. With `data` it shows the game's data instead |
+| `disc=PATH`, `free=BYTES`, `click=XxY` | For tests of the main screen, which a hidden run cannot drive by hand: `disc=PATH` goes with `setup=ID` and acts as if the system's chooser had returned that path, `free=BYTES` is the free space a conversion finds, and `click=XxY` clicks once at that point of the window |
 | `render`, `render=ID` | Builds the render pack of that game, or of the first game whose main pack is there, from the packs that are there, then quits the same way |
 
 ## Settings
@@ -266,6 +278,7 @@ The program keeps its files in the user folder, whose place [From a disc to a ru
 | `config/lang/` | Interface language files of the player's own |
 | `data/logs/` | The log of the last runs of the game (`zohar.log`) and of the launcher (`launcher.log`) |
 | `data/problem_reports/` | One folder per problem report |
+| `data/<game>/discs.txt` | The discs chosen for a game on the launcher's main screen, a line `N=PATH` for each |
 | `data/<game>/saves/autosave.zsav` | The automatic save of a game, with its backup `autosave.zsav.bak`, beside the slot files. The launcher's saves screen lists it first |
 
 Beside the program the folder `lang/` holds the interface languages that come with it, and each game's project data pack holds its text tables.
