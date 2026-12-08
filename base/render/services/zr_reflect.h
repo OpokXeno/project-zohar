@@ -15,12 +15,16 @@
 namespace zr_reflect {
 
 /* What the reflections of a frame read: the game target (drawn into in place), its depth, the reflect
- * and normal outputs, the frame's main scene view, the target's size and its drawing space, the
- * frame's dynamic shadow (or null when off), the strength and whether the dither is on. */
+ * and normal outputs, the frame's main scene view, the target's size, base height (without
+ * supersampling) and drawing space, the frame's dynamic shadow (or null when off), the strength
+ * and whether the dither is on. */
 struct Inputs {
     ZrGpuTexture *target = nullptr, *depth = nullptr, *reflect = nullptr, *normal = nullptr;
     ZrViewParams view = {};
     int width = 0, height = 0, space_width = ZR_GAME_WIDTH;
+    /* Target height without supersampling (defaults to height when <= 0), used to keep reflection
+     * tracing and filtering at half the base resolution under SSAA. */
+    int base_height = 0;
     const zr_shadow::Frame *shadow = nullptr;
     float strength = 0.3f;
     bool dither = false;

@@ -248,6 +248,7 @@ struct ZrFrame {
     bool emit_surface = false;    /* the draws emitted now carry their vertices' ZrGpuSurface */
     bool surface_outputs = false; /* zr_frame_scene_surface_outputs */
     uint8_t scene_reflect = 0;    /* zr_frame_scene_reflect */
+    uint16_t scene_contact = 0;   /* zr_frame_scene_contact */
     bool reflections = false;     /* zr_frame_reflections */
     bool has_reflections = false; /* at least one reflective surface draw writes the reflect output */
     /* The lighting records of the frame's draws lit per pixel (zr_frame_scene_lighting), each once,
@@ -960,6 +961,9 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
                 !f->page_open)
                 f->has_reflections = true;
         }
+        /* The packed contact-shadow receiver word, for the contact output while it is drawn. */
+        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_CONTACT)))
+            variant.params.contact = f->scene_contact;
         if (second) {
             const ZrGpuDrawParams &s = f->second_variant.params;
             variant.desc.second = 1;
@@ -1628,9 +1632,10 @@ void ZrContext::execute(ZrFrame *frame) {
     const bool antialias_at_point =
         picture_options.antialiasing == ZR_ANTIALIASING_SMAA || picture_options.antialiasing == ZR_ANTIALIASING_TAA;
     /* The contact shadows at the same point, after the occlusion and before the anti-aliasing: with the
-     * frame's dynamic shadows, its main view and the id output. */
+     * frame's dynamic shadows, its main view and the contact-id (or legacy id) output. */
     const bool contact_on = frame->shadow && frame->shadow->contact && frame->shadow->cascades > 0 &&
-                            frame->picture_view_valid && (output_set & (1 << ZR_GPU_OUTPUT_ID)) != 0;
+                            frame->picture_view_valid &&
+                            (output_set & ((1 << ZR_GPU_OUTPUT_CONTACT) | (1 << ZR_GPU_OUTPUT_ID))) != 0;
     /* The light the scenery throws on the lit surfaces at the same point, before the occlusion, when the
      * outputs it reads are drawn and the frame has a main view. */
     const int bounce_kinds = (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
@@ -2019,9 +2024,11 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.target = target;
                     in.depth = depth;
                     in.ids = outputs[ZR_GPU_OUTPUT_ID];
+                    in.contact_ids = outputs[ZR_GPU_OUTPUT_CONTACT];
                     in.view = frame->picture_view;
                     in.width = target_width;
                     in.height = target_height;
+                    in.base_height = base_height;
                     in.space_width = space_width;
                     in.shadow = frame->shadow;
                     in.dither = picture_options.dither != 0;
@@ -2038,6 +2045,7 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.view = frame->picture_view;
                     in.width = target_width;
                     in.height = target_height;
+                    in.base_height = base_height;
                     in.space_width = space_width;
                     in.shadow = !frame->lighting.empty() && shadow_map ? frame->shadow : nullptr;
                     in.strength = picture_options.reflection_strength;
@@ -2055,7 +2063,13 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.view_valid = frame->picture_view_valid;
                     in.space_width = space_width;
                     in.frame = frames.load() + 1;
+                    if (picture_options.antialiasing == ZR_ANTIALIASING_SMAA && !kept)
+                        in.target_swap = &targets[target_index];
                     zr_picture::antialias(gpu, picture_state, in);
+                    target = targets[target_index];
+                    if (target != in.target)
+                        zr_gpu_texture_set_space(target, space_width, ZR_GAME_HEIGHT);
+                    pass_color = target;
                 }
                 pass_begin(nullptr, command + 1);
             }
@@ -2606,6 +2620,10 @@ void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes) {
 
 void zr_frame_scene_reflect(ZrFrame *f, int share) {
     f->scene_reflect = static_cast<uint8_t>(std::clamp(share, 0, 255));
+}
+
+void zr_frame_scene_contact(ZrFrame *f, uint16_t contact) {
+    f->scene_contact = contact;
 }
 
 void zr_frame_set_tag(ZrFrame *f, uint32_t tag) {

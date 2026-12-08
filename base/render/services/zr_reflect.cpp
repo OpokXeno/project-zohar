@@ -222,7 +222,10 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     }
     if (!s->trace || !s->filter || (debug ? !s->apply : !s->apply_screen))
         return false;
-    const int hw = (in.width + 1) / 2, hh = (in.height + 1) / 2;
+    const int base_h = in.base_height > 0 ? in.base_height : in.height;
+    const int step = std::max(
+        2, static_cast<int>(std::lround(2.0 * static_cast<double>(in.height) / static_cast<double>(base_h))));
+    const int hw = (in.width + step - 1) / step, hh = (in.height + step - 1) / step;
     ZrGpuTexture *traced = sized(gpu, s->traced, hw, hh, ZR_GPU_FORMAT_RGBA16F,
                                  ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
     ZrGpuTexture *filtered = sized(gpu, s->filtered, hw, hh, ZR_GPU_FORMAT_RGBA16F,
@@ -276,13 +279,15 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     t[27] = static_cast<float>(kSteps);
     t[28] = 0.012f; /* the spread of the colour per unit of the ray's length */
     t[29] = 0.08f;  /* the share of the view's size over which the edges fade */
-    const int half_rect[4] = {static_cast<int>(std::floor(region[0] * 0.5f)),
-                              static_cast<int>(std::floor(region[1] * 0.5f)),
-                              static_cast<int>(std::ceil((region[2] - region[0]) * 0.5f)) + 1,
-                              static_cast<int>(std::ceil((region[3] - region[1]) * 0.5f)) + 1};
+    t[30] = static_cast<float>(step);
+    const float inv_step = 1.0f / static_cast<float>(step);
+    const int half_rect[4] = {static_cast<int>(std::floor(region[0] * inv_step)),
+                              static_cast<int>(std::floor(region[1] * inv_step)),
+                              static_cast<int>(std::ceil((region[2] - region[0]) * inv_step)) + 1,
+                              static_cast<int>(std::ceil((region[3] - region[1]) * inv_step)) + 1};
     ZrGpuTexture *trace_inputs[4] = {in.depth, in.reflect, debug ? before : in.target, in.normal};
     zr_gpu_image_pass_rect(gpu, s->trace, traced, trace_inputs, t, sizeof(t), half_rect);
-    float f[8] = {mapping.k, mapping.c};
+    float f[8] = {mapping.k, mapping.c, static_cast<float>(step)};
     ZrGpuTexture *filter_inputs[3] = {traced, in.depth, in.reflect};
     zr_gpu_image_pass_rect(gpu, s->filter, filtered, filter_inputs, f, sizeof(f), half_rect);
 
@@ -294,6 +299,7 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     a[0] = mapping.k;
     a[1] = mapping.c;
     a[2] = std::clamp(in.strength, 0.0f, 2.0f);
+    a[3] = static_cast<float>(step);
     a[4] = debug_view;
     a[5] = in.dither ? 1.0f : 0.0f;
     a[6] = shadowed ? 1.0f : 0.0f;

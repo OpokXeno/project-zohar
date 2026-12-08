@@ -7,8 +7,9 @@
 //
 // The levels of the light are textures of two halves side by side, the same layout in each: the left half
 // holds the picture's colour of the painted pixels under a texel times their weight and their distance
-// along the view times their weight; the right half the weight itself and the surface's direction across
-// the view (x and y of its normal in the camera's space) times the weight. A texel of the first level is
+// along the view times their weight; the right half the weight itself, the surface's direction across
+// the view (x and y of its normal in the camera's space) times the weight, and the precomputed scenery
+// tint gain in lane w. A texel of the first level is
 // 4 x 4 pixels of the target, of the next 16 x 16 and of the last 64 x 64. Every value is a mean of
 // weighted values, so the card's bilinear filter of a level is a mean too.
 
@@ -77,11 +78,18 @@ fn shape_half(q: vec2i) -> vec4f {
     let stride = select(1, i32(u.p[2].z), u.p[2].z > 0.5);
     let all = u.p[2].y > 0.5;
     var w = 0.0;
+    var sum_rgb = vec3f(0.0);
     var known = true;
     for (var i = 0; i < 16; i = i + 1) {
         let p = min(q * 4 * stride + vec2i(i & 3, i >> 2) * stride + vec2i(stride / 2), size - vec2i(1));
         let sw = source_weight_of(textureLoad(light_base, p, 0).a, all);
         w = w + sw;
+        if (sw > 0.0) {
+            let z = view_distance(textureLoad(light_depth, p, 0).r, u.p[0].x, u.p[0].y);
+            if (z > 0.0) {
+                sum_rgb = sum_rgb + clamp(textureLoad(light_picture, p, 0).rgb, vec3f(0.0), vec3f(1.0)) * sw;
+            }
+        }
         if (stride == 1 && (i == 0 || i == 3 || i == 12 || i == 15) && sw <= 0.0) {
             known = false;
         }
@@ -123,7 +131,12 @@ fn shape_half(q: vec2i) -> vec4f {
             }
         }
     }
-    return vec4f(w, n * w, 0.0);
+    let own = (sum_rgb / 16.0) / max(w, 1e-4);
+    let bright = dot(own, vec3f(0.299, 0.587, 0.114));
+    let top = max(max(own.r, own.g), own.b);
+    let saturation = select(0.0, (top - min(min(own.r, own.g), own.b)) / top, top > 1e-4);
+    let scenery_gain = 5.0 * bright * (1.0 - saturation);
+    return vec4f(w, n * w, scenery_gain);
 }
 
 @fragment
@@ -467,10 +480,11 @@ fn quarter_light(t: texture_2d<f32>, position: vec2f, z: f32, b: f32) -> vec4f {
 }
 
 // The light on a painted pixel (video.bounce_light_scenery): a tint that moves its colour toward the
-// colour its neighbours have beyond their grey, in proportion to its own brightness (the painted light,
-// the first level's mean of the places there), held back where its own colour is already saturated,
-// never darker. p[1].z: the strength on the scenery, p[1].w: the pixels a texel of its light stands for.
-fn scenery_light(p: vec2i, base: vec4f, z: f32, position: vec2f) -> vec4f {
+// colour its neighbours have beyond their grey, in proportion to its precomputed gain (brightness
+// held back where its own colour is already saturated, stored in lane w of apply_level's right
+// half), never darker. p[1].z: the strength on the scenery, p[1].w: the pixels a texel of its light
+// stands for.
+fn scenery_light(base: vec4f, z: f32, position: vec2f, gain: f32) -> vec4f {
     let kept = clamp((base.a - 0.3) / 0.2, 0.0, 1.0);
     if (kept <= 0.0) {
         discard;
@@ -485,14 +499,7 @@ fn scenery_light(p: vec2i, base: vec4f, z: f32, position: vec2f) -> vec4f {
     if (all(chroma <= vec3f(0.0))) {
         discard;
     }
-    let q = p / i32(u.p[1].w);
-    let half = i32(textureDimensions(apply_level).x) / 2;
-    let own_w = textureLoad(apply_level, q + vec2i(half, 0), 0).x;
-    let own = textureLoad(apply_level, q, 0).rgb / max(own_w, 1e-4);
-    let bright = dot(own, vec3f(0.299, 0.587, 0.114));
-    let top = max(max(own.r, own.g), own.b);
-    let saturation = select(0.0, (top - min(min(own.r, own.g), own.b)) / top, top > 1e-4);
-    let rgb = chroma * (5.0 * bright * (1.0 - saturation) * u.p[1].z * kept);
+    let rgb = chroma * (gain * u.p[1].z * kept);
     if (all(rgb <= vec3f(0.0))) {
         discard;
     }
@@ -514,10 +521,15 @@ fn bounce_apply(in: ImageOut) -> @location(0) vec4f {
     }
     let base = textureLoad(apply_base, p, 0);
     if (base.a < 0.75) {
-        if (u.p[1].z > 0.0 && base.a >= 0.25) {
-            let zs = view_distance(textureLoad(apply_depth, p, 0).r, u.p[0].x, u.p[0].y);
-            if (zs > 0.0) {
-                return scenery_light(p, base, zs, in.position.xy);
+        if (u.p[1].z > 0.0 && base.a > 0.3) {
+            let q = p / i32(u.p[1].w);
+            let half = i32(textureDimensions(apply_level).x) / 2;
+            let gain = textureLoad(apply_level, q + vec2i(half, 0), 0).w;
+            if (gain > 0.0) {
+                let zs = view_distance(textureLoad(apply_depth, p, 0).r, u.p[0].x, u.p[0].y);
+                if (zs > 0.0) {
+                    return scenery_light(base, zs, in.position.xy, gain);
+                }
             }
         }
         discard;
@@ -550,4 +562,163 @@ fn bounce_apply(in: ImageOut) -> @location(0) vec4f {
         rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
     }
     return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
+}
+
+// ---- program cs_bounce_level
+// Compute version of bounce_level: each 16 x 16 workgroup loads a 16 x 16 tile of target pixels
+// once (coalesced across warps) into workgroup memory and reduces its 4 x 4 output cells into both
+// halves of out_level.
+@group(0) @binding(2) var light_picture: texture_2d<f32>;
+@group(0) @binding(3) var light_base: texture_2d<f32>;
+@group(0) @binding(4) var light_depth: texture_2d<f32>;
+@group(0) @binding(5) var out_level: texture_storage_2d<rgba16float, write>;
+
+// Stride 17 eliminates bank conflicts during the 16-lane leader reduction over sub-entries 0..15.
+var<workgroup> sh_light: array<vec4f, 272>;
+var<workgroup> sh_weight: array<f32, 272>;
+var<workgroup> sh_depth: array<f32, 272>;
+
+fn cs_shape_point(t: vec2f, z: f32) -> vec3f {
+    return vec3f((t.x - u.p[1].x) * u.p[1].z * z, -(t.y - u.p[1].y) * u.p[1].w * z, -z);
+}
+
+@compute @workgroup_size(16, 16, 1)
+fn cs_bounce_level(
+    @builtin(workgroup_id) wg_id: vec3u,
+    @builtin(local_invocation_id) lid: vec3u,
+    @builtin(local_invocation_index) lidx: u32,
+) {
+    let size = vec2i(u.p[0].zw);
+    let stride = select(1, i32(u.p[2].z), u.p[2].z > 0.5);
+    let all = u.p[2].y > 0.5;
+    let half = i32(u.p[2].x);
+    let height = i32(textureDimensions(out_level).y);
+
+    let cell_x = lid.x >> 2u;
+    let cell_y = lid.y >> 2u;
+    let cell_id = cell_y * 4u + cell_x;
+    let sub_id = (lid.y & 3u) * 4u + (lid.x & 3u);
+    let slot = sub_id * 17u + cell_id;
+
+    let q_own = vec2i(wg_id.xy) * 4 + vec2i(i32(cell_x), i32(cell_y));
+    var contrib = vec4f(0.0);
+    var sw = 0.0;
+    var z = 0.0;
+    if (q_own.x < half && q_own.y < height) {
+        let p = min((vec2i(wg_id.xy) * 16 + vec2i(lid.xy)) * stride + vec2i(stride / 2), size - vec2i(1));
+        sw = source_weight_of(textureLoad(light_base, p, 0).a, all);
+        if (sw > 0.0) {
+            z = view_distance(textureLoad(light_depth, p, 0).r, u.p[0].x, u.p[0].y);
+            if (z > 0.0) {
+                let pic = clamp(textureLoad(light_picture, p, 0).rgb, vec3f(0.0), vec3f(1.0));
+                contrib = vec4f(pic, z) * sw;
+            }
+        }
+    }
+    sh_light[slot] = contrib;
+    sh_weight[slot] = sw;
+    sh_depth[slot] = z;
+    workgroupBarrier();
+
+    if (lidx >= 16u) {
+        return;
+    }
+    let lx = lidx & 3u;
+    let ly = lidx >> 2u;
+    let q = vec2i(wg_id.xy) * 4 + vec2i(i32(lx), i32(ly));
+    if (q.x >= half || q.y >= height) {
+        return;
+    }
+    var sum_light = vec4f(0.0);
+    var w = 0.0;
+    for (var i = 0u; i < 16u; i = i + 1u) {
+        let idx = i * 17u + lidx;
+        sum_light = sum_light + sh_light[idx];
+        w = w + sh_weight[idx];
+    }
+    textureStore(out_level, q, sum_light / 16.0);
+
+    w = w / 16.0;
+    var shape_out = vec4f(0.0);
+    if (w > 0.0) {
+        var known = true;
+        var corner: array<vec3f, 4>;
+        for (var i = 0; i < 4; i = i + 1) {
+            let cx_bit = i & 1;
+            let cy_bit = i >> 1;
+            let c_sub = u32(cy_bit * 12 + cx_bit * 3);
+            let c_idx = c_sub * 17u + lidx;
+            let cz = sh_depth[c_idx];
+            if (sh_weight[c_idx] <= 0.0 || cz <= 0.0) {
+                known = false;
+                break;
+            }
+            let p = min((q * 4 + vec2i(cx_bit * 3, cy_bit * 3)) * stride + vec2i(stride / 2), size - vec2i(1));
+            corner[i] = cs_shape_point(vec2f(p) + 0.5, cz);
+        }
+        var n = vec2f(0.0);
+        if (known) {
+            let near = min(min(corner[0].z, corner[1].z), min(corner[2].z, corner[3].z));
+            let far = max(max(corner[0].z, corner[1].z), max(corner[2].z, corner[3].z));
+            // A block across an edge of depth has no plane.
+            if (far - near < 0.2 * abs(far)) {
+                var m = cross(corner[3] - corner[0], corner[1] - corner[2]);
+                let l = length(m);
+                if (l > 1e-12) {
+                    m = m / l;
+                    if (dot(m, -corner[0]) < 0.0) {
+                        m = -m;
+                    }
+                    n = m.xy;
+                }
+            }
+        }
+        let own = (sum_light.rgb / 16.0) / max(w, 1e-4);
+        let bright = dot(own, vec3f(0.299, 0.587, 0.114));
+        let top = max(max(own.r, own.g), own.b);
+        let saturation = select(0.0, (top - min(min(own.r, own.g), own.b)) / top, top > 1e-4);
+        let scenery_gain = 5.0 * bright * (1.0 - saturation);
+        shape_out = vec4f(w, n * w, scenery_gain);
+    }
+    textureStore(out_level, q + vec2i(half, 0), shape_out);
+}
+
+// ---- program cs_bounce_reduce
+// Compute version of bounce_reduce: each texel is the mean of 4 x 4 texels of the level before in
+// the same half.
+// p[0].x: the width of a half of this level, of a half of the level before, the height of the level
+//   before.
+@group(0) @binding(2) var reduce_level: texture_2d<f32>;
+@group(0) @binding(3) var out_reduce: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_bounce_reduce(@builtin(global_invocation_id) gid: vec3u) {
+    let out_dims = vec2i(textureDimensions(out_reduce));
+    let pos = vec2i(gid.xy);
+    if (pos.x >= out_dims.x || pos.y >= out_dims.y) {
+        return;
+    }
+    let half_now = i32(u.p[0].x);
+    let right = pos.x >= half_now;
+    let half_before = i32(u.p[0].y);
+    let height_before = i32(u.p[0].z);
+    let q = pos - vec2i(select(0, half_now, right), 0);
+    let offset = select(0, half_before, right);
+    let base = q * 4;
+    if (base.x + 3 < half_before && base.y + 3 < height_before) {
+        let inv = 1.0 / vec2f(textureDimensions(reduce_level));
+        let p0 = vec2f(f32(offset + base.x), f32(base.y));
+        let a = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(1.0, 1.0)) * inv, 0.0);
+        let b = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(3.0, 1.0)) * inv, 0.0);
+        let c = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(1.0, 3.0)) * inv, 0.0);
+        let d = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(3.0, 3.0)) * inv, 0.0);
+        textureStore(out_reduce, pos, (a + b + c + d) * 0.25);
+        return;
+    }
+    var sum = vec4f(0.0);
+    for (var i = 0; i < 16; i = i + 1) {
+        let p = min(base + vec2i(i & 3, i >> 2), vec2i(half_before - 1, height_before - 1));
+        sum = sum + textureLoad(reduce_level, p + vec2i(offset, 0), 0);
+    }
+    textureStore(out_reduce, pos, sum / 16.0);
 }

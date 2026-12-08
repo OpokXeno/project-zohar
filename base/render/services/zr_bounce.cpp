@@ -61,6 +61,7 @@ float history_share(int picture_rate) {
 struct State {
     /* The programs, made once and kept while the context lives. */
     bool tried = false;
+    ZrGpuImageCompute *cs_light = nullptr, *cs_reduce = nullptr;
     ZrGpuImageProgram *light = nullptr, *reduce = nullptr, *gather = nullptr,
                       *resolve = nullptr, *apply = nullptr;
     /* The three levels of the light, the light gathered and its history (two, in turn). */
@@ -90,8 +91,17 @@ ZrGpuImageProgram *make_program(ZrGpuDevice *gpu, const char *name, int blend, s
     return p;
 }
 
+ZrGpuImageCompute *make_compute(ZrGpuDevice *gpu, const char *name, std::initializer_list<int> textures) {
+    const std::string source = program_source(name);
+    const std::vector<int> kinds(textures);
+    return source.empty() ? nullptr
+                          : zr_gpu_image_compute_create(gpu, source.c_str(), name, kinds.data(),
+                                                        static_cast<int>(kinds.size()), ZR_GPU_TIMED_BOUNCE);
+}
+
 /* A texture of the passes, made again when its size changes. */
-ZrGpuTexture *sized(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height) {
+ZrGpuTexture *sized(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height,
+                    int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED) {
     width = std::max(width, 1);
     height = std::max(height, 1);
     if (t) {
@@ -101,7 +111,7 @@ ZrGpuTexture *sized(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height) {
             return t;
         zr_gpu_texture_destroy(gpu, t);
     }
-    t = zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA16F, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+    t = zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA16F, usage);
     return t;
 }
 
@@ -174,6 +184,8 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     if (!s)
         return;
     release(gpu, s);
+    for (ZrGpuImageCompute *c : {s->cs_light, s->cs_reduce})
+        zr_gpu_image_compute_destroy(gpu, c);
     for (ZrGpuImageProgram *p : {s->light, s->reduce, s->gather, s->resolve, s->apply})
         zr_gpu_image_program_destroy(gpu, p);
     delete s;
@@ -191,9 +203,14 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         return false;
     if (!s->tried) {
         s->tried = true;
-        const int U = ZR_GPU_IMAGE_UNFILTERED, F = ZR_GPU_IMAGE_FLOAT, D = ZR_GPU_IMAGE_DEPTH;
-        s->light = make_program(gpu, "bounce_level", ZR_GPU_IMAGE_REPLACE, {U, U, D});
-        s->reduce = make_program(gpu, "bounce_reduce", ZR_GPU_IMAGE_REPLACE, {F});
+        const int U = ZR_GPU_IMAGE_UNFILTERED, F = ZR_GPU_IMAGE_FLOAT, D = ZR_GPU_IMAGE_DEPTH,
+                  S = ZR_GPU_IMAGE_STORAGE_RGBA16F;
+        s->cs_light = make_compute(gpu, "cs_bounce_level", {U, U, D, S});
+        s->cs_reduce = make_compute(gpu, "cs_bounce_reduce", {F, S});
+        if (!s->cs_light || !s->cs_reduce) {
+            s->light = make_program(gpu, "bounce_level", ZR_GPU_IMAGE_REPLACE, {U, U, D});
+            s->reduce = make_program(gpu, "bounce_reduce", ZR_GPU_IMAGE_REPLACE, {F});
+        }
         s->gather = make_program(gpu, "bounce_gather", ZR_GPU_IMAGE_REPLACE, {F, F, F, D, U, U});
         s->resolve = make_program(gpu, "bounce_resolve", ZR_GPU_IMAGE_REPLACE, {U, U});
         s->apply = nullptr;
@@ -209,7 +226,8 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the picture cannot be made", "bounce_apply");
         }
     }
-    if (!s->light || !s->reduce || !s->gather || !s->resolve || !s->apply)
+    const bool use_compute = s->cs_light && s->cs_reduce;
+    if ((!use_compute && (!s->light || !s->reduce)) || !s->gather || !s->resolve || !s->apply)
         return false;
     /* The passes work on a grid of about 1080 lines: each of its pixels stands for grid x grid of the
      * target, so that the light, which has nothing finer to show, costs the same at 4K and in a
@@ -217,8 +235,9 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     const int grid = std::max(1, static_cast<int>(std::lround(in.height / 1080.0)));
     const float cell = static_cast<float>(grid);
     const Levels l = levels((in.width + grid - 1) / grid, (in.height + grid - 1) / grid);
+    const int level_usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_STORAGE;
     for (int k = 0; k < 4; k++)
-        if (!sized(gpu, s->level[k], 2 * l.half[k], l.height[k]))
+        if (!sized(gpu, s->level[k], 2 * l.half[k], l.height[k], level_usage))
             return false;
     int hist_w = 0, hist_h = 0;
     if (s->history[0])
@@ -231,7 +250,7 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     if (!scenery)
         release_scenery(gpu, s);
     for (int k = 1; scenery && k < 4; k++)
-        scenery = sized(gpu, s->scenery_level[k], 2 * l.half[k], l.height[k]) != nullptr;
+        scenery = sized(gpu, s->scenery_level[k], 2 * l.half[k], l.height[k], level_usage) != nullptr;
     scenery = scenery && sized(gpu, s->scenery_gathered, l.half[0], l.height[0]) &&
               sized(gpu, s->scenery_history[0], l.half[0], l.height[0]) &&
               sized(gpu, s->scenery_history[1], l.half[0], l.height[0]);
@@ -277,27 +296,59 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     p[8] = static_cast<float>(l.half[0]);
     /* The levels of one set: the first from the target, the smaller from it. With all, the surfaces lit by
      * the scene's lights are sources too (the set of the light on the scenery). */
-    auto build_levels = [&](ZrGpuTexture *const *set, bool all) {
-        p[9] = all ? 1.0f : 0.0f;
-        /* The set of every surface starts at the second level, whose texels are read from one pixel of
-         * each 4 x 4 of the target: the gather reads only the levels from the second on, and the light
-         * is the same within a level while the picture is read a sixteenth as densely. */
-        const int first = all ? 1 : 0;
-        p[8] = static_cast<float>(l.half[first]);
-        p[10] = (all ? 4.0f : 1.0f) * cell;
-        ZrGpuTexture *inputs[3] = {in.target, in.base, in.depth};
-        zr_gpu_image_pass(gpu, s->light, set[first], inputs, p, sizeof(p));
-        for (int k = first + 1; k < 4; k++) {
+    if (use_compute) {
+        /* Batch all pyramid dispatches into a single compute pass, pairing independent dispatches
+         * from the main and scenery sets to minimize pipeline switches and barrier depth. */
+        auto dispatch_level = [&](ZrGpuTexture *out, int level_idx, bool all) {
+            p[8] = static_cast<float>(l.half[level_idx]);
+            p[9] = all ? 1.0f : 0.0f;
+            p[10] = (all ? 4.0f : 1.0f) * cell;
+            ZrGpuTexture *tex[4] = {in.target, in.base, in.depth, out};
+            const uint32_t gx = static_cast<uint32_t>((l.half[level_idx] + 3) / 4);
+            const uint32_t gy = static_cast<uint32_t>((l.height[level_idx] + 3) / 4);
+            zr_gpu_image_compute_dispatch(gpu, s->cs_light, tex, p, sizeof(p), gx, gy, 1);
+        };
+        auto dispatch_reduce = [&](ZrGpuTexture *src, ZrGpuTexture *dst, int k) {
             float r[64] = {};
             r[0] = static_cast<float>(l.half[k]);
             r[1] = static_cast<float>(l.half[k - 1]);
             r[2] = static_cast<float>(l.height[k - 1]);
-            zr_gpu_image_pass(gpu, s->reduce, set[k], &set[k - 1], r, sizeof(r));
+            ZrGpuTexture *tex[2] = {src, dst};
+            const uint32_t gx = static_cast<uint32_t>((2 * l.half[k] + 7) / 8);
+            const uint32_t gy = static_cast<uint32_t>((l.height[k] + 7) / 8);
+            zr_gpu_image_compute_dispatch(gpu, s->cs_reduce, tex, r, sizeof(r), gx, gy, 1);
+        };
+        dispatch_level(s->level[0], 0, false);
+        if (scenery)
+            dispatch_level(s->scenery_level[1], 1, true);
+        for (int k = 1; k < 4; k++) {
+            dispatch_reduce(s->level[k - 1], s->level[k], k);
+            if (scenery && k + 1 < 4)
+                dispatch_reduce(s->scenery_level[k], s->scenery_level[k + 1], k + 1);
         }
-    };
-    build_levels(s->level, false);
-    if (scenery)
-        build_levels(s->scenery_level, true);
+    } else {
+        auto build_levels = [&](ZrGpuTexture *const *set, bool all) {
+            p[9] = all ? 1.0f : 0.0f;
+            /* The set of every surface starts at the second level, whose texels are read from one pixel of
+             * each 4 x 4 of the target: the gather reads only the levels from the second on, and the light
+             * is the same within a level while the picture is read a sixteenth as densely. */
+            const int first = all ? 1 : 0;
+            p[8] = static_cast<float>(l.half[first]);
+            p[10] = (all ? 4.0f : 1.0f) * cell;
+            ZrGpuTexture *inputs[3] = {in.target, in.base, in.depth};
+            zr_gpu_image_pass(gpu, s->light, set[first], inputs, p, sizeof(p));
+            for (int k = first + 1; k < 4; k++) {
+                float r[64] = {};
+                r[0] = static_cast<float>(l.half[k]);
+                r[1] = static_cast<float>(l.half[k - 1]);
+                r[2] = static_cast<float>(l.height[k - 1]);
+                zr_gpu_image_pass(gpu, s->reduce, set[k], &set[k - 1], r, sizeof(r));
+            }
+        };
+        build_levels(s->level, false);
+        if (scenery)
+            build_levels(s->scenery_level, true);
+    }
     /* The light on the lit surfaces at a quarter of the size. */
     float g[64] = {};
     g[0] = centre_x;

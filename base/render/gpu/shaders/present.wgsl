@@ -21,7 +21,7 @@ fn vs_blit(@builtin(vertex_index) index: u32) -> BlitOut {
 
 struct Blit {
     source_size: vec4f, // width, height of the game target
-    dest: vec4f,        // width, height of the picture in the window, filter (2 = sharp)
+    dest: vec4f,        // width, height of the picture in the window, filter (2 = sharp), hardware srgb view (1 on)
     blend: vec4f,       // rows the mixed copy is moved up by, its share, the dither's levels, rows of one line
 }
 
@@ -66,6 +66,9 @@ fn area_blit(uv: vec2f, rows: f32) -> vec3f {
     let reduced = ratio > vec2f(1.0);
     let lo = select(point_lo, centre - ratio * 0.5, reduced) + vec2f(0.0, rows);
     let hi = select(point_hi, centre + ratio * 0.5, reduced) + vec2f(0.0, rows);
+    if (blit.dest.w > 0.5) {
+        return area_mean_linear(tex, samp, lo, hi, size.y).rgb;
+    }
     return area_mean(tex, lo, hi, size.y).rgb;
 }
 

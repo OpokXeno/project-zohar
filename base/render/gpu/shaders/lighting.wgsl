@@ -97,7 +97,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
         return vec3<bool>(false, true, false);
     }
-    let depths = textureLoad(shadow_tiles, middle, layer, 0).rg;
+    let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
         return vec3<bool>(true, false, false);
     }
@@ -106,11 +106,22 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
-    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep): the
-    // filter reads their owners. One object's ground settles it here.
+    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
+    // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
+    // scenery pixels above every caster's floor fade still take the fast hardware-compare and
+    // full-shadow early-out paths instead of reading shadow_owner per texel.
     if (casters == SHADOW_MIXED) {
-        whole = false;
-        read = true;
+        if (depths.w > -1e20) {
+            let keep_worst = shadow_floor_keep_ground(depths.w, height);
+            let keep_best = select(1.0, shadow_floor_keep_ground(depths.z, height),
+                                   depths.z > -1e20 && depths.z < 1e20);
+            if (keep_best <= 0.0) {
+                lit = true;
+            } else if (keep_worst < 1.0) {
+                whole = false;
+                read = true;
+            }
+        }
     } else if (casters != 0u) {
         let keep = shadow_floor_keep(casters, height);
         if (keep <= 0.0) {
@@ -123,6 +134,11 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     return vec3<bool>(lit, read, whole);
 }
 
+fn shadow_floor_keep_ground(ground: f32, height: f32) -> f32 {
+    let below = (ground - height) * shadow.params.w;
+    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+}
+
 // How much of the shadow of a caster of the object owner a receiver at height keeps: all of it down to
 // fade.z below the object's ground (ZrGpuShadowReceive.floors of zr_gpu.h), none from fade.w lower
 // still. The original's shadows lie on the ground their object stands on, never on a floor below it.
@@ -131,8 +147,7 @@ fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
         return 1.0;
     }
     let ground = shadow.floors[(owner - 1u) / 4u][(owner - 1u) % 4u];
-    let below = (ground - height) * shadow.params.w;
-    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+    return shadow_floor_keep_ground(ground, height);
 }
 
 // The share of the shadow at the point p of a surface facing n, from 0 (lit) to 1: the

@@ -79,6 +79,10 @@ struct AntialiasInputs {
     bool view_valid = false;
     int space_width = ZR_GAME_WIDTH;
     uint64_t frame = 0;
+    /* Optional pointer to the caller's target slot: when non-null (and equal to target), SMAA
+     * blends directly from target into an internal target-compatible texture and swaps it into
+     * *target_swap, avoiding a full-frame copy. */
+    ZrGpuTexture **target_swap = nullptr;
 };
 /* Records the passes of the anti-aliasing of the scene drawn so far (SMAA or TAA) into the target.
  * False when they could not run. */

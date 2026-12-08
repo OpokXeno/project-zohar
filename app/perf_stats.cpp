@@ -227,10 +227,22 @@ void stats_turn(PerfStats *s) {
      * while the debug panels are shown, which takes a period of one second without the line. */
     const bool panel = s->overlay && zdbg_overlay_visible(s->overlay);
     if (!s->stats_log && !panel && !s->bench) {
+        zr_gpu_set_pass_timing(0);
         if (s->stats_start_ns)
             stats_clear(s);
         s->stats_start_ns = 0;
         return;
+    }
+    {
+        static const uint32_t sample_every = []() -> uint32_t {
+            if (const char *env = std::getenv("ZOHAR_PASS_TIMING_EVERY")) {
+                int v = std::atoi(env);
+                if (v >= 0)
+                    return static_cast<uint32_t>(v);
+            }
+            return 8u;
+        }();
+        zr_gpu_set_pass_timing(sample_every);
     }
     const uint64_t period_ns = s->stats_log ? s->stats_period_ns : 1000000000ull;
     uint64_t now = zp_time_ns();

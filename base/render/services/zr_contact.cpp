@@ -33,14 +33,31 @@ const int kTableRow = 1024;
 std::string program_source(const char *name) {
     const std::string all = zr_gpu_shader_contact;
     const std::string marker = "// ---- program ";
-    const size_t first = all.find(marker);
+    const std::string shared_marker = "// ---- shared ";
+    auto next_section = [&](size_t from) {
+        const size_t a = all.find(marker, from);
+        const size_t b = all.find(shared_marker, from);
+        return std::min(a, b);
+    };
+    const size_t first = next_section(0);
     const size_t at = all.find(marker + name + "\n");
     if (first == std::string::npos || at == std::string::npos)
         return std::string();
-    size_t end = all.find(marker, at + marker.size());
+    size_t end = next_section(at + marker.size());
     if (end == std::string::npos)
         end = all.size();
-    return all.substr(0, first) + all.substr(at, end - at);
+    std::string out = all.substr(0, first);
+    if (std::strncmp(name, "contact_apply", 13) == 0) {
+        const size_t shared = all.find(shared_marker + "contact_shadow\n");
+        if (shared != std::string::npos) {
+            size_t shared_end = next_section(shared + shared_marker.size());
+            if (shared_end == std::string::npos)
+                shared_end = all.size();
+            out += all.substr(shared, shared_end - shared);
+        }
+    }
+    out += all.substr(at, end - at);
+    return out;
 }
 
 std::vector<Receiver> receiver_table(const std::vector<uint32_t> &words) {
@@ -84,7 +101,9 @@ std::vector<uint32_t> table_texels(const std::vector<Receiver> &table, int *heig
 
 struct State {
     bool tried = false;
+    bool packed_tried = false;
     ZrGpuImageProgram *trace = nullptr, *apply = nullptr;
+    ZrGpuImageProgram *trace_packed = nullptr, *apply_packed = nullptr;
     ZrGpuTexture *traced = nullptr, *table = nullptr;
 };
 
@@ -171,16 +190,19 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     if (!s)
         return;
     release(gpu, s);
-    for (ZrGpuImageProgram *p : {s->trace, s->apply})
+    for (ZrGpuImageProgram *p : {s->trace, s->apply, s->trace_packed, s->apply_packed})
         zr_gpu_image_program_destroy(gpu, p);
     delete s;
 }
 
 bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
-    if (!gpu || !s || !in.target || !in.depth || !in.ids || !in.shadow || in.width <= 0 || in.height <= 0)
+    if (!gpu || !s || !in.target || !in.depth || (!in.contact_ids && !in.ids) || !in.shadow || in.width <= 0 ||
+        in.height <= 0)
         return false;
     const zr_shadow::Frame &shadow = *in.shadow;
-    if (!shadow.contact || shadow.cascades <= 0 || shadow.receivers.empty())
+    const bool packed = in.contact_ids != nullptr;
+    if (!shadow.contact || shadow.cascades <= 0 ||
+        (packed ? !shadow.has_contact_receivers : shadow.receivers.empty()))
         return false;
     const ZrViewParams &view = in.view;
     const ZrViewCamera &camera = view.camera;
@@ -189,35 +211,62 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         !zr_views_depth_mapping(view.clip_matrix, view.screen_scale[2], view.screen_offset[2], &mapping) ||
         !mapping.linear)
         return false;
-    if (!s->tried) {
-        s->tried = true;
-        s->trace = make_program(gpu, "contact_trace", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
-                                {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT}, false);
-        s->apply = make_program(gpu, "contact_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
-                                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT,
-                                 ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
-                                true);
+    if (packed) {
+        if (!s->packed_tried) {
+            s->packed_tried = true;
+            s->trace_packed = make_program(gpu, "contact_trace_packed", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
+                                           {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT}, false);
+            s->apply_packed = make_program(gpu, "contact_apply_packed", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
+                                           {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT,
+                                            ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
+                                           true);
+        }
+        if (!s->trace_packed || !s->apply_packed)
+            return false;
+    } else {
+        if (!s->tried) {
+            s->tried = true;
+            s->trace = make_program(gpu, "contact_trace", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
+                                    {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT}, false);
+            s->apply = make_program(gpu, "contact_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
+                                    {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT,
+                                     ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
+                                    true);
+        }
+        if (!s->trace || !s->apply)
+            return false;
     }
-    if (!s->trace || !s->apply)
-        return false;
     float to_world[12];
     if (!camera_to_world(camera, to_world))
         return false;
 
-    /* The receivers' table. */
-    const std::vector<Receiver> table = receiver_table(shadow.receivers);
-    if (table.empty())
-        return false;
-    int rows = 0;
-    const std::vector<uint32_t> texels = table_texels(table, &rows);
-    ZrGpuTexture *table_texture = sized(gpu, s->table, kTableRow * 2, rows, ZR_GPU_FORMAT_RG32UI,
-                                        ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
-    const int hw = (in.width + 1) / 2, hh = (in.height + 1) / 2;
+    const int base_h = in.base_height > 0 ? in.base_height : in.height;
+    const int step = std::max(
+        2, static_cast<int>(std::lround(2.0 * static_cast<double>(in.height) / static_cast<double>(base_h))));
+    const int hw = (in.width + step - 1) / step, hh = (in.height + step - 1) / step;
     const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED;
     ZrGpuTexture *traced = sized(gpu, s->traced, hw, hh, ZR_GPU_FORMAT_RGBA16F, usage);
-    if (!table_texture || !traced)
+    if (!traced)
         return false;
-    zr_gpu_texture_write_packed(gpu, table_texture, 0, 0, kTableRow * 2, rows, texels.data());
+    ZrGpuTexture *table_texture = nullptr;
+    size_t table_count = 0;
+    if (packed) {
+        if (s->table)
+            free_texture(gpu, s->table);
+    } else {
+        /* The receivers' table. */
+        const std::vector<Receiver> table = receiver_table(shadow.receivers);
+        if (table.empty())
+            return false;
+        table_count = table.size();
+        int rows = 0;
+        const std::vector<uint32_t> texels = table_texels(table, &rows);
+        table_texture = sized(gpu, s->table, kTableRow * 2, rows, ZR_GPU_FORMAT_RG32UI,
+                              ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        if (!table_texture)
+            return false;
+        zr_gpu_texture_write_packed(gpu, table_texture, 0, 0, kTableRow * 2, rows, texels.data());
+    }
 
     /* The view's projection in pixels of the target: its centre and the size of a pixel at distance 1
      * along each axis, from its visible window in the drawing space, and its region there within its
@@ -276,9 +325,15 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     for (int k = 0; k < 4; k++)
         t[16 + k] = region[k];
     t[20] = std::fabs(mapping.k);
-    t[21] = static_cast<float>(table.size());
-    ZrGpuTexture *trace_inputs[3] = {in.depth, in.ids, table_texture};
-    zr_gpu_image_pass(gpu, s->trace, traced, trace_inputs, t, sizeof(t));
+    t[21] = static_cast<float>(table_count);
+    t[22] = static_cast<float>(step);
+    if (packed) {
+        ZrGpuTexture *trace_inputs[2] = {in.depth, in.contact_ids};
+        zr_gpu_image_pass(gpu, s->trace_packed, traced, trace_inputs, t, sizeof(t));
+    } else {
+        ZrGpuTexture *trace_inputs[3] = {in.depth, in.ids, table_texture};
+        zr_gpu_image_pass(gpu, s->trace, traced, trace_inputs, t, sizeof(t));
+    }
 
     float a[64] = {};
     a[0] = mapping.k;
@@ -306,7 +361,7 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     }
     for (int i = 0; i < 3; i++)
         a[48 + i] = shadow.light_ambient[i];
-    a[51] = static_cast<float>(table.size());
+    a[51] = static_cast<float>(table_count);
     a[52] = static_cast<float>(key);
     /* The debug view (ZOHAR_CONTACT_VIEW=1): the receivers and the shadow found, in place of the
      * shadow. */
@@ -314,9 +369,16 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         const char *v = std::getenv("ZOHAR_CONTACT_VIEW");
         return v && v[0] == '1';
     }();
-    a[53] = debug_view ? 1.0f : 0.0f;    /* The occlusion's factor, or in its place a texture the pass does not read. */
+    a[53] = debug_view ? 1.0f : 0.0f;
+    /* The occlusion's factor, or in its place a texture the pass does not read. */
     const bool occluded = in.occlusion && in.occlusion_distance;
     a[54] = occluded ? 1.0f : 0.0f;
+    a[55] = static_cast<float>(step);
+    if (packed) {
+        ZrGpuTexture *apply_inputs[5] = {traced, in.depth, in.contact_ids, occluded ? in.occlusion : traced,
+                                         occluded ? in.occlusion_distance : traced};
+        return zr_gpu_image_pass(gpu, s->apply_packed, in.target, apply_inputs, a, sizeof(a));
+    }
     ZrGpuTexture *apply_inputs[6] = {traced, in.depth, in.ids, table_texture, occluded ? in.occlusion : traced,
                                      occluded ? in.occlusion_distance : traced};
     return zr_gpu_image_pass(gpu, s->apply, in.target, apply_inputs, a, sizeof(a));

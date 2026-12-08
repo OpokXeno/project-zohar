@@ -89,13 +89,14 @@ fn depth_normal_from(depth_tex: texture_2d<f32>, k: f32, c_off: f32, centre: vec
     return select(n, -n, dot(n, c) > 0.0);
 }
 
-// The filtered half-size reflection brought to a pixel of the target at distance z: colour in rgb,
-// confidence in a.
+// The filtered reduced-size reflection brought to a pixel of the target at distance z: colour in
+// rgb, confidence in a.
 fn reflect_upsample(traced_tex: texture_2d<f32>, depth_tex: texture_2d<f32>, pos: vec2f, z: f32,
-                    k: f32, c_off: f32) -> vec4f {
+                    k: f32, c_off: f32, step_f: f32) -> vec4f {
     let size = vec2i(textureDimensions(traced_tex)) - vec2i(1);
     let full = vec2i(textureDimensions(depth_tex)) - vec2i(1);
-    let h = (pos - 1.0) * 0.5;
+    let step = i32(step_f);
+    let h = (pos - 0.5 * step_f) / step_f;
     let base = vec2i(floor(h));
     let t = h - floor(h);
     let inv_sigma = 1.44269504 / (0.02 * z);
@@ -108,7 +109,7 @@ fn reflect_upsample(traced_tex: texture_2d<f32>, depth_tex: texture_2d<f32>, pos
         if (r.a < 0.0) {
             continue;
         }
-        let d = view_distance(textureLoad(depth_tex, min(c * 2, full), 0).r, k, c_off);
+        let d = view_distance(textureLoad(depth_tex, min(c * step, full), 0).r, k, c_off);
         let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
         let w = (bilinear + 1e-3) * exp2(-abs(d - z) * inv_sigma);
         sum = sum + vec4f(r.rgb * r.a, r.a) * w;
@@ -181,7 +182,7 @@ fn reflect_screen(reflection: vec3f, share: f32, strength: f32, confidence: f32,
 // p[6]: the ray's reach in the world, the thickness of a surface at distance 0 and its growth with
 //   the distance, the steps.
 // p[7]: the spread of the colour per unit of the ray's length, the share of the view's size over
-//   which the edges fade, unused.
+//   which the edges fade, the cell step in pixels of the target (0 or <= 1.5 defaults to 2), unused.
 @group(0) @binding(2) var depth_full: texture_2d<f32>;
 @group(0) @binding(3) var reflect_full: texture_2d<f32>;
 @group(0) @binding(4) var picture: texture_2d<f32>;
@@ -224,12 +225,13 @@ fn surface_normal(pixel: vec2i, z: f32) -> vec3f {
 fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
     let size = vec2i(u.p[0].zw) - vec2i(1);
-    // The pixel of the 2 x 2 that mirrors most, and its class.
+    let step = select(2, i32(u.p[7].z), u.p[7].z > 1.5);
+    // The pixel among the corners of the step x step cell that mirrors most, and its class.
     var best = vec2i(-1);
     var share = 0.0;
     var lit = false;
     for (var i = 0; i < 4; i = i + 1) {
-        let p = min(q * 2 + vec2i(i & 1, i >> 1), size);
+        let p = min(q * step + vec2i(i & 1, i >> 1) * (step - 1), size);
         let s = textureLoad(reflect_full, p, 0);
         if (s.r > share) {
             share = s.r;
@@ -409,7 +411,7 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
 // the screen and depth proximity, which takes out the grain of the steps and the stairs of the half
 // size without square box edges or bleeding across surface edges. On a character or an object the
 // texels are two apart, which blends the reflections of its facets.
-// p[0]: k, c of the view's depth, unused.
+// p[0]: k, c of the view's depth, the cell step in pixels of the target (0 or <= 1.5 defaults to 2), unused.
 @group(0) @binding(2) var raw: texture_2d<f32>;
 @group(0) @binding(3) var filter_depth: texture_2d<f32>;
 @group(0) @binding(4) var filter_reflect: texture_2d<f32>;
@@ -423,8 +425,10 @@ fn reflect_filter(in: ImageOut) -> @location(0) vec4f {
     }
     let size = vec2i(textureDimensions(raw)) - vec2i(1);
     let full = vec2i(textureDimensions(filter_depth)) - vec2i(1);
-    let z = view_distance(textureLoad(filter_depth, min(q * 2, full), 0).r, u.p[0].x, u.p[0].y);
-    let spacing = select(1, 2, textureLoad(filter_reflect, min(q * 2, full), 0).g > 0.75);
+    let step = select(2, i32(u.p[0].z), u.p[0].z > 1.5);
+    let z = view_distance(textureLoad(filter_depth, min(q * step, full), 0).r, u.p[0].x, u.p[0].y);
+    let spacing = select(1, 2, textureLoad(filter_reflect, min(q * step, full), 0).g > 0.75);
+    let inv_sigma = 1.44269504 / (0.02 * z + 1e-4);
     var sum = vec4f(0.0);
     var weights = 0.0;
     for (var y = -2; y <= 2; y = y + 1) {
@@ -438,9 +442,9 @@ fn reflect_filter(in: ImageOut) -> @location(0) vec4f {
             if (s.a < 0.0) {
                 continue;
             }
-            let d = view_distance(textureLoad(filter_depth, min(c * 2, full), 0).r, u.p[0].x, u.p[0].y);
-            let radial = exp(-r2 / 3.0) * (1.0 - smoothstep(3.5, 6.0, r2));
-            let w = exp(-abs(d - z) / (0.02 * z + 1e-4)) * radial;
+            let d = view_distance(textureLoad(filter_depth, min(c * step, full), 0).r, u.p[0].x, u.p[0].y);
+            let radial = exp2(-r2 * (1.44269504 / 3.0)) * (1.0 - smoothstep(3.5, 6.0, r2));
+            let w = exp2(-abs(d - z) * inv_sigma) * radial;
             sum = sum + vec4f(s.rgb * s.a, s.a) * w;
             weights = weights + w;
         }
@@ -458,7 +462,7 @@ fn reflect_filter(in: ImageOut) -> @location(0) vec4f {
 // each pixel of a mirroring surface takes the half-size reflections around it of the surfaces at its
 // own depth, and screens them over the picture times its share, the strength and the confidence.
 // Every other pixel keeps the picture's bytes.
-// p[0]: k, c of the view's depth, the strength, unused.
+// p[0]: k, c of the view's depth, the strength, the trace cell step (0 or <= 1.5 defaults to 2).
 // p[1]: the debug view (ZOHAR_REFLECT_VIEW: 1 the share, 2 the confidence, 3 the reflection alone,
 //   4 the reflection before the confidence weighs it),
 //   the dither (1 on), unused, unused.
@@ -483,7 +487,8 @@ fn reflect_apply(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0) {
         return color;
     }
-    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y);
+    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y,
+                                     select(2.0, u.p[0].w, u.p[0].w > 1.5));
     return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, 1.0, view, u.p[1].y, in.position.xy);
 }
 
@@ -491,7 +496,7 @@ fn reflect_apply(in: ImageOut) -> @location(0) vec4f {
 // The shadow-aware version of reflect_apply: reads the frame's dynamic shadow map at group 1 and
 // attenuates the reflection amount on shadowed places by 1 - cover * darkness before the screen
 // blend so dynamic shadows darken SSR reflections smoothly instead of leaving bright holes.
-// p[0]: k, c of the view's depth, the strength, unused.
+// p[0]: k, c of the view's depth, the strength, the trace cell step (0 or <= 1.5 defaults to 2).
 // p[1]: the debug view, the dither (1 on), shadow_on (1 on), shadow darkness.
 // p[2]: the view's centre and the size of a pixel at distance 1 along x and y.
 // p[3] to p[5]: the 3 rows of the camera-to-world matrix.
@@ -522,13 +527,17 @@ struct ShadowReceive {
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 const SHADOW_FLOORS: u32 = 256u;
 
+fn shadow_floor_keep_ground(ground: f32, height: f32) -> f32 {
+    let below = (ground - height) * shadow.params.w;
+    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+}
+
 fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
     if (owner == 0u || owner > SHADOW_FLOORS) {
         return 1.0;
     }
     let ground = shadow.floors[(owner - 1u) / 4u][(owner - 1u) % 4u];
-    let below = (ground - height) * shadow.params.w;
-    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+    return shadow_floor_keep_ground(ground, height);
 }
 
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
@@ -542,7 +551,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
         return vec3<bool>(false, true, false);
     }
-    let depths = textureLoad(shadow_tiles, middle, layer, 0).rg;
+    let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
         return vec3<bool>(true, false, false);
     }
@@ -551,9 +560,22 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
+    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
+    // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
+    // scenery pixels above every caster's floor fade still take the fast hardware-compare and
+    // full-shadow early-out paths instead of reading shadow_owner per texel.
     if (casters == SHADOW_MIXED) {
-        whole = false;
-        read = true;
+        if (depths.w > -1e20) {
+            let keep_worst = shadow_floor_keep_ground(depths.w, height);
+            let keep_best = select(1.0, shadow_floor_keep_ground(depths.z, height),
+                                   depths.z > -1e20 && depths.z < 1e20);
+            if (keep_best <= 0.0) {
+                lit = true;
+            } else if (keep_worst < 1.0) {
+                whole = false;
+                read = true;
+            }
+        }
     } else if (casters != 0u) {
         let keep = shadow_floor_keep(casters, height);
         if (keep <= 0.0) {
@@ -656,7 +678,8 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0) {
         return color;
     }
-    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y);
+    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y,
+                                     select(2.0, u.p[0].w, u.p[0].w > 1.5));
     var shadow_keep = 1.0;
     if (u.p[1].z > 0.5 && refl.g <= 0.75 && upsampled.a > 0.0 && view <= 0.5) {
         let v = camera_point(vec2f(p) + 0.5, z, u.p[2]);
@@ -690,7 +713,7 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
 // The normal-rendering (non-debug) screen-blended version of reflect_apply: reads no copy of the
 // picture, discards non-reflective or missed pixels, and relies on hardware ZR_GPU_IMAGE_SCREEN
 // blending (src * (1 - dst) + dst, preserving dst.a).
-// p[0]: k, c of the view's depth, the strength, unused.
+// p[0]: k, c of the view's depth, the strength, the trace cell step (0 or <= 1.5 defaults to 2).
 // p[1]: unused, the dither (1 on), unused, unused.
 @group(0) @binding(2) var traced: texture_2d<f32>;
 @group(0) @binding(3) var target_depth: texture_2d<f32>;
@@ -707,7 +730,8 @@ fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0) {
         discard;
     }
-    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y);
+    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y,
+                                     select(2.0, u.p[0].w, u.p[0].w > 1.5));
     if (upsampled.a <= 0.0) {
         discard;
     }
@@ -718,7 +742,7 @@ fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
 // The normal-rendering (non-debug) shadow-aware, screen-blended version of reflect_apply_shadowed:
 // reads no copy of the picture, discards non-reflective, missed, or fully shadowed pixels, and
 // relies on hardware ZR_GPU_IMAGE_SCREEN blending.
-// p[0]: k, c of the view's depth, the strength, unused.
+// p[0]: k, c of the view's depth, the strength, the trace cell step (0 or <= 1.5 defaults to 2).
 // p[1]: unused, the dither (1 on), shadow_on (1 on), shadow darkness.
 // p[2]: the view's centre and the size of a pixel at distance 1 along x and y.
 // p[3] to p[5]: the 3 rows of the camera-to-world matrix.
@@ -748,13 +772,17 @@ struct ShadowReceive {
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 const SHADOW_FLOORS: u32 = 256u;
 
+fn shadow_floor_keep_ground(ground: f32, height: f32) -> f32 {
+    let below = (ground - height) * shadow.params.w;
+    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+}
+
 fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
     if (owner == 0u || owner > SHADOW_FLOORS) {
         return 1.0;
     }
     let ground = shadow.floors[(owner - 1u) / 4u][(owner - 1u) % 4u];
-    let below = (ground - height) * shadow.params.w;
-    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+    return shadow_floor_keep_ground(ground, height);
 }
 
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
@@ -768,7 +796,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
         return vec3<bool>(false, true, false);
     }
-    let depths = textureLoad(shadow_tiles, middle, layer, 0).rg;
+    let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
         return vec3<bool>(true, false, false);
     }
@@ -777,9 +805,22 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
+    // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
+    // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
+    // scenery pixels above every caster's floor fade still take the fast hardware-compare and
+    // full-shadow early-out paths instead of reading shadow_owner per texel.
     if (casters == SHADOW_MIXED) {
-        whole = false;
-        read = true;
+        if (depths.w > -1e20) {
+            let keep_worst = shadow_floor_keep_ground(depths.w, height);
+            let keep_best = select(1.0, shadow_floor_keep_ground(depths.z, height),
+                                   depths.z > -1e20 && depths.z < 1e20);
+            if (keep_best <= 0.0) {
+                lit = true;
+            } else if (keep_worst < 1.0) {
+                whole = false;
+                read = true;
+            }
+        }
     } else if (casters != 0u) {
         let keep = shadow_floor_keep(casters, height);
         if (keep <= 0.0) {
@@ -877,7 +918,8 @@ fn reflect_apply_shadowed_screen(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0) {
         discard;
     }
-    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y);
+    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y,
+                                     select(2.0, u.p[0].w, u.p[0].w > 1.5));
     if (upsampled.a <= 0.0) {
         discard;
     }

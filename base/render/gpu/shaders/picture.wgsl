@@ -531,7 +531,8 @@ fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0) {
         discard;
     }
-    let t = h - floor(h);
+    let t = h - vec2f(base);
+    let inv_sigma = 1.44269504 / (0.02 * z);
     var sum = vec4f(0.0);
     var weights = 0.0;
     var nearest = vec4f(1.0);
@@ -542,7 +543,7 @@ fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
         let f = factors[i];
         let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
         let gap = abs(d - z);
-        let w = (bilinear + 1e-3) * exp(-gap / (0.02 * z));
+        let w = (bilinear + 1e-3) * exp2(-gap * inv_sigma);
         sum = sum + f * w;
         weights = weights + w;
         if (gap < nearest_gap) {
@@ -586,6 +587,78 @@ fn glow_down(in: ImageOut) -> @location(0) vec4f {
         }
     }
     return vec4f(sum / f32(taps.x * taps.y) * u.p[1].x, 1.0);
+}
+
+// ---- program cs_glow_down
+// Coalesced compute version of glow_down for large reduction factors: each 8 x 8 workgroup computes
+// one output texel, splitting its bilinear tap grid across the 64 invocations and reducing in
+// workgroup memory. p[0]: source size, output size; p[1].x: factor; p[2]: normalized source window.
+@group(0) @binding(2) var glow_source: texture_2d<f32>;
+@group(0) @binding(3) var glow_out: texture_storage_2d<rgba16float, write>;
+
+var<workgroup> sh_glow: array<vec3f, 64>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_glow_down(
+    @builtin(workgroup_id) wg_id: vec3u,
+    @builtin(local_invocation_id) lid: vec3u,
+    @builtin(local_invocation_index) lidx: u32,
+) {
+    let q = vec2i(wg_id.xy);
+    let dw = i32(u.p[0].z);
+    let dh = i32(u.p[0].w);
+    if (q.x >= dw || q.y >= dh) {
+        return;
+    }
+    let ratio = u.p[0].xy / u.p[0].zw;
+    let taps = vec2i(max(ceil(ratio * 0.5), vec2f(1.0)));
+    let corner = vec2f(q) * ratio;
+    let step = ratio / vec2f(taps);
+    let inv_src = 1.0 / u.p[0].xy;
+    let uv_min = (corner + 0.5 * step) * inv_src;
+    let uv_max = (corner + (vec2f(taps) - 0.5) * step) * inv_src;
+    if (uv_max.x < u.p[2].x || uv_min.x >= u.p[2].z || uv_max.y < u.p[2].y || uv_min.y >= u.p[2].w) {
+        if (lidx == 0u) {
+            textureStore(glow_out, q, vec4f(0.0, 0.0, 0.0, 1.0));
+        }
+        return;
+    }
+    let all_inside = uv_min.x >= u.p[2].x && uv_max.x < u.p[2].z &&
+                     uv_min.y >= u.p[2].y && uv_max.y < u.p[2].w;
+    var sum = vec3f(0.0);
+    if (all_inside) {
+        for (var y = i32(lid.y); y < taps.y; y = y + 8) {
+            let uv_y = (corner.y + (f32(y) + 0.5) * step.y) * inv_src.y;
+            for (var x = i32(lid.x); x < taps.x; x = x + 8) {
+                let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
+                sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+            }
+        }
+    } else {
+        for (var y = i32(lid.y); y < taps.y; y = y + 8) {
+            let uv_y = (corner.y + (f32(y) + 0.5) * step.y) * inv_src.y;
+            if (uv_y < u.p[2].y || uv_y >= u.p[2].w) {
+                continue;
+            }
+            for (var x = i32(lid.x); x < taps.x; x = x + 8) {
+                let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
+                if (uv_x >= u.p[2].x && uv_x < u.p[2].z) {
+                    sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+                }
+            }
+        }
+    }
+    sh_glow[lidx] = sum;
+    workgroupBarrier();
+    for (var stride = 32u; stride > 0u; stride = stride >> 1u) {
+        if (lidx < stride) {
+            sh_glow[lidx] = sh_glow[lidx] + sh_glow[lidx + stride];
+        }
+        workgroupBarrier();
+    }
+    if (lidx == 0u) {
+        textureStore(glow_out, q, vec4f(sh_glow[0] / f32(taps.x * taps.y) * u.p[1].x, 1.0));
+    }
 }
 
 // ---- program glow_spread
@@ -643,6 +716,42 @@ fn glow_apply(in: ImageOut) -> @location(0) vec4f {
     return vec4f(max(rgb, vec3f(0.0)), 0.0);
 }
 
+// ---- program glow_bloom_upsample
+// Pre-evaluates the cubic B-spline and dead zone of the bloom pyramid on a texture at twice the
+// pyramid's size, so glow_apply_fast can sample it with a single hardware bilinear tap at high
+// target resolutions. p[0].xy: output texture size.
+@group(0) @binding(2) var glow_pyramid: texture_2d<f32>;
+
+@fragment
+fn glow_bloom_upsample(in: ImageOut) -> @location(0) vec4f {
+    let uv = in.position.xy / u.p[0].xy;
+    let k = 127.0 / 128.0;
+    let rgb = dead_zone(bspline(glow_pyramid, uv) * (k * k));
+    return vec4f(rgb, 1.0);
+}
+
+// ---- program glow_apply_fast
+// Applies the pre-upsampled bloom texture (glow_bloom_upsample) with a single bilinear sample and
+// optional dither, added to the picture by the blend. p[0]: the strength, the dither (1 on); p[1]:
+// the picture's size; p[2]: normalized window (x0, y0, x1, y1).
+@group(0) @binding(2) var glow_pyramid_up: texture_2d<f32>;
+
+@fragment
+fn glow_apply_fast(in: ImageOut) -> @location(0) vec4f {
+    let uv = in.position.xy / u.p[1].xy;
+    if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
+        discard;
+    }
+    var rgb = textureSampleLevel(glow_pyramid_up, linear_clamp, uv, 0.0).rgb * u.p[0].x;
+    if (all(rgb <= vec3f(0.0))) {
+        discard;
+    }
+    if (u.p[0].y > 0.5) {
+        rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
+    }
+    return vec4f(max(rgb, vec3f(0.0)), 0.0);
+}
+
 // ---- program glow_copies
 // Shifted copies of a picture added up in one pass (zr_fx_add_copies): what the copies drawn one
 // after another as sprites give, each in whole levels as the draws compute them (draw.wgsl,
@@ -675,15 +784,28 @@ fn glow_copies(in: ImageOut) -> @location(0) vec4f {
     return vec4f(min(sum, vec3f(255.0)) / 255.0, 0.0);
 }
 
+// ---- program glow_light_combine
+// Evaluates the cubic B-spline sum of the two wide glow-light levels once on a grid four times
+// finer than light_near, so glow_light can read it with a single bilinear sample at target size.
+// p[0].xy: output texture size.
+@group(0) @binding(2) var combine_near: texture_2d<f32>;
+@group(0) @binding(3) var combine_far: texture_2d<f32>;
+
+@fragment
+fn glow_light_combine(in: ImageOut) -> @location(0) vec4f {
+    let uv = in.position.xy / u.p[0].xy;
+    let light = bspline(combine_near, uv) * 0.5 + bspline(combine_far, uv) * 0.5;
+    return vec4f(light, 1.0);
+}
+
 // ---- program glow_light
-// The light of the glowing parts on the surfaces around them: the page's mean over two wide levels
-// brought up by a cubic B-spline, times the surface's color before light (the base color output),
-// where a surface wrote one. The blend screens it over the picture (the picture's own brightness
-// held back from it), so that already bright places are hardly lifted. p[0]: the light's strength,
-// the dither (1 on); p[1]: the picture's size.
-@group(0) @binding(2) var light_near: texture_2d<f32>;
-@group(0) @binding(3) var light_far: texture_2d<f32>;
-@group(0) @binding(4) var light_base: texture_2d<f32>;
+// The light of the glowing parts on the surfaces around them: the pre-combined cubic B-spline of
+// the two wide levels sampled bilinearly, times the surface's color before light (the base color
+// output), where a surface wrote one. The blend screens it over the picture (the picture's own
+// brightness held back from it), so that already bright places are hardly lifted. p[0]: the light's
+// strength, the dither (1 on); p[1]: the picture's size.
+@group(0) @binding(2) var light_combined: texture_2d<f32>;
+@group(0) @binding(3) var light_base: texture_2d<f32>;
 
 @fragment
 fn glow_light(in: ImageOut) -> @location(0) vec4f {
@@ -695,7 +817,7 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
     if (base.a < 0.25) {
         discard;
     }
-    let light = bspline(light_near, uv) * 0.5 + bspline(light_far, uv) * 0.5;
+    let light = textureSampleLevel(light_combined, linear_clamp, uv, 0.0).rgb;
     var rgb = light * base.rgb * (1.5 * u.p[0].x);
     if (all(rgb <= vec3f(0.0))) {
         discard;
@@ -716,7 +838,7 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
 fn area_resolve(in: ImageOut) -> @location(0) vec4f {
     let ratio = u.p[0].xy;
     let lo = u.p[0].zw + floor(in.position.xy) * ratio;
-    return area_mean(area_source, lo, lo + ratio, 1e30);
+    return area_mean_linear(area_source, linear_clamp, lo, lo + ratio, 1e30);
 }
 
 // ---- program smaa_edges
@@ -752,7 +874,7 @@ fn smaa_edges(in: ImageOut) -> @location(0) vec4f {
     let near = abs(vec2f(l) - vec2f(left, top));
     var edges = step(threshold, near);
     if (edges.x + edges.y == 0.0) {
-        return vec4f(0.0);
+        discard;
     }
     let right = smaa_luma(p + vec2i(1, 0));
     let bottom = smaa_luma(p + vec2i(0, 1));
@@ -763,6 +885,9 @@ fn smaa_edges(in: ImageOut) -> @location(0) vec4f {
     let final_delta = max(max_delta.x, max_delta.y);
     // The local contrast adaptation of the reference (a factor of 2).
     edges = edges * step(vec2f(final_delta), 2.0 * near);
+    if (edges.x + edges.y == 0.0) {
+        discard;
+    }
     return vec4f(edges, 0.0, 0.0);
 }
 
@@ -1002,13 +1127,16 @@ fn smaa_corner_vertical(weights: vec2f, texcoord: vec4f, d: vec2f) -> vec2f {
 fn smaa_weights(in: ImageOut) -> @location(0) vec4f {
     let rt = smaa_rt();
     let texcoord = in.position.xy * rt.xy;
+    var e = smaa_e(texcoord);
+    if (e.x == 0.0 && e.y == 0.0) {
+        discard;
+    }
     let pixcoord = in.position.xy;
     let steps = u.p[1].y;
     let offset0 = rt.xyxy * vec4f(-0.25, -0.125, 1.25, -0.125) + texcoord.xyxy;
     let offset1 = rt.xyxy * vec4f(-0.125, -0.25, -0.125, 1.25) + texcoord.xyxy;
     let offset2 = rt.xxyy * vec4f(-2.0, 2.0, -2.0, 2.0) * steps + vec4f(offset0.xz, offset1.yw);
     var weights = vec4f(0.0);
-    var e = smaa_e(texcoord);
     if (e.y > 0.0) {
         // An edge at the top: a diagonal first, else a horizontal line.
         if (u.p[1].z > 0.0) {
@@ -1061,16 +1189,17 @@ fn smaa_weights(in: ImageOut) -> @location(0) vec4f {
 
 @fragment
 fn smaa_blend(in: ImageOut) -> @location(0) vec4f {
-    let rt = u.p[0];
-    let texcoord = in.position.xy * rt.xy;
-    let own = textureLoad(smaa_picture, vec2i(floor(in.position.xy)), 0);
-    let offset = rt.xyxy * vec4f(1.0, 0.0, 0.0, 1.0) + texcoord.xyxy;
-    let here = textureSampleLevel(smaa_blend_tex, linear_clamp, texcoord, 0.0);
-    let a = vec4f(textureSampleLevel(smaa_blend_tex, linear_clamp, offset.xy, 0.0).a,
-                  textureSampleLevel(smaa_blend_tex, linear_clamp, offset.zw, 0.0).g, here.z, here.x);
+    let p = vec2i(floor(in.position.xy));
+    let last = vec2i(textureDimensions(smaa_blend_tex)) - vec2i(1);
+    let here = textureLoad(smaa_blend_tex, p, 0);
+    let a = vec4f(textureLoad(smaa_blend_tex, vec2i(min(p.x + 1, last.x), p.y), 0).a,
+                  textureLoad(smaa_blend_tex, vec2i(p.x, min(p.y + 1, last.y)), 0).g, here.z, here.x);
+    let own = textureLoad(smaa_picture, p, 0);
     if (dot(a, vec4f(1.0)) < 1e-5) {
         return own;
     }
+    let rt = u.p[0];
+    let texcoord = in.position.xy * rt.xy;
     let h = max(a.x, a.z) > max(a.y, a.w);
     let blending_offset = select(vec4f(0.0, a.y, 0.0, a.w), vec4f(a.x, 0.0, a.z, 0.0), h);
     var blending_weight = select(a.yw, a.xz, h);

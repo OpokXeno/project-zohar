@@ -4816,6 +4816,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                        !map_layout_block(*model, block);
     ZrGpuLighting shade = {};
     uint32_t shade_material = kNone;
+    uint16_t packed_contact = 0;
     if (receives) {
         const uint32_t owner = shadow_owner_number(scene.shadow, item.owner);
         const uint32_t share_flags = share ? ZR_GPU_LIGHT_SHADOW_SHARE : 0u;
@@ -4828,6 +4829,13 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             receivers.push_back(owner);
             receivers.push_back((share ? 1u : 0u) | (item.owner != 0 ? 2u : 0u) | (item.transparency < 0.99f ? 4u : 0u) |
                                 ((item.flags & ZR_ITEM_NO_CONTACT_CAST) ? 8u : 0u));
+            if (item.key != 0 && item.transparency >= 0.99f) {
+                const uint32_t kind = share ? 2u : 1u;
+                const uint32_t obj =
+                    (share || item.owner != 0) ? ((item.flags & ZR_ITEM_NO_CONTACT_CAST) ? 2u : 1u) : 0u;
+                packed_contact = static_cast<uint16_t>(kind | (obj << 2) | (std::min<uint32_t>(owner, 4095u) << 4));
+                scene.shadow.out->has_contact_receivers = true;
+            }
         }
         const uint32_t key = share ? static_cast<uint32_t>(key_light) : 0u;
         if (pixel_lit) {
@@ -5204,6 +5212,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     zr_frame_scene_state(f, &state);
                     zr_frame_scene_surface_outputs(f, surface_outputs);
                     zr_frame_scene_reflect(f, pr.reflect_share);
+                    zr_frame_scene_contact(f, packed_contact);
                     const ZrGpuTextureLevels levels = levels_for_run(scene, item, item.texture_set, pr);
                     zr_frame_scene_texture_levels(f, &levels);
                     if (pixel_lit && !emboss) {
@@ -5228,6 +5237,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     zr_frame_scene_second(f, nullptr, 0);
                     zr_frame_scene_surface_outputs(f, false);
                     zr_frame_scene_reflect(f, 0);
+                    zr_frame_scene_contact(f, 0);
                     zr_frame_scene_lighting_number(f, pixel_lit && second_lit ? lit_highlight : 0);
                     stats.draws++;
                     if (layered) {
@@ -5387,6 +5397,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         zr_frame_scene_state(f, &state);
         zr_frame_scene_surface_outputs(f, surface_outputs);
         zr_frame_scene_reflect(f, pr.reflect_share);
+        zr_frame_scene_contact(f, packed_contact);
         const ZrGpuTextureLevels levels = levels_for_run(scene, item, item.texture_set, pr);
         zr_frame_scene_texture_levels(f, &levels);
         if (run_lit) {
@@ -5427,6 +5438,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         zr_frame_scene_second(f, nullptr, 0);
         zr_frame_scene_surface_outputs(f, false);
         zr_frame_scene_reflect(f, 0);
+        zr_frame_scene_contact(f, 0);
         zr_frame_scene_lighting_number(f, 0);
         in.pixel_light = pixel_lit;
         stats.draws++;
@@ -7163,12 +7175,12 @@ int zr_scene_set_shadows(ZrContext *c, int mode) {
             use = ZR_SHADOWS_ORIGINAL;
     }
     const int before = zr_context_shadows(c).exchange(use);
-    /* The contact shadows of the dynamic shadows read the id output, which the draws write while a
-     * reader asks for it. */
+    /* The contact shadows of the dynamic shadows read the packed contact-id output, which the draws
+     * write while a reader asks for it. */
     if (use == ZR_SHADOWS_DYNAMIC && before != ZR_SHADOWS_DYNAMIC)
-        zr_context_outputs_ask_internal(c, 1 << ZR_GPU_OUTPUT_ID);
+        zr_context_outputs_ask_internal(c, 1 << ZR_GPU_OUTPUT_CONTACT);
     else if (use != ZR_SHADOWS_DYNAMIC && before == ZR_SHADOWS_DYNAMIC)
-        zr_context_outputs_release_internal(c, 1 << ZR_GPU_OUTPUT_ID);
+        zr_context_outputs_release_internal(c, 1 << ZR_GPU_OUTPUT_CONTACT);
     if (before != use || refused)
         zlog_write(log_channel(), ZLOG_INFO, "shadows: %s%s", use == ZR_SHADOWS_DYNAMIC ? "dynamic" : "the original's",
                    refused ? ", shadow maps cannot be drawn on this device" : "");
