@@ -305,6 +305,28 @@ void add_controls(SettingsRows *s, std::vector<SettingsRow> *rows) {
     rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.more_controls", SETTINGS_LINK_CONTROLS));
 }
 
+void add_saves(SettingsRows *s, std::vector<SettingsRow> *rows) {
+    if (!s->saves)
+        return;
+    for (const SettingsSaves &game : s->saves()) {
+        rows->push_back(named_row(SETTINGS_ROW_HEAD, game.label));
+        if (!game.ready || !game.readable) {
+            const char *why = game.ready ? "launcher.saves.no_folder" : "launcher.saves.need_data";
+            rows->push_back(named_row(SETTINGS_ROW_TEXT, why));
+            continue;
+        }
+        rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.saves.import", SETTINGS_LINK_IMPORT));
+        rows->back().game = game.id;
+        for (const SaveFilesSlot &slot : game.slots) {
+            rows->push_back(named_row(SETTINGS_ROW_ITEM, slot.name, SETTINGS_LINK_EXPORT));
+            rows->back().text = slot.state;
+            rows->back().off = !slot.can_export;
+            rows->back().game = game.id;
+            rows->back().slot = slot.slot;
+        }
+    }
+}
+
 /* The display that video.display means: -1 is the primary one. */
 int display_index(const SettingsRows *s, const ZcfgOption *o) {
     const int value = zcfg_get_int(o);
@@ -544,7 +566,8 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
     case SAVES:
         add_layout(s, &rows, kSaves);
         add_others(s, &rows, category);
-        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.saves_files", SETTINGS_LINK_SAVES));
+        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.saves_files"));
+        rows.back().page = SETTINGS_PAGE_SAVES;
         break;
     case ADVANCED:
         add_layout(s, &rows, kAdvanced);
@@ -558,6 +581,14 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
     default: break;
     }
     return rows;
+}
+
+std::vector<SettingsRow> settings_rows_page(SettingsRows *s, const SettingsPage &page) {
+    std::vector<SettingsRow> rows;
+    switch (page.kind) {
+    case SETTINGS_PAGE_SAVES: add_saves(s, &rows); return rows;
+    default: return settings_rows_list(s, page.category);
+    }
 }
 
 std::string settings_row_name(const SettingsRow &row) {
@@ -576,6 +607,8 @@ std::string settings_row_description(const SettingsRow &row) {
 }
 
 std::string settings_row_value(SettingsRows *s, const SettingsRow &row) {
+    if (row.kind == SETTINGS_ROW_ITEM)
+        return row.text;
     if (row.option)
         return option_value(s, row.option);
     if (row.profile)
@@ -605,7 +638,8 @@ std::string settings_row_binding(SettingsRows *s, const SettingsRow &row, bool k
 }
 
 bool settings_row_enabled(SettingsRows *s, const SettingsRow &row) {
-    if (row.kind == SETTINGS_ROW_HEAD || row.kind == SETTINGS_ROW_BIND_HEAD || row.kind == SETTINGS_ROW_TEXT)
+    if (row.kind == SETTINGS_ROW_HEAD || row.kind == SETTINGS_ROW_BIND_HEAD || row.kind == SETTINGS_ROW_TEXT ||
+        row.off)
         return false;
     return !row.option || zsettings_enabled(s->registry, row.option);
 }

@@ -39,6 +39,17 @@ void launcher_settings_destroy(LauncherSettings *s);
 
 /* Shows a category from its first row. */
 void launcher_settings_show(LauncherSettings *s, int category);
+/* Opens one of the pages of the category that shows. */
+void launcher_settings_open(LauncherSettings *s, const SettingsPage &page);
+/* Leaves a page for the row that opened it. Returns false when a category shows: Back is then the caller's. */
+bool launcher_settings_back(LauncherSettings *s);
+/* What the page lists may have changed: reads it again and keeps the place. */
+void launcher_settings_reload(LauncherSettings *s);
+/* The window has the focus again: the same for a page of files. */
+void launcher_settings_returned(LauncherSettings *s);
+/* The words of the bar for the focused row: what choosing it does, and its default, "" for none. */
+std::string launcher_settings_select_text(const LauncherSettings *s);
+std::string launcher_settings_reset_text(const LauncherSettings *s);
 /* MOVE_BACK is the caller's. */
 void launcher_settings_move(LauncherSettings *s, HomeMove move);
 /* An event of the pointer inside the document. */
@@ -57,7 +68,7 @@ bool launcher_settings_capturing(const LauncherSettings *s);
 /* The question about a key or button that another control already has. */
 bool launcher_settings_question(LauncherSettings *s, HomeDialog *dialog);
 void launcher_settings_answer(LauncherSettings *s, int choice);
-/* The SETTINGS_LINK_ chosen since the last call, once. */
-int launcher_settings_take_link(LauncherSettings *s);
+/* The SETTINGS_LINK_ chosen since the last call, once, with its row. */
+int launcher_settings_take_link(LauncherSettings *s, SettingsRow *row);
 
 #endif

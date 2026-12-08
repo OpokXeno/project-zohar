@@ -8,9 +8,11 @@
 #define ZOHAR_APP_SETTINGS_ROWS_H
 
 #include "input_options.h"
+#include "save_files.h"
 
 #include "zohar/zcfg.h"
 
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,7 +22,8 @@ enum SettingsRowKind {
     SETTINGS_ROW_VALUE,     /* a name and a value that Left and Right change */
     SETTINGS_ROW_BIND_HEAD, /* the heads of the two columns of bindings */
     SETTINGS_ROW_BIND,      /* a control with its keys and its gamepad buttons */
-    SETTINGS_ROW_LINK,      /* opens another page */
+    SETTINGS_ROW_LINK,      /* opens a page of its own, or asks something of the launcher */
+    SETTINGS_ROW_ITEM,      /* the same with a text at its end: a save and its date */
     SETTINGS_ROW_TEXT       /* a line that cannot be chosen */
 };
 
@@ -30,8 +33,16 @@ enum SettingsLink {
     SETTINGS_LINK_FONT,     /* choose the font file */
     SETTINGS_LINK_DUMP,     /* choose the folder of the dumped images */
     SETTINGS_LINK_CONTROLS, /* the page with the rest of the controls' settings */
-    SETTINGS_LINK_SAVES,    /* the page of the saves */
+    SETTINGS_LINK_IMPORT,   /* import saves into the row's game */
+    SETTINGS_LINK_EXPORT,   /* export the row's save */
     SETTINGS_LINK_ABOUT     /* the page of the licenses */
+};
+
+/* A list of rows: a category, or a page that one of its rows opens and that Back leaves. */
+enum SettingsPageKind { SETTINGS_PAGE_CATEGORY = 0, SETTINGS_PAGE_SAVES };
+struct SettingsPage {
+    int kind = SETTINGS_PAGE_CATEGORY;
+    int category = 0;
 };
 
 struct SettingsRow {
@@ -43,12 +54,25 @@ struct SettingsRow {
     int control = -1;             /* the control of the game of a binding, -1 for one of the program */
     std::string program;          /* the program control of a binding */
     int link = SETTINGS_LINK_NONE;
+    int page = SETTINGS_PAGE_CATEGORY; /* the page that it opens, SETTINGS_PAGE_CATEGORY for none */
+    std::string text;                  /* the text at the end of an item */
+    bool off = false;                  /* it is there to be read and cannot be chosen */
+    std::string game;                  /* the id of the game of a save */
+    int slot = 0;                      /* and the save's slot */
+};
+
+/* The saves of a game. ready: its data are there, and with them the saves' folder. */
+struct SettingsSaves {
+    std::string id, label;
+    bool ready = false, readable = false;
+    std::vector<SaveFilesSlot> slots;
 };
 
 struct SettingsRows {
     ZcfgRegistry *registry = nullptr;
     InputRuntime *input = nullptr;                          /* may be null: no controls */
     std::vector<std::pair<std::string, std::string>> games; /* id and label */
+    std::function<std::vector<SettingsSaves>()> saves;      /* reads the saves of each game that can move them */
     /* What the system has, read when a category is shown. The sound devices are read at the first change
      * of the device, because reading them starts the system's sound. */
     std::vector<std::string> resolutions; /* as video.exclusive_resolution has them */
@@ -62,6 +86,8 @@ const char *settings_rows_category(int index);
 std::string settings_rows_category_title(int index);
 /* The rows of a category. Reads the displays again. */
 std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category);
+/* The rows of a page, a category among them. Reads the saves again. */
+std::vector<SettingsRow> settings_rows_page(SettingsRows *s, const SettingsPage &page);
 
 /* The words in the interface language. */
 std::string settings_row_name(const SettingsRow &row);

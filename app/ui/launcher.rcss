@@ -293,6 +293,7 @@ body {
 /* not in the demo: shown for a game that has converted data */
 #prompt-data-box { display: none; }
 #prompt-data-box.is-shown { display: block; }
+#prompt-reset-box.is-hidden { display: none; }   /* a page of saves has no defaults */
 .key {
   font-family: Orbitron;
   font-weight: 700;
@@ -504,6 +505,7 @@ body {
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
 .value-text { display: block; width: 17rem; height: 2.43rem; text-align: center; white-space: nowrap; }
+.item-text { display: block; height: 2.43rem; white-space: nowrap; }   /* not in the demo: a save's date */
 /* the demo's arrows are the browser's, larger than those of Questrial: 1.3rem there */
 .arrow { display: block; width: 1.12rem; padding: 0 0.8rem; text-align: center; font-size: 1.66rem; line-height: 2.4rem; color: #6fe6f0; }
 

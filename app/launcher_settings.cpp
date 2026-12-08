@@ -15,7 +15,14 @@ namespace {
  * this often, when the launcher draws at all. */
 const uint64_t kReadAgainNs = 500000000ull;
 /* The widths of a value and of a binding, in rem (ui/launcher.rcss). */
-const float kValueWidth = 17.0f, kBindWidth = 13.0f;
+const float kValueWidth = 17.0f, kBindWidth = 13.0f, kItemWidth = 34.0f;
+
+/* Where Back goes from a page. */
+struct Place {
+    SettingsPage page;
+    int focus = -1;
+    float scroll = 0.0f;
+};
 
 /* A row as the document has it. */
 struct Shown {
@@ -35,9 +42,11 @@ struct LauncherSettings {
     Rml::Element *tabs = nullptr, *pane = nullptr;
     SettingsRows rows;
     std::vector<Shown> shown;
-    int category = 0;
+    SettingsPage page;
+    std::vector<Place> before; /* the pages it was opened from */
     int focus = -1; /* the index in shown of the row with the focus */
     int link = SETTINGS_LINK_NONE;
+    SettingsRow link_row;
     bool stale = true;
     uint64_t read_ns = 0;
     int pressed = -1;
@@ -88,6 +97,8 @@ void write_rows(LauncherSettings *s, bool again) {
         write(s, r, 0, r.name, r.row.kind == SETTINGS_ROW_HEAD ? launcher_accents_up(name) : name, 0.0f, false);
         if (r.row.kind == SETTINGS_ROW_VALUE) {
             write(s, r, 1, r.value, settings_row_value(&s->rows, r.row), kValueWidth, again);
+        } else if (r.row.kind == SETTINGS_ROW_ITEM) {
+            write(s, r, 1, r.value, settings_row_value(&s->rows, r.row), kItemWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_BIND) {
             const bool waits = static_cast<int>(i) == s->listening;
             const std::string press = waits ? ui_text("launcher.options.press") : "";
@@ -129,6 +140,7 @@ const char *row_markup(const SettingsRow &row) {
     case SETTINGS_ROW_VALUE: return LAUNCHER_ROW_START LAUNCHER_ROW_VALUE;
     case SETTINGS_ROW_BIND: return LAUNCHER_ROW_START "<span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
     case SETTINGS_ROW_LINK: return LAUNCHER_ROW_START;
+    case SETTINGS_ROW_ITEM: return LAUNCHER_ROW_START "<div class=\"value\"><span class=\"item-text\"/></div>";
     case SETTINGS_ROW_BIND_HEAD:
         return "<span class=\"row-name\"/><span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
     default: return "";
@@ -139,9 +151,10 @@ void build_rows(LauncherSettings *s) {
     s->shown.clear();
     while (s->list.rows->GetNumChildren() > 0)
         s->list.rows->RemoveChild(s->list.rows->GetChild(0));
-    for (const SettingsRow &row : settings_rows_list(&s->rows, s->category)) {
+    for (const SettingsRow &row : settings_rows_page(&s->rows, s->page)) {
         Rml::ElementPtr made = s->document->CreateElement("div");
-        const bool chosen = row.kind == SETTINGS_ROW_VALUE || row.kind == SETTINGS_ROW_BIND || row.kind == SETTINGS_ROW_LINK;
+        const bool chosen = row.kind == SETTINGS_ROW_VALUE || row.kind == SETTINGS_ROW_BIND ||
+                            row.kind == SETTINGS_ROW_LINK || row.kind == SETTINGS_ROW_ITEM;
         made->SetClassNames(chosen                                ? "row"
                             : row.kind == SETTINGS_ROW_HEAD      ? "rows-head"
                             : row.kind == SETTINGS_ROW_BIND_HEAD ? "bind-head"
@@ -157,6 +170,8 @@ void build_rows(LauncherSettings *s) {
             r.name = r.element;
         if (row.kind == SETTINGS_ROW_VALUE) {
             r.value = r.element->GetChild(3)->GetChild(1);
+        } else if (row.kind == SETTINGS_ROW_ITEM) {
+            r.value = r.element->GetChild(3)->GetChild(0);
         } else if (row.kind == SETTINGS_ROW_BIND || row.kind == SETTINGS_ROW_BIND_HEAD) {
             const int first = row.kind == SETTINGS_ROW_BIND ? 3 : 1;
             r.value = r.element->GetChild(first);
@@ -164,6 +179,28 @@ void build_rows(LauncherSettings *s) {
         }
         s->shown.push_back(std::move(r));
     }
+}
+
+/* Builds the rows of the page and puts the focus on the first one that can be chosen from index focus on,
+ * else on the last one before it. */
+void show_page(LauncherSettings *s, int focus, float scroll) {
+    s->pressed = s->listening = s->focus = -1;
+    build_rows(s);
+    /* Laid out once before the focus, so that the plate fades in and the widths are known. */
+    s->document->UpdateDocument();
+    write_rows(s, true);
+    s->document->UpdateDocument();
+    s->list.rows->SetScrollTop(scroll);
+    s->focus = std::clamp(focus, 0, static_cast<int>(s->shown.size())) - 1;
+    const int before = s->focus;
+    focus_step(s, 1);
+    if (s->focus == before) {
+        s->focus = static_cast<int>(s->shown.size());
+        focus_step(s, -1);
+        if (s->focus == static_cast<int>(s->shown.size()))
+            s->focus = -1;
+    }
+    launcher_list_mark_edges(s->list);
 }
 
 void press(LauncherSettings *s, int index, uint64_t until) {
@@ -188,21 +225,31 @@ void choose(LauncherSettings *s) {
     if (s->focus < 0)
         return;
     const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
+    if (row.page != SETTINGS_PAGE_CATEGORY) {
+        SettingsPage page;
+        page.kind = row.page;
+        launcher_settings_open(s, page);
+        return;
+    }
     press(s, s->focus, zp_time_ns() + kRowPressNs);
     if (row.kind == SETTINGS_ROW_BIND) {
         if (input_capture_begin_either(s->rows.input, row.control, row.program, zp_time_ns()) == Z_OK)
             listen(s, s->focus);
     } else if (row.link != SETTINGS_LINK_NONE) {
         s->link = row.link;
+        s->link_row = row;
     }
 }
 
 void step_value(LauncherSettings *s, int direction) {
     if (s->focus < 0)
         return;
-    const int link = settings_row_step(&s->rows, s->shown[static_cast<size_t>(s->focus)].row, direction);
-    if (link != SETTINGS_LINK_NONE)
+    const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
+    const int link = settings_row_step(&s->rows, row, direction);
+    if (link != SETTINGS_LINK_NONE) {
         s->link = link;
+        s->link_row = row;
+    }
     s->stale = true;
 }
 
@@ -239,17 +286,48 @@ void launcher_settings_destroy(LauncherSettings *s) {
 void launcher_settings_show(LauncherSettings *s, int category) {
     if (!settings_rows_category(category))
         return;
-    s->category = category;
-    s->pressed = s->listening = s->focus = -1;
+    s->page = SettingsPage();
+    s->page.category = category;
+    s->before.clear();
     for (int i = 0; i < s->tabs->GetNumChildren(); i++)
         s->tabs->GetChild(i)->SetClass("is-current", i == category);
-    build_rows(s);
-    /* Laid out once before the focus, so that the plate fades in and the widths are known. */
-    s->document->UpdateDocument();
-    write_rows(s, true);
-    s->list.rows->SetScrollTop(0.0f);
-    focus_step(s, 1);
-    launcher_list_mark_edges(s->list);
+    show_page(s, 0, 0.0f);
+}
+
+void launcher_settings_open(LauncherSettings *s, const SettingsPage &page) {
+    s->before.push_back({s->page, s->focus, s->list.rows->GetScrollTop()});
+    const int category = s->page.category;
+    s->page = page;
+    s->page.category = category;
+    show_page(s, 0, 0.0f);
+}
+
+bool launcher_settings_back(LauncherSettings *s) {
+    if (s->before.empty())
+        return false;
+    const Place place = s->before.back();
+    s->before.pop_back();
+    s->page = place.page;
+    show_page(s, place.focus, place.scroll);
+    return true;
+}
+
+void launcher_settings_reload(LauncherSettings *s) {
+    show_page(s, s->focus, s->list.rows->GetScrollTop());
+}
+
+void launcher_settings_returned(LauncherSettings *s) {
+    if (s->page.kind == SETTINGS_PAGE_SAVES)
+        launcher_settings_reload(s);
+}
+
+std::string launcher_settings_select_text(const LauncherSettings *s) {
+    const bool save = s->focus >= 0 && s->shown[static_cast<size_t>(s->focus)].row.link == SETTINGS_LINK_EXPORT;
+    return ui_text(save ? "launcher.saves.export" : "launcher.home.select");
+}
+
+std::string launcher_settings_reset_text(const LauncherSettings *s) {
+    return s->page.kind == SETTINGS_PAGE_SAVES ? "" : ui_text("launcher.options.default");
 }
 
 void launcher_settings_move(LauncherSettings *s, HomeMove move) {
@@ -266,7 +344,7 @@ void launcher_settings_move(LauncherSettings *s, HomeMove move) {
         s->stale = true;
         break;
     case MOVE_PREV:
-    case MOVE_NEXT: launcher_settings_show(s, s->category + (move == MOVE_PREV ? -1 : 1)); break;
+    case MOVE_NEXT: launcher_settings_show(s, s->page.category + (move == MOVE_PREV ? -1 : 1)); break;
     default: break;
     }
 }
@@ -365,8 +443,10 @@ void launcher_settings_answer(LauncherSettings *s, int choice) {
     s->stale = true;
 }
 
-int launcher_settings_take_link(LauncherSettings *s) {
+int launcher_settings_take_link(LauncherSettings *s, SettingsRow *row) {
     const int link = s->link;
+    if (link != SETTINGS_LINK_NONE)
+        *row = s->link_row;
     s->link = SETTINGS_LINK_NONE;
     return link;
 }

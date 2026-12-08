@@ -23,6 +23,8 @@
 struct LauncherHome;
 struct LauncherMods;
 struct ModsSource;
+struct SettingsPage;
+struct SettingsRow;
 struct SettingsRows;
 
 enum HomeAction {
@@ -72,6 +74,10 @@ void home_destroy(LauncherHome *h);
 void home_set_settings(LauncherHome *h, const SettingsRows &rows);
 /* Opens the settings screen at a category, the main screen again for -1. */
 void home_show_settings(LauncherHome *h, int category);
+/* Opens one of the pages of the category that shows. */
+void home_open_page(LauncherHome *h, const SettingsPage &page);
+/* Reads what the settings screen lists again, when it shows. */
+void home_reload_settings(LauncherHome *h);
 bool home_settings_shown(const LauncherHome *h);
 /* The same for the Mods screen, which opens at a game by its index: without it Mods is only an action
  * (HOME_MODS). */
@@ -87,7 +93,7 @@ bool home_settings_question(LauncherHome *h, HomeDialog *dialog);
 void home_settings_answer(LauncherHome *h, int choice);
 /* What a row of the settings screen asks of the launcher, once: SETTINGS_LINK_ (settings_rows.h), 0 for
  * nothing. */
-int home_take_link(LauncherHome *h);
+int home_take_link(LauncherHome *h, SettingsRow *row);
 void home_resize(LauncherHome *h, int width, int height);
 /* Takes the event when it is the main screen's. */
 bool home_event(LauncherHome *h, const ZpEvent *event);

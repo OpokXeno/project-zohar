@@ -156,6 +156,24 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(settings_row_step(&s, dump, -1), SETTINGS_LINK_NONE);
     ZTEST_CHECK_STR(zcfg_get_string(dump.option), "");
 
+    /* ---- The page of the saves: a game without data says so, a save that cannot be exported is greyed ---- */
+    SettingsSaves ready, empty;
+    ready.id = "test";
+    ready.label = "Test game";
+    ready.ready = ready.readable = true;
+    ready.slots = {{100, "Autosave", "today", false}, {3, "Slot 3", "yesterday", true}};
+    empty.label = "Other game";
+    s.saves = [&]() { return std::vector<SettingsSaves>{ready, empty}; };
+    SettingsPage page;
+    page.kind = SETTINGS_PAGE_SAVES;
+    const std::vector<SettingsRow> saves = settings_rows_page(&s, page);
+    ZTEST_CHECK_EQ(saves.size(), 6);
+    ZTEST_CHECK(saves[1].link == SETTINGS_LINK_IMPORT && saves[1].game == "test");
+    ZTEST_CHECK(!settings_row_enabled(&s, saves[2]) && settings_row_enabled(&s, saves[3]));
+    ZTEST_CHECK(saves[3].link == SETTINGS_LINK_EXPORT && saves[3].slot == 3);
+    ZTEST_CHECK_STR(settings_row_value(&s, saves[3]).c_str(), "yesterday");
+    ZTEST_CHECK(saves[5].kind == SETTINGS_ROW_TEXT && !settings_row_enabled(&s, saves[5]));
+
     /* ---- The text beside the list is for the few settings that need one ---- */
     int described = 0;
     for (int c = 0; settings_rows_category(c); c++)

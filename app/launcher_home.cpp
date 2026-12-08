@@ -281,10 +281,10 @@ void do_move(LauncherHome *h, Move move) {
         return;
     }
     if (h->screen == SCREEN_SETTINGS) {
-        if (move == MOVE_BACK)
-            home_show_settings(h, -1);
-        else
+        if (move != MOVE_BACK)
             launcher_settings_move(h->settings, move);
+        else if (!launcher_settings_back(h->settings))
+            home_show_settings(h, -1);
         return;
     }
     if (h->screen == SCREEN_MODS) {
@@ -592,6 +592,16 @@ void home_show_mods(LauncherHome *h, int game) {
         launcher_mods_show(h->mods, game);
 }
 
+void home_open_page(LauncherHome *h, const SettingsPage &page) {
+    if (h->screen == SCREEN_SETTINGS)
+        launcher_settings_open(h->settings, page);
+}
+
+void home_reload_settings(LauncherHome *h) {
+    if (h->screen == SCREEN_SETTINGS)
+        launcher_settings_reload(h->settings);
+}
+
 bool home_settings_shown(const LauncherHome *h) {
     return h->screen == SCREEN_SETTINGS;
 }
@@ -613,8 +623,8 @@ void home_settings_answer(LauncherHome *h, int choice) {
         launcher_settings_answer(h->settings, choice);
 }
 
-int home_take_link(LauncherHome *h) {
-    return h->settings ? launcher_settings_take_link(h->settings) : 0;
+int home_take_link(LauncherHome *h, SettingsRow *row) {
+    return h->settings ? launcher_settings_take_link(h->settings, row) : 0;
 }
 
 /* Frees the letters of every text size; those of the size in use are made again. */
@@ -690,6 +700,9 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         /* Back from the folder: a mod may have been put into it. */
         if (h->screen == SCREEN_MODS && !h->dialog_open)
             launcher_mods_reload(h->mods, "");
+        /* Or from a game that saved. */
+        if (h->screen == SCREEN_SETTINGS && !h->dialog_open)
+            launcher_settings_returned(h->settings);
         return false;
     default: return false;
     }
@@ -730,8 +743,11 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
         set_text(h->document, "back-key", back_key(h->pad_family));
         set_text(h->document, "prev-key", category_key(h->pad_family, false));
         set_text(h->document, "next-key", category_key(h->pad_family, true));
-        set_text(h->document, "prompt-select-2", ui_text("launcher.home.select"));
-        set_text(h->document, "prompt-reset", ui_text("launcher.options.default"));
+        const std::string reset = launcher_settings_reset_text(h->settings);
+        set_text(h->document, "prompt-select-2", launcher_settings_select_text(h->settings));
+        if (!reset.empty())
+            set_text(h->document, "prompt-reset", reset);
+        h->document->GetElementById("prompt-reset-box")->SetClass("is-hidden", reset.empty());
         set_text(h->document, "prompt-back", ui_text("launcher.options.back"));
     } else if (h->screen == SCREEN_MODS) {
         set_text(h->document, "move-key", select_key(h->pad_family));
