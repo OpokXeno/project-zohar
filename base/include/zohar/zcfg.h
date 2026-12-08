@@ -88,6 +88,14 @@ void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);
  * a comment, with its choices, and is listed as a comment with its default when it has it. */
 int zcfg_load(ZcfgRegistry *r, const char *path);
 int zcfg_save(ZcfgRegistry *r, const char *path);
+/* For a file that several programs write (the launcher and the game that it started): writes only the options
+ * changed here since the file was last read or written, and leaves the others as the file has them now. Values
+ * without an option here stay in the file when their key begins with one of kept, a list that ends with null.
+ * A file that is absent or cannot be read is written whole, as by zcfg_save. */
+int zcfg_save_shared(ZcfgRegistry *r, const char *path, const char *const *kept);
+/* Takes over what another program wrote since, except for options with a change that is not saved yet. Returns
+ * Z_ERROR_NOT_FOUND, and changes nothing, when the file is absent or cannot be read. */
+int zcfg_refresh(ZcfgRegistry *r, const char *path);
 /* Calls key for each key with a value in the file that begins with prefix, in file order, so that
  * options whose keys come from data (a device model) can be registered before zcfg_load. Returns
  * Z_ERROR_NOT_FOUND if the file is absent and Z_ERROR_FORMAT if it is not TOML. */

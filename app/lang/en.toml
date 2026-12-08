@@ -276,6 +276,7 @@
 "launcher.options.source.dpad_down" = "D-pad down"
 "launcher.options.source.dpad_left" = "D-pad left"
 "launcher.options.source.dpad_right" = "D-pad right"
+"launcher.options.not_saved" = "Check that the settings folder can be written and has free space. Changes made now are lost when the launcher closes."
 "settings.video.resolution.short.window" = "window"
 
 # ---- The overlay ----

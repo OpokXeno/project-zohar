@@ -218,7 +218,8 @@ struct Launcher {
     int log = 0;
     SavesScreen saves;
     bool typing = false; /* the system gives the text typed, for the field of a dialog */
-    std::string notice; /* what went wrong on the settings screen, in its dialog until it is closed */
+    std::string notice, notice_title; /* what went wrong on the settings screen, in its dialog until it is closed */
+    bool unsaved_told = false; /* that the settings cannot be written, once until they can */
     /* Tests only: --launcher-open mouse=XxY holds the pointer at that point of the window, so that
      * a hidden run's picture shows what the pointer's hover does. */
     float test_mouse_x = -1.0f, test_mouse_y = -1.0f;
@@ -631,8 +632,10 @@ void open_licenses(Launcher *l, const std::string &folder) {
     std::error_code ec;
     const std::string path =
         zp_path(ZP_PATH_EXECUTABLE, base, sizeof(base)) == Z_OK ? std::string(base) + "licenses/" + folder : "";
-    if (!std::filesystem::is_directory(path, ec) || !zp_open_folder(path.c_str()))
+    if (!std::filesystem::is_directory(path, ec) || !zp_open_folder(path.c_str())) {
+        l->notice_title = ui_text("launcher.about_notices");
         l->notice = ui_format("launcher.about_no_folder", {path});
+    }
 }
 
 /* The index in app_games() of the game a word names, the first game for another value or no word. */
@@ -1932,7 +1935,7 @@ void home_frame(Launcher *l) {
     } else if (saves_dialog(l, &question)) {
         home_set_dialog(l->home, &question);
     } else if (!l->notice.empty()) {
-        question.title = ui_text("launcher.about_notices");
+        question.title = l->notice_title;
         question.message = l->notice;
         question.buttons = {{1, ui_text("launcher.setup.close")}};
         home_set_dialog(l->home, &question);
@@ -1951,7 +1954,14 @@ void home_frame(Launcher *l) {
         l->typing = !l->typing;
         zp_window_text_input(l->window, l->typing);
     }
-    settings_autosave_flush(l->settings.autosave);
+    if (settings_autosave_flush(l->settings.autosave)) {
+        const bool failed = settings_autosave_result(l->settings.autosave) != Z_OK;
+        if (failed && !l->unsaved_told) {
+            l->notice_title = ui_text("problem.save.settings");
+            l->notice = ui_text("launcher.options.not_saved");
+        }
+        l->unsaved_told = failed;
+    }
 }
 
 /* Draws the launcher at the size the window has now. */
@@ -2181,6 +2191,10 @@ int app_run_launcher(const AppArgs &args) {
             zlog_write(l.log, ZLOG_INFO, "the session ended with reason %d", session_exit);
             zp_process_free(l.session);
             l.session = nullptr;
+            /* The settings changed over the game. */
+            settings_autosave_flush(l.settings.autosave);
+            if (zcfg_refresh(l.settings.registry, l.settings.path.c_str()) == Z_OK && l.home && !home_capturing(l.home))
+                home_reload_settings(l.home);
             if (session_exit == Z_EXIT_TO_LAUNCHER && !args.hidden)
                 zp_window_raise(l.window);
             settle = std::max(settle, kSettleFrames);

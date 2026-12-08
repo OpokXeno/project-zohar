@@ -29,6 +29,11 @@ void follow_new_options(SettingsAutosave *a) {
 
 } // namespace
 
+int settings_save(ZcfgRegistry *r, const std::string &path) {
+    static const char *const kKept[] = {"game.", "input.profiles.", nullptr};
+    return zcfg_save_shared(r, path.c_str(), kKept);
+}
+
 SettingsAutosave *settings_autosave_start(ZcfgRegistry *r, const std::string &path) {
     SettingsAutosave *a = new SettingsAutosave();
     a->registry = r;
@@ -45,7 +50,7 @@ bool settings_autosave_flush(SettingsAutosave *a) {
     if (!a->dirty || a->path.empty())
         return false;
     a->dirty = false;
-    a->result = zcfg_save(a->registry, a->path.c_str());
+    a->result = settings_save(a->registry, a->path);
     a->writes++;
     return true;
 }

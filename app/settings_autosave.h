@@ -11,6 +11,9 @@
 /* Writes the settings file whenever an option changes: changes are marked as they come and the
  * file is written at the next flush. Options registered later are followed from the next flush. */
 struct SettingsAutosave;
+/* Writes the changes made here into the file, which the launcher and a game beside it share. A session knows
+ * only its own game's options, and the launcher may have made a control profile since: those stay. */
+int settings_save(ZcfgRegistry *r, const std::string &path);
 SettingsAutosave *settings_autosave_start(ZcfgRegistry *r, const std::string &path);
 /* Writes the file when something changed since the last write. Returns true when it wrote. */
 bool settings_autosave_flush(SettingsAutosave *a);

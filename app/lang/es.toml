@@ -275,6 +275,7 @@
 "launcher.options.source.dpad_down" = "Cruceta abajo"
 "launcher.options.source.dpad_left" = "Cruceta izquierda"
 "launcher.options.source.dpad_right" = "Cruceta derecha"
+"launcher.options.not_saved" = "Comprueba que se pueda escribir en la carpeta de ajustes y que tenga espacio libre. Los cambios hechos ahora se pierden al cerrar el lanzador."
 "settings.video.resolution.short.window" = "ventana"
 
 # ---- La capa superpuesta ----

@@ -76,13 +76,15 @@ Writing a default as a comment lets the user see every described option, its cho
 
 The file is written to `PATH.tmp` first and then renamed over `PATH`, so a failed write keeps the old file whole. A registry where every option is at its default and none has a description gives an empty file.
 
+The launcher stays open beside the game it started, and both write the file. They use `zcfg_save_shared(r, path, kept)`, which reads the file first and replaces only the options changed in its own process since it last read or wrote the file. Values without an option in the process stay when their key begins with one of `kept`: a session registers the options of its own game alone, and those of the other games stay in the file. When the game has ended, the launcher takes over its changes with `zcfg_refresh(r, path)`.
+
 ## Rules
 
 - Registration happens at start from one thread, and later only on the main thread.
 - Integer, boolean, enum and float values are atomics, so their getters may be called from any thread, game threads included. String getters return a pointer into the option and are safe only while no other thread sets it.
 - Setters, load and save are for the main thread. Callbacks run inside the setter.
 - The registry owns its options. Pointers to options stay valid until `zcfg_registry_destroy`.
-- The registry has no presets, no groups and no removal of options. Where the settings screens list each option is in `zsettings` (`base/include/zohar/zsettings.h`). Changes made to the file outside the program while it runs are not seen and are overwritten by the next autosave.
+- The registry has no presets, no groups and no removal of options. Where the settings screens list each option is in `zsettings` (`base/include/zohar/zsettings.h`). Changes made to the file outside the program while it runs stay in the file, except for an option that is also changed in the program.
 
 ## How it is checked
 

@@ -1529,7 +1529,7 @@ int app_run_session(const AppArgs &args) {
     input_stop(input);
     display_restore_overrides(&overridden);
     if (!settings_path.empty())
-        zcfg_save(settings, settings_path.c_str());
+        settings_save(settings, settings_path);
     /* The launcher that started the game comes to the front when it sees this status. Without one (the game was
      * started by itself, or the launcher was closed meanwhile) a new one opens, never in an automated run. */
     if (status == Z_EXIT_TO_LAUNCHER && !args.hidden && args.frame_limit == 0 && !zp_parent_running()) {
