@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <utility>
 #include <vector>
 
 /* The selected episode's name plate and its rim, as the design demo cuts them with clip-path (which
@@ -380,15 +382,19 @@ class HaloInstancer : public Rml::DecoratorInstancer {
 } // namespace
 
 void ui_plate_register() {
-    static PlateInstancer plate(false), rim(true);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-plate", &plate);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-plate-rim", &rim);
-    static EdgeInstancer above(true, false), below(false, false), above_flat(true, true), below_flat(false, true);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-edge-above", &above);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-edge-below", &below);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-edge-above-flat", &above_flat);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-edge-below-flat", &below_flat);
-    static HaloInstancer halo(false), inset(true);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-halo", &halo);
-    Rml::Factory::RegisterDecoratorInstancer("zohar-inset", &inset);
+    /* Made anew each time RmlUi starts: what they register refers to parts of it that end with it. */
+    static std::vector<std::unique_ptr<Rml::DecoratorInstancer>> made;
+    made.clear();
+    const auto add = [](const char *name, std::unique_ptr<Rml::DecoratorInstancer> instancer) {
+        Rml::Factory::RegisterDecoratorInstancer(name, instancer.get());
+        made.push_back(std::move(instancer));
+    };
+    add("zohar-plate", std::make_unique<PlateInstancer>(false));
+    add("zohar-plate-rim", std::make_unique<PlateInstancer>(true));
+    add("zohar-edge-above", std::make_unique<EdgeInstancer>(true, false));
+    add("zohar-edge-below", std::make_unique<EdgeInstancer>(false, false));
+    add("zohar-edge-above-flat", std::make_unique<EdgeInstancer>(true, true));
+    add("zohar-edge-below-flat", std::make_unique<EdgeInstancer>(false, true));
+    add("zohar-halo", std::make_unique<HaloInstancer>(false));
+    add("zohar-inset", std::make_unique<HaloInstancer>(true));
 }

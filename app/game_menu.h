@@ -1,6 +1,6 @@
 /* The settings over a running game: the launcher's settings screen (launcher_home.h) as a window in the middle of
  * the picture, with a button that quits to the launcher. The game goes on under it with its pads at rest. It is
- * loaded when it is first opened, and draws only when something in it can have changed. */
+ * loaded when it is opened and freed when it has been closed for a while, and draws only when something in it can have changed. */
 #ifndef ZOHAR_APP_GAME_MENU_H
 #define ZOHAR_APP_GAME_MENU_H
 

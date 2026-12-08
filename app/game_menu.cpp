@@ -16,6 +16,8 @@ enum { BUTTON_QUIT = 1, BUTTON_CANCEL };
  * changes by itself (a gamepad that came, a setting changed by a key). */
 const int kSettleTurns = 6;
 const uint64_t kIdleRedrawNs = 500000000ull;
+/* How long a closed window is kept, so that opening it again soon does not load it again. */
+const uint64_t kKeepClosedNs = 30000000000ull;
 
 /* The older words of --overlay-settings. */
 const struct {
@@ -44,7 +46,7 @@ struct GameMenu {
     ZrContext *render = nullptr;
     SettingsRows rows;
     int log = 0;
-    LauncherHome *home = nullptr; /* from the first opening on */
+    LauncherHome *home = nullptr; /* from an opening until it has been closed for a while */
     bool open = false, shown = false;
     int category = 0; /* where it opens */
     bool asks = false; /* the question before quitting */
@@ -52,7 +54,7 @@ struct GameMenu {
     bool typing = false;
     int width = 0, height = 0;
     int settle = 0;
-    uint64_t built_ns = 0;
+    uint64_t built_ns = 0, closed_ns = 0;
     PathPick pick;
 };
 
@@ -116,6 +118,7 @@ static void set_typing(GameMenu *m, bool typing) {
 
 static void close_menu(GameMenu *m) {
     m->open = m->shown = m->asks = false;
+    m->closed_ns = zp_time_ns();
     set_typing(m, false);
     home_set_dialog(m->home, nullptr);
     home_show_settings(m->home, -1);
@@ -179,6 +182,11 @@ void game_menu_turn(GameMenu *m) {
         return;
     if (path_pick_take(&m->pick))
         m->settle = kSettleTurns;
+    if (!m->open && m->home && zp_time_ns() - m->closed_ns > kKeepClosedNs) {
+        zr_context_finish(m->render);
+        home_destroy(m->home);
+        m->home = nullptr;
+    }
     if (!m->open)
         return;
     int w = 0, h = 0;

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -113,6 +114,8 @@ class GlowInstancer : public Rml::FontEffectInstancer {
 } // namespace
 
 void ui_glow_register() {
-    static GlowInstancer glow;
-    Rml::Factory::RegisterFontEffectInstancer("zohar-glow", &glow);
+    /* Made anew each time RmlUi starts: what they register refers to parts of it that end with it. */
+    static std::unique_ptr<GlowInstancer> glow;
+    glow = std::make_unique<GlowInstancer>();
+    Rml::Factory::RegisterFontEffectInstancer("zohar-glow", glow.get());
 }
