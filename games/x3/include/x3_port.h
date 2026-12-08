@@ -25,9 +25,4 @@ typedef uint64_t x3_u64;
 #define debugWindowPrintf x3_debugWindowPrintf
 #define testOverlayMenuOpen x3_testOverlayMenuOpen
 
-/* The C library of Windows has no bcopy. */
-#ifdef _WIN32
-#define bcopy(from, to, size) memmove((to), (from), (size))
-#endif
-
 #endif

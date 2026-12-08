@@ -32,9 +32,8 @@ _Static_assert(sizeof(OptionState) == 0xF620, "OptionState is the 0xF620 byte sa
 
 extern OptionState x3_gOptionWords;
 /* The OptionState in the save data of main (SaveImage.optionImage, 0x004B714C): only 4-aligned. The save image
- * macro x3_gOptionSaveImage is in main/mcSaveImage.h. As words, because a type made less aligned keeps its own
- * alignment inside a struct on Windows. */
-typedef int SavedOptionState[sizeof(OptionState) / sizeof(int)];
+ * macro x3_gOptionSaveImage is in main/mcSaveImage.h. */
+typedef OptionState SavedOptionState __attribute__((aligned(4)));
 extern s8 x3_gCheatCodesEnabled;
 extern s8 x3_gMasterCodeActive;
 

@@ -42,7 +42,7 @@ void x3_optionStateSave(void) {
 void x3_optionStateLoad(void) {
     s32 i;
 
-    __builtin_memcpy(&x3_gOptionWords, &x3_gOptionSaveImage, sizeof(x3_gOptionWords));
+    x3_gOptionWords = x3_gOptionSaveImage;
     x3_optionStateInitDefaults();
     x3_optionUnlocksUpdate(0);
 
