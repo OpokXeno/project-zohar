@@ -168,6 +168,10 @@ body {
   box-shadow: #5257ffcc 0px 0px 1.4rem 0.35rem, #05081a 0px 0px 0px 0.15rem inset;   /* RmlUi's blur is softer than the browser's, so the glow is spread a little */
 }
 
+/* These are drawing only: the pointer goes through them to what they belong to. The shine waits 40% to
+   the left of its tab, where it would catch the pointer over the tab beside it and highlight the wrong one. */
+.menu-item .fill, .menu-item .shine, .dialog-button .fill, .plate, .rim { pointer-events: none; }
+
 /* the brighter fill cross-fades in place (the demo's ::before) */
 .menu-item .fill {
   position: absolute;
