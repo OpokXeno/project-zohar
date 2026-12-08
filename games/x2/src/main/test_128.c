@@ -78,7 +78,7 @@ struct RgHeap {
     int mapStride;
 };
 
-void testWindowSetColumnTable(int, void *);
+void x2_testWindowSetColumnTable(int, void *);
 void x2_RgHeapDump_sub(struct RgHeap *pHeap, const char *pComment, const char *pSourceFile, int line);
 extern const char x2_heapAssertHeaderFormat[];
 extern const char x2_heapAssertExpressionFormat[];
@@ -537,13 +537,13 @@ void x2_RgHeapDumpById(u32 heapId) {
  * testWindowGetUserData), doubled while PAD_TRIANGLE is pressed and halved while PAD_SQUARE is pressed, then
  * keeps it within 1..0x10000.
  */
-void *testWindowGetUserData(int window);
+void *x2_testWindowGetUserData(int window);
 
 void x2_heapWindowMapStrideAdjust(int window) {
     struct RgHeap *pHeap;
     u16 flags;
 
-    pHeap = testWindowGetUserData(window);
+    pHeap = x2_testWindowGetUserData(window);
     flags = x2_PadData[0].pressed;
     if ((flags & PAD_TRIANGLE) != 0) {
         pHeap->mapStride = pHeap->mapStride * 2;
@@ -564,8 +564,8 @@ struct HeapWindowInfo {
     int rowCount;
 };
 
-void testWindowGetInfo(int window, struct HeapWindowInfo *pInfo);
-void testWindowDrawLine(int window, int x0, int y0, int x1, int y1, u32 color);
+void x2_testWindowGetInfo(int window, struct HeapWindowInfo *pInfo);
+void x2_testWindowDrawLine(int window, int x0, int y0, int x1, int y1, u32 color);
 
 /*
  * Paints the heap map of a window. The arena is first filled in map rows
@@ -589,17 +589,17 @@ void x2_heapWindowPaintMap(int window) {
     u32 byteOffset;
     u32 cellIndex;
 
-    pHeap = testWindowGetUserData(window);
-    testWindowGetInfo(window, &info);
+    pHeap = x2_testWindowGetUserData(window);
+    x2_testWindowGetInfo(window, &info);
 
     arenaCells = (u32)pHeap->size / pHeap->mapStride;
     if (arenaCells != 0) {
         do {
             if (arenaCells >= pHeap->mapStride) {
-                testWindowDrawLine(window, 0, mapRow, HEAP_MAP_WIDTH, mapRow, HEAP_MAP_ARENA_COLOR);
+                x2_testWindowDrawLine(window, 0, mapRow, HEAP_MAP_WIDTH, mapRow, HEAP_MAP_ARENA_COLOR);
                 arenaCells -= pHeap->mapStride;
             } else {
-                testWindowDrawLine(window, 0, mapRow, (arenaCells << 8) / pHeap->mapStride, mapRow,
+                x2_testWindowDrawLine(window, 0, mapRow, (arenaCells << 8) / pHeap->mapStride, mapRow,
                                    HEAP_MAP_ARENA_COLOR);
                 arenaCells = 0;
             }
@@ -620,7 +620,7 @@ void x2_heapWindowPaintMap(int window) {
             if (blockCells < runCells) {
                 runCells = blockCells;
             }
-            testWindowDrawLine(window, blockCol, blockRow, ((blockCol + runCells) << 8) / pHeap->mapStride, blockRow,
+            x2_testWindowDrawLine(window, blockCol, blockRow, ((blockCol + runCells) << 8) / pHeap->mapStride, blockRow,
                                HEAP_MAP_BLOCK_COLOR);
             blockCells -= runCells;
             blockRow += 1;
@@ -630,7 +630,7 @@ void x2_heapWindowPaintMap(int window) {
                 if (blockCells < runCells) {
                     runCells = blockCells;
                 }
-                testWindowDrawLine(window, 0, blockRow, (runCells << 8) / pHeap->mapStride, blockRow,
+                x2_testWindowDrawLine(window, 0, blockRow, (runCells << 8) / pHeap->mapStride, blockRow,
                                    HEAP_MAP_BLOCK_COLOR);
                 blockCells -= runCells;
                 blockRow += 1;
@@ -659,7 +659,7 @@ struct HeapWindowRowTemplate {
 };
 
 extern struct HeapWindowRowTemplate x2_heapWindowAllocRowTemplate;
-void testWindowAddRow(int window, struct HeapWindowRow *pRow);
+void x2_testWindowAddRow(int window, struct HeapWindowRow *pRow);
 
 /*
  * One window row per allocated block of heap 0. Every row starts as a copy of
@@ -676,18 +676,18 @@ void x2_heapWindowAddAllocRows(int window) {
             row = x2_heapWindowAllocRowTemplate.row;
             row.pModuleName = &pBlock->module[1];
             row.pLine = &pBlock->line;
-            testWindowAddRow(window, &row);
+            x2_testWindowAddRow(window, &row);
             pBlock = pBlock->next;
         } while (pBlock != pHeap->allocHead);
     }
 }
 
-void testWindowClearRows(void);
+void x2_testWindowClearRows(void);
 
 /* Window callback registered by heapWindowOpen: calls testWindowClearRows on the window, then rebuilds its heap
  * contents with heapWindowAddAllocRows, the same call heapWindowOpen makes once when it opens the window. */
 void x2_heapWindowRefresh(int window) {
-    testWindowClearRows();
+    x2_testWindowClearRows();
     x2_heapWindowAddAllocRows(window);
 }
 
@@ -704,9 +704,9 @@ extern const char x2_heapWindowIdAssertText[];
 extern struct HeapWindowRowTemplate x2_heapWindowRowTemplate;
 extern char x2_heapWindowEmptyModuleName[8];
 extern char x2_heapWindowEmptyText[8];
-int testWindowFindByName(int parentWindow, const char *pName);
-void testWindowShow(int window);
-int testWindowCreate(struct WindowCreateParam *pParam, int parentWindow);
+int x2_testWindowFindByName(int parentWindow, const char *pName);
+void x2_testWindowShow(int window);
+int x2_testWindowCreate(struct WindowCreateParam *pParam, int parentWindow);
 
 /*
  * Heap window for the heap id testWindowGetUserData gives parentWindow (below HEAP_MAX). If
@@ -721,13 +721,13 @@ void x2_heapWindowCreate(int parentWindow) {
     int window;
 
     /* The window user data of a heap list entry is the heap id itself, stored in the pointer-sized slot. */
-    nId = (u32)(uintptr_t)testWindowGetUserData(parentWindow);
+    nId = (u32)(uintptr_t)x2_testWindowGetUserData(parentWindow);
     if (nId >= HEAP_MAX) {
         x2_assertFailed(x2_heapWindowIdAssertText, x2_heapSourcePath, 800);
     }
-    window = testWindowFindByName(parentWindow, x2_heapWindowTitles[nId]);
+    window = x2_testWindowFindByName(parentWindow, x2_heapWindowTitles[nId]);
     if (window >= 0) {
-        testWindowShow(window);
+        x2_testWindowShow(window);
         return;
     }
     param.x = HEAP_WINDOW_X;
@@ -735,32 +735,32 @@ void x2_heapWindowCreate(int parentWindow) {
     param.width = HEAP_WINDOW_WIDTH;
     param.height = HEAP_WINDOW_HEIGHT;
     strcpy(param.name, x2_heapWindowTitles[nId]);
-    window = testWindowCreate(&param, parentWindow);
+    window = x2_testWindowCreate(&param, parentWindow);
     row = x2_heapWindowRowTemplate.row;
     row.pModuleName = x2_heapWindowEmptyModuleName;
     row.heap.pHeap = x2_InstanceOfRgHeapById(nId);
-    testWindowAddRow(window, &row);
+    x2_testWindowAddRow(window, &row);
 }
 
 extern char x2_heapWindowAllocTitle[];
-void testWindowSetRefreshCallback(int window, void (*pCallback)(int));
+void x2_testWindowSetRefreshCallback(int window, void (*pCallback)(int));
 
 void x2_heapWindowOpen(int parentWindow) {
     const char *pName = x2_heapWindowAllocTitle;
     struct WindowCreateParam param;
     int window;
 
-    window = testWindowFindByName(parentWindow, pName);
+    window = x2_testWindowFindByName(parentWindow, pName);
     if (window >= 0) {
-        testWindowShow(window);
+        x2_testWindowShow(window);
     } else {
         param.x = HEAP_ALLOC_WINDOW_X;
         param.y = HEAP_ALLOC_WINDOW_Y;
         param.width = HEAP_ALLOC_WINDOW_WIDTH;
         param.height = HEAP_ALLOC_WINDOW_HEIGHT;
         strcpy(param.name, pName);
-        window = testWindowCreate(&param, parentWindow);
-        testWindowSetRefreshCallback(window, x2_heapWindowRefresh);
+        window = x2_testWindowCreate(&param, parentWindow);
+        x2_testWindowSetRefreshCallback(window, x2_heapWindowRefresh);
         x2_heapWindowAddAllocRows(window);
     }
 }
@@ -775,16 +775,16 @@ extern char x2_heapWindowTitleMatrix[];
 extern unsigned char x2_heapOverviewWindowColumnTable[];
 extern struct HeapWindowRowTemplate x2_heapOverviewRowTemplate;
 extern const char x2_heapOverviewWindowCloseFormat[];
-void testWindowSetText(const char *pText, int window);
+void x2_testWindowSetText(const char *pText, int window);
 
 void x2_heapOverviewWindowOpen(int parentWindow) {
     struct WindowCreateParam param;
     struct HeapWindowRow row;
     int window;
 
-    window = testWindowFindByName(parentWindow, x2_heapOverviewTitle);
+    window = x2_testWindowFindByName(parentWindow, x2_heapOverviewTitle);
     if (window >= 0) {
-        testWindowShow(window);
+        x2_testWindowShow(window);
         return;
     }
     param.x = HEAP_OVERVIEW_WINDOW_X;
@@ -792,45 +792,45 @@ void x2_heapOverviewWindowOpen(int parentWindow) {
     param.width = HEAP_OVERVIEW_WINDOW_WIDTH;
     param.height = HEAP_OVERVIEW_WINDOW_HEIGHT;
     strcpy(param.name, x2_heapOverviewTitle);
-    window = testWindowCreate(&param, parentWindow);
-    testWindowSetColumnTable(window, x2_heapOverviewWindowColumnTable);
+    window = x2_testWindowCreate(&param, parentWindow);
+    x2_testWindowSetColumnTable(window, x2_heapOverviewWindowColumnTable);
     row = x2_heapOverviewRowTemplate.row;
     row.pModuleName = x2_heapWindowTitleHeap0;
     row.heap.heapId = 0;
-    testWindowAddRow(window, &row);
+    x2_testWindowAddRow(window, &row);
     row = x2_heapOverviewRowTemplate.row;
     row.pModuleName = x2_heapWindowTitleHeap1;
     row.heap.heapId = 1;
-    testWindowAddRow(window, &row);
+    x2_testWindowAddRow(window, &row);
     row = x2_heapOverviewRowTemplate.row;
     row.pModuleName = x2_heapWindowTitleHeap2;
     row.heap.heapId = 2;
-    testWindowAddRow(window, &row);
+    x2_testWindowAddRow(window, &row);
     row = x2_heapOverviewRowTemplate.row;
     row.pModuleName = x2_heapWindowTitleHeap3;
     row.heap.heapId = 3;
-    testWindowAddRow(window, &row);
+    x2_testWindowAddRow(window, &row);
     row = x2_heapOverviewRowTemplate.row;
     row.pModuleName = x2_heapWindowTitleSystem;
     row.heap.heapId = 4;
-    testWindowAddRow(window, &row);
+    x2_testWindowAddRow(window, &row);
     row = x2_heapOverviewRowTemplate.row;
     row.pModuleName = x2_heapWindowTitleMatrix;
     row.heap.heapId = 5;
-    testWindowAddRow(window, &row);
-    testWindowSetText(x2_heapOverviewWindowCloseFormat, window);
+    x2_testWindowAddRow(window, &row);
+    x2_testWindowSetText(x2_heapOverviewWindowCloseFormat, window);
 }
 
 extern unsigned char x2_heapOverviewMenuColumnTable[];
 
 void x2_heapOverviewMenuAttach(int value) {
-    testWindowSetColumnTable(value, x2_heapOverviewMenuColumnTable);
+    x2_testWindowSetColumnTable(value, x2_heapOverviewMenuColumnTable);
 }
 
-void testOverlayMenuOpen(int, int, int, int, int);
+void x2_testOverlayMenuOpen(int, int, int, int, int);
 
 void x2_testOverlayEntryCall(int value) {
-    testOverlayMenuOpen(value, 0, 0, 0, 0);
+    x2_testOverlayMenuOpen(value, 0, 0, 0, 0);
 }
 
 const char x2_heapAssertHeaderFormat[40] = "-------- Heap Assert %s ---------\n\000\000\000\000\000\000";

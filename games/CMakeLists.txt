@@ -251,9 +251,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port.
-    # x3_battle_tools.c stands before the files with weak references to it: the linker of Windows takes two weak
-    # references to a function only after the function itself.
-    add_library(zohar_x3_port STATIC x3/port/x3_battle_tools.c x3/port/x3_autosave.c x3/port/x3_balloon.c x3/port/x3_boot.c
+    add_library(zohar_x3_port STATIC x3/port/x3_autosave.c x3/port/x3_balloon.c x3/port/x3_boot.c
         x3/port/x3_debug_content.c x3/port/x3_detector_hooks.c x3/port/x3_detectors.c x3/port/x3_script_debug.c x3/port/x3_script_flags.c x3/port/x3_draw.c x3/port/x3_effect.c
         x3/port/x3_files.c x3/port/x3_flare.c x3/port/x3_font.c x3/port/x3_frame.c x3/port/x3_gs_page.c x3/port/x3_last_save.c
         x3/port/x3_memory.c x3/port/x3_models.c x3/port/x3_module.c x3/port/x3_movie.c x3/port/x3_nj_draw.c
@@ -265,7 +263,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         x3/port/x3_pending.c
         x3/port/x3_debug_tools.c x3/port/x3_debug_data.c x3/port/x3_debug_places.c x3/port/x3_debug_actions.c
         x3/port/x3_debug_panels.c x3/port/x3_debug_tester.c x3/port/x3_debug_world.c x3/port/x3_freecam.c x3/port/x3_pick.c
-        x3/port/x3_battle_report.c x3/port/x3_battle_pilot.c x3/port/x3_effect_probe.c)
+        x3/port/x3_battle_report.c x3/port/x3_battle_pilot.c x3/port/x3_battle_tools.c x3/port/x3_effect_probe.c)
     target_include_directories(zohar_x3_port PUBLIC x3/include)
     target_link_libraries(zohar_x3_port PRIVATE zohar_x3_flags)
     # The module's descriptor names the game's converter.

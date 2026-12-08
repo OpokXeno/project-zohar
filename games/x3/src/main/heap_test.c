@@ -123,15 +123,15 @@ struct RgHeap *x3_InstanceOfRgHeapById(u32 heapId);
 
 int x3_RgHeapIsInSelf(struct RgHeap *pHeap, void *payloadAddress);
 
-void *testWindowGetUserData(int window);
+void *x3_testWindowGetUserData(int window);
 
 struct HeapMapLayout {
     unsigned char unmodeled_00[0xC];
     int rowCount;
 };
 
-void testWindowGetInfo(int window, struct HeapMapLayout *pInfo);
-void testWindowDrawLine(int window, int x0, int y0, int x1, int y1, u32 color);
+void x3_testWindowGetInfo(int window, struct HeapMapLayout *pInfo);
+void x3_testWindowDrawLine(int window, int x0, int y0, int x1, int y1, u32 color);
 
 /* A row of a debug window: its two callbacks (the pad and the paint of the heap map), its name and line, the
  * window's user data (the heap of a map window, the heap id of a row of the overview) and the callback that opens
@@ -156,8 +156,8 @@ struct HeapWindowRowTemplate {
 
 extern struct HeapWindowRowTemplate x3_heapWindowAllocRowTemplate;
 
-void testWindowAddRow(int window, struct HeapWindowRow *pRow);
-void testWindowClearRows(void);
+void x3_testWindowAddRow(int window, struct HeapWindowRow *pRow);
+void x3_testWindowClearRows(void);
 
 struct WindowCreateParam {
     int x;
@@ -167,12 +167,12 @@ struct WindowCreateParam {
     char name[32];
 };
 
-int testWindowFindByName(int parentWindow, const char *pName);
+int x3_testWindowFindByName(int parentWindow, const char *pName);
 
-void testWindowShow(int window);
+void x3_testWindowShow(int window);
 
-int testWindowCreate(struct WindowCreateParam *pParam, int parentWindow);
-void testWindowSetRefreshCallback(int window, HeapWindowCallback refresh);
+int x3_testWindowCreate(struct WindowCreateParam *pParam, int parentWindow);
+void x3_testWindowSetRefreshCallback(int window, HeapWindowCallback refresh);
 
 extern const char x3_heapAssertHeapNilFormat[40];
 extern const char x3_heapMakeBlockComment[48];
@@ -583,7 +583,7 @@ void x3_heapWindowMapZoom(int window) {
     struct RgHeap *pHeap;
     u16 pressedButtons;
 
-    pHeap = testWindowGetUserData(window);
+    pHeap = x3_testWindowGetUserData(window);
     pressedButtons = x3_PadData[0].pressed;
     if ((pressedButtons & HEAP_MAP_ZOOM_DOUBLE_BUTTON) != 0) {
         pHeap->mapStride = pHeap->mapStride * 2;
@@ -621,17 +621,17 @@ void x3_heapWindowPaintMap(int window) {
     u32 arenaOffset;
     u32 cellIndex;
 
-    pHeap = testWindowGetUserData(window);
-    testWindowGetInfo(window, &mapLayout);
+    pHeap = x3_testWindowGetUserData(window);
+    x3_testWindowGetInfo(window, &mapLayout);
 
     arenaCells = pHeap->arenaSize / pHeap->mapStride;
     if (arenaCells != 0) {
         do {
             if (arenaCells >= pHeap->mapStride) {
-                testWindowDrawLine(window, 0, mapRow, HEAP_MAP_WIDTH, mapRow, HEAP_MAP_ARENA_COLOR);
+                x3_testWindowDrawLine(window, 0, mapRow, HEAP_MAP_WIDTH, mapRow, HEAP_MAP_ARENA_COLOR);
                 arenaCells -= pHeap->mapStride;
             } else {
-                testWindowDrawLine(window, 0, mapRow, (arenaCells * HEAP_MAP_WIDTH) / pHeap->mapStride, mapRow,
+                x3_testWindowDrawLine(window, 0, mapRow, (arenaCells * HEAP_MAP_WIDTH) / pHeap->mapStride, mapRow,
                                    HEAP_MAP_ARENA_COLOR);
                 arenaCells = 0;
             }
@@ -652,7 +652,7 @@ void x3_heapWindowPaintMap(int window) {
             if (blockCells < runCells) {
                 runCells = blockCells;
             }
-            testWindowDrawLine(window, blockCol, blockRow, ((blockCol + runCells) * HEAP_MAP_WIDTH) / pHeap->mapStride,
+            x3_testWindowDrawLine(window, blockCol, blockRow, ((blockCol + runCells) * HEAP_MAP_WIDTH) / pHeap->mapStride,
                                blockRow, HEAP_MAP_BLOCK_COLOR);
             blockCells -= runCells;
             blockRow += 1;
@@ -662,7 +662,7 @@ void x3_heapWindowPaintMap(int window) {
                 if (blockCells < runCells) {
                     runCells = blockCells;
                 }
-                testWindowDrawLine(window, 0, blockRow, (runCells * HEAP_MAP_WIDTH) / pHeap->mapStride, blockRow,
+                x3_testWindowDrawLine(window, 0, blockRow, (runCells * HEAP_MAP_WIDTH) / pHeap->mapStride, blockRow,
                                    HEAP_MAP_BLOCK_COLOR);
                 blockCells -= runCells;
                 blockRow += 1;
@@ -687,7 +687,7 @@ void x3_heapWindowAddAllocRows(int window) {
             row = x3_heapWindowAllocRowTemplate.row;
             row.pModuleName = &heapBlock->module[1];
             row.pLine = &heapBlock->line;
-            testWindowAddRow(window, &row);
+            x3_testWindowAddRow(window, &row);
             heapBlock = heapBlock->chainNext;
         } while (heapBlock != pHeap->allocHead);
     }
@@ -696,7 +696,7 @@ void x3_heapWindowAddAllocRows(int window) {
 /* Window callback registered by heapWindowOpen: calls testWindowClearRows on the window, then rebuilds its heap
  * contents with heapWindowAddAllocRows, the same call heapWindowOpen makes once when it opens the window. */
 void x3_heapWindowRefresh(int window) {
-    testWindowClearRows();
+    x3_testWindowClearRows();
     x3_heapWindowAddAllocRows(window);
 }
 
@@ -714,13 +714,13 @@ void x3_heapWindowCreate(int parentWindow) {
     int window;
 
     /* The window user data of a heap list entry is the heap id itself, stored in the pointer-sized slot. */
-    heapId = (u32)(uintptr_t)testWindowGetUserData(parentWindow);
+    heapId = (u32)(uintptr_t)x3_testWindowGetUserData(parentWindow);
     if (heapId >= HEAP_MAX) {
         x3_assertFailed("nId>=0 && nId < HEAP_MAX", "test.euc.c", 680);
     }
-    window = testWindowFindByName(parentWindow, x3_heapWindowTitles[heapId]);
+    window = x3_testWindowFindByName(parentWindow, x3_heapWindowTitles[heapId]);
     if (window >= 0) {
-        testWindowShow(window);
+        x3_testWindowShow(window);
         return;
     }
     windowSpec.x = 100;
@@ -728,11 +728,11 @@ void x3_heapWindowCreate(int parentWindow) {
     windowSpec.width = 256;
     windowSpec.height = 300;
     strcpy(windowSpec.name, x3_heapWindowTitles[heapId]);
-    window = testWindowCreate(&windowSpec, parentWindow);
+    window = x3_testWindowCreate(&windowSpec, parentWindow);
     row = x3_heapWindowRowTemplate.row;
     row.pModuleName = x3_heapWindowEmptyModuleName;
     row.userData = x3_InstanceOfRgHeapById(heapId);
-    testWindowAddRow(window, &row);
+    x3_testWindowAddRow(window, &row);
 }
 
 /* Shows the allocation position window of parentWindow, or creates it with a refresh callback and one row per allocated
@@ -742,17 +742,17 @@ void x3_heapWindowOpen(int parentWindow) {
     struct WindowCreateParam windowSpec;
     int window;
 
-    window = testWindowFindByName(parentWindow, pName);
+    window = x3_testWindowFindByName(parentWindow, pName);
     if (window >= 0) {
-        testWindowShow(window);
+        x3_testWindowShow(window);
     } else {
         windowSpec.x = HEAP_ALLOC_WINDOW_X;
         windowSpec.y = HEAP_ALLOC_WINDOW_Y;
         windowSpec.width = HEAP_ALLOC_WINDOW_WIDTH;
         windowSpec.height = HEAP_ALLOC_WINDOW_HEIGHT;
         strcpy(windowSpec.name, pName);
-        window = testWindowCreate(&windowSpec, parentWindow);
-        testWindowSetRefreshCallback(window, x3_heapWindowRefresh);
+        window = x3_testWindowCreate(&windowSpec, parentWindow);
+        x3_testWindowSetRefreshCallback(window, x3_heapWindowRefresh);
         x3_heapWindowAddAllocRows(window);
     }
 }
@@ -767,10 +767,10 @@ extern char x3_heapWindowTitleMatrix[24];
 extern struct HeapWindowRowTemplate x3_heapOverviewWindowColumnTable;
 extern struct HeapWindowRowTemplate x3_heapOverviewRowTemplate;
 
-void testWindowSetColumnTable(int window, const unsigned char *pTable);
+void x3_testWindowSetColumnTable(int window, const unsigned char *pTable);
 /* A debug-overlay message call: no overlay on the disc starts a function at 0x00AB46E8 (it falls inside OV02's
  * roboThinkAnimaOrSpecial), so the overlay this debug tool expects is not shipped. */
-void debugWindowPrintf(const char *pText, int window);
+void x3_debugWindowPrintf(const char *pText, int window);
 
 /* Shows the heap overview window of parentWindow, or creates it with one row per heap (ids 0 to 5) and then calls
  * debugWindowPrintf with the close message. */
@@ -779,9 +779,9 @@ void x3_heapOverviewWindowOpen(int parentWindow) {
     struct HeapWindowRow row;
     int window;
 
-    window = testWindowFindByName(parentWindow, x3_heapOverviewTitle);
+    window = x3_testWindowFindByName(parentWindow, x3_heapOverviewTitle);
     if (window >= 0) {
-        testWindowShow(window);
+        x3_testWindowShow(window);
         return;
     }
     windowSpec.x = 100;
@@ -789,33 +789,33 @@ void x3_heapOverviewWindowOpen(int parentWindow) {
     windowSpec.width = 200;
     windowSpec.height = 140;
     strcpy(windowSpec.name, x3_heapOverviewTitle);
-    window = testWindowCreate(&windowSpec, parentWindow);
-    testWindowSetColumnTable(window, (const unsigned char *)&x3_heapOverviewWindowColumnTable);
+    window = x3_testWindowCreate(&windowSpec, parentWindow);
+    x3_testWindowSetColumnTable(window, (const unsigned char *)&x3_heapOverviewWindowColumnTable);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapZero;
     row.userData = (void *)(uintptr_t)0;
-    testWindowAddRow(window, &row);
+    x3_testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapOne;
     row.userData = (void *)(uintptr_t)1;
-    testWindowAddRow(window, &row);
+    x3_testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapTwo;
     row.userData = (void *)(uintptr_t)2;
-    testWindowAddRow(window, &row);
+    x3_testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapThree;
     row.userData = (void *)(uintptr_t)3;
-    testWindowAddRow(window, &row);
+    x3_testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleSystem;
     row.userData = (void *)(uintptr_t)4;
-    testWindowAddRow(window, &row);
+    x3_testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleMatrix;
     row.userData = (void *)(uintptr_t)5;
-    testWindowAddRow(window, &row);
-    debugWindowPrintf("window close not %d", window);
+    x3_testWindowAddRow(window, &row);
+    x3_debugWindowPrintf("window close not %d", window);
 }
 
 /* Heap windows: the heap-state flags, the window titles and the row templates the windows copy. */

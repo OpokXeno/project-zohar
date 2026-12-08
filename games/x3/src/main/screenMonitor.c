@@ -20,23 +20,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-void testWindowSetColumnTable(int, void *);
+void x3_testWindowSetColumnTable(int, void *);
 
 extern unsigned char x3_heapOverviewMenuColumnTable[];
 
-void testOverlayMenuOpen(int, int, int, int, int);
+void x3_testOverlayMenuOpen(int, int, int, int, int);
 
 extern unsigned char x3_heapOverviewMenuColumnTable[160];
 
 /* Attaches the heap overview column table (heapOverviewMenuColumnTable of heap_test, the Memory row) to windowIndex.
  * Nothing calls it. */
 void x3_heapOverviewMenuAttach(int windowIndex) {
-    testWindowSetColumnTable(windowIndex, x3_heapOverviewMenuColumnTable);
+    x3_testWindowSetColumnTable(windowIndex, x3_heapOverviewMenuColumnTable);
 }
 
 /* Opens overlay menu menuIndex through testOverlayMenuOpen with no extra arguments. */
 void x3_testOverlayEntryCall(int menuIndex) {
-    testOverlayMenuOpen(menuIndex, 0, 0, 0, 0);
+    x3_testOverlayMenuOpen(menuIndex, 0, 0, 0, 0);
 }
 
 typedef int s32;

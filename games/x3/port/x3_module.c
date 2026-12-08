@@ -3,6 +3,7 @@
  * The game has no threads of its own: one cooperative thread runs its entry point, and the
  * program gets its turn at every frame boundary (x3_xglSleep). */
 #include "x3_module.h"
+#include "x3_autosave.h"
 #include "x3_boot.h"
 #include "x3_files.h"
 #include "x3_frame.h"
@@ -38,8 +39,6 @@ __attribute__((weak)) void x3_run_report_frame(void);
 __attribute__((weak)) void x3_battle_report_frame(void);
 __attribute__((weak)) void x3_battle_tools_main_turn(void);
 __attribute__((weak)) void x3_battle_tools_battle_start(void);
-__attribute__((weak)) const char *x3_autosave_wait_reason(void);
-__attribute__((weak)) int x3_autosave_write(void);
 extern const ZGameModding x3_game_modding;
 
 static const ZGameRunArgs *session;
