@@ -40,13 +40,13 @@ flowchart LR
 
 ### Who gets the keyboard
 
-The debug panels are worked with the mouse. Their keyboard and gamepad navigation is off, so a person can keep playing with the panels open. The overlay object takes the keyboard and the gamepad (`zdbg_overlay_takes_input`) only while the settings page is open, while a single panel fills the window, or while a text field of a panel is being typed into. The mouse goes to a panel when it is over one. Key releases always reach the game's input too, so no key the game saw pressed stays pressed.
+The debug panels are worked with the mouse. Their keyboard and gamepad navigation is off, so a person can keep playing with the panels open. The overlay object takes the keyboard and the gamepad (`zdbg_overlay_takes_input`) only while its page is open, while a single panel fills the window, or while a text field of a panel is being typed into. The mouse goes to a panel when it is over one. Key releases always reach the game's input too, so no key the game saw pressed stays pressed.
 
 ### Other uses of the overlay object
 
 The overlay object hosts more than the debug panels:
 
-- A **page** (`zdbg_overlay_set_page`), one window at the centre opened and closed apart from the panels: the in-game settings page that Escape opens. The menu bar of the panels gets an entry that opens it.
+- A **page** (`zdbg_overlay_set_page`), one window at the centre opened and closed apart from the panels: the note of a bug report. The settings page is not part of the overlay object: the program draws it with RmlUi (`app/game_menu.h`), and gives the menu bar of the panels an entry that opens it (`zdbg_overlay_set_settings`).
 - A **single panel** (`zdbg_overlay_set_single_panel`) that fills the window without a menu bar.
 - A **status line** (`zdbg_overlay_set_status`) at the top right, shown even while the panels are hidden, for a sign that the program runs in an unusual way, such as "Paused".
 - The **notice and mark** of the problems hub, drawn over the picture also while the panels are hidden (`zdbg_overlay_set_marks`, see [Problems, detectors, stand-ins and the run report](problems-and-reports.md)).

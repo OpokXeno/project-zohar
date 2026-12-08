@@ -1,5 +1,6 @@
 #include "settings_rows.h"
 
+#include "display.h"
 #include "program_controls.h"
 #include "ui_strings.h"
 
@@ -845,7 +846,11 @@ std::string settings_row_description(const SettingsRow &row) {
 
 std::string settings_row_description(const SettingsRows *s, const SettingsRow &row) {
     std::string text = settings_row_description(row);
-    if (!s->in_game || !row.option || zcfg_apply(row.option) == ZCFG_APPLY_NOW)
+    if (!s->in_game || !row.option)
+        return text;
+    if (is(row.option, "video.vertex_stage") && display_vertex_stage_replaced())
+        return text + " " + ui_text("settings.note.vertex_stage_replaced");
+    if (zcfg_apply(row.option) == ZCFG_APPLY_NOW)
         return text;
     const bool restart = zcfg_apply(row.option) == ZCFG_APPLY_RESTART;
     return text + (text.empty() ? "" : " ") + ui_text(restart ? "settings.note.restart" : "settings.note.next_scene");

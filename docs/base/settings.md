@@ -82,7 +82,7 @@ The file is written to `PATH.tmp` first and then renamed over `PATH`, so a faile
 - Integer, boolean, enum and float values are atomics, so their getters may be called from any thread, game threads included. String getters return a pointer into the option and are safe only while no other thread sets it.
 - Setters, load and save are for the main thread. Callbacks run inside the setter.
 - The registry owns its options. Pointers to options stay valid until `zcfg_registry_destroy`.
-- The registry has no presets, no groups and no removal of options. A settings page groups options by their key prefix itself. Changes made to the file outside the program while it runs are not seen and are overwritten by the next autosave.
+- The registry has no presets, no groups and no removal of options. Where the settings screens list each option is in `zsettings` (`base/include/zohar/zsettings.h`). Changes made to the file outside the program while it runs are not seen and are overwritten by the next autosave.
 
 ## How it is checked
 

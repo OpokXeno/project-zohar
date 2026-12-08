@@ -4,7 +4,7 @@
 #ifndef ZOHAR_APP_DETECTOR_WIRING_H
 #define ZOHAR_APP_DETECTOR_WIRING_H
 
-#include "settings_view.h"
+#include "settings_autosave.h"
 
 #include "zohar/zgame.h"
 

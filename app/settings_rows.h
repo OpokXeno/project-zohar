@@ -1,7 +1,7 @@
 /* The rows of the launcher's settings screen (launcher_settings.h): which settings each category shows
  * and in what order, the words of a row and of its value, and the steps that Left and Right take.
  * The layout is the design demo's. The settings are the registry's (zohar/zcfg.h) and the bindings
- * those of input_options.h, so a change here is the same change as on the in-game settings page.
+ * those of input_options.h, and the settings page over a running game (game_menu.h) shows the same rows.
  *
  * Nothing here draws. Main thread only. */
 #ifndef ZOHAR_APP_SETTINGS_ROWS_H

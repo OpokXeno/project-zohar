@@ -17,7 +17,7 @@
 #include "mods_rows.h"
 #include "perf_stats.h"
 #include "settings_rows.h"
-#include "settings_view.h"
+#include "settings_autosave.h"
 #include "speed_control.h"
 #include "texture_dump.h"
 #include "ui_strings.h"

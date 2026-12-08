@@ -15,7 +15,7 @@
 #include "perf_stats.h"
 #include "problem_report.h"
 #include "program_controls.h"
-#include "settings_view.h"
+#include "settings_autosave.h"
 #include "speed_control.h"
 #include "ui_strings.h"
 
@@ -1432,8 +1432,6 @@ int app_run_session(const AppArgs &args) {
     s.autosave = settings_autosave_start(settings, settings_path);
     /* The lists leave out the options of the picture additions the game does not call for. */
     zsettings_set_picture_additions(game->picture_additions);
-    for (const ZGameModule *each : app_games())
-        settings_set_game_label(each->id, each->label);
     detectors_set_settings(s.autosave);
     /* The settings over the game. */
     if (s.overlay) {

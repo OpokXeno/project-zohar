@@ -94,6 +94,16 @@ bool pad_source(int source) {
     return source == ZI_SOURCE_PAD_BUTTON || source == ZI_SOURCE_PAD_AXIS_PLUS || source == ZI_SOURCE_PAD_AXIS_MINUS;
 }
 
+/* Whether a press completes a combination of two gamepad buttons and nothing else on that gamepad is held: the
+ * button held first was down before, so the game has not been given the other one, and a longer combination of
+ * the game's own (its soft reset) stays the game's. */
+bool completes_alone(const ProgramControls &pc, const ZiBinding &b, const ZpEvent &event) {
+    const auto pad = pc.pads.find(event.a);
+    return event.type == ZP_EVENT_GAMEPAD_BUTTON && b.source == ZI_SOURCE_PAD_BUTTON && event.b == b.code &&
+           pad != pc.pads.end() && pad->second.buttons.size() == 2 &&
+           !held(pc, ZI_SOURCE_PAD_AXIS_PLUS, 4, &pad->second) && !held(pc, ZI_SOURCE_PAD_AXIS_PLUS, 5, &pad->second);
+}
+
 /* The gamepad that holds the whole source (both parts on the same one), or -2 when none does, -1 for the keyboard
  * and mouse. */
 int holder(const ProgramControls &pc, const ZiBinding &b) {
@@ -263,6 +273,9 @@ bool program_controls_event(ProgramControls *pc, const ZpEvent *event, bool over
             bool was = e->down[i];
             if (b.source != ZI_SOURCE_MOUSE_WHEEL)
                 e->down[i] = now;
+            if (now && !was && press_event && (e->def->flags & PROGRAM_CONTROL_YIELDS) && device >= 0 && b.source2 &&
+                b.source2 == ZI_SOURCE_PAD_BUTTON && !completes_alone(*pc, b, *event))
+                continue;
             if (now && !was && press_event)
                 found.push_back({e.get(), 1 + (b.source2 ? 1 : 0), device});
         }

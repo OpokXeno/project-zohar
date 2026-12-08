@@ -22,8 +22,8 @@ if(NOT TARGET zohar_x1_main)
     return()
 endif()
 add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp float_trap.cpp problem_report.cpp launcher.cpp display.cpp audio_options.cpp input_options.cpp
-    program_controls.cpp input_screen.cpp game_menu.cpp path_pick.cpp launcher_home.cpp launcher_settings.cpp launcher_mods.cpp launcher_list.cpp settings_rows.cpp save_files.cpp mods_rows.cpp ui_glow.cpp ui_plate.cpp mods.cpp speed_control.cpp texture_dump.cpp
-    settings_view.cpp ui_strings.cpp ui_widgets.cpp autosave.cpp heap_trim.cpp)
+    program_controls.cpp game_menu.cpp path_pick.cpp launcher_home.cpp launcher_settings.cpp launcher_mods.cpp launcher_list.cpp settings_rows.cpp save_files.cpp mods_rows.cpp ui_glow.cpp ui_plate.cpp mods.cpp speed_control.cpp texture_dump.cpp
+    settings_autosave.cpp ui_strings.cpp autosave.cpp heap_trim.cpp)
 target_link_libraries(zohar PRIVATE zohar_utf8 zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party

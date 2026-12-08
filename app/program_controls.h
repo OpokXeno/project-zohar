@@ -34,7 +34,8 @@ enum {
     PROGRAM_CONTROL_ALWAYS = 1,
     /* A gamepad button of this control does not act while the game's own bindings use that button,
      * so that the game keeps what it was given (the guide button opens the settings page only when
-     * no control of the game is on it). A combination of two buttons acts all the same. */
+     * no control of the game is on it). A combination of two buttons acts all the same,
+     * but only when the one to hold is pressed first and nothing else on the gamepad is held. */
     PROGRAM_CONTROL_YIELDS = 2
 };
 

@@ -41,7 +41,7 @@ The enumeration `X1Option` names the options in the order of the table above, en
 
 - **The settings file.** The program loads `settings.toml` from the configuration folder after every module has registered its options. A value the player changed is a plain line of the file, and a setting at its default appears there as a comment.
 - **`--set KEY=VALUE`.** Sets a value for one run only, without writing it to the file. A key that does not exist, or a value the option cannot take, is logged as a warning. For example, `--set game.x1.limit.battle_file_areas=true`.
-- **The settings page.** Escape, or a gamepad's guide button, opens the in-game settings page. The keys under `game.x1.` form a section of the Gameplay category, named after the game, and its debugging options (`game.x1.debug.`) a section of the Advanced category. `--overlay-settings game.x1` opens the Gameplay category at start. A change made on the page is written to the settings file at once.
+- **The settings page.** Escape, a gamepad's guide button, or its right shoulder button held with Start opens the in-game settings page. The keys under `game.x1.` form a section of the Gameplay category, named after the game, and its debugging options (`game.x1.debug.`) a section of the Advanced category. `--overlay-settings game.x1` opens the Gameplay category at start. A change made on the page is written to the settings file at once.
 - **The launcher.** The launcher's settings show the same sections, and `--launcher-open settings=gameplay` opens the Gameplay tab at start.
 
 See [Running the program](../guide/running.md) for the program's options and the settings page.

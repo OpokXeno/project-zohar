@@ -646,6 +646,31 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(n.settings, 1);
         button.c = 0;
         program_controls_event(pc, &button, false);
+        /* Right shoulder and start, also while the game uses both: in that order and alone, so that the game gets no
+         * start from it and keeps its own longer combinations. */
+        auto pad_button = [&](const char *name, bool down) {
+            ZiBinding b = {};
+            zi_source_parse(name, &b);
+            button.b = b.code;
+            button.c = down;
+            return program_controls_event(pc, &button, false);
+        };
+        n = Counts();
+        n.yield = true;
+        ZTEST_CHECK(!pad_button("pad:rightshoulder", true));
+        ZTEST_CHECK(pad_button("pad:start", true));
+        ZTEST_CHECK_EQ(n.settings, 1);
+        pad_button("pad:start", false);
+        pad_button("pad:rightshoulder", false);
+        ZTEST_CHECK(!pad_button("pad:start", true));
+        ZTEST_CHECK(!pad_button("pad:rightshoulder", true));
+        pad_button("pad:start", false);
+        ZTEST_CHECK(!pad_button("pad:leftshoulder", true));
+        ZTEST_CHECK(!pad_button("pad:back", true));
+        ZTEST_CHECK(!pad_button("pad:start", true));
+        ZTEST_CHECK_EQ(n.settings, 1);
+        for (const char *name : {"pad:start", "pad:back", "pad:leftshoulder", "pad:rightshoulder"})
+            pad_button(name, false);
         ZTEST_CHECK(program_controls_trigger(pc, "overlay", true));
         ZTEST_CHECK(!program_controls_trigger(pc, "faster", true)); /* no handler */
         input_stop(prt);

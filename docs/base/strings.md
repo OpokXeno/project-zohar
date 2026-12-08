@@ -38,7 +38,7 @@ The program looks for language files named `CODE.toml` in two folders: `lang/` i
 
 The setting `ui.language` names a code, `en` for English, or `auto`. With `auto` the program asks the system for the user's preferred languages (`zp_preferred_languages`, see [platform](platform.md)) and takes the first one that has a file, trying each with its region and then without it: `es_MX`, then `es`. A code without a file falls back to English with a warning in the log. The program follows the setting while it runs, so a change on the settings page takes effect at once. This logic lives in `app/ui_strings.cpp`.
 
-The built-in fonts of the launcher and of the debug panels have the Latin letters with accents only. For a language in another script, `ui.font` gives the settings page and the panels in a game a font file with its letters. The launcher keeps its own fonts. `zstr` supplies no fonts.
+The built-in fonts of the launcher and of the debug panels have the Latin letters with accents only. For a language in another script, `ui.font` gives the panels in a game a font file with its letters. The launcher and the settings page keep their own fonts. `zstr` supplies no fonts.
 
 ## The language file format
 
@@ -48,8 +48,8 @@ A language file is TOML in UTF-8, with or without a byte order mark. Each string
 "language.name" = "Español"
 "launcher.play" = "Jugar"
 
-[settings.page]
-title = "Ajustes"
+[launcher.game]
+resume = "Reanudar"
 ```
 
 ## Problems and the check

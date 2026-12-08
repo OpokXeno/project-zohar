@@ -47,7 +47,7 @@ These options are short forms of `--set` for the display settings described [bel
 | --- | --- |
 | `--overlay` | Opens the session with the debug panels shown. The code calls them the overlay (`zdbg_overlay`) |
 | `--overlay-panels LIST` | Opens the panels whose names contain a word of the comma separated list, and shows them |
-| `--overlay-settings LIST` | Opens the settings page at the start at the first category listed (`display`, `graphics`, `audio`, `input`, `game`, `ui`, `mods`, `advanced`, an older word (`video`, `files`, `debug`, `speed`, `saves`, `game.ID`) for the category that now holds those settings, or `-` for none) |
+| `--overlay-settings LIST` | Opens the settings page at the start at the first category listed (`display`, `graphics`, `sound`, `controls`, `gameplay`, `saves`, `advanced`, an older word (`audio`, `input`, `game`, `game.ID`, `speed`, `ui`, `video`, `debug`, `files`, `mods`) for the category that now holds those settings, or `-` for the first) |
 | `--debug-layout FILE` | Keeps the places of the debug panels, and which are open, in `FILE`. Also works in a hidden run |
 | `--debug-action LINE` | Queues a debug action as the panels' console takes it. `@N` first waits for logic frame `N`, `@ready` until the action can run. May repeat |
 | `--script-break NAME` | Stops the game's script machine in the method `NAME` or `Class.NAME` |
@@ -123,7 +123,7 @@ A tab for each category is at the top. Q and E, the shoulder buttons or a click 
 | Display | The window, the frame rate and sync, how the picture fills the window, and the language and font of the interface |
 | Graphics | The internal resolution, the anti-aliasing and the textures, then the lighting and effects |
 | Sound | The volumes and the output, as described in [Sound](#sound) |
-| Controls | The control profile for all games and its keys and buttons, the tuning of the sticks, and More control settings, described in [Remapping in the launcher](#remapping-in-the-launcher) |
+| Controls | The control profile for all games and its keys and buttons, the tuning of the sticks, and More control settings, described in [Remapping](#remapping) |
 | Gameplay | The fast forward and the battle speed, and a section for each game with its options |
 | Saves | The automatic save, save anywhere, and Import and export saves |
 | Advanced | The graphics backend, the tester tools, the folder for the dumped pictures, each game's debugging options, and the licenses of the program and its third-party components. Choosing a component opens the folder of its licenses |
@@ -187,20 +187,16 @@ The program writes the file as soon as a setting changes, from the launcher, the
 
 ### The settings page
 
-In a game, Escape or a gamepad's guide button opens the settings page over the picture. It changes the same settings as the launcher's [Settings screen](#the-settings-screen), in a layout of its own. The settings are placed in eight categories, by what a player looks for rather than by the first word of their keys, which the settings file keeps:
+In a game, Escape, a gamepad's guide button, or its right shoulder button held with Start opens the settings page: the tabs and rows of the launcher's [Settings screen](#the-settings-screen) in a window over the picture. The game keeps running behind it and sees its pads at rest. The keys, the buttons and the mouse work as in the launcher, and every change is saved at once. These things differ:
 
-| Category | What it holds |
-| --- | --- |
-| Display | Window: the window mode (and the exclusive mode's resolution while that mode is chosen) and the pause in the background. Picture: the aspect ratio and the interface width. Frame rate and sync: the frame rate and vsync |
-| Graphics | Quality: the internal resolution, the anti-aliasing (and its level while it is on), the texture levels, the anisotropic filtering and the dithering. Lighting and effects: the lighting, the shadows, the ambient occlusion, the glow, the reflections and the bounce light, each with its own amounts while it is on. A folded Advanced section holds the filter, the line blend, the field rate, the model vertices and the graphics backend, and any other `video.` setting |
-| Sound | Volume and Output, as described in [Sound](#sound) |
-| Controls | The remapping screen of [Input and remapping](#input-and-remapping) |
-| Gameplay | Speed (the fast forward and the battle speed), Saves (the automatic save and save anywhere), and a section for each game, named after it, with that game's options |
-| Interface | The language and the font size |
-| Mods | The lists of active mods as text (`files.mods.<game id>`), folded, since the launcher's Mods screen edits them, and the folder for the dumped pictures where it is registered |
-| Advanced | Tools (the tester tools), each game's debugging options under the game's name, and the settings of any namespace the view does not know, under that namespace's name |
+- A setting whose change waits says so in its description: for the next start of the game, or for the next scene.
+- On a setting of the picture that applies at once, Enter or the bottom face button puts the window away and leaves a strip with that one setting, so that the whole picture is in view while it is changed. Enter, Escape or the same button goes back to the window.
+- Import and export saves and the licenses are in the launcher only.
+- Quit to launcher, at the bottom left, asks first, since progress that is not saved is lost. It ends the game and brings the launcher to the front, or starts it when it is not running.
 
-The page shows the categories as tabs. A category lists one setting per row under the headings of its sections, the label at the left and the control beside it, in a column no wider than a comfortable line so that a label stays near its control in a wide window. A setting that only acts under a choice of another, such as the shadow detail under dynamic shadows, is indented under that setting and shown only while it acts. The view leaves out the settings the program keeps by itself (the window's size and place and the display it was on) and the way the picture fills the window (`video.scale`, `video.integer_aspect`): the settings file and `--set` change those. A strip under the rows holds the setting pointed at or chosen with the keyboard or a gamepad: its label, its key in the settings file, a note when the change waits for the next start or the next scene, its description, and a Back to the default button when the value is changed. The Controls category has tooltips of its own and no strip. A search field lists the settings of every category that match by key, label or description, with the folded sections open and the waiting settings shown greyed, and each category has a small button that puts its settings back to their defaults. The game keeps running behind the page and sees its pads at rest while the page is open.
+Escape, the right face button or Resume closes the page, and so do the buttons that opened it.
+
+The screens leave out the settings the program keeps by itself (the window's size and place and the display it was on). The settings file and `--set` change those.
 
 ### The settings
 
@@ -256,7 +252,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `audio.latency` | `normal` | The output buffer: `normal`, `low` (512 frames) or `high` (4096 frames) |
 | `audio.mute_unfocused` | `false` | Silence the sound while the window does not have the focus and the game keeps running. It acts only while `video.pause_unfocused` is off |
 | `ui.language` | `auto` | The interface language by the code of its file, `en` for English, `auto` for the system's language |
-| `ui.font` | empty | A TrueType or OpenType font file for the settings page and the panels in a game. Empty for the built-in font. Not shown in the settings view |
+| `ui.font` | empty | A TrueType or OpenType font file for the panels in a game. Empty for the built-in font |
 | `ui.font_size` | 0 | Pixels added to the size of the interface's letters, 0 to 12. 0 for the built-in size of 13 |
 | `speed.fast_forward.factor` | `2` | How much faster the game runs while the fast forward is on: `1.5`, `2`, `3` or `4` |
 | `speed.fast_forward.mode` | `hold` | `hold` (faster for as long as the control is held) or `toggle` (one press on, the next off) |
@@ -265,7 +261,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `saves.autosave` | `true` | Saves the game by itself after every few minutes of play into the autosave slot, at the first moment the game could save |
 | `saves.autosave_minutes` | `10` | The minutes of play between two automatic saves: `5`, `10`, `15` or `30` |
 | `saves.autosave_notice` | `true` | A short note after each automatic save |
-| `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown in the settings view |
+| `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown on the settings page |
 | `saves.save_anywhere` | `false` | The game's own menu offers its save screen wherever the menu can be opened. A save made this way loads where the party stood |
 | `files.mods.x1`, `files.mods.x2` | empty | The ids of the game's active mods, separated by `,`, the first lowest. Read at start |
 | `files.dump_textures` | empty | A folder that receives every picture the game draws from its textures, as `textures/<file's path>/NN.png` with an `index.txt` in each folder. Empty for none. Read at start |
@@ -375,7 +371,7 @@ On GNOME under Wayland the window's title bar is drawn by the GTK plugin of the 
 
 ## Sound
 
-The Sound category of the launcher's settings and of the settings page (`--launcher-open settings=sound` opens it) has two sections. Volume has five sliders, 0 to 100 percent, all at 100 by default: Master, Music, Sound effects, Voices and Movies. Each game tags its sounds with these groups, so a slider changes only its own kind of sound, and Master changes everything. A change is heard at once, without a click, and the levels multiply with the game's own volume options. At 100 the sound is exactly what the game makes. Output has the output device, the output buffer and mute in the background.
+The Sound tab of the launcher's settings and of the settings page (`--launcher-open settings=sound` opens it) has two sections. Volume has five sliders, 0 to 100 percent, all at 100 by default: Master, Music, Sound effects, Voices and Movies. Each game tags its sounds with these groups, so a slider changes only its own kind of sound, and Master changes everything. A change is heard at once, without a click, and the levels multiply with the game's own volume options. At 100 the sound is exactly what the game makes. Output has the output device, the output buffer and mute in the background.
 
 `audio.device` names the device the sound plays on, as the system names it. Empty is the system's default device, and the game follows it when the system changes it. A change applies while the game plays. When the chosen device is unplugged the sound moves to the default device with a notice at the top of the window, and a second notice says when it is back and the sound returns to it. A device with more than two channels plays the stereo mix on its front left and right channels. `audio.latency` sets the buffer the sound is handed to the system in: `normal` leaves it to the sound library, `low` is 512 frames (about 11 ms), which can make the sound break up on a slow computer, and `high` is 4096 frames (about 85 ms). `audio.mute_unfocused` silences the sound while the window is in the background and the game keeps running, which only happens while `video.pause_unfocused` is off. While the game is paused in the background nothing plays either way.
 
@@ -434,30 +430,26 @@ Model profiles that the settings file names are registered when it is loaded. Th
 
 A bindings value is a list of `ACTION=SOURCE SOURCE` entries joined by `; `. A keyboard source is `key:NAME` (such as `key:Z`, `key:Space`, `key:Up`), `mouse:left` and the other mouse buttons, or a wheel direction such as `mouse:wheelup`. A gamepad source is `pad:BUTTON` (`south`, `east`, `west`, `north`, `start`, the shoulders, the d-pad and so on) or `axis:AXIS+` and `axis:AXIS-`, optionally with `/threshold=N` or `/dead_zone=N`. `A&B` is a combination of two sources held together, the held one first (`key:LeftShift&key:Z`), and `/toggle` or `/turbo` after a source gives its mode. Several sources may drive one control and one source may drive several. The default layouts are in [From a disc to a running game](getting-started.md#controls).
 
-### Remapping in the launcher
+### Remapping
 
-The Controls tab of the launcher's Settings screen lists each control with its key and its gamepad button. Choose one and press the new key or button. **More control settings** has the rest: a profile for each game, the profile being edited, Manage profiles (New, Copy, Rename, Delete, and Restore for the default one), the pads and their gamepads, the bindings of each device with its sticks, and the program controls. Choosing a control there lists its keys and buttons, each with its mode (Held, Toggle or Turbo), and adds, removes or restores them. What each of these does is described below.
+The Controls tab of the Settings screen, in the launcher and over a game, lists each control with its key and its gamepad button. Choose one and press the new key or button. **More control settings** has the rest: a profile for each game, the profile being edited, Manage profiles (New, Copy, Rename, Delete, and Restore for the default one), the pads and their gamepads, the bindings of each device with its sticks, and the program controls. Choosing a control there lists its keys and buttons, each with its mode (Held, Toggle or Turbo), and adds, removes or restores them. The parts in detail:
 
-### The remapping screen
-
-The Controls category of the settings page (Escape in a game) names the control profile in effect, keeps the Control profiles section and the pads and their gamepads under a fold, Profiles and gamepads, and then shows the bindings: a tab per device profile and the program controls, with each control's sources and their conflicts.
-
-- **Managing profiles.** New, Copy, Rename and Delete work on the player's profiles, and Restore Default puts the default profile back as the program made it. The default profile cannot be deleted or renamed. A combo chooses the profile for all games, and one row per game chooses that game's profile, which is "as for all games" until it is set. The running game's row is marked. A separate combo, Profile being edited, chooses what the bindings below belong to and does not switch any game. Choosing a profile for a game applies at once, in play too.
+- **Managing profiles.** New, Copy, Rename and Delete work on the player's profiles, and Restore Default puts the default profile back as the program made it. The default profile cannot be deleted or renamed. One row chooses the profile for all games, and one row per game chooses that game's profile, which is "as for all games" until it is set. A separate row, Profile being edited, chooses what the bindings below belong to and does not switch any game. Choosing a profile for a game applies at once, in play too.
 - **The next profile key.** The program control Next control profile is unbound by default. When it is bound, it switches the running game to the next profile and shows "Control profile: NAME" over the picture.
-- **Binding.** Every control has Set and More, which holds Add, Combo, Clear and Reset. A new binding is made by capture: choose the control, then press the key, button or stick within five seconds. Escape cancels a capture. While a capture waits, it takes the presses before anything else. Combo takes a combination: hold a key or button and press a second one. A first press let go alone is a single source. Combinations work for a modifier and a key, for two pad buttons, and for a button and a trigger. Reset puts one control back to the program's own layout. Clicking a source opens a popup where its mode is set (Held, Toggle or Turbo) or the source is removed. Held presses the control while the source is held, Toggle switches it on and off with each press, and Turbo repeats it while the source is held at the profile's turbo speed.
+- **Binding.** On the Controls tab, choosing a control waits for its new key or button, which replaces the old one. In More control settings, a control has a page with its keys and buttons, and rows that add one, add a combination, clear the control or put it back to the program's own layout. A new binding is made by capture: press the key, button or stick within five seconds. Escape cancels a capture. While a capture waits, it takes the presses before anything else. For a combination, hold a key or button and press a second one. A first press let go alone is a single source. Combinations work for a modifier and a key, for two pad buttons, and for a button and a trigger. Left and Right on a source change its mode, and X or the left face button removes it. Held presses the control while the source is held, Toggle switches it on and off with each press, and Turbo repeats it while the source is held at the profile's turbo speed.
 - **Conflicts.** When a captured source already drives another control of the game or of the program, the screen asks what it should do for the new one: Swap, Keep both or Cancel.
-- **Sticks.** The gamepad tabs have a Sticks section: swap the two sticks, invert each stick axis, the round dead zone of each stick and the profile's turbo speed. One-handed or left-handed layouts are made from a rebind, Swap and Toggle.
+- **Sticks.** The bindings of a gamepad have the settings of its sticks: swap the two sticks, invert each stick axis, the round dead zone of each stick and the profile's turbo speed. One-handed or left-handed layouts are made from a rebind, Swap and Toggle.
 - **Gamepads.** The button names follow the pad's make: "A button" and "LB" for an Xbox layout, "Cross button" and "L1" for a cross and circle layout, "B button" and "ZL" for a Nintendo layout. A notice such as "Gamepad connected: NAME (pad 2)" appears when a gamepad connects or leaves, and the pad list shows each one's make.
 
 The names of the controls come from the game module, which gives each a name for the file and a label for the screen. Episode I names the console pad's controls: `cross`, `circle`, `square`, `triangle`, the directions, `l1` to `r3`, `start`, `select` and the stick directions such as `left_stick_up`. A keyboard binding then reads, for example, `cross=key:Z key:Space`.
 
 ### Program controls
 
-The Program controls tab lists the keys and buttons that belong to the program and not to a game. They are shared by every profile, and each one is rebound like a pad control, with Set, the Add and Combo of More and the conflict question, and has no modes. The tab has a button that restores every program control. [Keys of the program](#keys-of-the-program) lists them with their defaults. A press that a program control uses is not passed on to the game.
+Program controls, in More control settings, lists the keys and buttons that belong to the program and not to a game. They are shared by every profile, and each one is rebound like a pad control, combinations and the conflict question included, and has no modes. A row restores every program control. [Keys of the program](#keys-of-the-program) lists them with their defaults. A press that a program control uses is not passed on to the game.
 
 ## Fast forward and battle speed
 
-Fast forward speeds the game up while a key or button is held, so that long stretches such as text, walking and menus pass quickly. It is a program control, `fast_forward`, and by default it is Tab, the share button of a gamepad and the touchpad click of a gamepad, buttons that no game uses. It is bound in the Program controls tab like the other program controls. The Speed section of the Gameplay settings has the factor (×1.5, ×2, ×3 or ×4, default ×2), the mode (`hold`, the default, or `toggle`), the mark and the battle speed.
+Fast forward speeds the game up while a key or button is held, so that long stretches such as text, walking and menus pass quickly. It is a program control, `fast_forward`, and by default it is Tab, the share button of a gamepad and the touchpad click of a gamepad, buttons that no game uses. It is bound like the other program controls. The Speed section of the Gameplay settings has the factor (×1.5, ×2, ×3 or ×4, default ×2), the mode (`hold`, the default, or `toggle`), the mark and the battle speed.
 
 `speed.battle` is a speed that applies by itself from the start of a battle to its end, the result screens included, so that battles go faster without holding anything. It is `off` by default. The fast forward still works in a battle, and the faster of the two counts. A small mark at the top right of the picture, "Fast forward ×2" or "Battle speed ×2", says that a speed-up is on, and `speed.fast_forward.indicator` turns it off.
 
@@ -465,7 +457,7 @@ Menus and text boxes speed up like the rest of the game. The music keeps its tem
 
 ## Saves
 
-The Saves tab of the launcher's settings, and the Saves section of the Gameplay category in a game, have the automatic save and save anywhere.
+The Saves tab of the settings has the automatic save and save anywhere.
 
 The automatic save writes the game by itself, into a slot of its own, after the chosen minutes of play: `saves.autosave` (on by default), `saves.autosave_minutes` (5, 10, 15 or 30, default 10) and `saves.autosave_notice` (on by default, a short note "Game autosaved" when it is done). The interval and the notice are shown under the automatic save only while it is on. Time while the game is paused or the window is in the background does not count. When the time has passed, the save is made at the first moment the game itself could save: a field with the party in the player's control, never in a battle, an event, a movie, a menu, a fade, a change of place or a disc read. The game must have been in that state for one second of play before the save is made. A save that fails is tried again after a minute of play. The write takes a few milliseconds on the game's thread, once per interval.
 
@@ -502,7 +494,7 @@ These keys belong to the program in a session. The game never sees them. They ar
 | Key | What it does |
 | --- | --- |
 | F1 | Shows and hides the debug panels |
-| Escape, or a gamepad's guide button | Opens and closes the settings page. The guide button goes to the game instead when the profile in effect binds it |
+| Escape, a gamepad's guide button, or its right shoulder button held with Start | Opens and closes the settings page. The guide button goes to the game instead when the profile in effect binds it |
 | F5 | Pauses and resumes the game, while the tester tools are on |
 | F6 | Runs one frame while paused, while the tester tools are on |
 | F7, F8 | Slows the game down and speeds it up, while the tester tools are on |

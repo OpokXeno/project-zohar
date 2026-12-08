@@ -50,22 +50,22 @@ zohar_test(test_zdbg_detectors test_zdbg_detectors.cpp)
 # The world drawing: projection, clipping at the near plane, the layers and their actions.
 zohar_test(test_zdbg_world test_zdbg_world.cpp)
 zohar_test(test_zdbg_freecam test_zdbg_freecam.cpp)
-# The settings view of the launcher and the in-game page, and the program's interface strings,
-# built from the program's own source. It reads the shipped language files and the sources.
-add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
-               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/ui_widgets.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
+# Where the settings lists show each option, the settings autosave and the program's interface
+# strings, built from the program's own source. It reads the shipped language files and the sources.
+add_executable(test_settings test_settings.cpp ${PROJECT_SOURCE_DIR}/app/settings_autosave.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
                ${PROJECT_SOURCE_DIR}/app/autosave.cpp)
-target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
-target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
-add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
+target_link_libraries(test_settings PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
+target_include_directories(test_settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
+add_test(NAME test_settings COMMAND test_settings ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
 add_executable(test_settings_rows test_settings_rows.cpp ${PROJECT_SOURCE_DIR}/app/settings_rows.cpp ${PROJECT_SOURCE_DIR}/app/save_files.cpp
-               ${PROJECT_SOURCE_DIR}/app/settings_view.cpp ${PROJECT_SOURCE_DIR}/app/texture_dump.cpp
+               ${PROJECT_SOURCE_DIR}/app/settings_autosave.cpp ${PROJECT_SOURCE_DIR}/app/texture_dump.cpp
                ${PROJECT_SOURCE_DIR}/app/audio_options.cpp
-               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/ui_widgets.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
@@ -76,9 +76,9 @@ target_include_directories(test_settings_rows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR
 target_compile_definitions(test_settings_rows PRIVATE ZOHAR_VERSION="test")
 add_test(NAME test_settings_rows COMMAND test_settings_rows ${CMAKE_CURRENT_BINARY_DIR})
 add_executable(test_mods_rows test_mods_rows.cpp ${PROJECT_SOURCE_DIR}/app/mods_rows.cpp
-               ${PROJECT_SOURCE_DIR}/app/settings_view.cpp ${PROJECT_SOURCE_DIR}/app/texture_dump.cpp
+               ${PROJECT_SOURCE_DIR}/app/settings_autosave.cpp ${PROJECT_SOURCE_DIR}/app/texture_dump.cpp
                ${PROJECT_SOURCE_DIR}/app/audio_options.cpp
-               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/ui_widgets.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
