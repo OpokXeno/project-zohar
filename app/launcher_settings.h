@@ -55,6 +55,8 @@ std::string launcher_settings_select_text(const LauncherSettings *s);
 std::string launcher_settings_reset_text(const LauncherSettings *s);
 /* MOVE_BACK is the caller's. size: the step that Left and Right take in a number (settings_row_step). */
 void launcher_settings_move(LauncherSettings *s, HomeMove move, int size = 1);
+/* The index of the row with the focus, -1 for none. */
+int launcher_settings_row(const LauncherSettings *s);
 /* Whether the focused row is a long scale, which a held Left or Right runs through faster. */
 bool launcher_settings_long(const LauncherSettings *s);
 /* Over a game, the button under the list: whether Down goes on to it, that it has the focus now (the text

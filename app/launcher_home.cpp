@@ -148,6 +148,7 @@ struct LauncherHome {
     Move held = MOVE_NONE; /* a held key or button, repeated */
     uint64_t repeat_ns = 0, held_ns = 0; /* when it goes on, and since when it is held */
     bool held_pointer = false;           /* it is an arrow under the mouse */
+    int held_row = -1;                   /* the row of the settings whose value it changes */
     Move stick = MOVE_NONE;
     int stick_x = 0, stick_y = 0;
     bool stick_waits = false; /* the stick was bound: it does nothing until it is let go */
@@ -235,6 +236,8 @@ void select_step(LauncherHome *h, int step) {
 void choose(LauncherHome *h, Rml::Element *item) {
     for (int i = 0; i < 4; i++) {
         if (item && item->GetId() == kMenuIds[i]) {
+            if (h->pressed)
+                h->pressed->SetClass("is-pressed", false);
             item->SetClass("is-pressed", true);
             h->pressed = item;
             h->pressed_until = zp_time_ns() + kPressNs;
@@ -423,6 +426,7 @@ void start_held(LauncherHome *h, Move move) {
     if (!repeats(move))
         return;
     h->held = move;
+    h->held_row = h->screen == SCREEN_SETTINGS ? launcher_settings_row(h->settings) : -1;
     h->held_pointer = false;
     h->held_ns = zp_time_ns();
     h->repeat_ns = h->held_ns + kRepeatFirstNs;
@@ -443,6 +447,11 @@ void let_go_arrow(LauncherHome *h) {
 /* The held direction goes on. */
 void repeat_held(LauncherHome *h, uint64_t now) {
     const bool sideways = h->held == MOVE_LEFT || h->held == MOVE_RIGHT;
+    /* Another row got the focus meanwhile: its value is not the one that was being changed. */
+    if (sideways && h->screen == SCREEN_SETTINGS && launcher_settings_row(h->settings) != h->held_row) {
+        h->held = MOVE_NONE;
+        return;
+    }
     const bool fast = sideways && h->screen == SCREEN_SETTINGS && !h->dialog_open && launcher_settings_long(h->settings);
     const uint64_t held = now - h->held_ns;
     h->repeat_ns = now + (fast ? kRepeatLongNs : kRepeatNextNs);

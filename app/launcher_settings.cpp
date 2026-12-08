@@ -612,6 +612,10 @@ void launcher_settings_move(LauncherSettings *s, HomeMove move, int size) {
     }
 }
 
+int launcher_settings_row(const LauncherSettings *s) {
+    return s->focus;
+}
+
 bool launcher_settings_long(const LauncherSettings *s) {
     return s->focus >= 0 && settings_row_long(s->shown[static_cast<size_t>(s->focus)].row);
 }
