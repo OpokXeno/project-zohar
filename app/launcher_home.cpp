@@ -90,7 +90,6 @@ const FontFile kFonts[] = {
 };
 
 const char *const kMenuIds[] = {"play", "settings", "mods", "quit"};
-const HomeAction kMenuActions[] = {HOME_PLAY, HOME_SETTINGS, HOME_MODS, HOME_QUIT};
 
 } // namespace
 
@@ -203,12 +202,13 @@ void choose(LauncherHome *h, Rml::Element *item) {
             item->SetClass("is-pressed", true);
             h->pressed = item;
             h->pressed_until = zp_time_ns() + kPressNs;
-            if (kMenuActions[i] == HOME_SETTINGS && h->settings)
+            const std::string &id = item->GetId();
+            if (id == "settings")
                 home_show_settings(h, 0);
-            else if (kMenuActions[i] == HOME_MODS && h->mods)
+            else if (id == "mods")
                 home_show_mods(h, std::max(0, h->selected));
             else
-                h->action = kMenuActions[i];
+                h->action = id == "play" ? HOME_PLAY : HOME_QUIT;
         }
     }
 }

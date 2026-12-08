@@ -2,7 +2,7 @@
 # runs on small folders written here: a file that is not a disc, a disc of no game the program
 # has, discs of Episode II and Episode III without the game's archives, those discs given to
 # Episode I's section, and render packs asked for games without data. Each run must end with an
-# error status, say why in the log and leave no pack. Last the page of the games is drawn with
+# error status, say why in the log and leave no pack. Last the main screen is drawn with
 # no data. Needs -DPROGRAM=<zohar> -DOUT=<folder>.
 set(ENV{SDL_AUDIODRIVER} dummy)
 set(_root "${OUT}/launcher_convert")
@@ -60,8 +60,8 @@ refused(x3_wrong_game "game=x1,convert=${_root}/discs/x3_disc2"
         "This is Disc 2 of Episode III. Convert it in the Episode III section.")
 refused(x3_render_without_data "render=x3" "The graphics could not be prepared:")
 
-# The page of the games without any data: all games ask for their discs.
+# The main screen without any data: every game is greyed.
 launcher(page "" --launcher-frames 30 --capture "${_root}/page/page.png")
 if(NOT _result EQUAL 0 OR NOT EXISTS "${_root}/page/page.png")
-    message(FATAL_ERROR "the page of the games was not drawn (${_result}); log in ${_root}/page/log.txt")
+    message(FATAL_ERROR "the main screen was not drawn (${_result}); log in ${_root}/page/log.txt")
 endif()

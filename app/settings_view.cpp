@@ -1,4 +1,4 @@
-/* The settings view of the launcher and the in-game settings page. */
+/* The settings view of the in-game settings page, and the autosave that the launcher uses too. */
 #include "settings_view.h"
 
 #include "display.h"
@@ -619,39 +619,18 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
     if (!known && !groups.empty())
         v->current = groups.front().id;
 
-    /* With the categories listed outside, the page's title is the category's, and the search sits at
-     * the right end of the title's line. */
     const float search_width = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 20.0f);
-    if (v->outside_list) {
-        std::string title = ui_text("settings.page.title");
-        for (const SettingsGroup &g : groups) {
-            if (g.id == v->current && v->search[0] == '\0')
-                title = g.title;
-        }
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.45f);
-        ImGui::TextUnformatted(title.c_str());
-        ImGui::PopFont();
-        ImGui::SameLine();
-        ImGui::SetCursorPosX(
-            std::max(ImGui::GetCursorPosX(), ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - search_width));
-    }
     ImGui::SetNextItemWidth(search_width);
     ImGui::InputTextWithHint("##search", ui_text("settings.search"), v->search, sizeof(v->search));
-    if (v->outside_list)
-        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
     std::string search = folded(v->search);
     int result = settings_autosave_result(v->autosave);
     if (result != Z_ERROR_NOT_FOUND && result != Z_OK)
         ui_colored(kNoteColor, ui_text("settings.save_failed"));
     const ImGuiStyle &style = ImGui::GetStyle();
-    /* The help strip: its title and four lines, three and a half in a low window. The remapping screen
-     * has tooltips of its own and no strip. */
-    bool remapping = false;
-    for (const SettingsGroup &g : groups)
-        remapping = remapping || (g.remapping && g.id == v->current && v->search[0] == '\0' && v->outside_list);
+    /* The help strip: its title and four lines, three and a half in a low window. */
     const float lines = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 30.0f ? 5.0f : 3.5f;
-    const float help_height = remapping ? 0.0f : ImGui::GetTextLineHeightWithSpacing() * lines + 16.0f;
-    const float body_height = remapping ? 0.0f : -(help_height + style.ItemSpacing.y);
+    const float help_height = ImGui::GetTextLineHeightWithSpacing() * lines + 16.0f;
+    const float body_height = -(help_height + style.ItemSpacing.y);
     v->pointed = v->focused = nullptr;
     auto draw_body = [&](const SettingsGroup &g) {
         ImGui::PushID(g.id.c_str());
@@ -684,15 +663,6 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
         if (!found)
             ui_muted(ui_format("settings.search.none", {v->search}).c_str());
         ImGui::EndChild();
-    } else if (v->outside_list) {
-        /* The categories are listed by the caller (the launcher's bar): the one chosen fills the page. */
-        for (const SettingsGroup &g : groups) {
-            if (g.id != v->current)
-                continue;
-            ImGui::BeginChild("##tab", ImVec2(0, body_height));
-            draw_body(g);
-            ImGui::EndChild();
-        }
     } else if (ImGui::BeginTabBar("##groups", ImGuiTabBarFlags_FittingPolicyScroll)) {
         const std::string wanted = v->current; /* the tab drawn first changes current */
         for (const SettingsGroup &g : groups) {
@@ -713,8 +683,7 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
     else if (v->focused && v->focused != v->last_focused)
         v->help = v->focused;
     v->last_focused = v->focused;
-    if (!remapping)
-        draw_help(v, help_height);
+    draw_help(v, help_height);
     v->draws++;
 }
 

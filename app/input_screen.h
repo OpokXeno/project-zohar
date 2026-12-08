@@ -1,6 +1,6 @@
 /* The remapping screen: the control profiles, the pads and their devices, and the bindings of each
  * profile with the program's own controls, drawn with the overlay toolkit inside a window that the
- * caller has begun. The launcher shows it, and the in-game settings page shows the same screen.
+ * caller has begun. The in-game settings page shows it.
  * Every change goes through the operations of input_options.h, so it takes effect at once and is
  * saved. */
 #ifndef ZOHAR_APP_INPUT_SCREEN_H

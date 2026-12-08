@@ -4,10 +4,11 @@
  * and range. The keys and the settings file do not depend on the categories. Options that only act
  * under a choice of another are shown under it, and only while they act; the expert sections are
  * folded. A strip under the rows
- * holds the description of the option pointed at, and a search lists what it finds in every group. The launcher and the
- * in-game settings page draw this same view, so that both show the same options. Custom widgets
- * stand in where a type alone says too little: the remapping screen for the input options, the
- * list of displays and the list of languages.
+ * holds the description of the option pointed at, and a search lists what it finds in every group. The
+ * in-game settings page draws this view. The launcher's settings screen (settings_rows.h) has rows of its
+ * own and takes only the autosave from here. Custom widgets stand in where a
+ * type alone says too little: the remapping screen for the input options, the list of displays and the
+ * list of languages.
  *
  * A change goes through the registry, which the running parts follow (display.h, input_options.h,
  * ui_strings.h), and the settings autosave writes it to the file at once. */
@@ -100,8 +101,6 @@ struct SettingsView {
     bool in_session = false;
     std::string open;    /* group ids named at the start, comma separated: the first is the tab shown */
     std::string current; /* the category shown */
-    /* The caller lists the categories (the launcher's bar) and sets current: the view draws no tabs. */
-    bool outside_list = false;
     int draws = 0;
     char search[128] = "";
     std::vector<std::string> values_at_start; /* by option index, for the restart note */

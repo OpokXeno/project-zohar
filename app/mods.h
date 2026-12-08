@@ -21,7 +21,7 @@ std::vector<ZcfgOption *> mods_register_options(ZcfgRegistry *settings, const st
 /* The setting of a game, null before mods_register_options. */
 ZcfgOption *mods_active_option(ZcfgRegistry *settings, const char *game_id);
 
-/* ---- The manager page's model (the launcher's Mods page draws it) ---- */
+/* ---- The manager page's model (the launcher's Mods screen shows it) ---- */
 
 /* The ids of a setting's value: separated by ',', trimmed, empty ones and repeats left out. */
 std::vector<std::string> mods_split_ids(const std::string &setting);

@@ -30,8 +30,6 @@ struct SettingsRows;
 enum HomeAction {
     HOME_NONE = 0,
     HOME_PLAY,
-    HOME_SETTINGS,
-    HOME_MODS,
     HOME_QUIT,
     HOME_EPISODE, /* an episode was clicked */
     HOME_DATA     /* the selected episode's game data */
@@ -68,11 +66,10 @@ struct HomeDialog {
 };
 enum { HOME_DIALOG_NONE = 0, HOME_DIALOG_BACK = -1 };
 
-/* Null when the document or its fonts cannot be loaded: the launcher then keeps its ImGui pages. */
+/* Null when the document or its fonts cannot be loaded. */
 LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log);
 void home_destroy(LauncherHome *h);
-/* Gives the main screen its settings screen, which Settings then opens. Without it Settings is only an
- * action (HOME_SETTINGS). */
+/* Gives the main screen its settings screen, which Settings opens. */
 void home_set_settings(LauncherHome *h, const SettingsRows &rows);
 /* Opens the settings screen at a category, the main screen again for -1. */
 void home_show_settings(LauncherHome *h, int category);
@@ -81,8 +78,7 @@ void home_open_page(LauncherHome *h, const SettingsPage &page);
 /* Reads what the settings screen lists again, when it shows. */
 void home_reload_settings(LauncherHome *h);
 bool home_settings_shown(const LauncherHome *h);
-/* The same for the Mods screen, which opens at a game by its index: without it Mods is only an action
- * (HOME_MODS). */
+/* The same for the Mods screen, which opens at a game by its index. */
 void home_set_mods(LauncherHome *h, const ModsSource &source);
 void home_show_mods(LauncherHome *h, int game);
 /* The Mods screen while it shows, else null. */

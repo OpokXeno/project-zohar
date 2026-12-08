@@ -19,7 +19,7 @@ void zdbg_overlay_destroy(ZdbgOverlay *o);
  * panel of the group "other" whose id is its name. The overlay argument is not used. */
 void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *user), void *user);
 /* Makes the overlay show one panel that fills the window, without the menu bar and the
- * built-in panels. The launcher's interface uses this. */
+ * built-in panels. */
 void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user);
 /* Opens the panels whose id or English title contains one of the words of a comma separated
  * list (case does not matter), arranged side by side so that a picture of the window shows all

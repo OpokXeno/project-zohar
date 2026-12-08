@@ -10,7 +10,6 @@
 #include "audio_options.h"
 #include "display.h"
 #include "input_options.h"
-#include "input_screen.h"
 #include "launcher_home.h"
 #include "launcher_mods.h"
 #include "mods.h"
@@ -21,11 +20,9 @@
 #include "speed_control.h"
 #include "texture_dump.h"
 #include "ui_strings.h"
-#include "ui_widgets.h"
 
 #include "zohar/zcfg.h"
 #include "zohar/zd.h"
-#include "zohar/zdbg.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
@@ -34,8 +31,6 @@
 #include "zohar/zsv.h"
 #include "zohar/zsv_card.h"
 #include "zohar/zsv_transfer.h"
-
-#include <imgui.h>
 
 #include <algorithm>
 #include <cctype>
@@ -83,15 +78,6 @@ enum SetupView {
     SETUP_VIEW_DELETE    /* the question before they are deleted */
 };
 
-/* The disc field of a game's section. The file dialog's callback may run on another thread, so
- * it leaves a chosen path under mutex and the page copies it into path on its next frame. */
-struct DiscField {
-    char path[1024] = "";
-    std::mutex mutex;
-    std::string pending_path;
-    bool pending_ready = false;
-};
-
 /* Moving saves in and out from the settings screen's page of the saves (save_files.h): what its dialog shows.
  * A file chosen in the system's dialog waits in pick, whose callback may run on another thread. */
 enum SavesStage {
@@ -126,13 +112,11 @@ struct SettingsScreen {
     UiOptions ui;
     InputRuntime *input_runtime = nullptr;
     SettingsAutosave *autosave = nullptr;
-    SettingsView view;
     std::string path;
 };
 
-/* The mods page: for each game, the mods its folder holds, read again when the page opens and at
- * the Rescan button, and the conflicts of the enabled ones, worked out again when the list of
- * enabled mods changes. */
+/* The mods: for each game, those its folder holds, read again when the Mods screen opens, and the
+ * conflicts of the enabled ones, worked out again when the list of enabled mods changes. */
 struct ModsGame {
     ModsFound found;
     bool scanned = false;
@@ -159,14 +143,11 @@ enum ModsStage {
 };
 struct ModsScreen {
     std::vector<std::unique_ptr<ModsGame>> games; /* in the order of app_games() */
-    bool shown = false;                          /* the page was drawn in the last frame */
-    int select = -1;                             /* the game whose tab is chosen at the next frame */
     std::string message;
     bool failed = false; /* the message says what went wrong: the Mods screen shows it in a dialog */
     ModsDialog dialog;
     int stage = MODS_STAGE_IDLE;
     size_t stage_game = 0; /* the game the stage is about */
-    bool question_open = false; /* the question's window was opened for this stage */
     ModsAddPlan plan;      /* the mod being added */
     std::unique_ptr<ModsAddJob> job;
     std::string remove_path, remove_id, remove_name; /* the mod the user asked to delete */
@@ -224,16 +205,10 @@ struct SetupScreen {
     SetupCheck check;
 };
 
-/* The pages of the launcher's window, chosen in the bar at its left. */
-enum Page { PAGE_PLAY = 0, PAGE_MODS, PAGE_SETTINGS, PAGE_COUNT };
-
 struct Launcher {
-    int page = PAGE_PLAY;
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
-    ZdbgOverlay *overlay = nullptr;
     AppArgs args;
-    std::vector<std::unique_ptr<DiscField>> disc_fields; /* one per game, in the order of app_games() */
     Conversion conversion;
     /* What of each game's data is there, read again after a conversion and every few seconds. */
     std::vector<GameDataState> data;
@@ -262,13 +237,10 @@ struct Launcher {
     uint64_t memory_checked_ns = 0;  /* watch_memory */
     uint64_t memory_limit_mib = 512; /* the size that watch_memory reports next */
     /* A conversion asked for on the command line (--launcher-open convert=DISC or render): the
-     * launcher starts it on its first frame and quits when it ends, with its outcome as the
-     * exit status. */
-    bool automatic = false, automatic_started = false;
-    /* The main screen, drawn with RmlUi, and whether it shows rather than the pages. Null when its
-     * files are missing: the pages show alone, as before. */
+     * launcher shows its progress alone and quits when it ends, with its outcome as the exit status. */
+    bool automatic = false;
+    /* The launcher's screens. Null only for an automatic conversion, when their files are missing. */
     LauncherHome *home = nullptr;
-    bool on_home = true;
     SetupScreen setup;
     PathPick path_pick;
 };
@@ -426,15 +398,6 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
     c.detail = detail;
     c.succeeded = ok;
     c.running.store(false);
-}
-
-void file_chosen(void *user, const char *path) {
-    DiscField *field = static_cast<DiscField *>(user);
-    if (!path)
-        return;
-    std::lock_guard<std::mutex> lock(field->mutex);
-    field->pending_path = path;
-    field->pending_ready = true;
 }
 
 /* ---- Moving saves in and out, from the settings screen ---- */
@@ -643,15 +606,10 @@ void settings_open(SettingsScreen &screen, int log) {
     screen.input_runtime = input_start(&screen.input, log);
     /* Each change is written to the file at once, whichever part of the screen made it. */
     screen.autosave = settings_autosave_start(screen.registry, screen.path);
-    settings_view_init(&screen.view, screen.registry, screen.input_runtime, screen.autosave, false);
-    /* The launcher lists the categories in its bar. */
-    screen.view.outside_list = true;
-    for (const ZGameModule *game : app_games())
-        settings_set_game_label(game->id, game->label);
+    ui_register_option_strings(screen.registry);
 }
 
-/* Words of --launcher-open: a section's name, or input=PROFILE for the profile to show first,
- * or capture=ACTION for a capture of that action of that profile waiting from the start. */
+/* A word of --launcher-open, WORD or WORD=VALUE. */
 bool open_word(const std::string &list, const std::string &word, std::string *value) {
     size_t at = 0;
     while (at <= list.size()) {
@@ -683,54 +641,22 @@ void open_licenses(Launcher *l, const std::string &folder) {
         l->notice = ui_format("launcher.about_no_folder", {path});
 }
 
-/* The words of --launcher-open, read before the first draw: the page shown first, the settings
- * group whose tab is shown (display, input, or a group's id such as audio, ui or files), the profile of
- * the remapping screen and a capture that waits from the start. */
+/* The index in app_games() of the game a word names, the first game for another value or no word. */
+size_t open_game(const Launcher *l, const char *word) {
+    std::string id;
+    open_word(l->args.launcher_open, word, &id);
+    for (size_t i = 0; i < app_games().size(); i++)
+        if (id == app_games()[i]->id)
+            return i;
+    return 0;
+}
+
+/* The words of --launcher-open for pictures and tests, read before the first draw. open_screen follows those
+ * that name a screen. */
 void apply_open_words(Launcher *l) {
-    SettingsScreen &screen = l->settings;
-    std::string open, profile, action;
-    /* A category by its id or by a namespace's word (video, files, debug, speed, saves, game.ID). A word
-     * that also names a page (saves, mods) names the category only beside the word settings. */
-    const bool settings_word = open_word(l->args.launcher_open, "settings", nullptr);
-    for (const char *word : {"display", "graphics", "audio", "game", "ui", "advanced", "video", "files", "debug",
-                             "speed", "saves", "mods"}) {
-        /* game=ID chooses the tab of the Mods page, and is not the word game. */
-        const bool page_word = !std::strcmp(word, "saves") || !std::strcmp(word, "mods");
-        std::string value;
-        if ((settings_word || !page_word) && open_word(l->args.launcher_open, word, &value) && value.empty())
-            open += std::string(word) + ",";
-    }
-    for (const ZGameModule *game : app_games()) {
-        std::string id = std::string("game.") + game->id;
-        if (open_word(l->args.launcher_open, id, nullptr))
-            open += id + ",";
-    }
-    if (open_word(l->args.launcher_open, "input", &profile)) {
-        open += "input,";
-        screen.view.input_screen.select = profile;
-    }
-    if (!open.empty())
-        open.pop_back();
-    screen.view.open = open;
-    if (open_word(l->args.launcher_open, "capture", &action)) {
-        int count = 0;
-        const ZiAction *actions = zi_actions(&count);
-        for (int i = 0; i < count; i++) {
-            if (action == actions[i].name)
-                input_capture_begin(screen.input_runtime, profile.empty() ? ZI_PROFILE_KEYBOARD : profile,
-                                    actions[i].control, true, zp_time_ns());
-        }
-    }
-    std::string mods_game;
-    if (open_word(l->args.launcher_open, "game", &mods_game)) {
-        for (size_t i = 0; i < app_games().size(); i++) {
-            if (mods_game == app_games()[i]->id)
-                l->mods.select = static_cast<int>(i);
-        }
-    }
     if (open_word(l->args.launcher_open, "add", &l->mods.test_add) ||
         open_word(l->args.launcher_open, "remove", &l->mods.test_remove)) {
-        l->mods.dialog.game = l->mods.select >= 0 ? static_cast<size_t>(l->mods.select) : 0;
+        l->mods.dialog.game = open_game(l, "mods");
         l->mods.test_yes = open_word(l->args.launcher_open, "yes", nullptr);
     }
     std::string mouse;
@@ -753,14 +679,6 @@ void apply_open_words(Launcher *l) {
             l->setup.view = SETUP_VIEW_DATA;
         l->setup.pick.ready = l->setup.pick.open = open_word(l->args.launcher_open, "disc", &l->setup.pick.path);
     }
-    if (!open.empty() || open_word(l->args.launcher_open, "settings", nullptr))
-        l->page = PAGE_SETTINGS;
-    else if (open_word(l->args.launcher_open, "mods", nullptr))
-        l->page = PAGE_MODS;
-    else if (!open_word(l->args.launcher_open, "play", nullptr))
-        return;
-    /* A page named opens that page rather than the main screen. */
-    l->on_home = false;
 }
 
 void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
@@ -901,281 +819,10 @@ void start_mod_layer(Launcher *l, const ZGameModule *game) {
     });
 }
 
-/* The disc's path with its label, its file dialog and the button that converts it. For a game of
- * several discs the one field takes any of them: the disc says which one it is. */
-void draw_disc_row(Launcher *l, const ZGameModule *game, DiscField &field, bool ready) {
-    {
-        std::lock_guard<std::mutex> lock(field.mutex);
-        if (field.pending_ready) {
-            std::snprintf(field.path, sizeof(field.path), "%s", field.pending_path.c_str());
-            field.pending_path.clear();
-            field.pending_ready = false;
-        }
-    }
-    const ImGuiStyle &style = ImGui::GetStyle();
-    const char *convert = ready ? "launcher.convert_again" : "launcher.convert";
-    const bool several = game->disc_count > 1;
-    ui_wrapped(ui_text(several ? "launcher.discs_label" : "launcher.disc_label"));
-    const float buttons =
-        ui_button_width(ui_text("launcher.browse")) + ui_button_width(ui_text(convert)) + style.ItemSpacing.x * 2.0f;
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 52.0f) - buttons);
-    ImGui::InputTextWithHint("##disc", ui_text(several ? "launcher.discs_hint" : "launcher.disc_hint"), field.path,
-                             sizeof(field.path));
-    if (several)
-        ImGui::SetItemTooltip("%s", ui_text("launcher.discs_help"));
-    ImGui::SameLine();
-    ImGui::BeginDisabled(l->conversion.running.load());
-    if (ImGui::Button(ui_label("launcher.browse", "browse").c_str()))
-        zp_open_file_dialog(l->window, ui_text("launcher.disc_dialog"), file_chosen, &field);
-    ImGui::SameLine();
-    ImGui::BeginDisabled(field.path[0] == '\0');
-    /* Converting is the page's action while the game has no data; converting again is not. */
-    const bool pressed = ready ? ImGui::Button(ui_label(convert, "convert").c_str())
-                               : ui_primary_button(ui_label(convert, "convert").c_str());
-    if (pressed)
-        start_conversion(l, game, field.path);
-    ImGui::EndDisabled();
-    ImGui::EndDisabled();
-}
-
-/* The discs of a game of several discs, each with its product code and whether it is converted. */
-void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
-    if (!ImGui::BeginTable("discs", 3, ImGuiTableFlags_SizingFixedFit))
-        return;
-    /* The widths from the texts, so that the table is whole on the first frame it is drawn. */
-    float widths[3] = {0.0f, 0.0f, 0.0f};
-    for (int disc = 0; disc < game->disc_count; disc++) {
-        widths[0] = std::max(widths[0], ImGui::CalcTextSize(disc_name(disc).c_str()).x);
-        widths[1] = std::max(widths[1], ImGui::CalcTextSize(game->discs[disc].product_code).x);
-    }
-    widths[2] = std::max(ImGui::CalcTextSize(ui_text("launcher.disc_converted")).x,
-                         ImGui::CalcTextSize(ui_text("launcher.disc_missing")).x);
-    for (float width : widths)
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, width + kUiSpace);
-    for (int disc = 0; disc < game->disc_count; disc++) {
-        bool present = disc < static_cast<int>(state.discs.size()) && state.discs[static_cast<size_t>(disc)];
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(disc_name(disc).c_str());
-        ImGui::TableNextColumn();
-        ImGui::TextDisabled("%s", game->discs[disc].product_code);
-        ImGui::TableNextColumn();
-        if (present)
-            ImGui::TextColored(ui_color_ok(), "%s", ui_text("launcher.disc_converted"));
-        else
-            ImGui::TextColored(ui_color_warning(), "%s", ui_text("launcher.disc_missing"));
-    }
-    ImGui::EndTable();
-}
-
-/* The page of the games: for each one its name, Play when its data is there, and otherwise the
- * disc to convert, the progress of a conversion and how the last one went. A game of several discs
- * lists its discs while one is missing; they are converted one by one. */
-void draw_play(Launcher *l) {
-    Conversion &c = l->conversion;
-    const std::vector<const ZGameModule *> &games = app_games();
-    if (l->automatic && !l->automatic_started) {
-        /* convert=DISC converts into the data of the game the disc belongs to, or from the section
-         * of the game game=ID names as a person would; render[=ID] builds the render pack of that
-         * game or of the first game whose main pack is there. */
-        l->automatic_started = true;
-        std::string disc, id;
-        if (open_word(l->args.launcher_open, "convert", &disc)) {
-            const ZGameModule *section = nullptr;
-            if (open_word(l->args.launcher_open, "game", &id))
-                section = app_find_game(id);
-            start_conversion(l, section, disc);
-        } else {
-            open_word(l->args.launcher_open, "render", &id);
-            read_data_state(l, true);
-            const ZGameModule *target = id.empty() ? nullptr : app_find_game(id);
-            for (size_t i = 0; i < games.size() && !target && id.empty(); i++) {
-                if (l->data[i].main)
-                    target = games[i];
-            }
-            start_conversion(l, target ? target : games.front(), std::string());
-        }
-    }
-    bool running = c.running.load();
-    const ZGameModule *converting = nullptr;
-    int converting_disc = -1;
-    std::string stage, message, detail;
-    bool succeeded = false;
-    {
-        std::lock_guard<std::mutex> lock(c.mutex);
-        converting = c.game;
-        converting_disc = c.disc;
-        stage = c.stage;
-        if (!c.message.empty())
-            message = message_text(c.message, c.message_args);
-        detail = c.detail;
-        succeeded = c.succeeded;
-    }
-    read_data_state(l, false);
-    const ImVec2 kPlaySize(ImGui::GetFontSize() * 13.0f, ImGui::GetFontSize() * 3.0f);
-    for (size_t index = 0; index < games.size(); index++) {
-        const ZGameModule *game = games[index];
-        const GameDataState &state = l->data[index];
-        ImGui::PushID(game->id);
-        if (index > 0)
-            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSection));
-        ui_page_title(game->label);
-        /* The conversion is followed in the section of its game, or in the first one while the disc
-         * has not said which game it belongs to. */
-        if (running && (converting == game || (!converting && index == 0))) {
-            uint64_t done = c.bytes_done.load(), total = c.bytes_total.load();
-            const char *stage_text = stage == "verify"   ? "launcher.convert.verifying"
-                                     : stage == "render" ? "launcher.convert.rendering"
-                                     : stage == "mods"   ? "launcher.mods.building"
-                                                         : "launcher.convert.reading";
-            ui_wrapped(ui_text(stage_text));
-            if (game->disc_count > 1 && converting_disc >= 0)
-                ImGui::TextDisabled("%s", disc_name(converting_disc).c_str());
-            ImGui::ProgressBar(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total))
-                                     : 0.0f,
-                               ImVec2(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 40.0f), 0.0f));
-            if (ImGui::Button(ui_label("launcher.convert.stop", "stop").c_str()))
-                c.cancel.store(true);
-            ImGui::PopID();
-            continue;
-        }
-        const bool several = game->disc_count > 1;
-        const bool ready = state.can_start();
-        /* Data of a program the game's code does not follow are converted but not started, unless
-         * the user forces it. */
-        const bool refused = ready && state.unsupported() && !l->args.start_unsupported;
-        if (ready) {
-            if (state.unsupported())
-                ui_colored(ui_color_warning(),
-                           ui_format(refused ? "launcher.unsupported_program" : "launcher.unsupported_forced",
-                                     {state.identity.program, game->discs[0].product_code})
-                               .c_str());
-            if (!refused) {
-                ImGui::BeginDisabled(l->session != nullptr);
-                if (ui_primary_button(ui_label("launcher.play", "play").c_str(), kPlaySize)) {
-                    l->play_requested = true;
-                    l->play_game = game;
-                }
-                ImGui::EndDisabled();
-            }
-            /* A known release needs no line; untested data name their disc and say so. */
-            if (state.identified && state.identity.variant[0] == '\0') {
-                std::string label = std::string(state.identity.program) + " (" + ui_text("launcher.data_untested") + ")";
-                ui_muted(ui_format("launcher.data_summary", {label, std::to_string(state.entries)}).c_str());
-            } else if (!state.identified) {
-                ui_muted(ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str());
-            }
-        } else if (state.main && state.any_disc()) {
-            /* The data read from the disc is there and only the render pack is missing or old. */
-            ui_wrapped(ui_text(state.render ? "launcher.render_pack_old" : "launcher.no_render_pack"));
-            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-            ImGui::BeginDisabled(running);
-            if (ui_primary_button(ui_label("launcher.build_render_pack", "render").c_str(), ImVec2(0.0f, kPlaySize.y)))
-                start_conversion(l, game, std::string());
-            ImGui::EndDisabled();
-        } else if (several) {
-            std::string ids;
-            for (int disc = 0; disc < game->disc_count; disc++)
-                ids += std::string(disc ? ", " : "") + game->discs[disc].product_code;
-            ui_wrapped(ui_format("launcher.no_data_discs", {ids}).c_str());
-        } else {
-            ui_wrapped(ui_format("launcher.no_data", {game->discs[0].product_code}).c_str());
-        }
-        /* The discs while one is missing: the game plays without a missing disc until the story
-         * reaches it, and then waits at the screen that asks for that disc. */
-        if (several && !state.every_disc()) {
-            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-            draw_disc_list(game, state);
-            if (state.any_disc()) {
-                std::string missing;
-                for (int disc = 0; disc < game->disc_count; disc++) {
-                    if (!state.discs[static_cast<size_t>(disc)])
-                        missing += (missing.empty() ? "" : ", ") + disc_name(disc);
-                }
-                ui_muted(ui_format("launcher.disc_missing_play", {missing}).c_str());
-            }
-        }
-        if (!message.empty() && converting == game) {
-            std::string text = message;
-            if (!detail.empty())
-                text += " " + detail;
-            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-            ui_colored(succeeded ? ui_color_ok() : ui_color_warning(), text.c_str());
-        }
-        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-        /* With every disc's data in place a disc is asked for only to convert it again, behind a fold. */
-        DiscField &field = *l->disc_fields[index];
-        if (!ready || (several && !state.every_disc())) {
-            draw_disc_row(l, game, field, false);
-        } else {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            const bool open = ui_fold(ui_label("launcher.data", "data").c_str());
-            ImGui::PopStyleColor();
-            if (open) {
-                draw_disc_row(l, game, field, true);
-                ImGui::TreePop();
-            }
-        }
-        ImGui::PopID();
-    }
-}
-
-/* The words of one mod of the list: its name with its version and author, its description, and its
- * id, greyed when it cannot be used. A mod without a name or an id is named by its folder. */
-void draw_mod_text(const ZmodInfo &mod, bool usable) {
-    const ZmodManifest &m = mod.manifest;
-    ImGui::BeginDisabled(!usable);
-    const std::string folder = std::filesystem::path(mod.path).filename().string();
-    ImGui::TextUnformatted(m.name[0] ? m.name : (m.id[0] ? m.id : folder.c_str()));
-    if (m.version[0]) {
-        ImGui::SameLine(0.0f, kUiSpace);
-        ImGui::TextDisabled("%s", ui_format("launcher.mods.version", {m.version}).c_str());
-    }
-    if (m.author[0]) {
-        ImGui::SameLine(0.0f, kUiSpace);
-        ImGui::TextDisabled("%s", ui_format("launcher.mods.by", {m.author}).c_str());
-    }
-    if (m.description[0]) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextUnformatted(m.description);
-        ImGui::PopTextWrapPos();
-    }
-    if (m.id[0])
-        ImGui::TextDisabled("%s", ui_format("launcher.mods.id", {m.id}).c_str());
-    ImGui::EndDisabled();
-}
-
-/* The Remove button at a row's end; returns whether it was pressed. */
-bool draw_mod_remove(bool can_remove) {
-    ImGui::BeginDisabled(!can_remove);
-    const bool remove = ui_small_button(ui_label("launcher.mods.remove", "mod_remove").c_str());
-    ImGui::EndDisabled();
-    ImGui::SetItemTooltip("%s", ui_text("launcher.mods.remove_help"));
-    return remove;
-}
-
-/* A table of mod rows: the order and its arrows, the switch, the words, the Remove button. */
-bool begin_mod_table(const char *id, bool ordered) {
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6.0f, 7.0f));
-    const bool open = ImGui::BeginTable(id, 4, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit);
-    ImGui::PopStyleVar();
-    if (!open)
-        return false;
-    const float arrows =
-        ordered ? ImGui::CalcTextSize("00.").x + ImGui::GetFrameHeight() * 2.0f + kUiSpace * 2.0f : 0.0f;
-    ImGui::TableSetupColumn("##order", ImGuiTableColumnFlags_WidthFixed, arrows);
-    ImGui::TableSetupColumn("##on", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
-    ImGui::TableSetupColumn("##text", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed,
-                            ui_button_width(ui_text("launcher.mods.remove")));
-    return true;
-}
-
 /* The question of deleting a mod of the game at index. */
 void mods_ask_remove(ModsScreen &screen, size_t index, const ZmodInfo &mod) {
     screen.stage = MODS_STAGE_ASK_REMOVE;
     screen.stage_game = index;
-    screen.question_open = false;
     screen.remove_path = mod.path;
     screen.remove_id = mod.manifest.id;
     screen.remove_name = mods_manifest_name(mod.manifest);
@@ -1226,7 +873,6 @@ void mods_start_copy(Launcher *l, size_t index) {
     ModsScreen &screen = l->mods;
     screen.stage = MODS_STAGE_COPYING;
     screen.stage_game = index;
-    screen.question_open = false;
     screen.message.clear();
     screen.job = std::make_unique<ModsAddJob>(screen.plan, mods_folder(app_games()[index]));
 }
@@ -1246,7 +892,6 @@ void mods_begin_add(Launcher *l, size_t index, const std::string &path) {
         mods_start_copy(l, index);
     else if (screen.plan.status == MODS_ADD_REPLACE) {
         screen.stage = MODS_STAGE_ASK_REPLACE;
-        screen.question_open = false;
         screen.message.clear();
     } else {
         screen.message = mods_add_refusal(screen.plan, game);
@@ -1323,7 +968,7 @@ void mods_do_remove(Launcher *l) {
     }
 }
 
-/* Every frame, whatever page is shown: takes what a dialog chose, and ends a copy that is done. */
+/* Every frame, whatever screen is shown: takes what a dialog chose, and ends a copy that is done. */
 void mods_poll(Launcher *l) {
     ModsScreen &screen = l->mods;
     while (screen.games.size() < app_games().size())
@@ -1365,69 +1010,6 @@ void mods_poll(Launcher *l) {
         mods_finish_add(l);
 }
 
-/* The question of replacing a mod or deleting one, over the page. */
-void draw_mods_question(Launcher *l) {
-    ModsScreen &screen = l->mods;
-    const bool replace = screen.stage == MODS_STAGE_ASK_REPLACE;
-    if (!replace && screen.stage != MODS_STAGE_ASK_REMOVE) {
-        screen.question_open = false;
-        return;
-    }
-    const ZGameModule *game = app_games()[screen.stage_game];
-    const char *title = replace ? "launcher.mods.add.replace_title" : "launcher.mods.delete_title";
-    if (!screen.question_open) {
-        ImGui::OpenPopup("###mods_question");
-        screen.question_open = true;
-    }
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    const std::string label = std::string(ui_text(title)) + "###mods_question";
-    if (!ImGui::BeginPopupModal(label.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        /* Closed by the system of the window (Escape): the same as Cancel. */
-        screen.stage = MODS_STAGE_IDLE;
-        screen.question_open = false;
-        return;
-    }
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32.0f);
-    bool yes = false, no = false;
-    if (replace) {
-        const ModsAddPlan &plan = screen.plan;
-        ImGui::TextWrapped("%s", ui_format("launcher.mods.add.replace_text", {plan.manifest.id}).c_str());
-        ImGui::Spacing();
-        ImGui::TextWrapped("%s", ui_format("launcher.mods.add.installed",
-                                           {mods_manifest_name(plan.installed.manifest), plan.installed.manifest.version})
-                                     .c_str());
-        ImGui::TextWrapped("%s",
-                           ui_format("launcher.mods.add.new", {mods_manifest_name(plan.manifest), plan.manifest.version}).c_str());
-        const int order = mods_compare_versions(plan.manifest.version, plan.installed.manifest.version);
-        ImGui::TextDisabled("%s", ui_text(order > 0 ? "launcher.mods.add.newer"
-                                          : order < 0 ? "launcher.mods.add.older"
-                                                      : "launcher.mods.add.same"));
-        ImGui::Spacing();
-        ImGui::TextWrapped("%s", ui_text("launcher.mods.add.replace_note"));
-    } else {
-        ImGui::TextWrapped("%s", ui_format("launcher.mods.delete_text", {screen.remove_name, screen.remove_path}).c_str());
-        ImGui::TextDisabled("%s", ui_text("launcher.mods.delete_note"));
-    }
-    ImGui::PopTextWrapPos();
-    ImGui::Spacing();
-    yes = ImGui::Button(ui_label(replace ? "launcher.mods.add.replace" : "launcher.mods.remove", "mods_yes").c_str());
-    ImGui::SameLine();
-    no = ImGui::Button(ui_label("launcher.mods.add.cancel", "mods_no").c_str());
-    if (yes || no)
-        ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-    if (yes || no) {
-        screen.question_open = false;
-        const int asked = screen.stage;
-        screen.stage = MODS_STAGE_IDLE;
-        if (yes && asked == MODS_STAGE_ASK_REPLACE)
-            mods_start_copy(l, screen.stage_game);
-        else if (yes)
-            mods_do_remove(l);
-    }
-    (void)game;
-}
-
 /* Reads a game's folder and works out the conflicts of its enabled mods, where either is out of date. */
 void mods_look(Launcher *l, size_t index, const std::vector<std::string> &ids, bool conflicts) {
     const ZGameModule *game = app_games()[index];
@@ -1444,213 +1026,6 @@ void mods_look(Launcher *l, size_t index, const std::vector<std::string> &ids, b
         g.conflicts_for = enabled;
         g.conflicts_stale = false;
     }
-}
-
-/* The mods of one game: the enabled ones in their order, the others, and the conflicts of the
- * enabled set. Each change is written to the setting files.mods.GAME at once, and the next start
- * of the game applies it. */
-void draw_mods_game(Launcher *l, size_t index) {
-    ModsScreen &screen = l->mods;
-    const ZGameModule *game = app_games()[index];
-    ModsGame &g = *screen.games[index];
-    ZcfgOption *option = l->settings.registry ? mods_active_option(l->settings.registry, game->id) : nullptr;
-    if (!option)
-        return;
-    const std::string folder = mods_folder(game);
-    std::vector<std::string> ids = mods_split_ids(zcfg_get_string(option));
-    mods_look(l, index, ids, true);
-
-    /* The actions first: adding a mod from a folder or a pack with the system's chooser, which copies it
-     * into the mods folder; then the folder itself, to open or read again. */
-    bool dialog_open;
-    {
-        std::lock_guard<std::mutex> lock(screen.dialog.mutex);
-        dialog_open = screen.dialog.open;
-    }
-    const bool busy = dialog_open || screen.stage != MODS_STAGE_IDLE;
-    ImGui::BeginDisabled(busy);
-    if (ImGui::Button(ui_label("launcher.mods.add_folder", "add_folder").c_str()))
-        mods_choose(l, index, false);
-    ImGui::SetItemTooltip("%s", ui_text("launcher.mods.add_folder_help"));
-    ImGui::SameLine();
-    if (ImGui::Button(ui_label("launcher.mods.add_pack", "add_pack").c_str()))
-        mods_choose(l, index, true);
-    ImGui::SetItemTooltip("%s", ui_text("launcher.mods.add_pack_help"));
-    ImGui::EndDisabled();
-    if (screen.stage == MODS_STAGE_COPYING && screen.stage_game == index && screen.job) {
-        const uint64_t done = screen.job->state.done.load(), total = screen.job->state.total.load();
-        ui_wrapped(ui_format("launcher.mods.add.copying", {mods_manifest_name(screen.job->plan.manifest),
-                                                           size_text(done), size_text(total)})
-                       .c_str());
-        ImGui::ProgressBar(
-            total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f,
-            ImVec2(std::min(ImGui::GetContentRegionAvail().x * 0.6f, ImGui::GetFontSize() * 30.0f), 0.0f));
-        ImGui::SameLine();
-        if (ImGui::Button(ui_label("launcher.mods.add.cancel", "add_cancel").c_str()))
-            screen.job->stop();
-    }
-    if (!screen.message.empty())
-        ui_wrapped(screen.message.c_str());
-    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-    ui_muted(ui_text("launcher.mods.restart_note"));
-    ui_muted(ui_format("launcher.mods.folder", {folder}).c_str());
-    if (ui_small_button(ui_label("launcher.mods.open_folder", "open_folder").c_str())) {
-        std::error_code ec;
-        std::filesystem::create_directories(folder, ec);
-        screen.message = zp_open_folder(folder.c_str()) ? std::string() : ui_text("launcher.mods.open_failed");
-    }
-    ImGui::SetItemTooltip("%s", ui_text("launcher.mods.open_folder_help"));
-    ImGui::SameLine();
-    if (ui_small_button(ui_label("launcher.mods.rescan", "rescan").c_str()))
-        g.scanned = false;
-
-    /* A change made by a button is applied after the lists are drawn. */
-    bool changed = false;
-    std::vector<std::string> next = ids;
-
-    ui_heading(ui_format("launcher.mods.active_title", {std::to_string(ids.size())}).c_str());
-    ui_muted(ui_text(ids.empty() ? "launcher.mods.none_active" : "launcher.mods.active_help"));
-    if (!ids.empty() && begin_mod_table("##enabled", true)) {
-        for (size_t i = 0; i < ids.size(); i++) {
-            const ZmodInfo *mod = g.found.find(ids[i]);
-            const bool usable = mod && mod->valid;
-            ImGui::PushID(static_cast<int>(i));
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::Text("%2d.", static_cast<int>(i + 1));
-            ImGui::SameLine();
-            ImGui::BeginDisabled(i == 0);
-            if (ImGui::ArrowButton("##up", ImGuiDir_Up))
-                changed |= mods_move(next, i, -1);
-            ImGui::EndDisabled();
-            ImGui::SetItemTooltip("%s", ui_text("launcher.mods.up"));
-            ImGui::SameLine();
-            ImGui::BeginDisabled(i + 1 == ids.size());
-            if (ImGui::ArrowButton("##down", ImGuiDir_Down))
-                changed |= mods_move(next, i, 1);
-            ImGui::EndDisabled();
-            ImGui::SetItemTooltip("%s", ui_text("launcher.mods.down"));
-            ImGui::TableNextColumn();
-            /* A mod that cannot be used stays in the list until it is switched off. */
-            bool on = true;
-            if (ImGui::Checkbox("##on", &on))
-                changed |= mods_set_enabled(next, ids[i], false);
-            ImGui::SetItemTooltip("%s", ui_text("launcher.mods.disable"));
-            ImGui::TableNextColumn();
-            if (mod) {
-                draw_mod_text(*mod, usable);
-                if (!usable)
-                    ui_colored(ui_color_warning(), ui_format("launcher.mods.error", {mod->error}).c_str());
-            } else {
-                ui_colored(ui_color_warning(), ui_format("launcher.mods.missing", {ids[i]}).c_str());
-            }
-            ImGui::TableNextColumn();
-            if (mod && draw_mod_remove(!busy))
-                mods_ask_remove(screen, index, *mod);
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
-    }
-
-    /* The conflicts of the enabled set, one line each, under a heading that counts them. */
-    if (g.conflicts.empty()) {
-        if (ids.size() > 1)
-            ui_muted(ui_text("launcher.mods.conflicts_none"));
-    } else {
-        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-        const std::string title =
-            ui_format("launcher.mods.conflicts_title", {std::to_string(g.conflicts.size())}) + "###conflicts";
-        ImGui::PushStyleColor(ImGuiCol_Text, ui_color_warning());
-        const bool open = ui_fold(title.c_str());
-        ImGui::PopStyleColor();
-        if (open) {
-            ui_muted(ui_text("launcher.mods.conflicts_help"));
-            for (const ModsConflictRow &c : g.conflicts) {
-                ImGui::Bullet();
-                ui_wrapped(mods_conflict_text(c).c_str());
-            }
-            ImGui::TreePop();
-        }
-    }
-
-    /* The mods that are not enabled: the sound ones to enable, the others greyed with the reason. */
-    int others = 0;
-    for (int i = 0; i < zmod_list_count(g.found.list); i++) {
-        const ZmodInfo *mod = zmod_list_at(g.found.list, i);
-        others += !(std::find(ids.begin(), ids.end(), mod->manifest.id) != ids.end() && mod == g.found.find(mod->manifest.id));
-    }
-    ui_heading(ui_format("launcher.mods.available_title", {std::to_string(others)}).c_str());
-    if (zmod_list_count(g.found.list) == 0)
-        ui_muted(ui_text("launcher.mods.none"));
-    if (others > 0 && begin_mod_table("##others", false)) {
-        for (int i = 0; i < zmod_list_count(g.found.list); i++) {
-            const ZmodInfo *mod = zmod_list_at(g.found.list, i);
-            if (std::find(ids.begin(), ids.end(), mod->manifest.id) != ids.end() &&
-                mod == g.found.find(mod->manifest.id))
-                continue;
-            ImGui::PushID(i);
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TableNextColumn();
-            ImGui::BeginDisabled(!mod->valid);
-            bool on = false;
-            if (ImGui::Checkbox("##on", &on) && on)
-                changed |= mods_set_enabled(next, mod->manifest.id, true);
-            ImGui::EndDisabled();
-            ImGui::TableNextColumn();
-            draw_mod_text(*mod, mod->valid);
-            if (!mod->valid) {
-                if (g.found.other_game[static_cast<size_t>(i)]) {
-                    const ZGameModule *made_for = app_find_game(mod->manifest.game);
-                    ui_colored(ui_color_warning(),
-                               ui_format("launcher.mods.other_game", {made_for ? made_for->label : mod->manifest.game})
-                                   .c_str());
-                } else {
-                    ui_colored(ui_color_warning(), ui_format("launcher.mods.error", {mod->error}).c_str());
-                }
-            }
-            ImGui::TableNextColumn();
-            if (draw_mod_remove(!busy))
-                mods_ask_remove(screen, index, *mod);
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
-    }
-
-    if (changed)
-        zcfg_set_string(option, mods_join_ids(next).c_str());
-}
-
-/* The mods page: a tab for each game. */
-void draw_mods(Launcher *l) {
-    ModsScreen &screen = l->mods;
-    while (screen.games.size() < app_games().size())
-        screen.games.push_back(std::make_unique<ModsGame>());
-    if (!screen.shown) {
-        screen.shown = true;
-        for (std::unique_ptr<ModsGame> &g : screen.games)
-            g->scanned = false;
-    }
-    ui_page_title(ui_text("launcher.mods"));
-    if (ImGui::BeginTabBar("##mods_games")) {
-        for (size_t i = 0; i < app_games().size(); i++) {
-            const std::string label = std::string(app_games()[i]->label) + "###mods." + app_games()[i]->id;
-            const bool chosen = screen.select == static_cast<int>(i);
-            if (ImGui::BeginTabItem(label.c_str(), nullptr, chosen ? ImGuiTabItemFlags_SetSelected : 0)) {
-                draw_mods_game(l, i);
-                ImGui::EndTabItem();
-            }
-        }
-        ImGui::EndTabBar();
-    }
-    draw_mods_question(l);
-    screen.select = -1;
-}
-
-void go_home(Launcher *l) {
-    l->on_home = true;
-    home_reset_focus(l->home);
 }
 
 /* The mods for the Mods screen, with the setting files.mods.GAME behind it. */
@@ -1800,163 +1175,6 @@ void mods_request(Launcher *l, LauncherMods *shown) {
         screen.failed = !zp_open_folder(folder.c_str());
         screen.message = screen.failed ? ui_text("launcher.mods.open_failed") : "";
     }
-}
-
-/* An entry of the page bar: the whole row is its hit area. Returns whether it was chosen. */
-bool bar_entry(const std::string &label, const char *id, bool selected, float height, float indent) {
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
-    return ImGui::Selectable((label + "###" + id).c_str(), selected, 0, ImVec2(0.0f, height));
-}
-
-void draw(void *user) {
-    Launcher *l = static_cast<Launcher *>(user);
-    if (l->test_mouse_x >= 0.0f)
-        ImGui::GetIO().AddMousePosEvent(l->test_mouse_x, l->test_mouse_y);
-    /* A conversion asked for on the command line is started and followed on the games' page. */
-    if (l->automatic)
-        l->page = PAGE_PLAY;
-    if (l->page != PAGE_MODS) {
-        l->mods.shown = false;
-        l->mods.question_open = false;
-    }
-    mods_poll(l);
-    static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.mods", "launcher.settings"};
-    const ImGuiStyle &style = ImGui::GetStyle();
-    SettingsView &view = l->settings.view;
-    const std::vector<SettingsGroup> groups = settings_groups(l->settings.registry);
-    /* The bar and its entries grow with the text, so that no name is cut. The categories of the
-     * settings are listed under Settings while it is shown. */
-    const float indent = ImGui::GetFontSize() * 1.2f;
-    float bar_width = ImGui::GetFontSize() * 12.0f;
-    for (int page = 0; page < PAGE_COUNT; page++)
-        bar_width = std::max(bar_width, ImGui::CalcTextSize(ui_text(kTitles[page])).x + 48.0f);
-    for (const SettingsGroup &g : groups)
-        bar_width = std::max(bar_width, ImGui::CalcTextSize(g.title.c_str()).x + indent + 48.0f);
-    /* The entries are as tall as the window lets them be, so that Quit stays in sight in a low window. */
-    const int sub_entries = l->page == PAGE_SETTINGS ? static_cast<int>(groups.size()) : 0;
-    const float header = ImGui::GetFontSize() * 6.0f;
-    const int entries = PAGE_COUNT + 1 + (l->home ? 1 : 0);
-    const float room = (ImGui::GetContentRegionAvail().y - header - 2.0f * static_cast<float>(entries + sub_entries)) /
-                       (static_cast<float>(entries) + 0.8f * static_cast<float>(sub_entries));
-    const float kEntryHeight =
-        std::clamp(room, ImGui::GetFontSize() + 6.0f, std::max(30.0f, ImGui::GetFontSize() + 14.0f));
-    const float kSubEntryHeight =
-        std::clamp(room * 0.8f, ImGui::GetFontSize() + 4.0f, std::max(24.0f, ImGui::GetFontSize() + 9.0f));
-    ImGui::BeginChild("##bar", ImVec2(bar_width, 0.0f), 0, ImGuiWindowFlags_NoScrollbar);
-    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-    ImGui::PushFont(nullptr, style.FontSizeBase * 1.15f);
-    ImGui::TextUnformatted("Project Zohar");
-    ImGui::PopFont();
-    ImGui::TextDisabled("%s", ZOHAR_VERSION);
-    ImGui::Dummy(ImVec2(0.0f, kUiSpace));
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 2.0f));
-    /* Back to the main screen: its entry, Escape or the right face button, unless a text is typed or
-     * a dialog is open. */
-    if (l->home) {
-        const bool back =
-            !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) &&
-            (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false));
-        if (bar_entry(std::string("  ") + ui_text("launcher.home"), "home", false, kEntryHeight, 0.0f) || back)
-            go_home(l);
-    }
-    for (int page = 0; page < PAGE_COUNT; page++) {
-        const std::string id = "page" + std::to_string(page);
-        /* Settings stays marked by its open categories rather than by a bar of its own. */
-        const bool selected = l->page == page && page != PAGE_SETTINGS;
-        if (bar_entry(std::string("  ") + ui_text(kTitles[page]), id.c_str(), selected, kEntryHeight, 0.0f)) {
-            /* The mods have a screen of their own beside the main one. */
-            if (page == PAGE_MODS && l->home) {
-                go_home(l);
-                home_show_mods(l->home, std::max(0, home_selected(l->home)));
-            } else {
-                l->page = page;
-            }
-        }
-        if (page != PAGE_SETTINGS || l->page != PAGE_SETTINGS)
-            continue;
-        for (const SettingsGroup &g : groups) {
-            const bool chosen = view.current == g.id && view.search[0] == '\0';
-            ImGui::PushStyleColor(ImGuiCol_Text,
-                                  ImGui::GetStyleColorVec4(chosen ? ImGuiCol_Text : ImGuiCol_TextDisabled));
-            if (bar_entry(std::string("  ") + g.title, ("group." + g.id).c_str(), chosen, kSubEntryHeight, indent)) {
-                view.current = g.id;
-                view.search[0] = '\0';
-            }
-            ImGui::PopStyleColor();
-        }
-        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-    }
-    float quit_y = ImGui::GetWindowHeight() - kEntryHeight - style.ItemSpacing.y;
-    if (quit_y > ImGui::GetCursorPosY())
-        ImGui::SetCursorPosY(quit_y);
-    if (bar_entry(std::string("  ") + ui_text("launcher.quit"), "quit", false, kEntryHeight, 0.0f))
-        l->quit = true;
-    ImGui::PopStyleVar(2);
-    ImGui::EndChild();
-    ImGui::SameLine(0.0f, kUiSpaceSection);
-    ImGui::BeginChild("##page", ImVec2(0.0f, 0.0f));
-    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-    switch (l->page) {
-    case PAGE_PLAY: draw_play(l); break;
-    case PAGE_MODS: draw_mods(l); break;
-    case PAGE_SETTINGS: settings_view_draw(&view, zp_time_ns()); break;
-    }
-    ImGui::EndChild();
-    settings_autosave_flush(l->settings.autosave);
-}
-
-/* The launcher's own look over the overlay's: the overlay's dark theme and blue accent, with more
- * room around the controls, soft corners and no frame around the one window. Fields and buttons
- * are told apart: fields are a dark neutral well, buttons a quiet blue, and the one primary button
- * of a page is filled with the accent (ui_primary_button). Muted text keeps a readable contrast. */
-void apply_style() {
-    ImGuiStyle &style = ImGui::GetStyle();
-    style.WindowPadding = ImVec2(16.0f, 12.0f);
-    style.FramePadding = ImVec2(10.0f, 6.0f);
-    style.ItemSpacing = ImVec2(8.0f, 8.0f);
-    style.ItemInnerSpacing = ImVec2(8.0f, 4.0f);
-    style.CellPadding = ImVec2(8.0f, 4.0f);
-    style.WindowBorderSize = 0.0f;
-    style.ChildBorderSize = 0.0f;
-    style.FrameBorderSize = 1.0f;
-    style.FrameRounding = style.GrabRounding = style.TabRounding = style.ChildRounding = style.PopupRounding = 5.0f;
-    style.ScrollbarSize = 12.0f;
-    style.ScrollbarRounding = 6.0f;
-    style.GrabMinSize = 12.0f;
-    style.SeparatorTextBorderSize = 1.0f;
-    ImVec4 *c = style.Colors;
-    c[ImGuiCol_WindowBg] = ImVec4(0.075f, 0.082f, 0.098f, 1.0f);
-    c[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_PopupBg] = ImVec4(0.10f, 0.11f, 0.13f, 0.98f);
-    c[ImGuiCol_Border] = ImVec4(0.22f, 0.25f, 0.30f, 1.0f);
-    c[ImGuiCol_Separator] = ImVec4(0.22f, 0.25f, 0.30f, 1.0f);
-    c[ImGuiCol_Text] = ImVec4(0.90f, 0.92f, 0.95f, 1.0f);
-    c[ImGuiCol_TextDisabled] = ImVec4(0.60f, 0.64f, 0.70f, 1.0f);
-    /* Fields: a well a little lighter than the page, with a faint edge. */
-    c[ImGuiCol_FrameBg] = ImVec4(0.11f, 0.125f, 0.15f, 1.0f);
-    c[ImGuiCol_FrameBgHovered] = ImVec4(0.14f, 0.16f, 0.20f, 1.0f);
-    c[ImGuiCol_FrameBgActive] = ImVec4(0.16f, 0.19f, 0.24f, 1.0f);
-    /* Buttons: the accent's hue, low in strength. */
-    c[ImGuiCol_Button] = ImVec4(0.16f, 0.22f, 0.31f, 1.0f);
-    c[ImGuiCol_ButtonHovered] = ImVec4(0.21f, 0.30f, 0.43f, 1.0f);
-    c[ImGuiCol_ButtonActive] = ImVec4(0.18f, 0.26f, 0.37f, 1.0f);
-    /* The bar's chosen entry, a list's chosen row, an open fold. */
-    c[ImGuiCol_Header] = ImVec4(0.16f, 0.27f, 0.42f, 1.0f);
-    c[ImGuiCol_HeaderHovered] = ImVec4(0.17f, 0.22f, 0.30f, 1.0f);
-    c[ImGuiCol_HeaderActive] = ImVec4(0.19f, 0.31f, 0.48f, 1.0f);
-    c[ImGuiCol_CheckMark] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
-    c[ImGuiCol_SliderGrab] = ImVec4(0.36f, 0.58f, 0.92f, 1.0f);
-    c[ImGuiCol_SliderGrabActive] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
-    c[ImGuiCol_Tab] = ImVec4(0.11f, 0.125f, 0.15f, 1.0f);
-    c[ImGuiCol_TabHovered] = ImVec4(0.21f, 0.30f, 0.43f, 1.0f);
-    c[ImGuiCol_TabSelected] = ImVec4(0.16f, 0.27f, 0.42f, 1.0f);
-    c[ImGuiCol_TabSelectedOverline] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
-    c[ImGuiCol_TableHeaderBg] = ImVec4(0.11f, 0.125f, 0.15f, 1.0f);
-    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.025f);
-    c[ImGuiCol_TableBorderLight] = ImVec4(0.17f, 0.19f, 0.23f, 1.0f);
-    c[ImGuiCol_PlotHistogram] = ImVec4(0.36f, 0.58f, 0.92f, 1.0f);
-    c[ImGuiCol_NavCursor] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
 }
 
 /* Writes what the window shows, as PNG, for checking the launcher by its picture. */
@@ -2332,7 +1550,7 @@ void setup_convert(Launcher *l, size_t index) {
     start_conversion(l, app_games()[index], s.chosen[index][static_cast<size_t>(waiting.front())]);
 }
 
-/* What happened since the last frame, on whichever page: a disc was chosen, read or converted. */
+/* What happened since the last frame, on whichever screen: a disc was chosen, read or converted. */
 void setup_poll(Launcher *l) {
     SetupScreen &s = l->setup;
     std::string path;
@@ -2391,6 +1609,30 @@ void setup_poll(Launcher *l) {
     }
 }
 
+/* The progress of the conversion that runs, without its buttons. */
+HomeDialog conversion_dialog(Launcher *l) {
+    Conversion &c = l->conversion;
+    const ZGameModule *game = nullptr;
+    std::string stage;
+    int disc = -1;
+    {
+        std::lock_guard<std::mutex> lock(c.mutex);
+        game = c.game;
+        stage = c.stage;
+        disc = c.disc;
+    }
+    /* A disc given on the command line has no game until it was read. */
+    HomeDialog d;
+    d.title = game ? ui_format(c.checking ? "launcher.setup.data_checking" : "launcher.setup.converting", {game->label})
+                   : ui_text("launcher.setup.checking");
+    d.text = ui_text(c.checking ? "launcher.setup.data_checking_text" : "launcher.setup.converting_text");
+    d.progress = setup_progress(c);
+    d.step = std::string(ui_text(setup_stage_key(stage))) + "  " + setup_percent(c);
+    if (game && game->disc_count > 1 && disc >= 0)
+        d.step = disc_name(disc) + "  " + d.step;
+    return d;
+}
+
 /* The dialog for the step the game is at. */
 HomeDialog setup_dialog(Launcher *l) {
     SetupScreen &s = l->setup;
@@ -2402,25 +1644,9 @@ HomeDialog setup_dialog(Launcher *l) {
     const auto button = [&d](int id, const char *key) { d.buttons.push_back({id, ui_text(key)}); };
     const SetupStep step = setup_step(l, s.game);
     if (step == SETUP_CONVERTING) {
-        std::string stage;
-        int disc = -1;
-        {
-            std::lock_guard<std::mutex> lock(c.mutex);
-            stage = c.stage;
-            disc = c.disc;
-        }
-        d.title = ui_format("launcher.setup.converting", {game->label});
-        d.text = ui_text("launcher.setup.converting_text");
-        d.progress = setup_progress(c);
-        d.step = std::string(ui_text(setup_stage_key(stage))) + "  " + setup_percent(c);
-        if (several && disc >= 0)
-            d.step = disc_name(disc) + "  " + d.step;
-        if (c.checking) {
-            d.title = ui_format("launcher.setup.data_checking", {game->label});
-            d.text = ui_text("launcher.setup.data_checking_text");
-        }
-        button(SETUP_BUTTON_HIDE, "launcher.setup.hide");
-        button(SETUP_BUTTON_STOP, "launcher.convert.stop");
+        d = conversion_dialog(l);
+        d.buttons = {{SETUP_BUTTON_HIDE, ui_text("launcher.setup.hide")},
+                     {SETUP_BUTTON_STOP, ui_text("launcher.convert.stop")}};
         return d;
     }
     d.message = s.message;
@@ -2696,7 +1922,10 @@ void home_frame(Launcher *l) {
     const std::string typed = home_dialog_text(l->home);
     mods_poll(l);
     saves_poll(l);
-    if (l->saves.stage != SAVES_IDLE)
+    if (l->automatic) {
+        if (choice == SETUP_BUTTON_STOP)
+            l->conversion.cancel.store(true);
+    } else if (l->saves.stage != SAVES_IDLE)
         saves_answer(l, choice);
     else if (!l->notice.empty())
         l->notice = choice == HOME_DIALOG_NONE ? l->notice : "";
@@ -2726,21 +1955,16 @@ void home_frame(Launcher *l) {
         if (listed)
             setup_open_data(l, index);
         break;
-    case HOME_SETTINGS:
-        l->on_home = false;
-        l->page = PAGE_SETTINGS;
-        break;
-    case HOME_MODS:
-        l->on_home = false;
-        l->page = PAGE_MODS;
-        if (selected >= 0)
-            l->mods.select = selected;
-        break;
     case HOME_QUIT: l->quit = true; break;
     case HOME_NONE: break;
     }
     HomeDialog question;
-    if (saves_dialog(l, &question)) {
+    if (l->automatic) {
+        question = conversion_dialog(l);
+        question.text.clear(); /* it speaks of Hide */
+        question.buttons = {{SETUP_BUTTON_STOP, ui_text("launcher.convert.stop")}};
+        home_set_dialog(l->home, &question);
+    } else if (saves_dialog(l, &question)) {
         home_set_dialog(l->home, &question);
     } else if (!l->notice.empty()) {
         question.title = ui_text("launcher.about_notices");
@@ -2751,7 +1975,7 @@ void home_frame(Launcher *l) {
         home_set_dialog(l->home, home_settings_question(l->home, &question) ? &question : nullptr);
     } else if (home_mods(l->home)) {
         home_set_dialog(l->home, mods_dialog(l, &question) ? &question : nullptr);
-    } else if (l->setup.open && l->on_home) {
+    } else if (l->setup.open) {
         home_select(l->home, static_cast<int>(l->setup.game));
         const HomeDialog dialog = setup_dialog(l);
         home_set_dialog(l->home, &dialog);
@@ -2778,14 +2002,10 @@ void draw_frame(Launcher *l) {
         if (l->home)
             home_resize(l->home, w, h);
     }
-    if (l->home && l->on_home) {
+    if (l->home) {
         test_click(l);
         home_frame(l);
-        zr_context_set_overlay(l->render, nullptr);
         zr_context_set_interface(l->render, home_build(l->home));
-    } else {
-        zr_context_set_interface(l->render, nullptr);
-        zr_context_set_overlay(l->render, zdbg_overlay_build(l->overlay));
     }
     ZrFrame *frame = zr_frame_begin(l->render);
     zr_clear(frame, 1, 1, 0x00181410u);
@@ -2819,19 +2039,19 @@ int category_index(const std::string &id) {
 }
 
 /* --launcher-open saves: the page of the saves. Tests only: import=PATH and export=SLOT:PATH act on the saves
- * of game=ID, the first game without it, as if the system's dialog had chosen that file. */
+ * of saves=ID, the first game without it, as if the system's dialog had chosen that file. */
 void open_saves(Launcher *l) {
     SettingsPage page;
     page.kind = SETTINGS_PAGE_SAVES;
     home_show_settings(l->home, category_index("saves"));
     home_open_page(l->home, page);
-    std::string id, path;
+    std::string path;
     SavesScreen &s = l->saves;
-    s.game = open_word(l->args.launcher_open, "game", &id) ? game_by_id(id) : app_games().front();
+    s.game = app_games()[open_game(l, "saves")];
     const bool import = open_word(l->args.launcher_open, "import", &path);
     s.exporting = !import && open_word(l->args.launcher_open, "export", &path);
     const size_t colon = path.find(':');
-    if (!s.game || (!import && (!s.exporting || colon == std::string::npos)))
+    if (!import && (!s.exporting || colon == std::string::npos))
         return;
     if (s.exporting) {
         s.slot = std::atoi(path.substr(0, colon).c_str());
@@ -2841,29 +2061,25 @@ void open_saves(Launcher *l) {
     saves_source_chosen(&s.pick, path.c_str());
 }
 
-/* --launcher-open options=CATEGORY opens the settings screen there and modlist=GAME the Mods screen, down=N
- * moves N rows down. */
+/* The screen that --launcher-open names: settings=CATEGORY, mods=ID, or a page of the settings (saves, controls,
+ * about). down=N moves N rows down. */
 void open_screen(Launcher *l) {
     std::string category, down;
-    int index = 0;
-    if (open_word(l->args.launcher_open, "options", &category)) {
+    SettingsPage page;
+    if (open_word(l->args.launcher_open, "settings", &category)) {
         home_show_settings(l->home, category_index(category));
-    } else if (l->on_home && open_word(l->args.launcher_open, "saves", nullptr)) {
+    } else if (open_word(l->args.launcher_open, "mods", nullptr)) {
+        home_show_mods(l->home, static_cast<int>(open_game(l, "mods")));
+    } else if (open_word(l->args.launcher_open, "saves", nullptr)) {
         open_saves(l);
     } else if (open_word(l->args.launcher_open, "controls", nullptr)) {
-        SettingsPage page;
         page.kind = SETTINGS_PAGE_CONTROLS;
         home_show_settings(l->home, category_index("controls"));
         home_open_page(l->home, page);
-    } else if (l->on_home && open_word(l->args.launcher_open, "about", nullptr)) {
-        SettingsPage page;
+    } else if (open_word(l->args.launcher_open, "about", nullptr)) {
         page.kind = SETTINGS_PAGE_LICENSES;
         home_show_settings(l->home, category_index("advanced"));
         home_open_page(l->home, page);
-    } else if (open_word(l->args.launcher_open, "modlist", &category)) {
-        for (size_t i = 0; i < app_games().size(); i++)
-            index = category == app_games()[i]->id ? static_cast<int>(i) : index;
-        home_show_mods(l->home, index);
     } else {
         return;
     }
@@ -2877,6 +2093,23 @@ void open_screen(Launcher *l) {
         home_event(l->home, &event);
 }
 
+/* convert=DISC converts into the data of the game the disc belongs to, or for the game game=ID names as a
+ * person would; render[=ID] builds the render pack of that game or of the first game whose main pack is there. */
+void start_automatic(Launcher *l) {
+    std::string disc, id;
+    if (open_word(l->args.launcher_open, "convert", &disc)) {
+        start_conversion(l, open_word(l->args.launcher_open, "game", &id) ? app_find_game(id) : nullptr, disc);
+        return;
+    }
+    open_word(l->args.launcher_open, "render", &id);
+    read_data_state(l, true);
+    const ZGameModule *target = id.empty() ? nullptr : app_find_game(id);
+    for (size_t i = 0; i < app_games().size() && !target && id.empty(); i++)
+        if (l->data[i].main)
+            target = app_games()[i];
+    start_conversion(l, target ? target : app_games().front(), std::string());
+}
+
 int app_run_launcher(const AppArgs &args) {
     Launcher l;
     l.args = args;
@@ -2888,8 +2121,6 @@ int app_run_launcher(const AppArgs &args) {
     log_file_start("launcher", l.log);
 
     l.automatic = open_word(args.launcher_open, "convert", nullptr) || open_word(args.launcher_open, "render", nullptr);
-    while (l.disc_fields.size() < app_games().size())
-        l.disc_fields.push_back(std::make_unique<DiscField>());
     /* An automated run has no one to press Play: it starts the first game that has data. */
     if (!l.automatic && args.launcher_frames == 0 && (args.frame_limit > 0 || args.hidden)) {
         for (const ZGameModule *game : app_games()) {
@@ -2904,7 +2135,7 @@ int app_run_launcher(const AppArgs &args) {
     desc.title = "Project Zohar";
     desc.width = 900;
     desc.height = 600;
-    /* window=WxH: another size, to see the pages in a small window. */
+    /* window=WxH: another size, to see the screens in a small window. */
     std::string size;
     if (open_word(args.launcher_open, "window", &size))
         std::sscanf(size.c_str(), "%dx%d", &desc.width, &desc.height);
@@ -2935,19 +2166,20 @@ int app_run_launcher(const AppArgs &args) {
         }
         return Z_EXIT_ERROR;
     }
-    l.overlay = zdbg_overlay_create(l.window, zr_context_gpu(l.render));
-    zdbg_overlay_set_single_panel(l.overlay, "Project Zohar", draw, &l);
-    zdbg_overlay_set_visible(l.overlay, true);
     zi_init();
     ui_strings_register();
-    apply_style();
     settings_open(l.settings, l.log);
     setup_start(&l);
     apply_open_words(&l);
-    /* The interface language and the overlay's font, followed from now on. */
-    ui_start(l.settings.ui, l.overlay, l.log);
-    if (!l.automatic)
-        l.home = home_create(zr_context_gpu(l.render), w, h, l.log);
+    /* The interface language, followed from now on. */
+    ui_start(l.settings.ui, nullptr, l.log);
+    l.home = home_create(zr_context_gpu(l.render), w, h, l.log);
+    if (!l.home && !l.automatic) {
+        zlog_write(l.log, ZLOG_ERROR, "the launcher's screens cannot be loaded");
+        if (!args.hidden)
+            zp_message_box("Project Zohar", ui_text("launcher.no_screens"), true);
+        l.quit = true;
+    }
     if (l.home) {
         SettingsRows rows;
         rows.registry = l.settings.registry;
@@ -2958,19 +2190,22 @@ int app_run_launcher(const AppArgs &args) {
         rows.saves = [&l]() { return saves_list(&l); };
         home_set_settings(l.home, rows);
         home_set_mods(l.home, mods_source(&l));
-        open_screen(&l);
+        if (!l.automatic)
+            open_screen(&l);
     }
+    if (l.automatic)
+        start_automatic(&l);
 
     l.width = w;
     l.height = h;
     zp_set_window_redraw_callback(l.window, redraw_held, &l);
 
-    int automatic_status = Z_EXIT_QUIT;
+    int status = l.quit ? Z_EXIT_ERROR : Z_EXIT_QUIT;
     /* The launcher draws when something can have changed: for the first second, after an event
      * for a few frames that let the interface settle (hover, an opened list), and all the time
-     * while a conversion goes on or the main screen moves (its highlight and shine). Otherwise it sleeps until an event comes, and draws twice a
-     * second for what moves with time alone. It never draws more often than 60 times a second,
-     * so a hidden window or a display that does not wait cannot make it spin. */
+     * while a conversion goes on or the main screen moves (its highlight and shine). Otherwise it sleeps
+     * until an event comes, and draws twice a second for what moves with time alone. It never draws more
+     * often than 60 times a second, so a hidden window or a display that does not wait cannot make it spin. */
     const uint64_t kIdleRedrawNs = 500000000ull, kShortestFrameNs = 1000000000ull / 60;
     const int kSettleFrames = 6, kStartFrames = 60;
     int settle = kStartFrames;
@@ -2983,7 +2218,7 @@ int app_run_launcher(const AppArgs &args) {
             l.session = nullptr;
             settle = std::max(settle, kSettleFrames);
         }
-        const bool home_moves = l.home && l.on_home && home_moving(l.home);
+        const bool home_moves = l.home && home_moving(l.home);
         bool busy = l.automatic || l.conversion.running.load() || l.play_requested ||
                     l.mods.stage == MODS_STAGE_COPYING || l.setup.check.started || home_moves;
         if (!busy && settle == 0)
@@ -2996,37 +2231,27 @@ int app_run_launcher(const AppArgs &args) {
         ZpEvent event;
         while (zp_poll_event(&event)) {
             settle = std::max(settle, kSettleFrames);
-            /* A capture of a new binding takes the presses; everything else reaches both the
-             * overlay and the input module, which follows the devices for the screen. */
             if (event.type == ZP_EVENT_QUIT)
                 l.quit = true;
-            /* The main screen takes the menu's keys, buttons and the pointer. */
-            if (l.home && l.on_home) {
-                /* The input module first: the press that starts a capture is not the one captured. */
-                const bool capturing = home_capturing(l.home);
-                zi_handle_event(&event);
-                if (!capturing)
-                    home_event(l.home, &event);
-                continue;
-            }
-            if (settings_view_route_event(&l.settings.view, &event))
-                continue;
-            zdbg_overlay_event(l.overlay, &event);
+            /* The input module follows the devices for the settings screen. It comes first: the press that
+             * starts a capture of a new binding is not the one captured, and those of a capture are its alone. */
+            const bool capturing = l.home && home_capturing(l.home);
             zi_handle_event(&event);
+            if (l.home && !capturing)
+                home_event(l.home, &event);
         }
         setup_poll(&l);
-        /* Nothing is drawn while the window cannot be seen: it is minimised, or wholly covered. */
-        if (!args.hidden && !zp_window_shown(l.window)) {
-            settle = 0;
-            watch_memory(&l);
-            continue;
-        }
         watch_memory(&l);
-        draw_frame(&l);
-        ++l.frames;
-        if (l.automatic && l.automatic_started && !l.conversion.running.load()) {
+        /* Nothing is drawn while the window cannot be seen: it is minimised, or wholly covered. */
+        if (args.hidden || zp_window_shown(l.window)) {
+            draw_frame(&l);
+            ++l.frames;
+        } else {
+            settle = 0;
+        }
+        if (l.automatic && !l.conversion.running.load()) {
             std::lock_guard<std::mutex> lock(l.conversion.mutex);
-            automatic_status = l.conversion.succeeded ? Z_EXIT_QUIT : Z_EXIT_ERROR;
+            status = l.conversion.succeeded ? Z_EXIT_QUIT : Z_EXIT_ERROR;
             zlog_write(l.log, l.conversion.succeeded ? ZLOG_INFO : ZLOG_ERROR, "conversion: %s%s%s",
                        message_text(l.conversion.message, l.conversion.message_args).c_str(),
                        l.conversion.detail.empty() ? "" : " ", l.conversion.detail.c_str());
@@ -3056,7 +2281,6 @@ int app_run_launcher(const AppArgs &args) {
         }
     }
     zp_set_window_redraw_callback(nullptr, nullptr, nullptr);
-    int status = l.automatic ? automatic_status : Z_EXIT_QUIT;
     if (args.launcher_frames > 0 && zr_gpu_error_count(zr_context_gpu(l.render)) != 0)
         status = Z_EXIT_ERROR;
     l.conversion.cancel.store(true);
@@ -3070,7 +2294,6 @@ int app_run_launcher(const AppArgs &args) {
     settings_autosave_flush(l.settings.autosave);
     input_stop(l.settings.input_runtime);
     home_destroy(l.home);
-    zdbg_overlay_destroy(l.overlay);
     zr_context_destroy(l.render);
     zp_window_destroy(l.window);
     zp_shutdown();
