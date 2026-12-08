@@ -60,6 +60,16 @@ float rem(const LauncherSettings *s) {
     return s->document->GetComputedValues().font_size();
 }
 
+/* The accented letters of a heading as capitals: the style sheet's uppercase changes a to z alone. */
+std::string accents_up(std::string text) {
+    for (size_t i = 1; i < text.size(); i++) {
+        const unsigned char lead = static_cast<unsigned char>(text[i - 1]), c = static_cast<unsigned char>(text[i]);
+        if (lead == 0xC3 && c >= 0xA0 && c <= 0xBE && c != 0xB7) /* U+00E0 to U+00FE without the division sign */
+            text[i] = static_cast<char>(c - 0x20);
+    }
+    return text;
+}
+
 /* The text cut to a width in pixels, with three dots when something is left out. */
 std::string fitted(Rml::Element *element, std::string text, float width) {
     const auto fits = [&](const std::string &t) {
@@ -116,7 +126,8 @@ void write_rows(LauncherSettings *s, bool again) {
     }
     for (size_t i = 0; i < s->shown.size(); i++) {
         Shown &r = s->shown[i];
-        write(s, r, 0, r.name, settings_row_name(r.row), 0.0f, false);
+        const std::string name = settings_row_name(r.row);
+        write(s, r, 0, r.name, r.row.kind == SETTINGS_ROW_HEAD ? accents_up(name) : name, 0.0f, false);
         if (r.row.kind == SETTINGS_ROW_VALUE) {
             write(s, r, 1, r.value, settings_row_value(&s->rows, r.row), kValueWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_BIND) {
@@ -125,8 +136,8 @@ void write_rows(LauncherSettings *s, bool again) {
             write(s, r, 1, r.value, waits ? press : settings_row_binding(&s->rows, r.row, true), kBindWidth, again);
             write(s, r, 2, r.pad, waits ? press : settings_row_binding(&s->rows, r.row, false), kBindWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_BIND_HEAD) {
-            write(s, r, 1, r.value, ui_text("launcher.options.keyboard"), 0.0f, false);
-            write(s, r, 2, r.pad, ui_text("launcher.options.gamepad"), 0.0f, false);
+            write(s, r, 1, r.value, accents_up(ui_text("launcher.options.keyboard")), 0.0f, false);
+            write(s, r, 2, r.pad, accents_up(ui_text("launcher.options.gamepad")), 0.0f, false);
         }
         const bool enabled = settings_row_enabled(&s->rows, r.row);
         if (enabled != r.enabled) {
