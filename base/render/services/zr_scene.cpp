@@ -7166,9 +7166,9 @@ int zr_scene_set_shadows(ZrContext *c, int mode) {
     /* The contact shadows of the dynamic shadows read the id output, which the draws write while a
      * reader asks for it. */
     if (use == ZR_SHADOWS_DYNAMIC && before != ZR_SHADOWS_DYNAMIC)
-        zr_context_outputs_ask(c, 1 << ZR_GPU_OUTPUT_ID);
+        zr_context_outputs_ask_internal(c, 1 << ZR_GPU_OUTPUT_ID);
     else if (use != ZR_SHADOWS_DYNAMIC && before == ZR_SHADOWS_DYNAMIC)
-        zr_context_outputs_release(c, 1 << ZR_GPU_OUTPUT_ID);
+        zr_context_outputs_release_internal(c, 1 << ZR_GPU_OUTPUT_ID);
     if (before != use || refused)
         zlog_write(log_channel(), ZLOG_INFO, "shadows: %s%s", use == ZR_SHADOWS_DYNAMIC ? "dynamic" : "the original's",
                    refused ? ", shadow maps cannot be drawn on this device" : "");

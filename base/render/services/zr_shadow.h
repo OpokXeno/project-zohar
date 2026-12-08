@@ -99,4 +99,9 @@ std::atomic<float> &zr_context_shadow_strength(ZrContext *c);
 std::atomic<float> &zr_context_shadow_softness(ZrContext *c);
 /* The size of the game's world against the shadows' distances (zr_scene_set_shadow_scale). */
 std::atomic<float> &zr_context_shadow_scale(ZrContext *c);
+/* Internal extra-output requests (e.g., dynamic shadows' contact pass), kept separate from external
+ * zr_context_outputs_ask readers so post-scene passes can drop MRT attachments once internal
+ * consumers have finished reading them. */
+void zr_context_outputs_ask_internal(ZrContext *c, int kinds);
+void zr_context_outputs_release_internal(ZrContext *c, int kinds);
 #endif

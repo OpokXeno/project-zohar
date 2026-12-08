@@ -184,7 +184,8 @@ const NORMAL_CROSS = array<vec2i, 4>(vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), ve
 fn stored_normal(pixel: vec2i, z: f32) -> vec3f {
     let wn = textureLoad(normal_full, pixel, 0);
     if (wn.w > 0.0) {
-        let raw = vec3f(dot(u.p[3].xyz, wn.xyz), dot(u.p[4].xyz, wn.xyz), dot(u.p[5].xyz, wn.xyz));
+        let decoded = wn.xyz * 2.0 - 1.0;
+        let raw = vec3f(dot(u.p[3].xyz, decoded), dot(u.p[4].xyz, decoded), dot(u.p[5].xyz, decoded));
         let sq = dot(raw, raw);
         if (sq > 1e-12) {
             let n = raw * inverseSqrt(sq);
@@ -585,21 +586,30 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         }
         // Fast 2 x 2 bilinear PCF (4 gathers vs 16) for full-resolution reflection shadow attenuation.
         var cover = 0.0;
+        let base_at = uv * size - vec2f(0.5);
+        let inv_size = 1.0 / size;
         for (var j = 0; j < 2; j = j + 1) {
+            let oy = (f32(j) - 0.5) * texel.w;
             for (var i = 0; i < 2; i = i + 1) {
-                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(0.5)) * texel.w;
+                let at = base_at + vec2f((f32(i) - 0.5) * texel.w, oy);
                 let corner = floor(at);
-                let f = at - corner;
-                let point = (corner + vec2f(1.0)) / size;
+                let point = (corner + vec2f(1.0)) * inv_size;
                 let stored = textureGather(shadow_map, shadow_sampler, point, k);
-                var words = vec4u(0u);
-                if (tiles.y) {
-                    words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
                 }
+                let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
-                for (var c = 0; c < 4; c = c + 1) {
-                    if (depth > stored[c] && (owner == 0u || words[c] != owner)) {
-                        cover = cover + bilinear[c] * shadow_floor_keep(words[c], p.y);
+                if (!tiles.y) {
+                    let hit = select(vec4f(0.0), bilinear, cmp);
+                    cover = cover + (hit.x + hit.y + hit.z + hit.w);
+                } else {
+                    let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                    for (var c = 0; c < 4; c = c + 1) {
+                        if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                            cover = cover + bilinear[c] * shadow_floor_keep(words[c], p.y);
+                        }
                     }
                 }
             }
@@ -633,9 +643,10 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
         let c4 = vec4f(v, 1.0);
         let world = vec3f(dot(u.p[3], c4), dot(u.p[4], c4), dot(u.p[5], c4));
         let raw_wn = textureLoad(target_normal, p, 0);
+        let decoded_wn = raw_wn.xyz * 2.0 - 1.0;
         var wn = vec3f(0.0);
-        if (raw_wn.w > 0.0 && dot(raw_wn.xyz, raw_wn.xyz) > 1e-12) {
-            wn = normalize(raw_wn.xyz);
+        if (raw_wn.w > 0.0 && dot(decoded_wn, decoded_wn) > 1e-12) {
+            wn = normalize(decoded_wn);
         } else {
             let nv = depth_normal_from(target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z);
             if (dot(nv, nv) > 0.0) {

@@ -1378,10 +1378,18 @@ struct OutputPicture {
     }
     /* The normal output's four lanes. */
     void normal(int x, int y, double out[4]) const {
-        uint16_t h[4];
-        std::memcpy(h, at(x, y), sizeof(h));
-        for (int k = 0; k < 4; k++)
-            out[k] = half_float(h[k]);
+        uint32_t w;
+        std::memcpy(&w, at(x, y), sizeof(w));
+        const uint32_t a = (w >> 30) & 3u;
+        if (a == 0) {
+            out[0] = out[1] = out[2] = out[3] = 0.0;
+            return;
+        }
+        out[0] = static_cast<double>(w & 1023u) / 1023.0 * 2.0 - 1.0;
+        out[1] = static_cast<double>((w >> 10) & 1023u) / 1023.0 * 2.0 - 1.0;
+        out[2] = static_cast<double>((w >> 20) & 1023u) / 1023.0 * 2.0 - 1.0;
+        static const double kKind[4] = {0.0, 0.25, 0.5, 1.0};
+        out[3] = kKind[a];
     }
     uint64_t id(int x, int y) const {
         uint32_t w[2];
@@ -1392,7 +1400,7 @@ struct OutputPicture {
 
 OutputPicture read_output(int kind) {
     OutputPicture o;
-    o.bytes = kind == ZR_GPU_OUTPUT_BASE_COLOR ? 4 : 8;
+    o.bytes = zr_gpu_format_bytes(zr_gpu_output_format(kind));
     ZTEST_CHECK_EQ(zr_target_read_output(ctx, kind, &o.width, &o.height, nullptr), Z_OK);
     o.data.assign(static_cast<size_t>(o.width) * static_cast<size_t>(o.height) * static_cast<size_t>(o.bytes), 0xEE);
     ZTEST_CHECK_EQ(zr_target_read_output(ctx, kind, nullptr, nullptr, o.data.data()), Z_OK);

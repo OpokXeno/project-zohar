@@ -8,6 +8,7 @@
 #include "zr_reflect.h"
 #include "ztest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -37,6 +38,15 @@ uint16_t to_half(float f) {
     if (exponent <= 0)
         return static_cast<uint16_t>(sign);
     return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | mantissa);
+}
+
+/* Packs a world unit normal and its 2-bit source marker into RGB10A2Unorm (ZR_GPU_OUTPUT_NORMAL). */
+uint32_t pack_normal(float x, float y, float z, uint32_t kind) {
+    auto enc = [](float v) -> uint32_t {
+        const float u = std::clamp(v * 0.5f + 0.5f, 0.0f, 1.0f);
+        return static_cast<uint32_t>(std::lround(u * 1023.0f)) & 1023u;
+    };
+    return enc(x) | (enc(y) << 10) | (enc(z) << 20) | ((kind & 3u) << 30);
 }
 
 /* The mirror of a view ray: a ray down onto a floor goes up as far, and a normal that faces away
@@ -108,11 +118,12 @@ struct Scene {
 Scene make_scene() {
     Scene s;
     s.depth.assign(kW * kH * 2, 0);
-    s.reflect.assign(kW * kH * 4, 0);
+    s.reflect.assign(kW * kH * 2, 0);
     s.picture.assign(kW * kH * 4, 0);
     for (int y = 0; y < kH; y++)
         for (int x = 0; x < kW; x++) {
-            const size_t i = static_cast<size_t>(y * kW + x) * 4;
+            const size_t px = static_cast<size_t>(y * kW + x);
+            const size_t i = px * 4;
             const float dy = -(y + 0.5f - kH / 2) * kPixel;
             float z = 0.0f;
             bool floor = false;
@@ -126,9 +137,9 @@ Scene make_scene() {
             if (z <= 0.0f)
                 continue;
             /* The stored depth is 1 / z: the mapping of the passes is then k = 2^24, c = 0. */
-            s.depth[i / 2] = to_half(1.0f / z);
-            s.reflect[i] = floor ? 255 : 0;
-            s.reflect[i + 1] = 128;
+            s.depth[px * 2] = to_half(1.0f / z);
+            s.reflect[px * 2] = floor ? 255 : 0;
+            s.reflect[px * 2 + 1] = 128;
             s.picture[i] = floor ? 64 : 255;
             s.picture[i + 1] = floor ? 64 : 0;
             s.picture[i + 2] = floor ? 64 : 0;
@@ -175,15 +186,15 @@ void test_trace_and_apply() {
     }
     const Scene scene = make_scene();
     ZrGpuTexture *depth = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RG16F, usage);
-    ZrGpuTexture *reflect = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
-    ZrGpuTexture *normal = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA16F, usage);
+    ZrGpuTexture *reflect = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RG8, usage);
+    ZrGpuTexture *normal = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGB10A2, usage);
     ZrGpuTexture *picture = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
     ZrGpuTexture *target = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
     ZrGpuTexture *traced = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
     ZrGpuTexture *filtered = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
-    std::vector<uint16_t> zero_normal(static_cast<size_t>(kW) * kH * 4, 0);
+    std::vector<uint32_t> zero_normal(static_cast<size_t>(kW) * kH, 0);
     zr_gpu_texture_write(dev, depth, 0, 0, kW, kH, scene.depth.data());
-    zr_gpu_texture_write(dev, reflect, 0, 0, kW, kH, scene.reflect.data());
+    zr_gpu_texture_write_packed(dev, reflect, 0, 0, kW, kH, scene.reflect.data());
     zr_gpu_texture_write_packed(dev, normal, 0, 0, kW, kH, zero_normal.data());
     zr_gpu_texture_write(dev, picture, 0, 0, kW, kH, scene.picture.data());
     zr_gpu_texture_write(dev, target, 0, 0, kW, kH, scene.picture.data());
@@ -235,23 +246,17 @@ void test_trace_and_apply() {
     ZTEST_CHECK(at(kW / 4, 10, 3) < 0.0f);
     /* Now populate world normals (with slight alternating tilt across adjacent floor columns to
      * exercise normal-buffer lookup and 3x3 seam smoothing) and trace again. */
-    std::vector<uint16_t> smooth_normal(static_cast<size_t>(kW) * kH * 4, 0);
+    std::vector<uint32_t> smooth_normal(static_cast<size_t>(kW) * kH, 0);
     for (int y = 0; y < kH; y++)
         for (int x = 0; x < kW; x++) {
-            const size_t i = static_cast<size_t>(y * kW + x) * 4;
-            if (scene.depth[i / 2] == 0)
+            const size_t px = static_cast<size_t>(y * kW + x);
+            if (scene.depth[px * 2] == 0)
                 continue;
-            if (scene.reflect[i] != 0) {
+            if (scene.reflect[px * 2] != 0) {
                 const float tilt = (x & 1) ? 0.05f : -0.05f;
-                smooth_normal[i] = to_half(tilt);
-                smooth_normal[i + 1] = to_half(0.9987f);
-                smooth_normal[i + 2] = to_half(0.0f);
-                smooth_normal[i + 3] = to_half(1.0f);
+                smooth_normal[px] = pack_normal(tilt, 0.9987f, 0.0f, 3u);
             } else {
-                smooth_normal[i] = to_half(0.0f);
-                smooth_normal[i + 1] = to_half(0.0f);
-                smooth_normal[i + 2] = to_half(1.0f);
-                smooth_normal[i + 3] = to_half(1.0f);
+                smooth_normal[px] = pack_normal(0.0f, 0.0f, 1.0f, 3u);
             }
         }
     zr_gpu_texture_write_packed(dev, normal, 0, 0, kW, kH, smooth_normal.data());
@@ -284,8 +289,9 @@ void test_trace_and_apply() {
     int kept = 0, walls = 0;
     for (int y = 0; y < kH; y++)
         for (int x = 0; x < kW; x++) {
-            const size_t i = static_cast<size_t>(y * kW + x) * 4;
-            if (scene.reflect[i] != 0)
+            const size_t px = static_cast<size_t>(y * kW + x);
+            const size_t i = px * 4;
+            if (scene.reflect[px * 2] != 0)
                 continue;
             walls++;
             kept += std::memcmp(&result[i], &scene.picture[i], 4) == 0 ? 1 : 0;

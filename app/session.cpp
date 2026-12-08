@@ -379,9 +379,17 @@ Picture read_output_picture(ZrContext *render, int kind) {
     if (zr_target_read_output(render, kind, nullptr, nullptr, raw.data()) != Z_OK)
         return p;
     p.rgba.assign(pixels * 4, 255);
-    if (kind == ZR_GPU_OUTPUT_BASE_COLOR || kind == ZR_GPU_OUTPUT_REFLECT) {
+    if (kind == ZR_GPU_OUTPUT_BASE_COLOR) {
         for (size_t i = 0; i < pixels * 4; i++)
             p.rgba[i] = (i % 4 == 3) ? 255 : raw[i];
+        return p;
+    }
+    if (kind == ZR_GPU_OUTPUT_REFLECT) {
+        for (size_t i = 0; i < pixels; i++) {
+            p.rgba[i * 4] = raw[i * 2];
+            p.rgba[i * 4 + 1] = raw[i * 2 + 1];
+            p.rgba[i * 4 + 2] = 0;
+        }
         return p;
     }
     if (kind == ZR_GPU_OUTPUT_ID) {
@@ -408,11 +416,13 @@ Picture read_output_picture(ZrContext *render, int kind) {
     };
     if (kind == ZR_GPU_OUTPUT_NORMAL) {
         for (size_t i = 0; i < pixels; i++) {
-            const bool written = half(lanes[i * 4 + 3]) > 0.0f;
-            for (int k = 0; k < 3; k++)
-                p.rgba[i * 4 + k] =
-                    written ? static_cast<uint8_t>(std::clamp(half(lanes[i * 4 + k]), -1.0f, 1.0f) * 127.0f + 127.5f)
-                            : 0;
+            uint32_t w = 0;
+            std::memcpy(&w, &raw[i * 4], 4);
+            const bool written = ((w >> 30) & 3u) != 0;
+            for (int k = 0; k < 3; k++) {
+                const float n = static_cast<float>((w >> (k * 10)) & 1023u) / 1023.0f * 2.0f - 1.0f;
+                p.rgba[i * 4 + k] = written ? static_cast<uint8_t>(std::clamp(n, -1.0f, 1.0f) * 127.0f + 127.5f) : 0;
+            }
         }
         return p;
     }

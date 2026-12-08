@@ -212,20 +212,22 @@ fn motion_of(in: VertexOutputs) -> vec2f {
     return in.previous.xy / in.previous.z - in.position.xy;
 }
 
-// The surface's normal in the world: the vertices' normals interpolated and brought to length 1
-// with their source (1 the surface's own, 0.5 a table's) in w, or where the vertices have none the
-// plane of the triangle with 0.25: the cross product of the world position's change down and
-// across the target, which faces the camera in every view that keeps the screen's handedness.
+// The surface's normal in the world, packed for RGB10A2Unorm: the unit normal mapped to 0..1
+// (n * 0.5 + 0.5) in xyz, and its source in the 2-bit alpha (1.0 the surface's own, 2/3 a table's,
+// 1/3 the plane of the triangle from the world position's change down and across the target, 0 for
+// no surface).
 fn normal_of(in: VertexOutputs, facing: vec3f) -> vec4f {
     if (in.normal.w >= 0.25) {
         let square = dot(in.normal.xyz, in.normal.xyz);
         if (square > 1e-12) {
-            return vec4f(in.normal.xyz * inverseSqrt(square), select(0.5, 1.0, in.normal.w >= 0.75));
+            let n = in.normal.xyz * inverseSqrt(square);
+            return vec4f(clamp(n * 0.5 + 0.5, vec3f(0.0), vec3f(1.0)), select(2.0 / 3.0, 1.0, in.normal.w >= 0.75));
         }
     }
     let square = dot(facing, facing);
     if (square > 0.0 && square < 3.0e38) {
-        return vec4f(facing * inverseSqrt(square), 0.25);
+        let n = facing * inverseSqrt(square);
+        return vec4f(clamp(n * 0.5 + 0.5, vec3f(0.0), vec3f(1.0)), 1.0 / 3.0);
     }
     return vec4f(0.0);
 }
@@ -288,8 +290,11 @@ fn sample_texel(uv: vec2f, q: f32) -> vec4f {
     return textureSample(tex, samp, uv);
 }
 
-// The texel draw_color samples.
+// The texel draw_color samples (skipped when the draw is untextured).
 fn texel_of(uv: vec2f, q: f32) -> vec4f {
+    if (draw.flags.x == 0u) {
+        return vec4f(1.0);
+    }
     let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
     return sample_texel(uv + bias, q);
 }
@@ -325,12 +330,12 @@ fn base_color_from(cf: vec3f, texel: vec4f) -> vec4f {
     return vec4f(rgb / 255.0, 1.0);
 }
 
-// The reflect output of a surface (ZR_GPU_OUTPUT_REFLECT): the share of its reflection strip, 255 for
-// all of it (ZrGpuDrawParams.reflect), in red, and in green its class as the base color output's
-// alpha tells it: 1 for a surface lit by the scene's lights (characters, objects), 0.5 for one whose
-// light is painted (the places).
-fn reflect_of(in: VertexOutputs) -> vec4f {
-    return vec4f(f32(draw.light.w & 255u) / 255.0, select(0.5, 1.0, in.base.a > 0.5), 0.0, 0.0);
+// The reflect output of a surface (ZR_GPU_OUTPUT_REFLECT, RG8Unorm): the share of its reflection
+// strip, 255 for all of it (ZrGpuDrawParams.reflect), in red, and in green its class as the base
+// color output's alpha tells it: 1 for a surface lit by the scene's lights (characters, objects),
+// 0.5 for one whose light is painted (the places).
+fn reflect_of(in: VertexOutputs) -> vec2f {
+    return vec2f(f32(draw.light.w & 255u) / 255.0, select(0.5, 1.0, in.base.a > 0.5));
 }
 
 fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {
@@ -386,6 +391,11 @@ fn blend_part(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
 // factors above 1.0 and the part of the blend, and the second layer over it.
 fn draw_color(in: VertexOut) -> vec4f {
     return shaded_color(in, vec3f(1.0), vec3f(1.0));
+}
+
+// draw_color with the first layer's texel already sampled (fs_outputs reuses it for base_color).
+fn draw_color_texel(in: VertexOut, texel: vec4f) -> vec4f {
+    return finish_shaded(in, prepare_layered_texel(in, texel), vec3f(1.0), vec3f(1.0));
 }
 
 // What one layer of a draw gives a pixel before the blend: its color and alpha on the scale 0 to
@@ -473,19 +483,12 @@ struct LayeredStage {
     texel2: vec4f,
 }
 
-// Samples the layer textures, runs the texture function, alpha test and blend_part factor discards,
-// and premultiplies when applicable. Post-discard work (shadows, occlusion_sample) runs only for
-// pixels that survive this stage.
-fn prepare_layered(in: VertexOut) -> LayeredStage {
-    // With point sampling the original takes the texel that contains the coordinate, and its
-    // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
-    // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
-    // A target of another size than its drawing space has a bias per direction in space.zw
-    // (zr_gpu_tie_bias) and none in target_size.w.
-    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    let texel = sample_texel(in.uv + bias, in.position.w);
+// Runs the texture function, alpha test and blend_part factor discards, and premultiplies when
+// applicable using an already-sampled first-layer texel. Post-discard work (shadows,
+// occlusion_sample) runs only for pixels that survive this stage.
+fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     var texel2 = vec4f(0.0);
-    if (SECOND_LAYER) {
+    if (SECOND_LAYER && draw.second_flags.x != 0u) {
         let bias2 = (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));
         texel2 = textureSample(tex2, samp2, in.uv2 + bias2);
     }
@@ -520,6 +523,18 @@ fn prepare_layered(in: VertexOut) -> LayeredStage {
         rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
     }
     return LayeredStage(rgb, layer.alpha, layer.alpha_whole, texel2);
+}
+
+// Samples the layer textures, runs the texture function, alpha test and blend_part factor discards,
+// and premultiplies when applicable. Post-discard work (shadows, occlusion_sample) runs only for
+// pixels that survive this stage.
+fn prepare_layered(in: VertexOut) -> LayeredStage {
+    // With point sampling the original takes the texel that contains the coordinate, and its
+    // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
+    // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
+    // A target of another size than its drawing space has a bias per direction in space.zw
+    // (zr_gpu_tie_bias) and none in target_size.w.
+    return prepare_layered_texel(in, texel_of(in.uv, in.position.w));
 }
 
 // Applies shade/shade2, optional second layer and optional dither to a surviving pixel.

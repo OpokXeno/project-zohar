@@ -69,6 +69,7 @@ const LIGHT_FIELD: u32 = 128u;
 // The weights of the filter's rows and columns of samples, at -1.5, -0.5, 0.5 and 1.5 spacings from
 // the point: a Gaussian of a deviation of one spacing.
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
+const SHADOW_WEIGHT_TOTAL: f32 = 7.485696; // (0.368 + 1.0 + 1.0 + 0.368)^2
 
 // The pixel's normal: the interpolated normal of its vertices brought to length 1, or none.
 fn lit_normal(in: VertexOutputs) -> vec3f {
@@ -178,31 +179,39 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
             return weight_scale;
         }
         var cover = 0.0;
-        var total = 0.0;
+        let base_at = uv * size - vec2f(0.5);
+        let inv_size = 1.0 / size;
         for (var j = 0; j < 4; j = j + 1) {
+            let wy = SHADOW_WEIGHTS[j];
+            let oy = (f32(j) - 1.5) * texel.w;
             for (var i = 0; i < 4; i = i + 1) {
-                let weight = SHADOW_WEIGHTS[i] * SHADOW_WEIGHTS[j];
-                total = total + weight;
-                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(1.5)) * texel.w;
+                let at = base_at + vec2f((f32(i) - 1.5) * texel.w, oy);
                 let corner = floor(at);
-                let f = at - corner;
                 // The 2 x 2 texels from corner on, gathered at the point they share: x (0, 1), y (1, 1),
                 // z (1, 0) and w (0, 0).
-                let point = (corner + vec2f(1.0)) / size;
+                let point = (corner + vec2f(1.0)) * inv_size;
                 let stored = textureGather(shadow_map, shadow_sampler, point, k);
-                var words = vec4u(0u);
-                if (tiles.y) {
-                    words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
                 }
+                let weight = SHADOW_WEIGHTS[i] * wy;
+                let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
-                for (var c = 0; c < 4; c = c + 1) {
-                    if (depth > stored[c] && (owner == 0u || words[c] != owner)) {
-                        cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                if (!tiles.y) {
+                    let hit = select(vec4f(0.0), bilinear, cmp);
+                    cover = cover + weight * (hit.x + hit.y + hit.z + hit.w);
+                } else {
+                    let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                    for (var c = 0; c < 4; c = c + 1) {
+                        if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                            cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                        }
                     }
                 }
             }
         }
-        return (cover / total) * weight_scale;
+        return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
     }
     return 0.0;
 }
@@ -350,16 +359,21 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
 // that of the second layer's light where the second layer has a record of its own.
 fn lit_vertex(in: VertexOutputs) -> VertexOut {
     var rgb = in.color.rgb * 255.0;
-    let n = lit_normal(in);
-    let c = in.base.rgb * 255.0;
-    if (lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE) {
-        rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
+    let lit_first = lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE;
+    let lit_second = SECOND_LAYER && draw.light.z != 0u;
+    var color2 = in.color2;
+    if (lit_first || lit_second) {
+        let n = lit_normal(in);
+        let c = in.base.rgb * 255.0;
+        if (lit_first) {
+            rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
+        }
+        if (lit_second) {
+            color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0,
+                           in.color2.a);
+        }
     }
     let color = vec4f(rgb / 255.0, in.color.a);
-    var color2 = in.color2;
-    if (SECOND_LAYER && draw.light.z != 0u) {
-        color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0, in.color2.a);
-    }
     return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2, in.q);
 }
 
@@ -379,7 +393,7 @@ fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
     if (SECOND_LAYER && draw.light.z != 0u) {
         second_shadow = (lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW) != 0u;
     }
-    if ((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) {
+    if (((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) || shadow.params.x <= 0.0 || shadow.params.y < 1.0) {
         return LitShades(vec3f(1.0), vec3f(1.0));
     }
     var n = lit_normal(in);
@@ -411,15 +425,21 @@ fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
     return LitShades(shade, shade2);
 }
 
+// The finished color of a pixel with a lighting record, taking a pre-sampled first-layer texel and
+// pre-computed triangle plane so fs_outputs never samples tex or differentiates world twice.
+fn lit_color_pre(in: VertexOutputs, texel: vec4f, plane: vec3f) -> vec4f {
+    let v = lit_vertex(in);
+    let stage = prepare_layered_texel(v, texel);
+    let shades = lit_shades(in, plane);
+    return finish_shaded(v, stage, shades.shade, shades.shade2);
+}
+
 // The finished color of a pixel with a lighting record: derivatives and alpha-test discard run
 // before shadow evaluation so discarded pixels skip shadow map sampling.
 fn lit_color(in: VertexOutputs) -> vec4f {
     // The plane of the triangle, outside the branches and before discard, where derivatives are defined.
     let plane = cross(dpdy(in.world), dpdx(in.world));
-    let v = lit_vertex(in);
-    let stage = prepare_layered(v);
-    let shades = lit_shades(in, plane);
-    return finish_shaded(v, stage, shades.shade, shades.shade2);
+    return lit_color_pre(in, texel_of(in.uv, in.position.w), plane);
 }
 
 // The color before light of a pixel lit here (the base color output): c times M. A record of the

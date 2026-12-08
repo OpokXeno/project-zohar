@@ -30,7 +30,9 @@ enum {
     ZR_GPU_FORMAT_DEPTH24_STENCIL8 = 1,
     ZR_GPU_FORMAT_RG16F = 2,   /* two half floats */
     ZR_GPU_FORMAT_RGBA16F = 3, /* four half floats */
-    ZR_GPU_FORMAT_RG32UI = 4   /* two 32-bit unsigned integers */
+    ZR_GPU_FORMAT_RG32UI = 4,  /* two 32-bit unsigned integers */
+    ZR_GPU_FORMAT_RGB10A2 = 5, /* three 10-bit and one 2-bit unsigned normalised */
+    ZR_GPU_FORMAT_RG8 = 6      /* two 8-bit unsigned normalised */
 };
 /* Bytes of one pixel of a format. */
 int zr_gpu_format_bytes(int format);
@@ -43,18 +45,19 @@ enum {
     /* RG16F: where the pixel's surface was in the frame before less where it is now, in target
      * pixels. 0 for no motion and where nothing told where the surface was. */
     ZR_GPU_OUTPUT_MOTION = 0,
-    /* RGBA16F: the surface's normal in the world in xyz, a unit vector facing out of the surface,
-     * and in w where it came from: 1 the normals of the surface's vertices, interpolated and
-     * brought to length 1, 0.5 the directions of a normal table its vertices name, 0.25 the plane
-     * of the triangle itself (from the world positions of the pixel's neighbours, facing the
-     * camera) where the vertices have none, 0 no surface data. */
+    /* RGB10A2: the surface's normal in the world mapped to 0..1 (n * 0.5 + 0.5) in xyz, a unit
+     * vector facing out of the surface, and in the 2-bit w where it came from: 1 (3/3) the normals
+     * of the surface's vertices, interpolated and brought to length 1, 2/3 the directions of a
+     * normal table its vertices name, 1/3 the plane of the triangle itself (from the world
+     * positions of the pixel's neighbours, facing the camera) where the vertices have none, 0 no
+     * surface data. */
     ZR_GPU_OUTPUT_NORMAL = 1,
     /* RGBA8: the surface's color before light: the texel through the draw's texture function with
      * the vertices' color before light in place of their lit color, red, green and blue on the
      * scale of the picture, alpha 1 where a surface wrote it and 0 where none did. */
     ZR_GPU_OUTPUT_BASE_COLOR = 2,
     ZR_GPU_OUTPUT_ID = 3, /* RG32UI: a 64-bit identity of the surface's object, low word first, 0 for none */
-    /* RGBA8: how much the surface mirrors the scene, in red: the share of its reflection strip that
+    /* RG8: how much the surface mirrors the scene, in red: the share of its reflection strip that
      * the original added over it (ZrGpuDrawParams.reflect / 255), 0 for a surface without one; in
      * green its class: 1 lit by the scene's lights, 0.5 its light painted (as the base color's alpha
      * tells them); 0 in both where no surface wrote it. Drawn only for the screen-space reflections

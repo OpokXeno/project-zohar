@@ -278,8 +278,11 @@ struct ZrFrame {
     /* The offset of the scene's vertices in pixels of the target (zr_frame_jitter), and the same in
      * units of the drawing space. */
     float jitter[2] = {0.0f, 0.0f}, jitter_space[2] = {0.0f, 0.0f};
-    /* The extra outputs that readers asked for when the frame began (zr_context_outputs_ask). */
+    /* The extra outputs that readers asked for when the frame began (zr_context_outputs_ask), and
+     * the subset requested by external readers (tests, --capture-outputs) that read outputs at the
+     * end of the frame rather than at scene_point. */
     int outputs_wanted = 0;
+    int external_outputs = 0;
     /* The picture's improvements as they were when the frame began (zr_context_set_picture_options),
      * and the main scene view of the frame for the occlusion: the view with a camera whose visible
      * window is largest. */
@@ -322,6 +325,7 @@ struct ZrContext {
     int output_supported = -1;
     int output_set = 0;
     std::atomic<uint32_t> output_requests[ZR_GPU_OUTPUT_KINDS] = {};
+    std::atomic<uint32_t> internal_output_requests[ZR_GPU_OUTPUT_KINDS] = {};
     /* Makes the output textures of a set at the game target's size, freeing the others (render side). */
     void set_outputs(int set);
     /* Per pass opening of the frame being executed (plan_output_passes): which passes on the game
@@ -1258,46 +1262,49 @@ inline bool writes_outputs(const Cmd &cmd) {
 }
 
 /* Marks the pass openings on the game target of a frame's commands: index 0 for the pass the
- * frame starts with, 1 + i for command i when it opens a pass there (a clear, a capture, the end
- * of an auxiliary target). A pass that has no draw writing the extra outputs opens without them,
- * so that it neither loads nor stores them. */
-void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &plan, size_t occlusion_after) {
+ * frame starts with, 1 + i for command i when it opens a pass there (a clear, a live capture, the
+ * end of an auxiliary target or page). A pass that has no draw writing the extra outputs opens
+ * without them, so that it neither loads nor stores them. */
+void plan_output_passes(const std::vector<Cmd> &commands, const std::vector<uint8_t> &dead,
+                        std::vector<uint8_t> &plan, size_t occlusion_after) {
     plan.assign(commands.size() + 1, 0);
-    bool in_aux = false;
+    bool in_aux = false, in_page = false;
     size_t open = 0, last = 0;
-    bool on_target = true;
     for (size_t i = 0; i < commands.size(); i++) {
         const Cmd &cmd = commands[i];
+        const bool on_target = !in_aux && !in_page;
         switch (cmd.type) {
         case CmdType::Clear:
-        case CmdType::Capture:
         case CmdType::Glow:
-            if (!in_aux) {
+            if (on_target)
                 open = last = i + 1;
-                on_target = true;
-            }
+            break;
+        case CmdType::Capture:
+            if (on_target && (i >= dead.size() || !dead[i]))
+                open = last = i + 1;
             break;
         case CmdType::AuxBegin:
             in_aux = true;
-            on_target = false;
             break;
         case CmdType::AuxEnd:
             in_aux = false;
-            open = last = i + 1;
-            on_target = true;
+            if (!in_page)
+                open = last = i + 1;
             break;
-        case CmdType::PageBegin: on_target = false; break;
+        case CmdType::PageBegin:
+            in_page = true;
+            break;
         case CmdType::Copies:
             /* Only inside a page: the pass it ends is the page's. */
             break;
         case CmdType::Downsample:
-            if (on_target) {
+            if (on_target)
                 open = last = i + 1;
-            }
             break;
         case CmdType::PageEnd:
-            open = last = i + 1;
-            on_target = true;
+            in_page = false;
+            if (!in_aux)
+                open = last = i + 1;
             break;
         case CmdType::Draw:
             if (on_target && writes_outputs(cmd))
@@ -1736,23 +1743,52 @@ void ZrContext::execute(ZrFrame *frame) {
     /* The page of an effect that the draws go into (zr_target_page_begin), or null. */
     ZrGpuTexture *page_color = nullptr;
     bool page_is_native = false;
-    bool pass_outputs = false, outputs_clear = false;
+    /* The views draw the frame again from its captures, so they keep every one. */
+    if (kept)
+        dead_captures.assign(frame->commands.size(), 0);
+    else
+        find_dead_captures(frame->commands, dead_captures, open_pages);
+    /* The last Glow command on the game target (which reads ZR_GPU_OUTPUT_BASE_COLOR), or 0 if none. */
+    size_t last_glow = 0;
+    if (picture_options.glow && (output_set & (1 << ZR_GPU_OUTPUT_BASE_COLOR))) {
+        for (size_t i = 0; i < frame->commands.size(); i++)
+            if (frame->commands[i].type == CmdType::Glow)
+                last_glow = i + 1;
+    }
+    const int external_set = frame->external_outputs & output_set;
+    auto needed_outputs = [&](size_t opening) -> int {
+        if (scene_point == SIZE_MAX || opening <= scene_point)
+            return output_set;
+        int need = external_set;
+        if (opening < last_glow)
+            need |= output_set & (1 << ZR_GPU_OUTPUT_BASE_COLOR);
+        return need;
+    };
+    int pass_outputs = 0, outputs_clear = 0;
     if (output_set > 0)
-        plan_output_passes(frame->commands, output_passes, scene_point);
+        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
-        pass_outputs = false;
+        pass_outputs = 0;
         if (pass_color != target || output_set <= 0) {
             zr_gpu_pass_begin(gpu, pass_color, pass_depth, pass_clear);
             return;
         }
         ZrGpuClear c = pass_clear ? *pass_clear : ZrGpuClear{};
-        outputs_clear = outputs_clear || c.clear_outputs;
+        if (c.clear_outputs)
+            outputs_clear |= output_set;
+        const int need = needed_outputs(opening);
         const uint8_t plan = opening < output_passes.size() ? output_passes[opening] : kPassWrites;
-        if ((plan & kPassWrites) || (outputs_clear && (plan & kPassLast))) {
-            c.clear_outputs = outputs_clear;
-            outputs_clear = false;
-            pass_outputs = true;
-            zr_gpu_pass_begin_outputs(gpu, pass_color, outputs, pass_depth, &c);
+        const int clear_now = outputs_clear & need;
+        if (need != 0 && ((plan & kPassWrites) || (clear_now != 0 && (plan & kPassLast)))) {
+            ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+            for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+                if (need & (1 << k))
+                    pass_outs[k] = outputs[k];
+            c.clear_outputs = clear_now != 0;
+            if (clear_now != 0)
+                outputs_clear &= ~need;
+            pass_outputs = need;
+            zr_gpu_pass_begin_outputs(gpu, pass_color, pass_outs, pass_depth, &c);
         } else {
             c.clear_outputs = false;
             zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
@@ -1803,11 +1839,6 @@ void ZrContext::execute(ZrFrame *frame) {
     /* The frame's extra outputs start cleared: a pixel no draw of the frame writes has no motion. */
     clear.clear_outputs = true;
     pass_begin(&clear, 0);
-    /* The views draw the frame again from its captures, so they keep every one. */
-    if (kept)
-        dead_captures.assign(frame->commands.size(), 0);
-    else
-        find_dead_captures(frame->commands, dead_captures, open_pages);
     for (size_t command = 0; command < frame->commands.size(); command++) {
         const Cmd &cmd = frame->commands[command];
         switch (cmd.type) {
@@ -1872,12 +1903,12 @@ void ZrContext::execute(ZrFrame *frame) {
                 desc.has_depth = 0;
                 desc.depth_write = 0;
             }
-            if (pass_color == target && pass_outputs) {
-                desc.outputs = static_cast<uint8_t>(output_set);
+            if (pass_color == target && pass_outputs != 0) {
+                desc.outputs = static_cast<uint8_t>(pass_outputs);
                 if (desc.has_depth && desc.depth_write) {
                     const bool vertex = cmd.card || cmd.surface;
                     desc.output_write = static_cast<uint8_t>(
-                        cmd.scene && !cmd.surface_outputs ? output_set & ~kSurfaceOutputs : output_set);
+                        cmd.scene && !cmd.surface_outputs ? pass_outputs & ~kSurfaceOutputs : pass_outputs);
                     desc.output_source = vertex ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
                 }
             }
@@ -2091,8 +2122,9 @@ void ZrContext::execute(ZrFrame *frame) {
             break;
         }
         case CmdType::Capture:
-            /* The picture drawn into now: the game target, or a page of an effect. */
-            if (!dead_captures[command])
+            /* The picture drawn into now: the game target, or a page of an effect. A dead capture
+             * copies nothing and does not split the open render pass. */
+            if (!dead_captures[command]) {
                 if (ZrGpuTexture *slot = capture(cmd.slot, page_color != nullptr && page_is_native))
                     if (slot != page_color) {
                         ZrGpuTexture *from = page_color ? page_color : target;
@@ -2109,7 +2141,8 @@ void ZrContext::execute(ZrFrame *frame) {
                             zr_gpu_copy(gpu, from, slot);
                         }
                     }
-            pass_begin(nullptr, command + 1);
+                pass_begin(nullptr, command + 1);
+            }
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Capture;
@@ -2166,13 +2199,18 @@ void ZrContext::execute(ZrFrame *frame) {
             break;
         }
     }
-    if (outputs_clear) {
+    const int clear_end = outputs_clear & needed_outputs(frame->commands.size());
+    if (clear_end != 0) {
         /* A clear of the outputs no pass took, when the frame's passes did not open as planned. */
         pass_color = target;
         pass_depth = depth;
+        ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+        for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+            if (clear_end & (1 << k))
+                pass_outs[k] = outputs[k];
         ZrGpuClear c = {};
         c.clear_outputs = true;
-        zr_gpu_pass_begin_outputs(gpu, target, outputs, depth, &c);
+        zr_gpu_pass_begin_outputs(gpu, target, pass_outs, depth, &c);
     }
     zr_gpu_pass_end(gpu);
     current_target = target_index;
@@ -2971,9 +3009,14 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
     }
     zr_state_default(&f->state);
     f->views_level = zr_views::level(c->views);
-    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
-        if (c->output_requests[k].load(std::memory_order_relaxed) > 0)
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
+        const uint32_t total = c->output_requests[k].load(std::memory_order_relaxed);
+        const uint32_t internal = c->internal_output_requests[k].load(std::memory_order_relaxed);
+        if (total > 0)
             f->outputs_wanted |= 1 << k;
+        if (total > internal)
+            f->external_outputs |= 1 << k;
+    }
     {
         std::lock_guard<std::mutex> lock(c->picture_mutex);
         f->picture = c->picture;
@@ -4167,6 +4210,28 @@ int zr_context_outputs_ask(ZrContext *c, int kinds) {
     return std::max(c->output_supported, 0);
 }
 
+void zr_context_outputs_ask_internal(ZrContext *c, int kinds) {
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+        if (kinds & (1 << k)) {
+            c->internal_output_requests[k].fetch_add(1, std::memory_order_relaxed);
+            c->output_requests[k].fetch_add(1, std::memory_order_relaxed);
+        }
+}
+
+void zr_context_outputs_release_internal(ZrContext *c, int kinds) {
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
+        if (!(kinds & (1 << k)))
+            continue;
+        uint32_t count = c->output_requests[k].load(std::memory_order_relaxed);
+        while (count > 0 && !c->output_requests[k].compare_exchange_weak(count, count - 1, std::memory_order_relaxed)) {
+        }
+        uint32_t icount = c->internal_output_requests[k].load(std::memory_order_relaxed);
+        while (icount > 0 &&
+               !c->internal_output_requests[k].compare_exchange_weak(icount, icount - 1, std::memory_order_relaxed)) {
+        }
+    }
+}
+
 void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *options) {
     if (!c || !options)
         return;
@@ -4189,8 +4254,8 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
     }
     c->present_dither.store(options->dither != 0, std::memory_order_relaxed);
     if (wanted != before) {
-        zr_context_outputs_ask(c, wanted);
-        zr_context_outputs_release(c, before);
+        zr_context_outputs_ask_internal(c, wanted);
+        zr_context_outputs_release_internal(c, before);
     }
 }
 

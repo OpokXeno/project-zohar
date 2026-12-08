@@ -1144,10 +1144,10 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
     if (made)
         return made;
     static const char *const kField[ZR_GPU_OUTPUT_KINDS] = {"motion: vec2f", "normal: vec4f", "base_color: vec4f",
-                                                            "id: vec2u", "reflect: vec4f"};
+                                                            "id: vec2u", "reflect: vec2f"};
     static const char *const kZero[ZR_GPU_OUTPUT_KINDS] = {"o.motion = vec2f(0.0);", "o.normal = vec4f(0.0);",
                                                            "o.base_color = vec4f(0.0);", "o.id = vec2u(0u);",
-                                                           "o.reflect = vec4f(0.0);"};
+                                                           "o.reflect = vec2f(0.0);"};
     static const char *const kValue[ZR_GPU_OUTPUT_KINDS] = {
         "o.motion = motion_of(in);", "o.normal = normal_of(in, facing);", "o.base_color = surface_class(base_color_of(in, texel), in);",
         "o.id = in.id;", "o.reflect = reflect_of(in);"};
@@ -1162,16 +1162,20 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
         values += std::string("    ") + (lit && k == ZR_GPU_OUTPUT_BASE_COLOR ? kLitBase : kValue[k]) + "\n";
     }
     fields += "}\n";
-    const char *const color = lit ? "    o.color = lit_color(in);\n"
-                                  : "    o.color = draw_color(VertexOut(in.position, in.uv, in.color, in.fog, in.uv2, in.color2, in.fog2, in.q));\n";
+    const bool need_facing = lit || (outputs & (1 << ZR_GPU_OUTPUT_NORMAL)) != 0;
+    const char *const color =
+        lit ? "    o.color = lit_color_pre(in, texel, facing);\n"
+            : "    o.color = draw_color_texel(VertexOut(in.position, in.uv, in.color, in.fog, in.uv2, in.color2, in.fog2, in.q), texel);\n";
+    const char *const zero_color = lit ? "    o.color = lit_color(in);\n" : "    o.color = draw_color(in);\n";
     std::string source =
         (lit ? lighting_source(d) : draw_source(d)) + "\n" + fields +
         "\n@fragment\nfn fs_outputs(in: VertexOutputs) -> Outputs {\n    var o: Outputs;\n" +
-        /* The sample and the derivatives come before draw_color, whose test may discard. */
-        ((outputs & (1 << ZR_GPU_OUTPUT_BASE_COLOR)) ? "    let texel = texel_of(in.uv, in.position.w);\n" : "") +
-        ((outputs & (1 << ZR_GPU_OUTPUT_NORMAL)) ? "    let facing = cross(dpdy(in.world), dpdx(in.world));\n" : "") +
+        /* The sample and the derivatives come before color evaluation, whose test may discard, and
+         * are reused by both the picture color and the extra outputs. */
+        "    let texel = texel_of(in.uv, in.position.w);\n" +
+        (need_facing ? "    let facing = cross(dpdy(in.world), dpdx(in.world));\n" : "") +
         color + values + "    return o;\n}\n" + "\n@fragment\nfn fs_zero(in: " + (lit ? "VertexOutputs" : "VertexOut") +
-        ") -> Outputs {\n    var o: Outputs;\n" + (lit ? color : "    o.color = draw_color(in);\n") + zeros +
+        ") -> Outputs {\n    var o: Outputs;\n" + zero_color + zeros +
         "    return o;\n}\n";
     made = make_shader(d, source.c_str(), lit ? "draw lit outputs" : "draw outputs");
     return made;
@@ -1183,6 +1187,8 @@ WGPUTextureFormat library_format(int format) {
     case ZR_GPU_FORMAT_RG16F: return WGPUTextureFormat_RG16Float;
     case ZR_GPU_FORMAT_RGBA16F: return WGPUTextureFormat_RGBA16Float;
     case ZR_GPU_FORMAT_RG32UI: return WGPUTextureFormat_RG32Uint;
+    case ZR_GPU_FORMAT_RGB10A2: return WGPUTextureFormat_RGB10A2Unorm;
+    case ZR_GPU_FORMAT_RG8: return WGPUTextureFormat_RG8Unorm;
     default: return kColorFormat;
     }
 }
@@ -3363,6 +3369,7 @@ int zr_gpu_format_bytes(int format) {
     switch (format) {
     case ZR_GPU_FORMAT_RGBA16F:
     case ZR_GPU_FORMAT_RG32UI: return 8;
+    case ZR_GPU_FORMAT_RG8: return 2;
     default: return 4;
     }
 }
@@ -3370,8 +3377,9 @@ int zr_gpu_format_bytes(int format) {
 int zr_gpu_output_format(int kind) {
     switch (kind) {
     case ZR_GPU_OUTPUT_MOTION: return ZR_GPU_FORMAT_RG16F;
-    case ZR_GPU_OUTPUT_NORMAL: return ZR_GPU_FORMAT_RGBA16F;
+    case ZR_GPU_OUTPUT_NORMAL: return ZR_GPU_FORMAT_RGB10A2;
     case ZR_GPU_OUTPUT_ID: return ZR_GPU_FORMAT_RG32UI;
+    case ZR_GPU_OUTPUT_REFLECT: return ZR_GPU_FORMAT_RG8;
     default: return ZR_GPU_FORMAT_RGBA8;
     }
 }

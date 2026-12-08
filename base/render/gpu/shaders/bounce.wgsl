@@ -240,8 +240,9 @@ fn bounce_gather(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0 || world_normal.w <= 0.0) {
         return vec4f(0.0);
     }
-    let n = normalize(vec3f(dot(u.p[4].xyz, world_normal.xyz), dot(u.p[5].xyz, world_normal.xyz),
-                            dot(u.p[6].xyz, world_normal.xyz)));
+    let wn = world_normal.xyz * 2.0 - 1.0;
+    let n = normalize(vec3f(dot(u.p[4].xyz, wn), dot(u.p[5].xyz, wn),
+                            dot(u.p[6].xyz, wn)));
     let p = gather_point(t, z);
     // The radius in the world, at least half the surface's distance: what the camera sees from far is
     // large (a mech above a street), and its surroundings are as far. On the screen it is round in the

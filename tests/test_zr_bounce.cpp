@@ -8,6 +8,7 @@
 #include "zr_bounce.h"
 #include "ztest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -36,6 +37,15 @@ uint16_t to_half(float f) {
     if (exponent <= 0)
         return static_cast<uint16_t>(sign);
     return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | mantissa);
+}
+
+/* Packs a world unit normal and its 2-bit source marker into RGB10A2Unorm (ZR_GPU_OUTPUT_NORMAL). */
+uint32_t pack_normal(float x, float y, float z, uint32_t kind) {
+    auto enc = [](float v) -> uint32_t {
+        const float u = std::clamp(v * 0.5f + 0.5f, 0.0f, 1.0f);
+        return static_cast<uint32_t>(std::lround(u * 1023.0f)) & 1023u;
+    };
+    return enc(x) | (enc(y) << 10) | (enc(z) << 20) | ((kind & 3u) << 30);
 }
 
 void test_levels() {
@@ -144,7 +154,8 @@ void gather(ZrGpuImageProgram *program, const Scene &scene, float out[4]) {
      * the depths of the test are exact in a half float; its normal; its class. */
     const float k_depth = 5.0f * 8388608.0f;
     ZrGpuTexture *base = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA8, usage);
-    std::vector<uint16_t> d(static_cast<size_t>(w) * h * 4, 0), n(static_cast<size_t>(w) * h * 4, 0);
+    std::vector<uint16_t> d(static_cast<size_t>(w) * h * 4, 0);
+    std::vector<uint32_t> n(static_cast<size_t>(w) * h, 0);
     std::vector<uint8_t> b(static_cast<size_t>(w) * h * 4, 0);
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
@@ -154,14 +165,13 @@ void gather(ZrGpuImageProgram *program, const Scene &scene, float out[4]) {
             d[i * 4] = to_half(k_depth / z / 16777216.0f);
             b[i * 4 + 3] = here ? 255 : 128;
             if (here) {
-                for (int c = 0; c < 3; c++)
-                    n[i * 4 + c] = to_half(scene.normal[c]);
-                n[i * 4 + 3] = to_half(1.0f);
+                n[i] = pack_normal(scene.normal[0], scene.normal[1], scene.normal[2], 3u);
                 b[i * 4] = b[i * 4 + 1] = b[i * 4 + 2] = 200;
             }
         }
     ZrGpuTexture *depth = half_texture(w, h, d);
-    ZrGpuTexture *normal = half_texture(w, h, n);
+    ZrGpuTexture *normal = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGB10A2, usage);
+    zr_gpu_texture_write_packed(dev, normal, 0, 0, w, h, n.data());
     zr_gpu_texture_write(dev, base, 0, 0, w, h, b.data());
     ZrGpuTexture *target = zr_gpu_texture_create(dev, w / 4, h / 4, ZR_GPU_FORMAT_RGBA16F, usage);
     /* The parameters of bounce_gather: the view's centre and a pixel's size at distance 1, k and c, the
