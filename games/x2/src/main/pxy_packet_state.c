@@ -1318,6 +1318,8 @@ static void shadow_page_sprite(ZrFrame *frame, int slot, int aux, int x0, int y0
 
     x2_gsPageState(&state, slot, 1, 1);
     state.anchor = ZR_ANCHOR_PICTURE;
+    if (slot < 0 && !aux && x0 == 0 && y0 == 0 && x1 >= zr_frame_picture_width(frame) && y1 >= 448)
+        state.area_scaled = 0;
     if (aux)
         state.texture.kind = ZR_TEXTURE_AUX;
     x2_gsPageVertex(&corners[0], x0 << 4, y0 << 4, 0, rgba, 0, 0);
@@ -1452,11 +1454,13 @@ void x2_pxySoftenShadow(u32 frameBase, PxyPacket *packet) {
         slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE);
         shadow_page_sprite(frame, slot, 0, 1, 1, 255, 255, 257, 1, 511, 255, 0x80808080u);
     }
-    /* The border: the line strip around the region. */
+    /* The border: the line strip around the region. The right strip also clears the scratch copy
+     * beside it ([257..511, 1..255]) back to no-shadow so receiver UVs outside [0, 256) never
+     * sample a detached ghost silhouette (the original clamped to [0, 255] via GS REGION_CLAMP). */
     shadow_page_sprite(frame, -1, 0, 0, 0, 256, 1, 0, 0, 0, 0, 0x80000000u);
     shadow_page_sprite(frame, -1, 0, 0, 255, 256, 256, 0, 0, 0, 0, 0x80000000u);
     shadow_page_sprite(frame, -1, 0, 0, 0, 1, 256, 0, 0, 0, 0, 0x80000000u);
-    shadow_page_sprite(frame, -1, 0, 255, 0, 256, 256, 0, 0, 0, 0, 0x80000000u);
+    shadow_page_sprite(frame, -1, 0, 255, 0, SHADOW_SIZE * 2, SHADOW_SIZE, 0, 0, 0, 0, 0x80000000u);
     x2_gsPageDone();
     shadow_pass.shadow = packet->shadow;
     shadow_pass.blend = packet->shadow->alphaData;
