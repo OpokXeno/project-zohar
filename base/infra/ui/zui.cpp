@@ -92,6 +92,13 @@ class Recorder : public Rml::RenderInterface {
         layers_ = 1;
     }
 
+    void trim() {
+        for (const Dead &dead : dead_)
+            zr_gpu_texture_destroy(gpu_, dead.texture);
+        dead_.clear();
+        zr_gpu_trim(gpu_);
+    }
+
     const ZrGpuStyledList *list() {
         list_ = {};
         list_.vertices = vertices_.data();
@@ -502,6 +509,14 @@ int zui_load_font(const char *path, const char *family, int weight, bool fallbac
                                                    static_cast<Rml::Style::FontWeight>(weight), fallback)
                                : Rml::LoadFontFace(path, fallback);
     return loaded ? Z_OK : Z_ERROR_IO;
+}
+
+void zui_trim(Zui *ui) {
+    if (!ui)
+        return;
+    Rml::ReleaseFontResources();
+    Rml::ReleaseTextures();
+    ui->recorder->trim();
 }
 
 void zui_resize(Zui *ui, int width, int height) {

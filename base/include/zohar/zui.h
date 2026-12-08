@@ -35,6 +35,11 @@ int zui_event(Zui *ui, const ZpEvent *event);
 /* Updates the documents (animations, transitions, layout) and draws them into a list that is valid
  * until the next call. Textures that RmlUi freed in the build before the last are destroyed here. */
 const ZrGpuStyledList *zui_build(Zui *ui);
+/* Frees every picture and letter that the documents have drawn, at once. The next build makes those that it
+ * needs again. For a window whose size has changed: RmlUi keeps the letters of every text size, and the
+ * graphics library gives a block of memory back only when nothing is left in it. The list of the last build
+ * is not valid after this. */
+void zui_trim(Zui *ui);
 /* The Rml::Context, for C++ code. */
 void *zui_rml_context(Zui *ui);
 

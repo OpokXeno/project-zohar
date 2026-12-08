@@ -3231,6 +3231,12 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
     delete t;
 }
 
+void zr_gpu_trim(ZrGpuDevice *d) {
+    zr_gpu_flush(d);
+    zr_gpu_styled_trim(d->styled);
+    wgpuDevicePoll(d->device, true, nullptr);
+}
+
 void zr_gpu_texture_set_space(ZrGpuTexture *t, int width, int height) {
     if (!t)
         return;
@@ -4593,6 +4599,8 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
         color.loadOp = WGPULoadOp_Load;
         rp.timestampWrites = nullptr;
         pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+    } else {
+        zr_gpu_styled_rest(d->styled);
     }
     if (ui && ui->command_count > 0) {
         wgpuRenderPassEncoderSetViewport(pass, 0, 0, static_cast<float>(d->surface_width),

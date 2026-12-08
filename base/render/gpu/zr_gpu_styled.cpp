@@ -12,6 +12,8 @@
  * at the top left like the graphics library's targets and textures, so nothing is flipped. */
 #include "zr_gpu_styled.h"
 
+#include <webgpu/wgpu.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -25,6 +27,9 @@ constexpr uint32_t kLayerSamples = 4;
 constexpr uint32_t kUniformSlot = 768; /* bytes per draw: a multiple of the 256-byte offset alignment */
 constexpr WGPUTextureFormat kColorFormat = WGPUTextureFormat_RGBA8Unorm;
 constexpr WGPUTextureFormat kStencilFormat = WGPUTextureFormat_Stencil8;
+/* A target that this many lists did not use is freed. Most lists need one layer: the others are for a
+ * shadow that is made once, and for filters. */
+constexpr uint64_t kTargetKept = 30;
 constexpr float kPi = 3.14159265358979f;
 
 /* Mirrors struct U of the shader. */
@@ -183,6 +188,7 @@ struct Target {
     WGPUTexture texture = nullptr;
     WGPUTextureView view = nullptr;
     WGPUBindGroup group = nullptr; /* of a target that is sampled */
+    uint64_t used = 0;             /* the last list that drew into it */
 };
 
 WGPUStringView str(const char *s) {
@@ -266,10 +272,18 @@ struct ZrGpuStyled {
     WGPUBuffer vertices = nullptr, indices = nullptr;
     uint64_t vertex_capacity = 0, index_capacity = 0;
 
+    /* The targets in use: those of the window, or the small ones that a picture for a texture is drawn in
+     * (RmlUi draws a box's shadow once and keeps it). exchange_targets changes between the two. */
     int width = 0, height = 0; /* of the layers and the textures of the filters */
     std::vector<Target> layers;
     Target stencil;
-    Target post[4]; /* the primary, secondary and tertiary textures of the filters, and the mask */
+    Target post[4]; /* the primary, secondary and tertiary textures of the filters, and the mask: made when used */
+    int other_width = 0, other_height = 0;
+    std::vector<Target> other_layers;
+    Target other_stencil;
+    Target other_post[4];
+    uint64_t small_used = 0; /* the last list that drew into the small targets */
+    uint64_t list_number = 0;
 
     /* The recording of one list. */
     WGPUCommandEncoder encoder = nullptr;
@@ -287,7 +301,14 @@ struct ZrGpuStyled {
     WGPURenderPipeline pipeline(Prog prog, Stencil stencil, Blend blend, Kind kind);
     void make_target(Target &t, int w, int h, uint32_t samples, bool sampled, WGPUTextureFormat format);
     void free_target(Target &t);
+    void free_targets();
+    void exchange_targets();
+    void set_projection();
+    void push_layer();
+    void run(const ZrGpuStyledList &list, uint32_t first, uint32_t end);
+    void make_textures(const ZrGpuStyledList &list, std::vector<std::pair<uint32_t, uint32_t>> &parts);
     void ensure_targets(int w, int h);
+    Target &post_target(int i);
     void ensure_uniforms();
     WGPUBindGroup texture_group(WGPUTextureView view);
 
@@ -424,20 +445,52 @@ void ZrGpuStyled::free_target(Target &t) {
     t = Target{};
 }
 
-void ZrGpuStyled::ensure_targets(int w, int h) {
-    if (w == width && h == height)
-        return;
+void ZrGpuStyled::free_targets() {
     for (Target &layer : layers)
         free_target(layer);
     layers.clear();
     free_target(stencil);
     for (Target &t : post)
         free_target(t);
+    width = height = 0;
+}
+
+void ZrGpuStyled::exchange_targets() {
+    std::swap(width, other_width);
+    std::swap(height, other_height);
+    std::swap(layers, other_layers);
+    std::swap(stencil, other_stencil);
+    std::swap(post, other_post);
+}
+
+void ZrGpuStyled::ensure_targets(int w, int h) {
+    if (w == width && h == height) {
+        while (layers.size() > 1 && layers.back().used + kTargetKept < list_number) {
+            free_target(layers.back());
+            layers.pop_back();
+        }
+        for (Target &t : post) {
+            if (t.texture && t.used + kTargetKept < list_number)
+                free_target(t);
+        }
+        return;
+    }
+    if (width) {
+        /* Given back now: the new ones would otherwise be made beside them, and the library keeps the
+         * larger blocks of memory that this takes. */
+        free_targets();
+        wgpuDevicePoll(device, true, nullptr);
+    }
     width = w;
     height = h;
     make_target(stencil, w, h, kLayerSamples, false, kStencilFormat);
-    for (Target &t : post)
-        make_target(t, w, h, 1, true, kColorFormat);
+}
+
+Target &ZrGpuStyled::post_target(int i) {
+    if (!post[i].texture)
+        make_target(post[i], width, height, 1, true, kColorFormat);
+    post[i].used = list_number;
+    return post[i];
 }
 
 void ZrGpuStyled::ensure_uniforms() {
@@ -677,6 +730,11 @@ void ZrGpuStyled::filters(const ZrGpuStyledList &list, const ZrGpuStyledOp &op, 
         if (op.first_filter + i >= list.filter_count)
             break;
         const ZrGpuStyledFilter &f = list.filters[op.first_filter + i];
+        post_target(1);
+        if (f.kind == ZR_STYLED_FILTER_DROP_SHADOW)
+            post_target(2);
+        if (f.kind == ZR_STYLED_FILTER_MASK)
+            post_target(3);
         Uniforms u = {};
         switch (f.kind) {
         case ZR_STYLED_FILTER_OPACITY:
@@ -719,6 +777,187 @@ void ZrGpuStyled::filters(const ZrGpuStyledList &list, const ZrGpuStyledOp &op, 
         default: break;
         }
     }
+}
+
+void ZrGpuStyled::set_projection() {
+    /* Pixels to clip space, with depth in 0 to 1 (RmlUi's own projection gives -1 to 1). */
+    std::memset(projection, 0, sizeof(projection));
+    projection[0] = 2.0f / static_cast<float>(width);
+    projection[5] = -2.0f / static_cast<float>(height);
+    projection[10] = -0.5f / 10000.0f;
+    projection[12] = -1.0f;
+    projection[13] = 1.0f;
+    projection[14] = 0.5f;
+    projection[15] = 1.0f;
+}
+
+void ZrGpuStyled::push_layer() {
+    const size_t top = static_cast<size_t>(layer_count++);
+    if (top >= layers.size())
+        layers.resize(top + 1);
+    Target &layer = layers[top];
+    if (!layer.texture)
+        make_target(layer, width, height, kLayerSamples, false, kColorFormat);
+    layer.used = list_number;
+    begin_pass(layer.view, Kind::Layer, true, stencil_cleared ? 1 : 2);
+    stencil_cleared = true;
+    pass_layer = static_cast<int>(top);
+}
+
+/* Draws the operations from first up to end into the targets in use. */
+void ZrGpuStyled::run(const ZrGpuStyledList &list, uint32_t first, uint32_t end) {
+    const Rect full = {0, 0, static_cast<float>(width), static_cast<float>(height)};
+    const Rect full_uv = {0, 0, 1, 1};
+    for (uint32_t i = first; i < end; i++) {
+        const ZrGpuStyledOp &op = list.ops[i];
+        const IRect clip = op_scissor(op, width, height);
+        Uniforms u = {};
+        switch (op.kind) {
+        case ZR_STYLED_DRAW: {
+            const Stencil test = op.clip ? Stencil::Equal : Stencil::Always;
+            if (op.gradient > 0 && op.gradient <= list.gradient_count) {
+                const ZrGpuStyledGradient &g = list.gradients[op.gradient - 1];
+                set4(u.grad, g.p[0], g.p[1], g.v[0], g.v[1]);
+                const int stops = std::clamp(g.stop_count, 0, ZR_STYLED_GRADIENT_STOPS);
+                u.gparams[0] = static_cast<float>(g.function);
+                u.gparams[1] = static_cast<float>(stops);
+                std::memcpy(u.stop_pos, g.stop_positions, sizeof(u.stop_pos));
+                std::memcpy(u.stop_colors, g.stop_colors, sizeof(u.stop_colors));
+                draw_triangles(op, list, Prog::Gradient, nullptr, test, Blend::Premultiplied, stencil_value, u);
+            } else {
+                WGPUBindGroup group = op.texture ? texture_group(zr_gpu_texture_view(op.texture)) : nullptr;
+                draw_triangles(op, list, op.texture ? Prog::Texture : Prog::Color, group, test,
+                                  Blend::Premultiplied, stencil_value, u);
+            }
+            break;
+        }
+        /* The clip mask follows RmlUi's GL3 renderer. The device cannot clear a part of the stencil
+         * buffer, so a quad over the scissor area writes the cleared value. */
+        case ZR_STYLED_CLIP_SET:
+        case ZR_STYLED_CLIP_SET_INVERSE: {
+            const bool inverse = op.kind == ZR_STYLED_CLIP_SET_INVERSE;
+            layer_pass();
+            draw_quad(Prog::StencilQuad, Blend::NoColor, Stencil::ClipReplace, inverse ? 1 : 0, nullptr, nullptr,
+                         full, full_uv, clip, u);
+            draw_triangles(op, list, Prog::Color, nullptr, Stencil::ClipReplace, Blend::NoColor, inverse ? 0 : 1,
+                              u);
+            stencil_value = 1;
+            break;
+        }
+        case ZR_STYLED_CLIP_INTERSECT:
+            draw_triangles(op, list, Prog::Color, nullptr, Stencil::ClipIncrement, Blend::NoColor, 0, u);
+            stencil_value++;
+            break;
+        case ZR_STYLED_PUSH_LAYER: push_layer(); break;
+        case ZR_STYLED_COMPOSITE: {
+            const int source = static_cast<int>(op.layer_source), dest = static_cast<int>(op.layer_dest);
+            if (source >= layer_count || dest >= layer_count)
+                break;
+            end_pass();
+            resolve_layer(source, post_target(0));
+            filters(list, op, clip);
+            begin_pass(layers[static_cast<size_t>(dest)].view, Kind::Layer, false, 1);
+            pass_layer = dest;
+            draw_quad(Prog::Blit, op.replace ? Blend::Replace : Blend::Premultiplied,
+                         op.clip ? Stencil::Equal : Stencil::Always, stencil_value, post[0].group, nullptr, full,
+                         full_uv, clip, u);
+            if (dest != layer_count - 1)
+                end_pass();
+            break;
+        }
+        case ZR_STYLED_POP_LAYER:
+            if (layer_count > 1) {
+                end_pass();
+                layer_count--;
+            }
+            break;
+        case ZR_STYLED_SAVE_TEXTURE: {
+            if (!op.texture || clip.width() <= 0 || clip.height() <= 0)
+                break;
+            end_pass();
+            resolve_layer(layer_count - 1, post_target(0));
+            WGPUTexelCopyTextureInfo from = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+            from.texture = post[0].texture;
+            from.origin = {static_cast<uint32_t>(clip.x0), static_cast<uint32_t>(clip.y0), 0};
+            WGPUTexelCopyTextureInfo to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+            to.texture = zr_gpu_texture_object(op.texture);
+            int tw = 0, th = 0;
+            zr_gpu_texture_size(op.texture, &tw, &th);
+            WGPUExtent3D size = {static_cast<uint32_t>(std::min(clip.width(), tw)),
+                                 static_cast<uint32_t>(std::min(clip.height(), th)), 1};
+            wgpuCommandEncoderCopyTextureToTexture(encoder, &from, &to, &size);
+            break;
+        }
+        case ZR_STYLED_SAVE_MASK: {
+            end_pass();
+            resolve_layer(layer_count - 1, post_target(0));
+            WGPUTexelCopyTextureInfo from = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+            from.texture = post[0].texture;
+            WGPUTexelCopyTextureInfo to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+            to.texture = post_target(3).texture;
+            WGPUExtent3D size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
+            wgpuCommandEncoderCopyTextureToTexture(encoder, &from, &to, &size);
+            break;
+        }
+        default: break;
+        }
+    }
+}
+
+/* Draws the pictures that RmlUi keeps as textures, and gives the parts of the list that drew them, which
+ * the window's layers then leave out. Such a part starts with a layer over the base layer, ends when that
+ * layer goes, saves a texture and draws nothing into the base layer. It lies in the top left corner, so
+ * small targets hold it: three layers of a large window's size would take more memory than all the rest. */
+void ZrGpuStyled::make_textures(const ZrGpuStyledList &list, std::vector<std::pair<uint32_t, uint32_t>> &parts) {
+    int depth = 1, w = 0, h = 0;
+    uint32_t first = 0;
+    bool saves = false, inside = false;
+    int part_w = 0, part_h = 0;
+    for (uint32_t i = 0; i < list.op_count; i++) {
+        const ZrGpuStyledOp &op = list.ops[i];
+        if (op.kind == ZR_STYLED_PUSH_LAYER && ++depth == 2) {
+            first = i;
+            saves = false;
+            inside = true;
+            part_w = part_h = 0;
+        }
+        if (depth < 2)
+            continue;
+        if (op.kind == ZR_STYLED_POP_LAYER) {
+            if (--depth == 1 && saves && inside) {
+                parts.push_back({first, i + 1});
+                w = std::max(w, part_w);
+                h = std::max(h, part_h);
+            }
+            continue;
+        }
+        saves = saves || op.kind == ZR_STYLED_SAVE_TEXTURE;
+        if (!op.scissor || op.kind == ZR_STYLED_SAVE_MASK ||
+            (op.kind == ZR_STYLED_COMPOSITE && (op.layer_source == 0 || op.layer_dest == 0)))
+            inside = false;
+        part_w = std::max(part_w, op.scissor_x + op.scissor_w);
+        part_h = std::max(part_h, op.scissor_y + op.scissor_h);
+    }
+    exchange_targets();
+    if (!parts.empty()) {
+        /* A clear edge around the picture, as in a layer of the window's size, and an even size. */
+        w = (w + 16 + 63) & ~63;
+        h = (h + 16 + 63) & ~63;
+        if (w > width || h > height)
+            ensure_targets(std::max(w, width), std::max(h, height));
+        set_projection();
+        small_used = list_number;
+        for (const auto &[part, end] : parts) {
+            layer_count = 1;
+            stencil_cleared = false;
+            stencil_value = 0;
+            run(list, part, end);
+            end_pass();
+        }
+    } else if (width && small_used + kTargetKept < list_number) {
+        free_targets();
+    }
+    exchange_targets();
 }
 
 /* ------------------------------------------------------------------------------------------- */
@@ -789,11 +1028,7 @@ ZrGpuStyled *zr_gpu_styled_create(WGPUDevice device, WGPUQueue queue) {
 void zr_gpu_styled_destroy(ZrGpuStyled *s) {
     if (!s)
         return;
-    for (Target &layer : s->layers)
-        s->free_target(layer);
-    s->free_target(s->stencil);
-    for (Target &t : s->post)
-        s->free_target(t);
+    zr_gpu_styled_rest(s);
     s->free_target(s->white);
     for (auto &entry : s->pipelines)
         wgpuRenderPipelineRelease(entry.second);
@@ -831,28 +1066,36 @@ void grow(WGPUDevice device, WGPUBuffer *buffer, uint64_t *capacity, uint64_t si
 
 } // namespace
 
+void zr_gpu_styled_rest(ZrGpuStyled *s) {
+    if (!s)
+        return;
+    for (int i = 0; i < 2; i++) {
+        if (s->width)
+            s->free_targets();
+        s->exchange_targets();
+    }
+}
+
+void zr_gpu_styled_trim(ZrGpuStyled *s) {
+    if (!s)
+        return;
+    zr_gpu_styled_rest(s);
+    if (s->vertices)
+        wgpuBufferRelease(s->vertices);
+    if (s->indices)
+        wgpuBufferRelease(s->indices);
+    s->vertices = s->indices = nullptr;
+    s->vertex_capacity = s->index_capacity = 0;
+}
+
 void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format,
                           int width, int height, const ZrGpuStyledList *list) {
     if (!s || !list || list->op_count == 0 || width <= 0 || height <= 0)
         return;
-    s->ensure_targets(width, height);
     s->ensure_uniforms();
     s->uniform_data.clear();
     s->encoder = encoder;
     s->target_format = format;
-    s->layer_count = 0;
-    s->stencil_cleared = false;
-    s->stencil_value = 0;
-
-    /* Pixels to clip space, with depth in 0 to 1 (RmlUi's own projection gives -1 to 1). */
-    std::memset(s->projection, 0, sizeof(s->projection));
-    s->projection[0] = 2.0f / static_cast<float>(width);
-    s->projection[5] = -2.0f / static_cast<float>(height);
-    s->projection[10] = -0.5f / 10000.0f;
-    s->projection[12] = -1.0f;
-    s->projection[13] = 1.0f;
-    s->projection[14] = 0.5f;
-    s->projection[15] = 1.0f;
 
     const uint64_t vertex_bytes = (static_cast<uint64_t>(list->vertex_count) * sizeof(ZrGpuStyledVertex) + 3) & ~3ull;
     const uint64_t index_bytes = static_cast<uint64_t>(list->index_count) * sizeof(uint32_t);
@@ -864,119 +1107,28 @@ void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextur
     if (list->index_count)
         wgpuQueueWriteBuffer(s->queue, s->indices, 0, list->indices, static_cast<size_t>(index_bytes));
 
+    s->list_number++;
+    std::vector<std::pair<uint32_t, uint32_t>> parts;
+    s->make_textures(*list, parts);
+
+    s->ensure_targets(width, height);
+    s->set_projection();
+    s->layer_count = 0;
+    s->stencil_cleared = false;
+    s->stencil_value = 0;
+    s->push_layer();
+    uint32_t first = 0;
+    for (const auto &[part, end] : parts) {
+        s->run(*list, first, part);
+        first = end;
+    }
+    s->run(*list, first, list->op_count);
+
     const Rect full = {0, 0, static_cast<float>(width), static_cast<float>(height)};
     const Rect full_uv = {0, 0, 1, 1};
-    auto push_layer = [s]() {
-        if (s->layer_count == static_cast<int>(s->layers.size())) {
-            s->layers.emplace_back();
-            s->make_target(s->layers.back(), s->width, s->height, kLayerSamples, false, kColorFormat);
-        }
-        s->layer_count++;
-        const int top = s->layer_count - 1;
-        s->begin_pass(s->layers[static_cast<size_t>(top)].view, Kind::Layer, true, s->stencil_cleared ? 1 : 2);
-        s->stencil_cleared = true;
-        s->pass_layer = top;
-    };
-    push_layer();
-
-    for (uint32_t i = 0; i < list->op_count; i++) {
-        const ZrGpuStyledOp &op = list->ops[i];
-        const IRect clip = op_scissor(op, width, height);
-        Uniforms u = {};
-        switch (op.kind) {
-        case ZR_STYLED_DRAW: {
-            const Stencil test = op.clip ? Stencil::Equal : Stencil::Always;
-            if (op.gradient > 0 && op.gradient <= list->gradient_count) {
-                const ZrGpuStyledGradient &g = list->gradients[op.gradient - 1];
-                set4(u.grad, g.p[0], g.p[1], g.v[0], g.v[1]);
-                const int stops = std::clamp(g.stop_count, 0, ZR_STYLED_GRADIENT_STOPS);
-                u.gparams[0] = static_cast<float>(g.function);
-                u.gparams[1] = static_cast<float>(stops);
-                std::memcpy(u.stop_pos, g.stop_positions, sizeof(u.stop_pos));
-                std::memcpy(u.stop_colors, g.stop_colors, sizeof(u.stop_colors));
-                s->draw_triangles(op, *list, Prog::Gradient, nullptr, test, Blend::Premultiplied, s->stencil_value, u);
-            } else {
-                WGPUBindGroup group = op.texture ? s->texture_group(zr_gpu_texture_view(op.texture)) : nullptr;
-                s->draw_triangles(op, *list, op.texture ? Prog::Texture : Prog::Color, group, test,
-                                  Blend::Premultiplied, s->stencil_value, u);
-            }
-            break;
-        }
-        /* The clip mask follows RmlUi's GL3 renderer. The device cannot clear a part of the stencil
-         * buffer, so a quad over the scissor area writes the cleared value. */
-        case ZR_STYLED_CLIP_SET:
-        case ZR_STYLED_CLIP_SET_INVERSE: {
-            const bool inverse = op.kind == ZR_STYLED_CLIP_SET_INVERSE;
-            s->layer_pass();
-            s->draw_quad(Prog::StencilQuad, Blend::NoColor, Stencil::ClipReplace, inverse ? 1 : 0, nullptr, nullptr,
-                         full, full_uv, clip, u);
-            s->draw_triangles(op, *list, Prog::Color, nullptr, Stencil::ClipReplace, Blend::NoColor, inverse ? 0 : 1,
-                              u);
-            s->stencil_value = 1;
-            break;
-        }
-        case ZR_STYLED_CLIP_INTERSECT:
-            s->draw_triangles(op, *list, Prog::Color, nullptr, Stencil::ClipIncrement, Blend::NoColor, 0, u);
-            s->stencil_value++;
-            break;
-        case ZR_STYLED_PUSH_LAYER: push_layer(); break;
-        case ZR_STYLED_COMPOSITE: {
-            const int source = static_cast<int>(op.layer_source), dest = static_cast<int>(op.layer_dest);
-            if (source >= s->layer_count || dest >= s->layer_count)
-                break;
-            s->end_pass();
-            s->resolve_layer(source, s->post[0]);
-            s->filters(*list, op, clip);
-            s->begin_pass(s->layers[static_cast<size_t>(dest)].view, Kind::Layer, false, 1);
-            s->pass_layer = dest;
-            s->draw_quad(Prog::Blit, op.replace ? Blend::Replace : Blend::Premultiplied,
-                         op.clip ? Stencil::Equal : Stencil::Always, s->stencil_value, s->post[0].group, nullptr, full,
-                         full_uv, clip, u);
-            if (dest != s->layer_count - 1)
-                s->end_pass();
-            break;
-        }
-        case ZR_STYLED_POP_LAYER:
-            if (s->layer_count > 1) {
-                s->end_pass();
-                s->layer_count--;
-            }
-            break;
-        case ZR_STYLED_SAVE_TEXTURE: {
-            if (!op.texture || clip.width() <= 0 || clip.height() <= 0)
-                break;
-            s->end_pass();
-            s->resolve_layer(s->layer_count - 1, s->post[0]);
-            WGPUTexelCopyTextureInfo from = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-            from.texture = s->post[0].texture;
-            from.origin = {static_cast<uint32_t>(clip.x0), static_cast<uint32_t>(clip.y0), 0};
-            WGPUTexelCopyTextureInfo to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-            to.texture = zr_gpu_texture_object(op.texture);
-            int tw = 0, th = 0;
-            zr_gpu_texture_size(op.texture, &tw, &th);
-            WGPUExtent3D size = {static_cast<uint32_t>(std::min(clip.width(), tw)),
-                                 static_cast<uint32_t>(std::min(clip.height(), th)), 1};
-            wgpuCommandEncoderCopyTextureToTexture(encoder, &from, &to, &size);
-            break;
-        }
-        case ZR_STYLED_SAVE_MASK: {
-            s->end_pass();
-            s->resolve_layer(s->layer_count - 1, s->post[0]);
-            WGPUTexelCopyTextureInfo from = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-            from.texture = s->post[0].texture;
-            WGPUTexelCopyTextureInfo to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-            to.texture = s->post[3].texture;
-            WGPUExtent3D size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
-            wgpuCommandEncoderCopyTextureToTexture(encoder, &from, &to, &size);
-            break;
-        }
-        default: break;
-        }
-    }
-
     /* The base layer over the picture. */
     s->end_pass();
-    s->resolve_layer(0, s->post[0]);
+    s->resolve_layer(0, s->post_target(0));
     s->begin_pass(target, Kind::Target, false, 0);
     Uniforms u = {};
     s->draw_quad(Prog::Blit, Blend::Premultiplied, Stencil::None, 0, s->post[0].group, nullptr, full, full_uv,

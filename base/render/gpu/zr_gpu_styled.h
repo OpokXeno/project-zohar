@@ -16,6 +16,10 @@ void zr_gpu_styled_destroy(ZrGpuStyled *s);
  * submitted after this call and before the next. */
 void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format,
                           int width, int height, const ZrGpuStyledList *list);
+/* A present without a list: frees the textures of the window's size until the next list. */
+void zr_gpu_styled_rest(ZrGpuStyled *s);
+/* The same, and the buffers of the triangles. */
+void zr_gpu_styled_trim(ZrGpuStyled *s);
 
 /* From zr_gpu.cpp: the graphics library's objects of a texture. */
 WGPUTexture zr_gpu_texture_object(ZrGpuTexture *t);

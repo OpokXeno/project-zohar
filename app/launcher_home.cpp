@@ -73,7 +73,6 @@ const FontFile kFonts[] = {
     {"Questrial-Regular.ttf", "Questrial", 400, true},
     {"SairaSemiCondensed-Medium.ttf", "Saira", 500, false},
     {"SairaSemiCondensed-SemiBold.ttf", "Saira", 600, false},
-    {"SairaSemiCondensed-Bold.ttf", "Saira", 700, false},
 };
 
 const char *const kMenuIds[] = {"play", "settings", "mods", "quit"};
@@ -640,11 +639,17 @@ void home_reset_focus(LauncherHome *h) {
     h->stick = MOVE_NONE;
 }
 
+bool home_moving(const LauncherHome *h) {
+    return h->held != MOVE_NONE || h->pressed || h->sizes > 0 || h->context->GetNextUpdateDelay() <= 0.0;
+}
+
 const ZrGpuStyledList *home_build(LauncherHome *h) {
     keep_focus(h);
     const uint64_t now = zp_time_ns();
-    if (h->sizes > 0 && now - h->resized_ns >= kSizeKeptNs)
-        free_letters(h);
+    if (h->sizes > 0 && now - h->resized_ns >= kSizeKeptNs) {
+        zui_trim(h->ui);
+        h->sizes = 0;
+    }
     if (h->held != MOVE_NONE && now >= h->repeat_ns) {
         do_move(h, h->held);
         h->repeat_ns = now + kRepeatNextNs;

@@ -587,6 +587,9 @@ ZrGpuTexture *zr_gpu_texture_create_levels(ZrGpuDevice *d, int width, int height
 /* The number of levels of a texture. */
 int zr_gpu_texture_levels(const ZrGpuTexture *t);
 void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t);
+/* Frees what the player's menus draw in, which the next present with a list makes again, and waits until the
+ * memory of everything destroyed so far is given back. */
+void zr_gpu_trim(ZrGpuDevice *d);
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height);
 /* zr_gpu_texture_create for a large target whose creation may fail: null when the size is above
  * the device's limit or the device reports an error (out of memory) while creating it.

@@ -87,5 +87,7 @@ void home_select(LauncherHome *h, int index);
 void home_reset_focus(LauncherHome *h);
 /* Updates and draws the document into a list for zr_context_set_interface. */
 const ZrGpuStyledList *home_build(LauncherHome *h);
+/* Whether something moves by itself, or waits for its time: the screen is then drawn all the time. */
+bool home_moving(const LauncherHome *h);
 
 #endif
