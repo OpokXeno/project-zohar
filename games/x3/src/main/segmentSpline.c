@@ -235,29 +235,23 @@ typedef struct PlanarNormal {
     f32 w; /* 0xC */
 } PlanarNormal;
 
-/* The shared search record: the probe point, the two nearest rows with their distances and points, the edge being
- * tested and the band scratch rows of segmentEndpointKey. The scratch rows follow the record in this order. */
+/* The shared search record: the query point, its XZ planar projection, the two nearest rows with their distances and
+ * clamped points, and the edge/normal/intersection scratch rows of segmentEndpointKey. */
 typedef struct SegmentRecord {
     Vector4 point;       /* 0x00 */
     PlanarNormal normal; /* 0x10 */
     u8 unmodeled_20[4];
-    s16 nearestRow0;       /* 0x24 */
-    s16 nearestRow1;       /* 0x26 */
-    f32 nearestDistance0;  /* 0x28 */
-    f32 nearestDistance1;  /* 0x2C */
-    Vector4 slot[2];       /* 0x30 */
-    Vector4 edgeStart;     /* 0x50 */
-    Vector4 edgeEnd;       /* 0x60 */
-    Vector4 startNormal;   /* 0x70 */
-    Vector4 endNormal;     /* 0x80 */
-    Vector4 hitPoint;      /* 0x90 */
-    Vector4 probePoint;    /* 0xA0 */
-    Vector4 bandLow;       /* 0xB0: the start of the edge for the band test */
-    Vector4 bandEnd;       /* 0xC0: the end of the edge */
-    Vector4 bandDirection; /* 0xD0 */
-    Vector4 bandOffset;    /* 0xE0 */
-    Vector4 hitScratch;    /* 0xF0 */
-    Vector4 bandKey;       /* 0x100 */
+    s16 nearestRow0;      /* 0x24 */
+    s16 nearestRow1;      /* 0x26 */
+    f32 nearestDistance0; /* 0x28 */
+    f32 nearestDistance1; /* 0x2C */
+    Vector4 slot[2];      /* 0x30 */
+    Vector4 edgeStart;    /* 0x50 */
+    Vector4 edgeEnd;      /* 0x60 */
+    Vector4 startNormal;  /* 0x70 */
+    Vector4 endNormal;    /* 0x80 */
+    Vector4 hitPoint;     /* 0x90 */
+    Vector4 probePoint;   /* 0xA0 */
 } SegmentRecord;
 
 static SegmentRecord gSegmentRecord;
@@ -365,38 +359,35 @@ s32 x3_segmentEndpointKey(f32 *result, s32 endpointIndex, s32 allowEnd) {
         segmentPlanarPoint(probeTarget, &record->slot[endpointIndex]);
         ratio = x3_segmentRatioToEnd(edgeStart, edgeEnd, probeTarget);
     } else {
-        Vector4 *rowStart = &record->bandLow;
-        Vector4 *rowEnd = &record->bandEnd;
+        Vector4 *hitRow = &record->hitPoint;
+        Vector4 *hitProbe = &record->probePoint;
 
-        if (x3_segmentSolveOffsetPoint(&record->hitScratch, rowStart, &record->bandDirection, rowEnd,
-                                       &record->bandOffset) == 0) {
+        if (x3_segmentSolveOffsetPoint(hitRow, edgeStart, &record->startNormal, edgeEnd, &record->endNormal) == 0) {
             return 0;
         }
-        segmentVectorSub(&hitDirection, &record->startNormal, &record->hitScratch);
+        segmentVectorSub(&hitDirection, (const Vector4 *)&record->normal, hitRow);
         x3_xglVectorNormal(&hitDirection, &hitDirection);
-        segmentVectorSub(&edgeDirection, rowEnd, rowStart);
+        segmentVectorSub(&edgeDirection, edgeEnd, edgeStart);
         x3_xglVectorNormal(&edgeDirection, &edgeDirection);
-        found =
-            x3_segmentSolveOffsetPoint(&record->bandKey, &record->hitScratch, &hitDirection, rowStart, &edgeDirection);
+        found = x3_segmentSolveOffsetPoint(hitProbe, hitRow, &hitDirection, edgeStart, &edgeDirection);
         inside = 0;
         if (found != 0) {
-            delta[0] = __builtin_fabsf(rowStart->x - rowEnd->x);
-            delta[1] = __builtin_fabsf(rowStart->z - rowEnd->z);
+            delta[0] = __builtin_fabsf(edgeStart->x - edgeEnd->x);
+            delta[1] = __builtin_fabsf(edgeStart->z - edgeEnd->z);
             axis = 0;
             if (!(delta[1] < delta[0])) {
                 axis = 2;
             }
-            inside = segmentInsideBand((const f32 *)&record->bandLow, (const f32 *)&record->bandKey,
-                                       (const f32 *)&record->bandEnd, axis);
+            inside = segmentInsideBand((const f32 *)edgeStart, (const f32 *)hitProbe, (const f32 *)edgeEnd, axis);
         }
         if (inside == 0) {
             if (allowEnd == 0) {
                 return 0;
             }
-            segmentPlanarPoint(&record->bandKey, (endpointIndex == 0) ? &record->hitPoint : &record->probePoint);
-            ratio = x3_segmentRatioToEnd(&record->bandLow, &record->bandEnd, &record->bandKey);
+            segmentPlanarPoint(hitProbe, &record->slot[endpointIndex]);
+            ratio = x3_segmentRatioToEnd(edgeStart, edgeEnd, hitProbe);
         } else {
-            ratio = x3_segmentRatioToEnd(&record->bandLow, &record->bandEnd, &record->bandKey);
+            ratio = x3_segmentRatioToEnd(edgeStart, edgeEnd, hitProbe);
         }
     }
     endKey = gSegmentTable->points[row].w;

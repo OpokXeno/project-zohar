@@ -415,11 +415,16 @@ static void xglRenderClearEnvMove(void) {
 /* Selects a resolution row, rebuilds the display and clear settings and reinitializes the
  * studio cameras. */
 void x2_xglRenderSetReso(int resolution) {
+    const int picture_width = x2_frame_picture_width();
+
     x2_sRender.reso = asDispReso[resolution];
     x2_sRender.vram = asVramBase[resolution];
     x2_sRender.display_buffer_base = x2_sRender.vram.display_page;
     x2_sRender.draw_buffer_base = x2_sRender.vram.draw_page;
     xglRenderDispEnvInit();
+    if (resolution == RENDER_RESO_512 && picture_width >= ZR_GAME_WIDTH) {
+        x2_sRender.reso.frame_width = (short)picture_width;
+    }
     xglRenderClearEnvInit();
     x2_xglStudioInit();
     x2_xglStudioMainCameraInit();
@@ -858,6 +863,7 @@ static void xglRenderMove(void) {
             zr_target_capture(frame, X2_FRAME_CAPTURE_SHOWN);
     }
     x2_frame_flip();
+    xglRenderPictureWidth();
     x2_pxyBeginFrame();
 }
 

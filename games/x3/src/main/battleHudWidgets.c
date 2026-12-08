@@ -29,6 +29,7 @@ typedef unsigned short u16;
 #include "main/fontSprite.h"
 #include "main/xglFontQueue.h"
 #include "main/xgl_thread.h"
+#include "x3_frame.h"
 
 /* The battle message window state block at gBattleMessageBytes. */
 typedef struct BattleMessage {
@@ -1391,11 +1392,19 @@ void x3_pointerRingStep(void) {
 }
 
 /* Draws the pointer ring: when it is active, frees the font buffer and draws its twelve pieces (the first
- * four as glyph 0x25, the rest as font cell quads 0x26). */
+ * four as glyph 0x25, the rest as font cell quads 0x26).
+ *
+ * PORT: anchor the tutorial pointer ring to the left or right widescreen edge based on its origin x so it
+ * tracks the HUD panel it points at (left-anchored HUD targets end at x=219 and right-anchored Boost/E.S.
+ * panels start at x=216/220, with all bat.showCursor and robo.showCursor calls cleanly separating at 220.0f). */
 void x3_pointerRingDraw(void) {
+    int savedAnchor;
+
     if (gPointerRing.active == 0) {
         return;
     }
+    savedAnchor = x3_frame_anchor();
+    x3_frame_anchor_set(gPointerRing.origin.x < 220.0f ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
     x3_xglFontBindAtlas();
     x3_njPlaneDrawGlyph(&gPointerRing.planeRecords[0].plane, 0x25, 0);
     x3_njPlaneDrawGlyph(&gPointerRing.planeRecords[1].plane, 0x25, 0);
@@ -1409,6 +1418,7 @@ void x3_pointerRingDraw(void) {
     x3_njPlaneDrawFontCellQuad(&gPointerRing.planeRecords[9].plane, 0x26, 0);
     x3_njPlaneDrawFontCellQuad(&gPointerRing.planeRecords[10].plane, 0x26, 0);
     x3_njPlaneDrawFontCellQuad(&gPointerRing.planeRecords[11].plane, 0x26, 0);
+    x3_frame_anchor_set(savedAnchor);
 }
 
 /* Turns the pointer ring on (1) or off (0). */

@@ -17,6 +17,7 @@
 #include "main/game_defocus.h"
 #include "main/record_render.h"
 #include "main/xgl_camera.h"
+#include "main/gr_screen.h"
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
 #include "main/xgl_thread.h"
@@ -359,6 +360,68 @@ static void test_cameras_between(void) {
     x2_xglStudioStepShow(0.5f);
     check(camera->travel.position.x == 501.0f, "cameras: no move is shown across logic frames that were not kept");
     x2_xglStudioStepRestore();
+}
+
+/* Live aspect-ratio changes while a between-frame camera is shown: the shown camera, the saved
+ * logic camera, and the kept drawn camera all take the new width and stay centered across
+ * restore/swap and repeated width transitions. */
+static void test_cameras_picture_width(void) {
+    XglCamera *camera;
+    XglMatrixStack stack_before;
+
+    x2_sRender.reso.frame_width = 512;
+    x2_sRender.reso.frame_height = 448;
+    x2_DispEnv.display1.field.magh = 4;
+    x2_xglStudioSetup();
+    camera = x2_xglStudioSelectGetActiveCamera(0);
+    check(camera != 0, "camera picture width: studio 0 has an active camera");
+    if (camera == 0)
+        return;
+    set_camera(camera, 0.0f, 0.0f);
+    x2_xglStudioStepKeep(200);
+    set_camera(camera, 1.0f, 0.1f);
+    x2_xglStudioDrawnCamerasKeep();
+    x2_xglStudioStepKeep(201);
+    set_camera(camera, 2.0f, 0.2f);
+    x2_xglStudioStepKeep(202);
+
+    x2_xglStudioStepShow(0.5f);
+    x2_xglMatrixStackUnit();
+    x2_xglMatrixStack.current[3][0] = 42.0f;
+    memcpy(&stack_before, &x2_xglMatrixStack, sizeof(stack_before));
+
+    x2_xglStudioPictureWidth(512, 682);
+    check(memcmp(&stack_before, &x2_xglMatrixStack, sizeof(stack_before)) == 0,
+          "camera picture width: matrix stack is preserved");
+    check(camera->screen.resolution.x == 682.0f && camera->screen.window.z == 682.0f &&
+              camera->screen.screenOffset.x == 2048.0f,
+          "camera picture width: shown camera takes new width and stays centered immediately");
+    check(fabsf(camera->screen.projection.x - 682.0f * (25.0f / 22.0f)) < 1e-3f &&
+              fabsf(camera->screen.clipRange.vector.z / camera->screen.clipRange.vector.w -
+                    camera->screen.projection.x / camera->screen.projection.y) < 1e-5f,
+          "camera picture width: projection and clip range match new width on first update");
+
+    x2_xglStudioStepRestore();
+    check(camera->travel.position.x == 2.0f, "camera picture width: restore gives back logic pose");
+    check(camera->screen.resolution.x == 682.0f && camera->screen.window.z == 682.0f &&
+              camera->screen.screenOffset.x == 2048.0f,
+          "camera picture width: restore keeps resolution 682, window 682, centered offset 2048");
+
+    x2_xglStudioDrawnCamerasSwap();
+    check(camera->screen.resolution.x == 682.0f && camera->screen.window.z == 682.0f &&
+              camera->screen.screenOffset.x == 2048.0f,
+          "camera picture width: drawn camera swap keeps updated width and centering");
+    x2_xglStudioDrawnCamerasSwap();
+
+    /* Repeated live aspect transitions: 682 -> 910 -> 512 stay centered. */
+    x2_xglStudioPictureWidth(682, 910);
+    check(camera->screen.resolution.x == 910.0f && camera->screen.window.z == 910.0f &&
+              camera->screen.screenOffset.x == 2048.0f,
+          "camera picture width: 682 -> 910 stays centered");
+    x2_xglStudioPictureWidth(910, 512);
+    check(camera->screen.resolution.x == 512.0f && camera->screen.window.z == 512.0f &&
+              camera->screen.screenOffset.x == 2048.0f,
+          "camera picture width: 910 -> 512 stays centered");
 }
 
 /* A matrix turned about the vertical axis, scaled and placed. */
@@ -1328,6 +1391,7 @@ int main(void) {
     test_draw_run_records();
     test_slot_records();
     test_cameras_between();
+    test_cameras_picture_width();
     test_actor_forms();
     test_actor_poses();
     test_map_object_forms();

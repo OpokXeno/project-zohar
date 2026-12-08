@@ -378,10 +378,12 @@ static void xglRenderClearEnvMove(void) {
 /* The fixed display geometry: the display page is the second frame in the scaled mode, else the first. Then the
  * settings and the studio cameras. The resolution is not read. */
 void x3_xglRenderSetReso(int resolution) {
+    const int picture_width = x3_frame_picture_width();
+
     (void)resolution;
     x3_gRenderStateBlock.depth_psm = RENDER_DEPTH_PSM;
     x3_gRenderStateBlock.psm = RENDER_FRAME_PSM;
-    x3_gRenderStateBlock.frame_width = RENDER_FRAME_WIDTH;
+    x3_gRenderStateBlock.frame_width = (short)(picture_width >= ZR_GAME_WIDTH ? picture_width : RENDER_FRAME_WIDTH);
     x3_gRenderStateBlock.frame_height = RENDER_FRAME_HEIGHT;
     x3_gRenderStateBlock.zbuf_base = 0;
     x3_gRenderStateBlock.dispfb_base = RENDER_FRAME_PAGES;
@@ -910,6 +912,7 @@ static void xglRenderMove(void) {
     xglRenderDispEnvMove();
     xglRenderClearEnvMove();
     x3_frame_flip();
+    xglRenderPictureWidth();
     x3_xglRenderClearSkip = 0;
     x3_gRenderStateBlock.skipped_frame_count = (short)x3_gRenderStateBlock.vsync_tick_count / 2 - 1;
     if (x3_gRenderStateBlock.skipped_frame_count < 0) {

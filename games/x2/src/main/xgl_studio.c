@@ -509,7 +509,8 @@ void x2_xglStudioStepAudit(unsigned long long logic, float reached) {
     x2_step_pose_count(X2_STEP_POSE_CAMERA, studioStepChecks);
 }
 
-/* The picture's width changed from before to now: every camera of every studio takes it. */
+/* The picture's width changed from before to now: every camera of every studio takes it,
+ * along with any saved logic/drawn camera copies so restoring them cannot revert the width. */
 void x2_xglStudioPictureWidth(int before, int now) {
     int studio_index;
     int camera_index;
@@ -519,6 +520,12 @@ void x2_xglStudioPictureWidth(int before, int now) {
 
         for (camera_index = 0; camera_index < 8; camera_index++) {
             x2_xglCameraPictureWidth(&studio->cameras[camera_index], before, now);
+        }
+        if (studioStep[studio_index].shown != 0) {
+            x2_xglCameraPictureWidth(&studioStep[studio_index].logic, before, now);
+        }
+        if (studioDrawnCameras[studio_index].camera != 0) {
+            x2_xglCameraPictureWidth(&studioDrawnCameras[studio_index].kept, before, now);
         }
     }
 }

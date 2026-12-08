@@ -797,8 +797,9 @@ CameraPadOverride x3_sdvSpecialBuf;
 /*
  * The picture's width changed from before to now (a wider picture than 4:3). A camera whose
  * screen had the old width takes the new one: a window over the whole picture covers the new one,
- * and a smaller window keeps its place about the picture's middle. The camera's next move
- * computes its projection from them.
+ * and a smaller window keeps its place about the picture's middle. The projection and, for active
+ * cameras, the screen/travel/volume matrices are updated immediately so non-tick interpolated
+ * frames stay centered without waiting for the next logic move.
  */
 void x3_xglCameraPictureWidth(XglCamera *camera, int before, int now) {
     XglCameraScreen *screen = &camera->screen;
@@ -808,11 +809,26 @@ void x3_xglCameraPictureWidth(XglCamera *camera, int before, int now) {
         return;
     }
     screen->resolution.vector.x = screen->resolution.vector.z = (float)now;
+    screen->projection.x = screen->projection.z = (float)now * CAMERA_PROJECTION_SCALE;
+    if (screen->projection.y == 0.0f) {
+        screen->projection.y = screen->resolution.vector.y;
+        screen->projection.w = screen->resolution.vector.w;
+    }
     if (screen->window.vector.x == 0.0f && screen->window.vector.z == (float)before) {
         screen->window.vector.z = (float)now;
     } else {
         screen->window.vector.x += shift;
         screen->window.vector.z += shift;
+    }
+    if (camera->active != 0) {
+        XglMatrixStack saved;
+        Vector4 cameraShift = {0, 0, 0, 0};
+
+        memcpy(&saved, &x3_xglMatrixStack, sizeof(saved));
+        x3_xglCameraViewScreen(camera, &cameraShift);
+        x3_xglCameraViewTravel(camera, &cameraShift);
+        x3_xglCameraViewVolume(camera, &cameraShift);
+        memcpy(&x3_xglMatrixStack, &saved, sizeof(saved));
     }
 }
 

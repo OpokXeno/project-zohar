@@ -49,9 +49,9 @@ typedef struct {
 void x3_cameraAreaMaskSetBit(u32 bitIndex, s32 bitValue) {
     if (bitIndex < 0x20U) {
         if (bitValue != 0) {
-            ((MaskWord *)&x3_gCameraAreaMask)->bits |= 1 << bitIndex;
+            ((MaskWord *)&x3_gCameraAreaMask)->bits |= 1u << bitIndex;
         } else {
-            ((MaskWord *)&x3_gCameraAreaMask)->bits &= ~(1 << bitIndex);
+            ((MaskWord *)&x3_gCameraAreaMask)->bits &= ~(1u << bitIndex);
         }
     }
 }

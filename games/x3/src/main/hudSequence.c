@@ -423,10 +423,8 @@ void x3_sceneDispatchFrame(XglPacket *packet) {
         if (x3_StepDrawRun) {
             x3_frame_keep_replay(X3_KEEP_BATTLE_TABLES);
         } else if (zstep_active()) {
-            x3_xglFontFlush();
             x3_frame_keep_begin();
             x3_sceneDispatchGroupUpdate();
-            x3_xglFontFlush();
             x3_frame_keep_end(X3_KEEP_BATTLE_TABLES);
         } else {
             x3_sceneDispatchGroupUpdate();

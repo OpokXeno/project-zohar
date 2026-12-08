@@ -131,7 +131,7 @@ s32 x3_undulateMaskTestBit(s32 bitIndex) {
         X3_ORIGINAL_DEFECT(B6, "camera area bit number out of range");
         return 0;
     }
-    return x3_gCameraAreaMask & (1 << bitIndex);
+    return x3_gCameraAreaMask & (1u << bitIndex);
 }
 
 /*
