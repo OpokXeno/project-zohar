@@ -80,6 +80,8 @@ struct Cmd {
      * from its left edge */
     bool partial = false;
     float area[4] = {};
+    /* Glow: normalized window (x0, y0, x1, y1) of the frame's active scissor */
+    float glow_rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
@@ -1089,14 +1091,20 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
 }
 
 /* Where an x of the original picture, in sixteenths, lies in the frame's wider picture for an
- * anchor (ZR_ANCHOR_). */
-inline int32_t placed_x(const ZrFrame *f, int anchor, int32_t x) {
+ * anchor (ZR_ANCHOR_). When area_scaled is set, ZR_ANCHOR_FILL preserves the original's -8
+ * sixteenth (-0.5 pixel) pixel-centre bias so repeated page copies do not drift left across passes. */
+inline int32_t placed_x(const ZrFrame *f, int anchor, int32_t x, bool area_scaled = false) {
     switch (anchor) {
     case ZR_ANCHOR_LEFT: return x + (f->extend - f->edge) * 16;
     case ZR_ANCHOR_RIGHT: return x + (f->extend + f->edge) * 16;
     case ZR_ANCHOR_SPAN: return x + (x < ZR_GAME_WIDTH * 8 ? f->extend - f->edge : f->extend + f->edge) * 16;
-    case ZR_ANCHOR_FILL:
-        return static_cast<int32_t>((static_cast<int64_t>(x) * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH);
+    case ZR_ANCHOR_FILL: {
+        const int64_t bias = area_scaled ? 8 : 0;
+        const int64_t v = static_cast<int64_t>(x) + bias;
+        const int64_t scaled = v >= 0 ? (v * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH
+                                      : -((-v * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH);
+        return static_cast<int32_t>(scaled - bias);
+    }
     case ZR_ANCHOR_PICTURE: return x;
     case ZR_ANCHOR_COVER: return x < ZR_GAME_WIDTH * 8 ? x : x + f->extend * 32;
     default: return x + f->extend * 16;
@@ -1109,9 +1117,10 @@ const Zr2dVertex *placed(ZrFrame *f, const Zr2dVertex *vertices, int count, std:
     if (!places(f) || count <= 0)
         return vertices;
     const int anchor = state_anchor(f);
+    const bool area_scaled = f->state.area_scaled != 0;
     scratch.assign(vertices, vertices + count);
     for (Zr2dVertex &v : scratch)
-        v.x = placed_x(f, anchor, v.x);
+        v.x = placed_x(f, anchor, v.x, area_scaled);
     return scratch.data();
 }
 
@@ -1949,6 +1958,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 in.light = picture_options.glow_light;
                 in.bloom = picture_options.glow_bloom;
                 in.dither = picture_options.dither != 0;
+                std::memcpy(in.rect, cmd.glow_rect, sizeof(in.rect));
                 zr_picture::glow(gpu, picture_state, in);
                 pass_begin(nullptr, command + 1);
                 if (kept) {
@@ -1960,6 +1970,7 @@ void ZrContext::execute(ZrFrame *frame) {
                     r.glow_light = in.light;
                     r.glow_bloom = in.bloom;
                     r.glow_dither = in.dither;
+                    std::memcpy(r.glow_rect, in.rect, sizeof(r.glow_rect));
                 }
             }
             break;
@@ -3222,8 +3233,9 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     Zr2dVertex a = corners[0], d = corners[1];
     if (places(f)) {
         const int anchor = state_anchor(f);
-        a.x = placed_x(f, anchor, a.x);
-        d.x = placed_x(f, anchor, d.x);
+        const bool area_scaled = f->state.area_scaled != 0;
+        a.x = placed_x(f, anchor, a.x, area_scaled);
+        d.x = placed_x(f, anchor, d.x, area_scaled);
     }
     a.rgba = d.rgba;
     a.z = d.z;
@@ -4063,6 +4075,14 @@ bool zr_frame_glow(ZrFrame *f, int slot) {
     cmd.type = CmdType::Glow;
     cmd.slot = slot;
     cmd.layer = f->layer;
+    if (f->state.scissor_enable) {
+        const float sw = static_cast<float>(f->space_width);
+        const float sh = static_cast<float>(ZR_GAME_HEIGHT);
+        cmd.glow_rect[0] = std::clamp(static_cast<float>(f->state.scissor[0]) / sw, 0.0f, 1.0f);
+        cmd.glow_rect[1] = std::clamp(static_cast<float>(f->state.scissor[1]) / sh, 0.0f, 1.0f);
+        cmd.glow_rect[2] = std::clamp(static_cast<float>(f->state.scissor[0] + f->state.scissor[2]) / sw, 0.0f, 1.0f);
+        cmd.glow_rect[3] = std::clamp(static_cast<float>(f->state.scissor[1] + f->state.scissor[3]) / sh, 0.0f, 1.0f);
+    }
     f->commands.push_back(cmd);
     return true;
 }
@@ -4196,8 +4216,9 @@ bool zr_fx_add_copies(ZrFrame *f, const ZrState *state, const Zr2dVertex corners
         a.y += offsets[i][1] * 16;
         d.y += offsets[i][1] * 16;
         if (places(f)) {
-            a.x = placed_x(f, anchor, a.x);
-            d.x = placed_x(f, anchor, d.x);
+            const bool area_scaled = f->state.area_scaled != 0;
+            a.x = placed_x(f, anchor, a.x, area_scaled);
+            d.x = placed_x(f, anchor, d.x, area_scaled);
         }
         float x[2] = {static_cast<float>(a.x) / 16.0f, static_cast<float>(d.x) / 16.0f};
         float y[2] = {static_cast<float>(a.y) / 16.0f, static_cast<float>(d.y) / 16.0f};

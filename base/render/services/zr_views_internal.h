@@ -53,6 +53,7 @@ struct Record {
     ZrGpuTexture *glow_base = nullptr;
     float glow_light = 0, glow_bloom = 0;
     bool glow_dither = false;
+    float glow_rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
 };
 
 /* A frame as the views keep it. */

@@ -672,6 +672,7 @@ void render(State &s, const ZrViewSettings &st, uint64_t generation) {
                 in.light = r.glow_light;
                 in.bloom = r.glow_bloom;
                 in.dither = r.glow_dither;
+                std::memcpy(in.rect, r.glow_rect, sizeof(in.rect));
                 zr_picture::glow(d, s.picture, in);
             }
             zr_gpu_pass_begin(d, s.work, s.depth, nullptr);

@@ -547,7 +547,7 @@ fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
 // ---- program glow_down
 // A level of the glow: each texel the mean of the source over the texel's own area, from a grid of
 // bilinear taps across it, times a factor. p[0]: the source's size, this level's size; p[1].x the
-// factor.
+// factor; p[2]: normalized source window (x0, y0, x1, y1), outside which samples are black.
 @group(0) @binding(2) var glow_source: texture_2d<f32>;
 
 @fragment
@@ -560,7 +560,10 @@ fn glow_down(in: ImageOut) -> @location(0) vec4f {
     for (var y = 0; y < taps.y; y = y + 1) {
         for (var x = 0; x < taps.x; x = x + 1) {
             let at = corner + (vec2f(f32(x), f32(y)) + 0.5) * step;
-            sum = sum + textureSampleLevel(glow_source, linear_clamp, at / u.p[0].xy, 0.0).rgb;
+            let uv = at / u.p[0].xy;
+            if (uv.x >= u.p[2].x && uv.x < u.p[2].z && uv.y >= u.p[2].y && uv.y < u.p[2].w) {
+                sum = sum + textureSampleLevel(glow_source, linear_clamp, uv, 0.0).rgb;
+            }
         }
     }
     return vec4f(sum / f32(taps.x * taps.y) * u.p[1].x, 1.0);
@@ -601,12 +604,15 @@ fn glow_spread(in: ImageOut) -> @location(0) vec4f {
 // The original glow's last step, smoothed: its pyramid brought to the picture's size by a cubic
 // B-spline and added at 127 of 128 twice through the dead zone, times the bloom's strength. The
 // blend adds it to the picture, which holds at white as the original's page did. p[0]: the
-// strength, the dither (1 on); p[1]: the picture's size.
+// strength, the dither (1 on); p[1]: the picture's size; p[2]: normalized window (x0, y0, x1, y1).
 @group(0) @binding(2) var glow_pyramid: texture_2d<f32>;
 
 @fragment
 fn glow_apply(in: ImageOut) -> @location(0) vec4f {
     let uv = in.position.xy / u.p[1].xy;
+    if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
+        return vec4f(0.0);
+    }
     let k = 127.0 / 128.0;
     var rgb = dead_zone(bspline(glow_pyramid, uv) * (k * k)) * u.p[0].x;
     if (u.p[0].y > 0.5) {
@@ -659,11 +665,14 @@ fn glow_copies(in: ImageOut) -> @location(0) vec4f {
 
 @fragment
 fn glow_light(in: ImageOut) -> @location(0) vec4f {
+    let uv = in.position.xy / u.p[1].xy;
+    if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
+        return vec4f(0.0);
+    }
     let base = textureLoad(light_base, vec2i(in.position.xy), 0);
     if (base.a < 0.25) {
         return vec4f(0.0);
     }
-    let uv = in.position.xy / u.p[1].xy;
     let light = bspline(light_near, uv) * 0.5 + bspline(light_far, uv) * 0.5;
     var rgb = light * base.rgb * (1.5 * u.p[0].x);
     if (u.p[0].y > 0.5) {

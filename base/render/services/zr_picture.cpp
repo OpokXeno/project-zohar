@@ -504,8 +504,9 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
      * Every copy of the original took the texel at 127 of 128 (the color of its sprites) and its
      * fixed alpha of 128; the divisor of 3 makes the alphas 13, 19 and 26. */
     const float texel = 127.0f / 128.0f;
+    const float full_rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     float p[32] = {};
-    auto down = [&](ZrGpuTexture *from, ZrGpuTexture *to, float factor) {
+    auto down = [&](ZrGpuTexture *from, ZrGpuTexture *to, float factor, const float rect[4]) {
         int sw = 0, sh = 0, dw = 0, dh = 0;
         zr_gpu_texture_size(from, &sw, &sh);
         zr_gpu_texture_size(to, &dw, &dh);
@@ -515,6 +516,10 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
         p[2] = static_cast<float>(dw);
         p[3] = static_cast<float>(dh);
         p[4] = factor;
+        p[8] = rect[0];
+        p[9] = rect[1];
+        p[10] = rect[2];
+        p[11] = rect[3];
         zr_gpu_image_pass(gpu, s->glow_down, to, &from, p, sizeof(p));
     };
     auto spread = [&](ZrGpuTexture *before, ZrGpuTexture *copies, ZrGpuTexture *to, int alpha, float offset,
@@ -532,13 +537,13 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
         zr_gpu_image_pass(gpu, s->glow_spread, to, inputs, p, sizeof(p));
     };
     /* The page halved, and added back 8 times one texel around its place. */
-    down(in.page, t[kGlowPage], texel);
+    down(in.page, t[kGlowPage], texel, in.rect);
     spread(nullptr, t[kGlowPage], t[kGlowFirst], 13, 1.0f, 8);
     /* Halved again, and added 8 times two texels of the first level around. */
-    down(t[kGlowFirst], t[kGlowHalf], texel);
+    down(t[kGlowFirst], t[kGlowHalf], texel, full_rect);
     spread(t[kGlowFirst], t[kGlowHalf], t[kGlowSecond], 19, 2.0f, 8);
     /* Shrunk to 85 of 256, and added 4 times on the diagonals two texels away. */
-    down(t[kGlowSecond], t[kGlowSixth], texel);
+    down(t[kGlowSecond], t[kGlowSixth], texel, full_rect);
     spread(t[kGlowSecond], t[kGlowSixth], t[kGlowThird], 26, 2.0f, 4);
     /* The pyramid added to the picture. */
     std::memset(p, 0, sizeof(p));
@@ -546,6 +551,10 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
     p[1] = in.dither ? 1.0f : 0.0f;
     p[4] = static_cast<float>(width);
     p[5] = static_cast<float>(height);
+    p[8] = in.rect[0];
+    p[9] = in.rect[1];
+    p[10] = in.rect[2];
+    p[11] = in.rect[3];
     bool ok = true;
     if (p[0] > 0.0f)
         ok = zr_gpu_image_pass(gpu, s->glow_apply, in.target, &t[kGlowThird], p, sizeof(p));
@@ -553,14 +562,18 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
      * the surfaces. */
     const float light = std::clamp(in.light, 0.0f, 2.0f);
     if (light > 0.0f && in.base) {
-        down(t[kGlowPage], t[kGlowLight0], 1.0f);
+        down(t[kGlowPage], t[kGlowLight0], 1.0f, full_rect);
         for (int k = 1; k < 4; k++)
-            down(t[kGlowLight0 + k - 1], t[kGlowLight0 + k], 1.0f);
+            down(t[kGlowLight0 + k - 1], t[kGlowLight0 + k], 1.0f, full_rect);
         std::memset(p, 0, sizeof(p));
         p[0] = light;
         p[1] = in.dither ? 1.0f : 0.0f;
         p[4] = static_cast<float>(width);
         p[5] = static_cast<float>(height);
+        p[8] = in.rect[0];
+        p[9] = in.rect[1];
+        p[10] = in.rect[2];
+        p[11] = in.rect[3];
         ZrGpuTexture *inputs[3] = {t[kGlowLight0 + 2], t[kGlowLight0 + 3], in.base};
         ok = zr_gpu_image_pass(gpu, s->glow_light, in.target, inputs, p, sizeof(p)) && ok;
     }

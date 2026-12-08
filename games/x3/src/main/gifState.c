@@ -841,7 +841,7 @@ static void gif_echo_add_back(const XglCamera *camera, int texturePage) {
 
     cameraPageWindow(camera, win);
     gif_echo_values(X3_PAGE_FRAME, texturePage);
-    x3_pageDrawScissor(&gifDraw, (int)win[0], (int)win[2], (int)win[1], (int)win[3]);
+    x3_pageDrawScissor(&gifDraw, (int)win[0], (int)win[2] - 1, (int)win[1], (int)win[3] - 1);
     x3_pageDrawClamp(&gifDraw, 0, FX_QUARTER_WIDTH, 0, FX_QUARTER_HEIGHT);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, 0x80);
     x3_pageDrawSprite(&gifDraw, FX_X(win[0]), FX_Y(win[1]), FX_X(win[2]), FX_Y(win[3]), 0, 0,
@@ -880,7 +880,7 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
     /* The work page added to the shown page in strips 64 pixels wide, within the camera window, nearest sampling. */
     gif_echo_values(X3_PAGE_FRAME, X3_PAGE_WORK);
     gifDraw.linear = 0;
-    x3_pageDrawScissor(&gifDraw, (int)win[0], (int)win[2], (int)win[1], (int)win[3]);
+    x3_pageDrawScissor(&gifDraw, (int)win[0], (int)win[2] - 1, (int)win[1], (int)win[3] - 1);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, 0x80);
     for (stripOrPass = 0; stripOrPass < FX_STATE_WIDTH; stripOrPass += 64) {
         x3_pageDrawSprite(&gifDraw, FX_X(stripOrPass), (int)FX_Y(win[1]), FX_X(stripOrPass + 64), (int)FX_Y(win[3]),
