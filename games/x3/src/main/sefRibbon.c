@@ -12,6 +12,7 @@
 #include "main/vu0_rotate.h"
 #include "main/vu0_vector.h"
 #include "main/sv_get_image_item.h"
+#include "main/xgl_render.h"
 #include "vu0_macro.h"
 #include "quadword.h"
 #include "x3_effect.h"
@@ -772,16 +773,62 @@ static int sefRibbonClipQuadNear(SefRibbonClipVertex out[6], const float clip[4]
     return outCount;
 }
 
-/* Projects a validated clip-space corner (w > 0) to a 2D interface vertex. */
-static void sefRibbonProject(Zr2dVertex *out, const SefRibbonDraw *draw, const float point[4], float s, float t) {
-    float divided[3];
+/* Minimum clip w accepted for perspective division and maximum GS screen coordinate accepted before
+ * x3_effect_vertex's independent +-1e6 clamp would bend edges across the screen. */
+#define SEF_RIBBON_NEAR_MIN_W 1.0e-4f
+#define SEF_RIBBON_SCREEN_MAX 65536.0f
+
+/* Whether a projected quad has finite, bounded screen coordinates and overlaps the visible frame. */
+static int sefRibbonProjectedVisible(const float (*divided)[3], int count) {
+    const float *scale = x3_effect_view_scale();
+    const float *offset = x3_effect_view_offset();
+    int frameWidth = x3_gRenderStateBlock.frame_width > 0 ? x3_gRenderStateBlock.frame_width : 512;
+    int frameHeight = x3_gRenderStateBlock.frame_height > 0 ? x3_gRenderStateBlock.frame_height : 448;
+    float left = 2048.0f - (float)(frameWidth / 2);
+    float right = left + (float)frameWidth;
+    float top = 2048.0f - (float)(frameHeight / 2);
+    float bottom = top + (float)frameHeight;
+    int allLeft = 1;
+    int allRight = 1;
+    int allTop = 1;
+    int allBottom = 1;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        float sx = divided[i][0] * scale[0] + offset[0];
+        float sy = divided[i][1] * scale[1] + offset[1];
+
+        if (!(sx >= -SEF_RIBBON_SCREEN_MAX && sx <= SEF_RIBBON_SCREEN_MAX && sy >= -SEF_RIBBON_SCREEN_MAX &&
+              sy <= SEF_RIBBON_SCREEN_MAX)) {
+            return 0;
+        }
+        if (sx >= left) {
+            allLeft = 0;
+        }
+        if (sx <= right) {
+            allRight = 0;
+        }
+        if (sy >= top) {
+            allTop = 0;
+        }
+        if (sy <= bottom) {
+            allBottom = 0;
+        }
+    }
+    return !(allLeft || allRight || allTop || allBottom);
+}
+
+/* Projects a validated clip-space corner (w > 0) to a 2D interface vertex and stores its divided
+ * NDC coordinates into dividedOut. */
+static void sefRibbonProject(Zr2dVertex *out, float dividedOut[3], const SefRibbonDraw *draw, const float point[4],
+                             float s, float t) {
     float q;
 
     q = zgs_console_div(1.0f, point[3]);
-    divided[0] = point[0] * q;
-    divided[1] = point[1] * q;
-    divided[2] = point[2] * q;
-    x3_effect_vertex(out, divided, s * draw->stScale[0], t * draw->stScale[1], q, x3_effect_rgba(draw->rgba));
+    dividedOut[0] = point[0] * q;
+    dividedOut[1] = point[1] * q;
+    dividedOut[2] = point[2] * q;
+    x3_effect_vertex(out, dividedOut, s * draw->stScale[0], t * draw->stScale[1], q, x3_effect_rgba(draw->rgba));
 }
 
 /*
@@ -829,7 +876,7 @@ static void sefRibbonDrawKey(const SefRibbonDraw *draw, const float (*axes)[4], 
         }
         uv[corner][0] = draw->texU + (cornerSign[corner][0] + 1.0f) * 0.5f;
         uv[corner][1] = draw->texV + (cornerSign[corner][1] + 1.0f) * 0.5f;
-        if (clip[corner][3] > 0.0f && clip[corner][2] + clip[corner][3] >= 0.0f) {
+        if (clip[corner][3] > SEF_RIBBON_NEAR_MIN_W && clip[corner][2] + clip[corner][3] >= 0.0f) {
             inNear++;
         }
         if (!(clip[corner][2] > clip[corner][3])) {
@@ -841,6 +888,7 @@ static void sefRibbonDrawKey(const SefRibbonDraw *draw, const float (*axes)[4], 
     }
     if (inNear < 4) {
         SefRibbonClipVertex clipped[6];
+        float clippedDivided[6][3];
         Zr2dVertex fan[6];
         int clipCount = sefRibbonClipQuadNear(clipped, clip, uv);
         int clippedAllFar = 1;
@@ -850,25 +898,29 @@ static void sefRibbonDrawKey(const SefRibbonDraw *draw, const float (*axes)[4], 
             return;
         }
         for (i = 0; i < clipCount; i++) {
-            if (!sefRibbonClipFinite(clipped[i].clip) || !(clipped[i].clip[3] > 0.0f)) {
+            if (!sefRibbonClipFinite(clipped[i].clip) || !(clipped[i].clip[3] > SEF_RIBBON_NEAR_MIN_W)) {
                 return;
             }
             if (!(clipped[i].clip[2] > clipped[i].clip[3])) {
                 clippedAllFar = 0;
             }
-            sefRibbonProject(&fan[i], draw, clipped[i].clip, clipped[i].uv[0], clipped[i].uv[1]);
+            sefRibbonProject(&fan[i], clippedDivided[i], draw, clipped[i].clip, clipped[i].uv[0], clipped[i].uv[1]);
         }
-        if (clippedAllFar) {
+        if (clippedAllFar || !sefRibbonProjectedVisible(clippedDivided, clipCount)) {
             return;
         }
         x3_effect_draw(&draw->state, X3_EFFECT_FAN, fan, clipCount);
         return;
     }
     {
+        float divided[4][3];
         Zr2dVertex quad[4];
 
         for (corner = 0; corner < 4; corner++) {
-            sefRibbonProject(&quad[corner], draw, clip[corner], uv[corner][0], uv[corner][1]);
+            sefRibbonProject(&quad[corner], divided[corner], draw, clip[corner], uv[corner][0], uv[corner][1]);
+        }
+        if (!sefRibbonProjectedVisible(divided, 4)) {
+            return;
         }
         x3_effect_draw(&draw->state, X3_EFFECT_STRIP, quad, 4);
     }

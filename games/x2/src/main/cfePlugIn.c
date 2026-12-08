@@ -1684,9 +1684,11 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
         x2_soundSlotSetPause(0, 1);
         x2_soundSlotSetPause(1, 1);
         x2_seSetMuted(1, 1);
-        x2_pauseDrawScreen();
         if ((x2_PadData[0].pressed & PAD_TRIANGLE) && x2_cfeStartDelay == 0) {
             x2_PadData[0].pressed &= ~PAD_TRIANGLE;
+            x2_cfePaused = 0;
+            x2_XenoActorClearHoldFlag();
+            cfeStepFrameLogic = ~(uint64_t)0;
             time += CFE_SKIP_FRAMES;
             x2_soundSlotStop(0);
             x2_soundSlotStop(1);
@@ -1698,6 +1700,7 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
             x2_sefKillEffect(-1);
             return time;
         }
+        x2_pauseDrawScreen();
     } else {
         if (x2_PadData[0].pressed & PAD_START) {
             x2_soundSlotSetPause(0, 0);
@@ -1773,12 +1776,10 @@ int x2_cfeCmdFadeOut(SbThread *handle) {
  * frame to the drawn one, clears the scene control bits and the current record's flag 0x2, frees the
  * message records, the group and entry buffers, the collision, wind, actors and resource slots, and
  * gives the player and part records new actors. */
-/* PORT: the frame that the end of a cut scene hands over, drawn again for each picture of the rest
- * of its logic frame (x2_xglSleepFinish): the scene's frame and the copy over it. */
+/* PORT: the frame that the end of a cut scene hands over, held as a frozen copy for each picture
+ * of the rest of its logic frame (x2_xglSleepFinish). Do not re-submit 3D models on top of SHOWN,
+ * because effects have already been killed and post-processing glow is not re-run. */
 static void cfeDestroyDrawAgain(void) {
-    x2_pxyFrameSettingsAgain();
-    x2_XenoActorDrawAgainBegin();
-    x2_cfeDrawAgain();
     x2_xglRenderClearDepth();
     x2_xglRenderCopyDisp2Draw();
 }

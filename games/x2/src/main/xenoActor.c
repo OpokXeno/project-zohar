@@ -70,6 +70,7 @@ typedef struct PxyGeometry {
 
 /* PORT: see the poses of the pictures between two logic frames below. */
 static void xenoPoseForget(const XenoActor *actor);
+static void xenoStepPoolReset(void);
 
 int x2_XenoActorPoolCount = 48;
 extern XenoActor *x2_XenoActorPool;
@@ -119,6 +120,7 @@ unsigned char *x2_XenoActorPoolInit(void *data, int size) {
     }
     x2_XenoActorInitHeap(xenoActorHeapBuffer, sizeof(xenoActorHeapBuffer));
     x2_XenoActorClearHoldFlag();
+    xenoStepPoolReset();
     return end;
 }
 
@@ -819,12 +821,13 @@ static void xenoPoseKeep(XenoActor *actor) {
         parts = XenoActorPack(actor)->geometryCount;
     }
     {
-        const int cut = pack->solverPasses >= 2 || record->cutLogic == logic;
+        const int continuingBefore = record->logic != ~(uint64_t)0 && record->logic + 1 == logic;
+        const int cut = !continuingBefore || pack->solverPasses >= 2 || record->cutLogic == logic;
 
         if (cut) {
             record->cutLogic = logic;
         }
-        continuing = !cut && record->logic != ~(uint64_t)0 && record->logic + 1 == logic;
+        continuing = !cut;
     }
     xenoPoseClockKeep(&record->clock[0], &pack->state_a, pack->entryA != 0 ? (const void *)pack->entryA : pack->pamData,
                       continuing);
@@ -1807,6 +1810,23 @@ static void xenoStepAfterPush(XenoActor *actor) {
 static XenoActor *xenoStepPlaceActors[XENO_STEP_PLACES];
 static Vector4 xenoStepPlacePositions[XENO_STEP_PLACES], xenoStepPlaceRotations[XENO_STEP_PLACES];
 static int xenoStepPlaceCount;
+
+/* Clears all kept sub-frame pose and draw-step state when the actor pool is re-initialized. */
+static void xenoStepPoolReset(void) {
+    xenoStepCount[0] = 0;
+    xenoStepCount[1] = 0;
+    xenoTickDrawCount = 0;
+    xenoTickDrawCursor = 0;
+    xenoTickDrawLogic = ~(uint64_t)0;
+    xenoPoseRecordCount = 0;
+    xenoPoseArenaUsed = 0;
+    xenoPoseArenaLogic = ~(uint64_t)0;
+    xenoStepPlaceCount = 0;
+    xenoStepShownCount = 0;
+    xenoStepShownActor = 0;
+    xenoStepDrawing = 0;
+    xenoStepDrawingTick = 0;
+}
 
 void x2_XenoActorStepPlace(XenoActor *actor, const Vector4 *position, const Vector4 *rotation) {
     if (actor == 0 || xenoStepPlaceCount >= XENO_STEP_PLACES) {

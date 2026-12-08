@@ -214,7 +214,7 @@ static const Family padFamilies[] = {
 static const Cell padCells[] = {
     {314, 199, 16, 20, STYLE_DISC, X2_SYMBOL_TRIANGLE, 1, 0, 0, 0, 0x28C},
     {298, 219, 16, 19, STYLE_DISC, X2_SYMBOL_SQUARE, 1, 0, 0, 0, 0x28C},
-    {333, 219, 16, 19, STYLE_DISC, X2_SYMBOL_CIRCLE, 1, 0, 0, 0, 0x28C},
+    {333, 219, 14, 19, STYLE_DISC, X2_SYMBOL_CIRCLE, 1, 0, 0, 0, 0x28C},
     {314, 238, 17, 18, STYLE_DISC, X2_SYMBOL_CROSS, 1, 0, 0, 0, 0x28C},
 };
 
@@ -732,21 +732,25 @@ static int paint_cell(Image *image, const Image *original, const Sheet *sheet, c
         y0 = cell->y + found->top + (outline ? 1 : 0);
         letter_draw(image, x0, y0, letter, &ramp, outline);
     } else {
-        int top = found->top, bottom = found->bottom;
+        int left = found->left, right = found->right, top = found->top, bottom = found->bottom;
         if (cell->style == STYLE_DISC) {
-            /* On a round button the letter stands at the height of the button's middle, as the
-             * symbols do: a triangle is not as tall as a square, and a letter set by the
-             * symbol it replaces would stand at another height on each button. */
+            /* On a round button the letter stands in the middle of the button itself: the symbols
+             * differ in height and horizontal balance, and a letter set by the symbol it replaces
+             * would sit off-center on the disc. */
+            left = found->w;
+            right = -1;
             top = found->h;
             bottom = -1;
             for (row = 0; row < found->h; row++)
                 for (column = 0; column < found->w; column++)
                     if (found->background[row][column].a != 0) {
+                        left = column < left ? column : left;
+                        right = column > right ? column : right;
                         top = row < top ? row : top;
                         bottom = row > bottom ? row : bottom;
                     }
         }
-        x0 = cell->x + (found->left + found->right + 1 - letter_width(letter)) / 2;
+        x0 = cell->x + (left + right + 1 - letter_width(letter)) / 2;
         y0 = cell->y + (top + bottom + 1 - rows) / 2;
         if (cell->style == STYLE_CUT) {
             /* Cut out like the symbol was. */
@@ -846,8 +850,8 @@ void x2_symbols_paint_font(unsigned char *coverage, int width, int height, const
 
         for (row = 0; row < cell_height; row++)
             memcpy(cell + (size_t)row * width, ring + row * cell_width, (size_t)cell_width);
-        x0 = (left + right + 1) / 2 - letter_width(letter) / 2;
-        y0 = (top + bottom + 1) / 2 - rows / 2;
+        x0 = (left + right + 1 - letter_width(letter)) / 2;
+        y0 = (top + bottom + 1 - rows) / 2;
         for (row = 0; row < rows; row++)
             for (column = 0; letter->rows[row][column]; column++)
                 if (letter->rows[row][column] == '#')
@@ -926,6 +930,40 @@ static void font_forget(void) {
     fontCopy.context = 0;
 }
 
+static void font_cell_columns(const unsigned char *coverage, int width, int height, int x, int y, int cell_width,
+                              int cell_height, int *left, int *right) {
+    int row, column;
+
+    *left = cell_width;
+    *right = -1;
+    if (x < 0 || y < 0 || x + cell_width > width || y + cell_height > height)
+        return;
+    for (row = 0; row < cell_height; row++)
+        for (column = 0; column < cell_width; column++)
+            if (coverage[(size_t)(y + row) * width + x + column]) {
+                *left = column < *left ? column : *left;
+                *right = column > *right ? column : *right;
+            }
+}
+
+static void font_cell_shift(unsigned char *coverage, int width, int height, int x, int y, int cell_width,
+                            int cell_height, int shift) {
+    int row, column;
+
+    if (shift == 0 || x < 0 || y < 0 || x + cell_width > width || y + cell_height > height || cell_width > CELL_MAX)
+        return;
+    for (row = 0; row < cell_height; row++) {
+        unsigned char line[CELL_MAX];
+        unsigned char *dst = coverage + (size_t)(y + row) * width + x;
+
+        memcpy(line, dst, (size_t)cell_width);
+        for (column = 0; column < cell_width; column++) {
+            const int from = column - shift;
+            dst[column] = from >= 0 && from < cell_width ? line[from] : 0;
+        }
+    }
+}
+
 ZrImage *x2_symbols_font_image(int sheet) {
     ZrContext *context = render_context();
     const unsigned char *coverage = x2_font_twin_coverage(sheet);
@@ -956,10 +994,27 @@ ZrImage *x2_symbols_font_image(int sheet) {
             cells[button][0] = -1;
     }
     if (cells[0][0] >= 0 && cells[1][0] >= 0 && cells[2][0] >= 0 && cells[3][0] >= 0) {
+        int prop_left[4], prop_right[4];
         x2_symbols_paint_font(copy, width, height, (const int(*)[2])cells, FONT_CELL_WIDTH - 1, FONT_CELL_HEIGHT);
-        for (button = 0; button < 4; button++)
+        for (button = 0; button < 4; button++) {
             cells[button][1] += FONT_PROPORTIONAL_ROWS * FONT_CELL_HEIGHT;
+            font_cell_columns(copy, width, height, cells[button][0], cells[button][1], FONT_CELL_WIDTH - 1,
+                              FONT_CELL_HEIGHT, &prop_left[button], &prop_right[button]);
+        }
         x2_symbols_paint_font(copy, width, height, (const int(*)[2])cells, FONT_CELL_WIDTH - 1, FONT_CELL_HEIGHT);
+        /* In the proportional copy, the ring stands where the circle does; a symbol that sits
+         * further left or right in its cell has its ring moved under its own middle. */
+        if (prop_right[X2_SYMBOL_CIRCLE] >= 0) {
+            for (button = 0; button < 4; button++) {
+                const int shift = prop_right[button] < 0
+                                      ? 0
+                                      : (prop_left[button] + prop_right[button] - prop_left[X2_SYMBOL_CIRCLE] -
+                                         prop_right[X2_SYMBOL_CIRCLE]) /
+                                            2;
+                font_cell_shift(copy, width, height, cells[button][0], cells[button][1], FONT_CELL_WIDTH - 1,
+                                FONT_CELL_HEIGHT, shift);
+            }
+        }
     }
     /* As the font module makes its sheets: grey of the level, opaque unless the level is 0. */
     for (i = 0; i < count; i++) {

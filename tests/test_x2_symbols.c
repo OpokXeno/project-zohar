@@ -162,6 +162,32 @@ static void test_font_paint(void) {
             changed += coverage[y * SHEET_W + cells[X2_SYMBOL_CROSS][0] + x] !=
                        coverage[y * SHEET_W + cells[X2_SYMBOL_SQUARE][0] + x];
     check(changed > 0, "the letters of the cross and the square differ");
+
+    /* Even-width, even-height ring (14 x 16 at x=2..15, y=4..19) with odd 5 x 7 font letters:
+     * combined division centers the letter at x0=(2+15+1-5)/2=6, y0=(4+19+1-7)/2=8. */
+    memset(coverage, 0, sizeof(coverage));
+    for (y = 4; y <= 19; y++)
+        for (x = 2; x <= 15; x++)
+            if (x == 2 || x == 15 || y == 4 || y == 19)
+                coverage[y * SHEET_W + x] = 200;
+    x2_symbols_paint_font(coverage, SHEET_W, SHEET_H, cells, CELL_W, CELL_H);
+    {
+        int min_x = CELL_W, max_x = -1, min_y = CELL_H, max_y = -1;
+        for (y = 0; y < CELL_H; y++)
+            for (x = 0; x < CELL_W; x++)
+                if (coverage[y * SHEET_W + cells[X2_SYMBOL_CROSS][0] + x] == 255) {
+                    if (x < min_x)
+                        min_x = x;
+                    if (x > max_x)
+                        max_x = x;
+                    if (y < min_y)
+                        min_y = y;
+                    if (y > max_y)
+                        max_y = y;
+                }
+        check(min_x == 6 && max_x == 10 && min_y == 8 && max_y == 14,
+              "even-sized font ring centers odd 5x7 letter with combined division");
+    }
 }
 
 #define BOTAN_W 64
@@ -191,9 +217,13 @@ static void test_disc_paint(void) {
         for (y = 0; y < 18; y++)
             for (x = 0; x < 18; x++) {
                 int dx = 2 * x - 17, dy = 2 * y - 17, d = dx * dx + dy * dy;
+                /* Disc 1 (square -> X) holds an off-center symbol inside a symmetric disc to check
+                 * that STYLE_DISC centers horizontally on the disc rather than the symbol. */
+                int mdx = i == 1 ? dx - 4 : dx;
+                int mlim = i == 1 ? 5 : 7;
                 if (d > 16 * 16)
                     continue;
-                if (abs(dx) <= 7 && abs(dy) <= 7 && (abs(dx) <= 2 || abs(dy) <= 2))
+                if (abs(mdx) <= mlim && abs(dy) <= 7 && (abs(mdx) <= 2 || abs(dy) <= 2))
                     put_rgba(rgba, discs[i][0] + x, discs[i][1] + y, marks[i][0], marks[i][1], marks[i][2]);
                 else
                     put_rgba(rgba, discs[i][0] + x, discs[i][1] + y, 0x70, 0x70, 0x78);
@@ -226,6 +256,22 @@ static void test_disc_paint(void) {
                 changed += memcmp(rgba + at, before + at, 4) != 0;
             }
         check(changed >= 8, "each disc gets its letter");
+    }
+    /* Disc 1 opaque bounds are x=1..16 (width 16), and weight-1 'X' is 7 wide, so the painted
+     * letter must land at x=5..11 despite the off-center source symbol. */
+    {
+        int min_x = 18, max_x = -1;
+        for (y = 0; y < 18; y++)
+            for (x = 0; x < 18; x++) {
+                const unsigned char *p = rgba + ((size_t)(discs[1][1] + y) * BOTAN_W + discs[1][0] + x) * 4;
+                if (p[3] != 0 && (p[0] != 0x70 || p[1] != 0x70 || p[2] != 0x78)) {
+                    if (x < min_x)
+                        min_x = x;
+                    if (x > max_x)
+                        max_x = x;
+                }
+            }
+        check(min_x == 5 && max_x == 11, "STYLE_DISC centers letter horizontally on the disc");
     }
     check(x2_symbols_paint("omiya\\other.xtx", 0, 16, 0x13, 0xFFFFFFFFu, rgba, BOTAN_W, BOTAN_H, 0, 0) == 0,
           "a picture with no buttons is not painted");
