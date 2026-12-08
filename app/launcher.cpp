@@ -51,6 +51,8 @@
 
 namespace {
 
+const char *const kPiedPiperUrl = "https://cyclonefox.itch.io/xenosaga-pied-piper";
+
 /* A conversion on its own thread: a disc into a game's data, or the render pack alone. One runs
  * at a time. */
 struct Conversion {
@@ -175,6 +177,9 @@ struct Launcher {
     bool play_requested = false;
     bool layer_started = false; /* the generated layer of the mods of play_game is being looked for */
     const ZGameModule *play_game = nullptr;
+    bool pied_piper_prompt = false;      /* confirmation modal before opening the fan recreation page */
+    bool pied_piper_popup_open = false;  /* whether ImGui::OpenPopup ran for the current prompt */
+    bool pied_piper_open_failed = false; /* last attempt to launch the web browser failed */
     /* The game that plays now, in a process of its own: the launcher goes on beside it, so that a
      * disc the game waits for can be converted from here. */
     ZpProcess *session = nullptr;
@@ -745,6 +750,8 @@ void apply_open_words(Launcher *l) {
         std::sscanf(mouse.c_str(), "%fx%f", &l->test_mouse_x, &l->test_mouse_y);
     open_word(l->args.launcher_open, "import", &l->saves_test_import);
     open_word(l->args.launcher_open, "export", &l->saves_test_export);
+    if (open_word(l->args.launcher_open, "pied_piper", nullptr))
+        l->pied_piper_prompt = true;
     if (!open.empty() || open_word(l->args.launcher_open, "settings", nullptr))
         l->page = PAGE_SETTINGS;
     else if (open_word(l->args.launcher_open, "mods", nullptr))
@@ -898,6 +905,65 @@ void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
     ImGui::EndTable();
 }
 
+/* The Pied Piper section: placed between Episode II and Episode III on the games page. */
+void draw_pied_piper_section(Launcher *l, const ImVec2 &play_size, bool space_above) {
+    ImGui::PushID("pied_piper");
+    if (space_above)
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSection));
+    ui_page_title(ui_text("launcher.pied_piper.title"));
+    if (ui_primary_button(ui_label("launcher.play", "play").c_str(), play_size)) {
+        l->pied_piper_open_failed = false;
+        l->pied_piper_prompt = true;
+    }
+    ui_muted(ui_text("launcher.pied_piper.note"));
+    if (l->pied_piper_open_failed) {
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+        ui_colored(ui_color_warning(), ui_text("launcher.pied_piper.open_failed"));
+    }
+    ImGui::PopID();
+}
+
+/* Confirmation modal before opening the browser on the Pied Piper fan recreation page. */
+void draw_pied_piper_modal(Launcher *l) {
+    if (!l->pied_piper_prompt) {
+        l->pied_piper_popup_open = false;
+        return;
+    }
+    if (!l->pied_piper_popup_open) {
+        ImGui::OpenPopup("###pied_piper_modal");
+        l->pied_piper_popup_open = true;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    const std::string label = std::string(ui_text("launcher.pied_piper.modal_title")) + "###pied_piper_modal";
+    bool open = true;
+    if (!ImGui::BeginPopupModal(label.c_str(), &open, ImGuiWindowFlags_AlwaysAutoResize)) {
+        l->pied_piper_prompt = false;
+        l->pied_piper_popup_open = false;
+        return;
+    }
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 32.0f);
+    ImGui::TextWrapped("%s", ui_text("launcher.pied_piper.modal_text"));
+    ImGui::Spacing();
+    ImGui::TextDisabled("%s", kPiedPiperUrl);
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    const bool accept = ui_primary_button(ui_label("launcher.pied_piper.accept", "pied_piper_accept").c_str());
+    ImGui::SameLine();
+    const bool cancel = ImGui::Button(ui_label("launcher.pied_piper.cancel", "pied_piper_cancel").c_str());
+    if (accept || cancel || !open)
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    if (accept || cancel || !open) {
+        l->pied_piper_prompt = false;
+        l->pied_piper_popup_open = false;
+        if (accept) {
+            l->pied_piper_open_failed = !zp_open_url(kPiedPiperUrl);
+            if (l->pied_piper_open_failed)
+                zlog_write(l->log, ZLOG_WARN, "the browser could not be opened for '%s'", kPiedPiperUrl);
+        }
+    }
+}
+
 /* The page of the games: for each one its name, Play when its data is there, and otherwise the
  * disc to convert, the progress of a conversion and how the last one went. A game of several discs
  * lists its discs while one is missing; they are converted one by one. */
@@ -943,9 +1009,14 @@ void draw_play(Launcher *l) {
     }
     read_data_state(l, false);
     const ImVec2 kPlaySize(ImGui::GetFontSize() * 13.0f, ImGui::GetFontSize() * 3.0f);
+    bool pied_piper_drawn = false;
     for (size_t index = 0; index < games.size(); index++) {
         const ZGameModule *game = games[index];
         const GameDataState &state = l->data[index];
+        if (!pied_piper_drawn && std::strcmp(game->id, "x3") == 0) {
+            draw_pied_piper_section(l, kPlaySize, index > 0);
+            pied_piper_drawn = true;
+        }
         ImGui::PushID(game->id);
         if (index > 0)
             ImGui::Dummy(ImVec2(0.0f, kUiSpaceSection));
@@ -1048,6 +1119,10 @@ void draw_play(Launcher *l) {
         }
         ImGui::PopID();
     }
+    if (!pied_piper_drawn)
+        draw_pied_piper_section(l, kPlaySize, !games.empty());
+    ImGui::Dummy(ImVec2(0.0f, kUiSpace));
+    draw_pied_piper_modal(l);
 }
 
 /* The saves of the first game, once its data is there. */
@@ -1648,6 +1723,10 @@ void draw(void *user) {
     if (l->page != PAGE_MODS) {
         l->mods.shown = false;
         l->mods.question_open = false;
+    }
+    if (l->page != PAGE_PLAY) {
+        l->pied_piper_prompt = false;
+        l->pied_piper_popup_open = false;
     }
     mods_poll(l);
     static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.saves", "launcher.mods",

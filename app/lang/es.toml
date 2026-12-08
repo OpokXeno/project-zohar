@@ -9,6 +9,13 @@
 # ---- El lanzador ----
 "launcher.data_ready" = "Listo para jugar."
 "launcher.play" = "Jugar"
+"launcher.pied_piper.title" = "Pied Piper"
+"launcher.pied_piper.note" = "Recreación fan en itch.io."
+"launcher.pied_piper.modal_title" = "¿Abrir en el navegador?"
+"launcher.pied_piper.modal_text" = "Se abrirá tu navegador en la página web de itch.io de la recreación fan de Pied Piper."
+"launcher.pied_piper.accept" = "Abrir navegador"
+"launcher.pied_piper.cancel" = "Cancelar"
+"launcher.pied_piper.open_failed" = "El sistema no pudo abrir el navegador web."
 "launcher.no_data" = "Elige tu disco de este juego ({1}) para convertirlo. También sirven las versiones con el mismo programa, como un undub."
 "launcher.data_of" = "Datos de {1}."
 "launcher.data_untested" = "versión no probada"

@@ -886,6 +886,20 @@ bool zp_open_folder(const char *path) {
     return SDL_OpenURL(url.c_str());
 }
 
+bool zp_open_url(const char *url) {
+    if (!url)
+        return false;
+    const size_t prefix = std::strncmp(url, "https://", 8) == 0 ? 8 : std::strncmp(url, "http://", 7) == 0 ? 7 : 0;
+    if (prefix == 0 || url[prefix] == '\0')
+        return false;
+    for (const char *p = url; *p; ++p) {
+        const unsigned char u = static_cast<unsigned char>(*p);
+        if (u <= 0x20u || u >= 0x7Fu)
+            return false;
+    }
+    return SDL_OpenURL(url);
+}
+
 void zp_message_box(const char *title, const char *text, bool is_error) {
     SDL_ShowSimpleMessageBox(is_error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, title, text, nullptr);
 }

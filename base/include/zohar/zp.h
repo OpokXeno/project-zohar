@@ -220,6 +220,10 @@ void zp_open_folder_dialog(ZpWindow *w, const char *title, void (*chosen)(void *
 /* Opens a folder in the system's file manager. Returns false when the system cannot open it. */
 bool zp_open_folder(const char *path);
 
+/* Opens a web URL (http:// or https://) in the system's browser. Returns false when the URL is
+ * invalid or the system cannot open it. */
+bool zp_open_url(const char *url);
+
 /* Shows a blocking message box, for errors before a window exists. */
 void zp_message_box(const char *title, const char *text, bool is_error);
 

@@ -10,6 +10,13 @@
 # ---- The launcher ----
 "launcher.data_ready" = "Ready to play."
 "launcher.play" = "Play"
+"launcher.pied_piper.title" = "Pied Piper"
+"launcher.pied_piper.note" = "Fan recreation on itch.io."
+"launcher.pied_piper.modal_title" = "Open in web browser?"
+"launcher.pied_piper.modal_text" = "This will open your web browser to the itch.io page for the fan recreation of Pied Piper."
+"launcher.pied_piper.accept" = "Open browser"
+"launcher.pied_piper.cancel" = "Cancel"
+"launcher.pied_piper.open_failed" = "The system could not open the web browser."
 "launcher.no_data" = "Choose your disc of this game ({1}) to convert it. Versions that keep the same program, such as an undub, work too."
 "launcher.data_of" = "Data of {1}."
 "launcher.data_untested" = "untested version"

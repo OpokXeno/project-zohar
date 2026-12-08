@@ -35,6 +35,12 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zp_spawn_self(child_args, &code), Z_OK);
     ZTEST_CHECK_EQ(code, 37);
 
+    ZTEST_CHECK(!zp_open_url(nullptr));
+    ZTEST_CHECK(!zp_open_url(""));
+    ZTEST_CHECK(!zp_open_url("https://"));
+    ZTEST_CHECK(!zp_open_url("file:///etc/passwd"));
+    ZTEST_CHECK(!zp_open_url("https://example.com/has space"));
+
     ZpEvent event;
     while (zp_poll_event(&event)) {
     }
