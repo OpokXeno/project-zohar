@@ -55,7 +55,7 @@ struct GameMenu {
     int width = 0, height = 0;
     int settle = 0;
     uint64_t built_ns = 0, closed_ns = 0;
-    PathPick pick;
+    PathPick *pick = new PathPick;
 };
 
 GameMenu *game_menu_create(ZpWindow *window, ZrContext *render, const SettingsRows &rows, int log) {
@@ -73,6 +73,9 @@ void game_menu_destroy(GameMenu *m) {
         return;
     zr_context_set_interface(m->render, nullptr);
     home_destroy(m->home);
+    /* A system dialog that is still open writes its answer into it. */
+    if (!m->pick->option)
+        delete m->pick;
     delete m;
 }
 
@@ -156,7 +159,7 @@ static void take_choices(GameMenu *m) {
     }
     SettingsRow row;
     const int link = home_take_link(m->home, &row);
-    path_pick_open(&m->pick, link, m->rows.registry, m->window);
+    path_pick_open(m->pick, link, m->rows.registry, m->window);
     const HomeAction action = home_take_action(m->home);
     if (action == HOME_RESUME) {
         close_menu(m);
@@ -180,7 +183,7 @@ static void take_choices(GameMenu *m) {
 void game_menu_turn(GameMenu *m) {
     if (!m)
         return;
-    if (path_pick_take(&m->pick))
+    if (path_pick_take(m->pick))
         m->settle = kSettleTurns;
     if (!m->open && m->home && zp_time_ns() - m->closed_ns > kKeepClosedNs) {
         zr_context_finish(m->render);

@@ -843,8 +843,10 @@ void zp_process_free(ZpProcess *process) {
 static HANDLE g_parent = nullptr;
 
 void zp_parent_watch(void) {
+    if (g_parent)
+        return;
     HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (g_parent || list == INVALID_HANDLE_VALUE)
+    if (list == INVALID_HANDLE_VALUE)
         return;
     PROCESSENTRY32W entry = {};
     entry.dwSize = sizeof(entry);
