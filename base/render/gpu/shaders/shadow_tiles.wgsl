@@ -8,7 +8,6 @@
 // SHADOW_TILE and SHADOW_MIXED are the same numbers there. A tile of eight texels a side keeps the
 // tiles around a pixel's filter close to it, so that the filter runs only near a caster.
 
-const SHADOW_TILE: u32 = 8u;
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 
 @group(0) @binding(0) var depth_layer: texture_depth_2d;
@@ -53,7 +52,7 @@ fn fs_tiles(@builtin(position) at: vec4f) -> Tile {
         return Tile(vec2f(1.0, 1.0), 0u);
     }
     let side = textureDimensions(depth_layer).x;
-    let tile = SHADOW_TILE;
+    let tile = side / max(tiles, 1u);
     let origin = vec2f(vec2u(at.xy) * tile);
     var nearest = 1.0;
     var farthest = 0.0;

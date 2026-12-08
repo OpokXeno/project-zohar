@@ -99,8 +99,8 @@ void free_texture(ZrGpuDevice *gpu, ZrGpuTexture *&t) {
 }
 
 /* The glow's textures: the page at the size of the original's first level, the three levels of
- * its pyramid of blurs, the two smaller levels they spread, and the four levels of the light. */
-enum { kGlowPage, kGlowFirst, kGlowSecond, kGlowThird, kGlowHalf, kGlowSixth, kGlowLight0, kGlowTextures = kGlowLight0 + 4 };
+ * its pyramid of blurs, the two smaller levels they spread, and the two wide levels of the light. */
+enum { kGlowPage, kGlowFirst, kGlowSecond, kGlowThird, kGlowHalf, kGlowSixth, kGlowLightNear, kGlowLightFar, kGlowTextures };
 
 } // namespace
 
@@ -522,8 +522,7 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
     const int sizes[kGlowTextures][2] = {
         {grid.first[0], grid.first[1]},       {grid.first[0], grid.first[1]},       {grid.first[0], grid.first[1]},
         {grid.first[0], grid.first[1]},       {grid.half[0], grid.half[1]},         {grid.sixth[0], grid.sixth[1]},
-        {grid.light[0][0], grid.light[0][1]}, {grid.light[1][0], grid.light[1][1]}, {grid.light[2][0], grid.light[2][1]},
-        {grid.light[3][0], grid.light[3][1]}};
+        {grid.light[2][0], grid.light[2][1]}, {grid.light[3][0], grid.light[3][1]}};
     for (int k = 0; k < kGlowTextures; k++)
         if (!sized(gpu, s->glow[k], sizes[k][0], sizes[k][1], ZR_GPU_FORMAT_RGBA16F))
             return false;
@@ -587,13 +586,11 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
     bool ok = true;
     if (p[0] > 0.0f)
         ok = zr_gpu_image_pass(gpu, s->glow_apply, in.target, &t[kGlowThird], p, sizeof(p));
-    /* The light: the page's mean at 4, 8, 16 and 32 of the original's pixels, the last two cast on
-     * the surfaces. */
+    /* The light: the page's mean at 16 and 32 of the original's pixels, cast on the surfaces. */
     const float light = std::clamp(in.light, 0.0f, 2.0f);
     if (light > 0.0f && in.base) {
-        down(t[kGlowPage], t[kGlowLight0], 1.0f, full_rect);
-        for (int k = 1; k < 4; k++)
-            down(t[kGlowLight0 + k - 1], t[kGlowLight0 + k], 1.0f, full_rect);
+        down(t[kGlowPage], t[kGlowLightNear], 1.0f, full_rect);
+        down(t[kGlowLightNear], t[kGlowLightFar], 1.0f, full_rect);
         std::memset(p, 0, sizeof(p));
         p[0] = light;
         p[1] = in.dither ? 1.0f : 0.0f;
@@ -603,7 +600,7 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
         p[9] = in.rect[1];
         p[10] = in.rect[2];
         p[11] = in.rect[3];
-        ZrGpuTexture *inputs[3] = {t[kGlowLight0 + 2], t[kGlowLight0 + 3], in.base};
+        ZrGpuTexture *inputs[3] = {t[kGlowLightNear], t[kGlowLightFar], in.base};
         ok = zr_gpu_image_pass(gpu, s->glow_light, in.target, inputs, p, sizeof(p)) && ok;
     }
     return ok;

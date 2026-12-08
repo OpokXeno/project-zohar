@@ -44,10 +44,9 @@ struct ShadowReceive {
 // owner of the casters.
 @group(2) @binding(5) var shadow_tiles: texture_2d_array<f32>;
 @group(2) @binding(6) var shadow_tile_owners: texture_2d_array<u32>;
+@group(2) @binding(7) var shadow_compare: sampler_comparison;
 
-// The texels of a tile of a layer along a side, and the owner of casters of several objects, as
-// shadow_tiles.wgsl makes them.
-const SHADOW_TILE: u32 = 8u;
+// The owner of casters of several objects, as shadow_tiles.wgsl makes it.
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 // The objects whose ground the parameters hold (ZR_GPU_SHADOW_FLOORS of zr_gpu.h).
 const SHADOW_FLOORS: u32 = 256u;
@@ -88,7 +87,7 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
 // of the tiles around it, when those texels, with one more on each side, lie there. When they do
 // not, x and z are false and y is true for an owner.
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = SHADOW_TILE;
+    let tile = u32(size) / max(textureDimensions(shadow_tiles).x, 1u);
     let centre = uv * size - vec2f(0.5);
     let reach = vec2f(1.5 * spacing);
     let last = vec2f(size - 1.0);
@@ -179,8 +178,21 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
             return weight_scale;
         }
         var cover = 0.0;
-        let base_at = uv * size - vec2f(0.5);
         let inv_size = 1.0 / size;
+        if (!tiles.y) {
+            let step = texel.w * inv_size;
+            for (var j = 0; j < 4; j = j + 1) {
+                let wy = SHADOW_WEIGHTS[j];
+                let oy = (f32(j) - 1.5) * step;
+                for (var i = 0; i < 4; i = i + 1) {
+                    let sample_uv = uv + vec2f((f32(i) - 1.5) * step, oy);
+                    cover = cover + (SHADOW_WEIGHTS[i] * wy) *
+                            textureSampleCompareLevel(shadow_map, shadow_compare, sample_uv, k, depth);
+                }
+            }
+            return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
+        }
+        let base_at = uv * size - vec2f(0.5);
         for (var j = 0; j < 4; j = j + 1) {
             let wy = SHADOW_WEIGHTS[j];
             let oy = (f32(j) - 1.5) * texel.w;
@@ -198,15 +210,10 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 let weight = SHADOW_WEIGHTS[i] * wy;
                 let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
-                if (!tiles.y) {
-                    let hit = select(vec4f(0.0), bilinear, cmp);
-                    cover = cover + weight * (hit.x + hit.y + hit.z + hit.w);
-                } else {
-                    let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
-                    for (var c = 0; c < 4; c = c + 1) {
-                        if (cmp[c] && (owner == 0u || words[c] != owner)) {
-                            cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
-                        }
+                let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                for (var c = 0; c < 4; c = c + 1) {
+                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                        cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
                     }
                 }
             }

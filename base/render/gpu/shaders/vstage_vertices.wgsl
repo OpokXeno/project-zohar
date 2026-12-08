@@ -263,7 +263,11 @@ fn dot3(a: vec3<u32>, b: vec3<u32>) -> u32 {
     var acc = ZERO;
     for (var k = 0u; k < 3u; k = k + 1u) {
         let prod = x_mul(a[k], b[k]);
-        acc = select(x_add(acc, prod), prod, k == 0u);
+        if (k == 0u) {
+            acc = prod;
+        } else {
+            acc = x_add(acc, prod);
+        }
     }
     return acc;
 }
@@ -277,7 +281,11 @@ fn weighted(w: vec3<u32>, at: u32, k: u32) -> u32 {
     var acc = ZERO;
     for (var i = 0u; i < 3u; i = i + 1u) {
         let prod = x_mul(w[i], P[at + 4u * i + k]);
-        acc = select(x_add(acc, prod), prod, i == 0u);
+        if (i == 0u) {
+            acc = prod;
+        } else {
+            acc = x_add(acc, prod);
+        }
     }
     return acc;
 }
@@ -292,8 +300,17 @@ fn row(m: u32, j: u32, x: u32, y: u32, z: u32) -> u32 {
     let v = vec3<u32>(x, y, z);
     var acc = ZERO;
     for (var i = 0u; i < 4u; i = i + 1u) {
-        let prod = select(P[m + 12u + j], x_mul(P[m + 4u * i + j], v[min(i, 2u)]), i < 3u);
-        acc = select(x_add(acc, prod), prod, i == 0u);
+        var prod: u32;
+        if (i < 3u) {
+            prod = x_mul(P[m + 4u * i + j], v[i]);
+        } else {
+            prod = P[m + 12u + j];
+        }
+        if (i == 0u) {
+            acc = prod;
+        } else {
+            acc = x_add(acc, prod);
+        }
     }
     return acc;
 }
@@ -356,11 +373,21 @@ fn skin(s: Skin, value: vec3<u32>, translate: bool) -> vec3<u32> {
         }
         let m = P[H_BONES] + P[s.list + index] * 16u;
         let w = select(A[s.weights + k], ONE, s.mode == 1u);
+        let terms = select(3u, 4u, translate);
         for (var j = 0u; j < 3u; j = j + 1u) {
             var product = ZERO;
-            for (var r = 0u; r < select(3u, 4u, translate); r = r + 1u) {
-                let term = select(P[m + 12u + j], x_mul(P[m + 4u * r + j], value[min(r, 2u)]), r < 3u);
-                product = select(x_add(product, term), term, r == 0u);
+            for (var r = 0u; r < terms; r = r + 1u) {
+                var term: u32;
+                if (r < 3u) {
+                    term = x_mul(P[m + 4u * r + j], value[r]);
+                } else {
+                    term = P[m + 12u + j];
+                }
+                if (r == 0u) {
+                    product = term;
+                } else {
+                    product = x_add(product, term);
+                }
             }
             sum[j] = x_add(sum[j], x_mul(w, product));
         }
@@ -381,10 +408,16 @@ fn point_sum(L: u32, n: vec3<u32>, p: vec3<u32>) -> vec3<u32> {
         let o = sub3(load3(L + L_POINT_POSITION + k * 4u), p);
         let square = dot3(o, o);
         if (by_distance) {
-            weight[k] = select(LARGEST, x_div(ONE, square), x_gt(square, ZERO));
+            if (x_gt(square, ZERO)) {
+                weight[k] = x_div(ONE, square);
+            } else {
+                weight[k] = LARGEST;
+            }
         } else {
             let d = positive(dot3(o, n));
-            weight[k] = select(ZERO, x_mul(d, x_div(ONE, square)), x_gt(square, ZERO));
+            if (d != ZERO && x_gt(square, ZERO)) {
+                weight[k] = x_mul(d, x_div(ONE, square));
+            }
         }
     }
     var out: vec3<u32>;
@@ -602,26 +635,28 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let z = clip.z;
     let w = clip.w;
     let limit = x_abs(w);
-    // x and y may reach CLIP_GUARD times as far, and a vertex behind the camera or straddling
-    // w = 0 is kept, as stage_positions's kClipGuard says.
-    let side = x_mul(limit, CLIP_GUARD);
+    let ax = x_abs(clip.x);
+    let ay = x_abs(clip.y);
+    let az = x_abs(clip.z);
     let w_nonzero = x_gt(limit, ZERO);
     var inside = w_nonzero;
     var direct_clip = false;
+    let y_in = x_le(ay, limit);
+    let z_in = x_le(az, limit);
     if ((flags & FLAG_NO_CLIP_TEST) == 0u) {
-        let sides_in = x_le(x_abs(clip.x), side) && x_le(x_abs(clip.y), side);
-        inside = sides_in && x_le(x_abs(clip.z), limit) && w_nonzero;
+        // x and y may reach CLIP_GUARD times as far, and a vertex behind the camera or straddling
+        // w = 0 is kept, as stage_positions's kClipGuard says.
+        let side = x_mul(limit, CLIP_GUARD);
+        let sides_in = x_le(ax, side) && x_le(ay, side);
+        inside = sides_in && z_in && w_nonzero;
         // A vertex behind the camera or in front of the near plane (stage_positions).
-        if (!inside && sides_in && w_nonzero && (x_gt(ZERO, w) || x_lt(clip.z, x_sub(ZERO, limit)))) {
+        if (!inside && sides_in && w_nonzero && (x_gt(ZERO, w) || x_lt(clip.z, limit ^ 0x80000000u))) {
             inside = true;
         }
         // Zero dead-zone across w = 0: only when |w| is genuinely near zero and clip coordinates
         // are bounded (never drop a real non-zero w to 0, and restore early-out on off-screen
         // vertices).
         if (!inside && x_le(limit, DIRECT_CLIP_W)) {
-            let ax = x_abs(clip.x);
-            let ay = x_abs(clip.y);
-            let az = x_abs(clip.z);
             let bounded = x_le(ax, DIRECT_CLIP_BOUND) && x_le(ay, DIRECT_CLIP_BOUND) && x_le(az, DIRECT_CLIP_BOUND);
             let non_origin = x_gt(ax, ZERO) || x_gt(ay, ZERO) || x_gt(az, ZERO);
             if (bounded && non_origin && (x_le(w, ZERO) || x_le(clip.z, limit))) {
@@ -634,29 +669,36 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     // and trivial frustum half-space outcodes (triangle_pass).
     var beyond = 0u;
     if (inside) {
+        let w_pos = x_gt(w, ZERO);
         if ((flags & FLAG_NO_CLIP_TEST) == 0u) {
-            if (direct_clip ||
-                !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) &&
-                  x_gt(limit, ZERO))) {
-                beyond = beyond | 8u;
+            let x_in = x_le(ax, limit);
+            if (!direct_clip && w_pos && x_in && y_in && z_in) {
+                beyond = 16u;
+            } else {
+                if (direct_clip || !(x_in && y_in && z_in && w_nonzero)) {
+                    beyond = beyond | 8u;
+                }
+                if (!w_pos && x_le(w, ZERO)) {
+                    beyond = beyond | 128u;
+                }
+                let four_w = x_mul(FOUR, w);
+                if (x_lt(clip.x, four_w ^ 0x80000000u)) {
+                    beyond = beyond | 256u;
+                }
+                if (x_gt(clip.x, four_w)) {
+                    beyond = beyond | 512u;
+                }
+                if (x_lt(clip.y, w ^ 0x80000000u)) {
+                    beyond = beyond | 1024u;
+                }
+                if (x_gt(clip.y, w)) {
+                    beyond = beyond | 2048u;
+                }
+                if (!direct_clip && w_pos && y_in && z_in) {
+                    beyond = beyond | 16u;
+                }
             }
-            if (x_le(w, ZERO)) {
-                beyond = beyond | 128u;
-            }
-            if (x_lt(clip.x, x_mul(NEG_FOUR, w))) {
-                beyond = beyond | 256u;
-            }
-            if (x_gt(clip.x, x_mul(FOUR, w))) {
-                beyond = beyond | 512u;
-            }
-            if (x_lt(clip.y, x_sub(ZERO, w))) {
-                beyond = beyond | 1024u;
-            }
-            if (x_gt(clip.y, w)) {
-                beyond = beyond | 2048u;
-            }
-        }
-        if (!direct_clip && x_gt(w, ZERO) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit)) {
+        } else if (!direct_clip && w_pos && y_in && z_in) {
             beyond = beyond | 16u;
         }
         if (x_lt(clip.x, ZERO)) {
@@ -693,40 +735,52 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
 
     // stage_positions: the divide (or direct homogeneous clip coordinates at w ≈ 0), the screen
     // position, the depth, s, t and the fog.
+    let raised = (P[H_FLAGS] & 1u) != 0u;
     var q = ZERO;
     var screen = vec3<u32>(ZERO, ZERO, ZERO);
     var drawn = vec2<u32>(0u, 0u);
     var depth_out = ZERO;
+    let depth_offset = P[M + M_DEPTH_OFFSET];
     if (direct_clip) {
         screen.x = x_mul(clip.x, P[view]);
         screen.y = x_mul(clip.y, P[view + 1u]);
-        let z_off = select(P[view + 5u], x_add(P[view + 5u], P[M + M_DEPTH_OFFSET]), P[M + M_DEPTH_OFFSET] != ZERO);
+        var z_off = P[view + 5u];
+        if (depth_offset != ZERO) {
+            z_off = x_add(z_off, depth_offset);
+        }
         depth_out = x_add(x_mul(clip.z, P[view + 2u]), x_mul(w, z_off));
     } else {
         q = x_div(ONE, w);
         for (var r = 0u; r < 3u; r = r + 1u) {
-            screen[r] = x_add(x_mul(x_mul(clip[r], q), P[view + r]), P[view + 3u + r]);
-        }
-        // The map program's move toward the camera: the offset plus 4 first, as the console sums them.
-        if (P[M + M_DEPTH_OFFSET] != ZERO) {
-            screen.z = x_add(x_mul(x_mul(clip.z, q), P[view + 2u]), x_add(P[view + 5u], P[M + M_DEPTH_OFFSET]));
+            // The map program's move toward the camera: the offset plus 4 first, as the console sums them.
+            var offset = P[view + 3u + r];
+            if (r == 2u && depth_offset != ZERO) {
+                offset = x_add(offset, depth_offset);
+            }
+            screen[r] = x_add(x_mul(x_mul(clip[r], q), P[view + r]), offset);
         }
         let sz = screen.z;
-        let lo = 0xcb800000u; // -16777216.0
-        let hi = 0x4b800000u; // 16777216.0
-        let sixteen = 0x41800000u;
-        for (var r = 0u; r < 2u; r = r + 1u) {
-            var clamped = screen[r];
-            if (!x_gt(clamped, lo)) {
-                clamped = lo;
+        if (!raised) {
+            let lo = 0xcb800000u; // -16777216.0
+            let hi = 0x4b800000u; // 16777216.0
+            let sixteen = 0x41800000u;
+            for (var r = 0u; r < 2u; r = r + 1u) {
+                var clamped = screen[r];
+                if (!x_gt(clamped, lo)) {
+                    clamped = lo;
+                }
+                if (x_gt(clamped, hi)) {
+                    clamped = hi;
+                }
+                drawn[r] = x_to_i32(x_mul(clamped, sixteen)) - P[view + 6u + r];
             }
-            if (x_gt(clamped, hi)) {
-                clamped = hi;
-            }
-            drawn[r] = x_to_i32(x_mul(clamped, sixteen)) - P[view + 6u + r];
         }
         let depth_in_range = x_gt(w, ZERO) && x_le(ZERO, sz) && x_lt(sz, F16777215);
-        depth_out = select(sz, x_from_i32(x_depth(sz)), depth_in_range);
+        if (depth_in_range) {
+            depth_out = x_from_i32(x_depth(sz));
+        } else {
+            depth_out = sz;
+        }
     }
     let sx = screen.x;
     let sy = screen.y;
@@ -1004,47 +1058,57 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                     }
                 }
             }
-            var diffuse: vec3<u32>;
+            var diffuse = vec3<u32>(ZERO, ZERO, ZERO);
             let C = L + L_COLOR;
-            var split_upper: vec3<u32>;
-            var split_lower: vec3<u32>;
-            // The program of six lights and the split ambient, in its order of sums: the lights 3 to
-            // 5 with the upper ambient times h, and the lights 0 to 2 with the lower ambient times
-            // 1 - h.
-            var h = HALF;
-            if (split && has_normals) {
-                h = x_mul(x_add(dot3(n, load3(L + L_SPLIT_AXIS)), ONE), HALF);
-            }
-            let low = x_add(x_mul(h, 0xbf800000u), ONE);
-            for (var k = 0u; k < 3u; k = k + 1u) {
-                // Half 0: the lights 0 to 2 and the lower ambient, half 1: the lights 3 to 5 and the
-                // upper ambient.
-                var lower_sum = ZERO;
-                var upper_sum = ZERO;
-                for (var half = 0u; half < select(1u, 2u, split); half = half + 1u) {
-                    let upper = half == 1u;
-                    let sum = weighted(select(weight, more, upper), select(C, L + L_COLOR_MORE, upper), k);
-                    let ambient = x_mul(select(low, h, upper), P[select(L + L_AMBIENT_LOWER, L + L_AMBIENT, upper) + k]);
-                    let value = select(sum, x_add(sum, ambient), split);
-                    if (upper) {
-                        upper_sum = value;
-                    } else {
-                        lower_sum = value;
-                    }
-                }
+            var split_upper = vec3<u32>(ZERO, ZERO, ZERO);
+            var split_lower = vec3<u32>(ZERO, ZERO, ZERO);
+            if (!field_routines) {
+                // The program of six lights and the split ambient, in its order of sums: the lights 3 to
+                // 5 with the upper ambient times h, and the lights 0 to 2 with the lower ambient times
+                // 1 - h.
+                var h = HALF;
+                var low = ZERO;
                 if (split) {
-                    split_upper[k] = upper_sum;
-                    split_lower[k] = lower_sum;
-                    diffuse[k] = x_add(split_upper[k], split_lower[k]);
-                } else {
-                    diffuse[k] = x_add(x_mul(lower_sum, P[M + M_COLOR + k]), P[L + L_AMBIENT + k]);
+                    if (has_normals) {
+                        h = x_mul(x_add(dot3(n, load3(L + L_SPLIT_AXIS)), ONE), HALF);
+                    }
+                    low = x_add(x_mul(h, 0xbf800000u), ONE);
+                }
+                let need_split_diffuse = split && program != PROGRAM_LIGHT && program < PROGRAM_SIX_HIGHLIGHT;
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    // Half 0: the lights 0 to 2 and the lower ambient, half 1: the lights 3 to 5 and the
+                    // upper ambient.
+                    var lower_sum = ZERO;
+                    var upper_sum = ZERO;
+                    for (var half = 0u; half < select(1u, 2u, split); half = half + 1u) {
+                        let upper = half == 1u;
+                        let sum = weighted(select(weight, more, upper), select(C, L + L_COLOR_MORE, upper), k);
+                        var value = sum;
+                        if (split) {
+                            let ambient = x_mul(select(low, h, upper), P[select(L + L_AMBIENT_LOWER, L + L_AMBIENT, upper) + k]);
+                            value = x_add(sum, ambient);
+                        }
+                        if (upper) {
+                            upper_sum = value;
+                        } else {
+                            lower_sum = value;
+                        }
+                    }
+                    if (split) {
+                        split_upper[k] = upper_sum;
+                        split_lower[k] = lower_sum;
+                        if (need_split_diffuse) {
+                            diffuse[k] = x_add(split_upper[k], split_lower[k]);
+                        }
+                    } else {
+                        diffuse[k] = x_add(x_mul(lower_sum, P[M + M_COLOR + k]), P[L + L_AMBIENT + k]);
+                    }
                 }
             }
             let diffuse_alpha = P[M + M_COLOR + 3u];
             var alpha = x_mul(diffuse_alpha, c[3]);
-            // The color of each lane by the program. The products the programs share are computed
-            // once for every program, so that the card's compilers keep one copy of each.
-            var shine: vec3<u32>;
+            // The color of each lane by the program.
+            var shine = vec3<u32>(ZERO, ZERO, ZERO);
             var power = vec3<u32>(ZERO, ZERO, ZERO);
             if (program != PROGRAM_LIGHT) {
                 // m, d and H: mirrored, computed above.
@@ -1058,8 +1122,10 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                     }
                     power[k] = q2;
                 }
-                for (var k = 0u; k < 3u; k = k + 1u) {
-                    shine[k] = weighted(power, C, k);
+                if (!field_routines) {
+                    for (var k = 0u; k < 3u; k = k + 1u) {
+                        shine[k] = weighted(power, C, k);
+                    }
                 }
             }
             let spec = M + M_SPECULAR;
@@ -1070,18 +1136,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                 highlight = select(x_color_byte(c[3], F128), 128u, front) << 24u;
             }
             for (var k = 0u; k < 3u; k = k + 1u) {
-                let lit_color = x_mul(diffuse[k], c[k]);
-                let upper = x_mul(split_upper[k], c[k]);
-                let lower = x_mul(split_lower[k], c[k]);
-                let shined = x_mul(shine[k], P[spec + k]);
-                let shined_held = x_mul(x_lane_min(shined, ONE), F128);
-                let shined_by = x_mul(shined, select(c[k], F128, program == PROGRAM_REFLECTION));
-                var specular = P[spec + k];
-                if (fade_specular) {
-                    specular = x_mul(specular, fade);
-                }
-                let shine_by = x_mul(shine[k], x_mul(c[k], specular));
-                var value = x_add(points[k], lit_color);
+                var value = ZERO;
                 var six_lane = ZERO;
                 var highlight_lane = ZERO;
                 if (field_routines) {
@@ -1091,56 +1146,101 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                         var acc = ZERO;
                         for (var e = 0u; e < 3u; e = e + 1u) {
                             let prod = x_mul(weight[e], x_mul(P[C + 4u * e + k], c[k]));
-                            acc = select(x_add(acc, prod), prod, e == 0u);
+                            if (e == 0u) {
+                                acc = prod;
+                            } else {
+                                acc = x_add(acc, prod);
+                            }
                         }
                         value = x_add(acc, x_mul(P[L + L_AMBIENT + k], c[k]));
                     } else {
                         // min(D c, 255) with D = ((C0 w0 + C1 w1) + C2 w2) + A, and
                         // H = ((C0 (c S)) q0 + (C1 (c S)) q1) + (C2 (c S)) q2.
                         let held = x_lane_min(x_mul(x_add(weighted(weight, C, k), P[L + L_AMBIENT + k]), c[k]), F255);
-                        let cs = x_mul(c[k], P[spec + k]);
-                        var h_sum = ZERO;
-                        for (var e = 0u; e < 3u; e = e + 1u) {
-                            let prod = x_mul(power[e], x_mul(P[C + 4u * e + k], cs));
-                            h_sum = select(x_add(h_sum, prod), prod, e == 0u);
+                        if (program == PROGRAM_SIX_ENVIRONMENT) {
+                            value = held;
+                            six_lane = c[k];
+                        } else {
+                            let cs = x_mul(c[k], P[spec + k]);
+                            var h_sum = ZERO;
+                            for (var e = 0u; e < 3u; e = e + 1u) {
+                                let prod = x_mul(power[e], x_mul(P[C + 4u * e + k], cs));
+                                if (e == 0u) {
+                                    h_sum = prod;
+                                } else {
+                                    h_sum = x_add(h_sum, prod);
+                                }
+                            }
+                            if (program == PROGRAM_SIX_HIGHLIGHT) {
+                                value = x_add(h_sum, held);
+                            } else {
+                                value = held;
+                            }
+                            six_lane = h_sum;
                         }
-                        value = select(held, x_add(h_sum, held), program == PROGRAM_SIX_HIGHLIGHT);
-                        six_lane = select(h_sum, c[k], program == PROGRAM_SIX_ENVIRONMENT);
                     }
-                } else if (program == PROGRAM_LIGHT && split) {
-                    // That program sums the upper half times c, the point lights and the lower half times c.
-                    value = x_add(x_add(upper, points[k]), lower);
                 } else if (program == PROGRAM_LIGHT) {
-                    // points + diffuse c, as above.
-                } else if (program == PROGRAM_SIX_STRIP) {
-                    // The routines of the six-light program by material.
-                    value = x_add(x_add(lower, points[k]), upper);
-                    six_lane = shine_by;
-                } else if (program == PROGRAM_SIX_EMBOSS) {
-                    // The emboss routine has no point lights.
-                    value = x_add(shine_by, x_lane_min(x_add(lower, upper), F255));
-                } else if (program >= PROGRAM_SIX_HIGHLIGHT) {
-                    value = x_add(x_add(shine_by, points[k]), x_lane_min(x_add(lower, upper), F255));
-                    six_lane = c[k];
-                } else if (front) {
-                    // The rigid ADD front face programs.
-                    if (program != PROGRAM_TWO_STRIPS) {
-                        value = x_add(x_add(points[k], shined_held), lit_color);
-                    }
-                    highlight_lane = x_mul(x_mul(shine[k], P[M + M_SPECULAR_COLOR + k]), F128);
-                } else if (add_rigid && program == PROGRAM_HIGHLIGHT) {
-                    value = x_add(x_add(points[k], shined_by), x_mul(x_lane_min(diffuse[k], ONE), c[k]));
-                } else if (add_rigid && program == PROGRAM_REFLECTION) {
-                    value = x_add(x_add(points[k], shined_held), x_lane_min(x_lane_min(lit_color, F255), F128));
-                } else if (program == PROGRAM_TWO_STRIPS) {
-                    highlight_lane = select(shine_by, shined_by, add_rigid);
-                } else {
-                    // The highlight and reflection programs of ENV, PLAIN and ADD_ENV.
-                    let held = x_lane_min(lit_color, F255);
-                    if ((flags & FLAG_ADD_SKINNED) != 0u) {
-                        value = x_add(x_add(points[k], shined_by), held);
+                    if (split) {
+                        // That program sums the upper half times c, the point lights and the lower half times c.
+                        let upper = x_mul(split_upper[k], c[k]);
+                        let lower = x_mul(split_lower[k], c[k]);
+                        value = x_add(x_add(upper, points[k]), lower);
                     } else {
-                        value = x_add(held, shined_by);
+                        value = x_add(points[k], x_mul(diffuse[k], c[k]));
+                    }
+                } else if (program >= PROGRAM_SIX_HIGHLIGHT) {
+                    // The routines of the six-light program by material.
+                    let upper = x_mul(split_upper[k], c[k]);
+                    let lower = x_mul(split_lower[k], c[k]);
+                    var specular = P[spec + k];
+                    if (fade_specular) {
+                        specular = x_mul(specular, fade);
+                    }
+                    let shine_by = x_mul(shine[k], x_mul(c[k], specular));
+                    if (program == PROGRAM_SIX_STRIP) {
+                        value = x_add(x_add(lower, points[k]), upper);
+                        six_lane = shine_by;
+                    } else if (program == PROGRAM_SIX_EMBOSS) {
+                        // The emboss routine has no point lights.
+                        value = x_add(shine_by, x_lane_min(x_add(lower, upper), F255));
+                    } else {
+                        value = x_add(x_add(shine_by, points[k]), x_lane_min(x_add(lower, upper), F255));
+                        six_lane = c[k];
+                    }
+                } else {
+                    let lit_color = x_mul(diffuse[k], c[k]);
+                    let shined = x_mul(shine[k], P[spec + k]);
+                    if (front) {
+                        // The rigid ADD front face programs.
+                        if (program != PROGRAM_TWO_STRIPS) {
+                            let shined_held = x_mul(x_lane_min(shined, ONE), F128);
+                            value = x_add(x_add(points[k], shined_held), lit_color);
+                        } else {
+                            value = x_add(points[k], lit_color);
+                            highlight_lane = x_mul(x_mul(shine[k], P[M + M_SPECULAR_COLOR + k]), F128);
+                        }
+                    } else if (add_rigid && program == PROGRAM_HIGHLIGHT) {
+                        let shined_by = x_mul(shined, c[k]);
+                        value = x_add(x_add(points[k], shined_by), x_mul(x_lane_min(diffuse[k], ONE), c[k]));
+                    } else if (add_rigid && program == PROGRAM_REFLECTION) {
+                        let shined_held = x_mul(x_lane_min(shined, ONE), F128);
+                        value = x_add(x_add(points[k], shined_held), x_lane_min(x_lane_min(lit_color, F255), F128));
+                    } else if (program == PROGRAM_TWO_STRIPS) {
+                        value = x_add(points[k], lit_color);
+                        if (add_rigid) {
+                            highlight_lane = x_mul(shined, c[k]);
+                        } else {
+                            highlight_lane = x_mul(shine[k], x_mul(c[k], P[spec + k]));
+                        }
+                    } else {
+                        // The highlight and reflection programs of ENV, PLAIN and ADD_ENV.
+                        let shined_by = x_mul(shined, select(c[k], F128, program == PROGRAM_REFLECTION));
+                        let held = x_lane_min(lit_color, F255);
+                        if ((flags & FLAG_ADD_SKINNED) != 0u) {
+                            value = x_add(x_add(points[k], shined_by), held);
+                        } else {
+                            value = x_add(held, shined_by);
+                        }
                     }
                 }
                 rgba = rgba | (x_color_byte(value, F255) << (k * 8u));
@@ -1175,7 +1275,6 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     // The device vertex of convert: x / 16 and y / 16 are exact, as is the depth's float.
     // A direct_clip vertex (q = 0) already carries homogeneous clip-space coordinates (ox, oy, oz).
     var out: array<u32, 8>;
-    let raised = (P[H_FLAGS] & 1u) != 0u;
     let unrounded = vec2<u32>(sx, sy);
     if (direct_clip) {
         out[0] = sx;
@@ -1185,7 +1284,11 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             // A raised internal resolution: the drawing offset is taken off the unrounded position,
             // as stage_positions does it then.
             let sixteenths = x_mul(x_from_i32(select(drawn[r], P[view + 6u + r], raised)), 0x3d800000u);
-            out[r] = select(sixteenths, x_sub(unrounded[r], sixteenths), raised);
+            if (raised) {
+                out[r] = x_sub(unrounded[r], sixteenths);
+            } else {
+                out[r] = sixteenths;
+            }
         }
         // The frame's offset, after the cut to sixteenths, only when it is not 0 (adding 0 would turn
         // -0 into 0). The silhouette draws into an auxiliary target and keeps its place.

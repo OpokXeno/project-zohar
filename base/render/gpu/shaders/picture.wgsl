@@ -508,15 +508,29 @@ fn occlusion_factor(in: ImageOut) -> @location(0) vec4f {
 fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
     let p = vec2i(in.position.xy);
     if (textureLoad(target_base, p, 0).a < 0.25) {
-        return vec4f(1.0);
-    }
-    let z = view_distance(textureLoad(target_depth, p, 0).r, u.p[0].x, u.p[0].y);
-    if (z <= 0.0) {
-        return vec4f(1.0);
+        discard;
     }
     let size = vec2i(textureDimensions(factor)) - vec2i(1);
     let h = in.position.xy / u.p[0].w - 0.5;
     let base = vec2i(floor(h));
+    var coords: array<vec2i, 4>;
+    var factors: array<vec4f, 4>;
+    var any_occluded = false;
+    for (var i = 0; i < 4; i = i + 1) {
+        let o = vec2i(i & 1, i >> 1);
+        let c = clamp(base + o, vec2i(0), size);
+        let f = textureLoad(factor, c, 0);
+        coords[i] = c;
+        factors[i] = f;
+        any_occluded = any_occluded || any(f.rgb < vec3f(1.0));
+    }
+    if (!any_occluded) {
+        discard;
+    }
+    let z = view_distance(textureLoad(target_depth, p, 0).r, u.p[0].x, u.p[0].y);
+    if (z <= 0.0) {
+        discard;
+    }
     let t = h - floor(h);
     var sum = vec4f(0.0);
     var weights = 0.0;
@@ -524,9 +538,8 @@ fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
     var nearest_gap = 1e30;
     for (var i = 0; i < 4; i = i + 1) {
         let o = vec2i(i & 1, i >> 1);
-        let c = clamp(base + o, vec2i(0), size);
-        let d = textureLoad(factor_depth, c, 0).g;
-        let f = textureLoad(factor, c, 0);
+        let d = textureLoad(factor_depth, coords[i], 0).g;
+        let f = factors[i];
         let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
         let gap = abs(d - z);
         let w = (bilinear + 1e-3) * exp(-gap / (0.02 * z));
@@ -539,6 +552,9 @@ fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
     }
     var f = select(nearest, sum / weights, weights > 1e-4);
     var rgb = f.rgb;
+    if (all(rgb >= vec3f(1.0))) {
+        discard;
+    }
     if (u.p[0].z > 0.5) {
         // Noise of half a level of the result either way, as a share of the picture's brightness.
         let n = (gradient_noise(in.position.xy) - 0.5) / (255.0 * max(f.a, 0.02));
@@ -614,10 +630,13 @@ fn glow_spread(in: ImageOut) -> @location(0) vec4f {
 fn glow_apply(in: ImageOut) -> @location(0) vec4f {
     let uv = in.position.xy / u.p[1].xy;
     if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
-        return vec4f(0.0);
+        discard;
     }
     let k = 127.0 / 128.0;
     var rgb = dead_zone(bspline(glow_pyramid, uv) * (k * k)) * u.p[0].x;
+    if (all(rgb <= vec3f(0.0))) {
+        discard;
+    }
     if (u.p[0].y > 0.5) {
         rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
     }
@@ -670,14 +689,17 @@ fn glow_copies(in: ImageOut) -> @location(0) vec4f {
 fn glow_light(in: ImageOut) -> @location(0) vec4f {
     let uv = in.position.xy / u.p[1].xy;
     if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
-        return vec4f(0.0);
+        discard;
     }
     let base = textureLoad(light_base, vec2i(in.position.xy), 0);
     if (base.a < 0.25) {
-        return vec4f(0.0);
+        discard;
     }
     let light = bspline(light_near, uv) * 0.5 + bspline(light_far, uv) * 0.5;
     var rgb = light * base.rgb * (1.5 * u.p[0].x);
+    if (all(rgb <= vec3f(0.0))) {
+        discard;
+    }
     if (u.p[0].y > 0.5) {
         rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
     }

@@ -193,7 +193,7 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         s->tried = true;
         const int U = ZR_GPU_IMAGE_UNFILTERED, F = ZR_GPU_IMAGE_FLOAT, D = ZR_GPU_IMAGE_DEPTH;
         s->light = make_program(gpu, "bounce_level", ZR_GPU_IMAGE_REPLACE, {U, U, D});
-        s->reduce = make_program(gpu, "bounce_reduce", ZR_GPU_IMAGE_REPLACE, {U});
+        s->reduce = make_program(gpu, "bounce_reduce", ZR_GPU_IMAGE_REPLACE, {F});
         s->gather = make_program(gpu, "bounce_gather", ZR_GPU_IMAGE_REPLACE, {F, F, F, D, U, U});
         s->resolve = make_program(gpu, "bounce_resolve", ZR_GPU_IMAGE_REPLACE, {U, U});
         s->apply = nullptr;

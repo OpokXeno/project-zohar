@@ -98,6 +98,7 @@ fn reflect_upsample(traced_tex: texture_2d<f32>, depth_tex: texture_2d<f32>, pos
     let h = (pos - 1.0) * 0.5;
     let base = vec2i(floor(h));
     let t = h - floor(h);
+    let inv_sigma = 1.44269504 / (0.02 * z);
     var sum = vec4f(0.0);
     var weights = 0.0;
     for (var i = 0; i < 4; i = i + 1) {
@@ -109,7 +110,7 @@ fn reflect_upsample(traced_tex: texture_2d<f32>, depth_tex: texture_2d<f32>, pos
         }
         let d = view_distance(textureLoad(depth_tex, min(c * 2, full), 0).r, k, c_off);
         let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
-        let w = (bilinear + 1e-3) * exp(-abs(d - z) / (0.02 * z));
+        let w = (bilinear + 1e-3) * exp2(-abs(d - z) * inv_sigma);
         sum = sum + vec4f(r.rgb * r.a, r.a) * w;
         weights = weights + w;
     }
@@ -146,6 +147,19 @@ fn reflect_composite(color: vec4f, reflection: vec3f, share: f32, strength: f32,
         rgb = rgb + vec3f((gradient_noise(pos) - 0.5) / 255.0);
     }
     return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), color.a);
+}
+
+// The screen-blend contribution of reflect_apply_screen and reflect_apply_shadowed_screen:
+// clamped reflection times amount, with optional dither, blended by hardware ZR_GPU_IMAGE_SCREEN
+// (src * (1 - dst) + dst, preserving dst.a).
+fn reflect_screen(reflection: vec3f, share: f32, strength: f32, confidence: f32,
+                  shadow_keep: f32, dither: f32, pos: vec2f) -> vec4f {
+    let amount = clamp(share * strength * confidence * shadow_keep, 0.0, 1.0);
+    var rgb = clamp(reflection * amount, vec3f(0.0), vec3f(1.0));
+    if (dither > 0.5) {
+        rgb = rgb + vec3f((gradient_noise(pos) - 0.5) / 255.0);
+    }
+    return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
 }
 
 // ---- program reflect_trace
@@ -503,8 +517,8 @@ struct ShadowReceive {
 @group(1) @binding(4) var shadow_sampler: sampler;
 @group(1) @binding(5) var shadow_tiles: texture_2d_array<f32>;
 @group(1) @binding(6) var shadow_tile_owners: texture_2d_array<u32>;
+@group(1) @binding(7) var shadow_compare: sampler_comparison;
 
-const SHADOW_TILE: u32 = 8u;
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 const SHADOW_FLOORS: u32 = 256u;
 
@@ -518,7 +532,7 @@ fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
 }
 
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = SHADOW_TILE;
+    let tile = max(u32(size) / max(textureDimensions(shadow_tiles).x, 1u), 1u);
     let centre = uv * size - vec2f(0.5);
     let reach = vec2f(0.5 * spacing);
     let last = vec2f(size - 1.0);
@@ -584,10 +598,21 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         if (tiles.z) {
             return weight_scale;
         }
-        // Fast 2 x 2 bilinear PCF (4 gathers vs 16) for full-resolution reflection shadow attenuation.
+        // Fast 2 x 2 bilinear PCF (4 hardware compare taps or 4 gathers) for reflection shadow attenuation.
         var cover = 0.0;
-        let base_at = uv * size - vec2f(0.5);
         let inv_size = 1.0 / size;
+        if (!tiles.y) {
+            let step = texel.w * inv_size;
+            for (var j = 0; j < 2; j = j + 1) {
+                let oy = (f32(j) - 0.5) * step;
+                for (var i = 0; i < 2; i = i + 1) {
+                    let sample_uv = uv + vec2f((f32(i) - 0.5) * step, oy);
+                    cover = cover + textureSampleCompareLevel(shadow_map, shadow_compare, sample_uv, k, depth);
+                }
+            }
+            return (cover * 0.25) * weight_scale;
+        }
+        let base_at = uv * size - vec2f(0.5);
         for (var j = 0; j < 2; j = j + 1) {
             let oy = (f32(j) - 0.5) * texel.w;
             for (var i = 0; i < 2; i = i + 1) {
@@ -601,15 +626,10 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 }
                 let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
-                if (!tiles.y) {
-                    let hit = select(vec4f(0.0), bilinear, cmp);
-                    cover = cover + (hit.x + hit.y + hit.z + hit.w);
-                } else {
-                    let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
-                    for (var c = 0; c < 4; c = c + 1) {
-                        if (cmp[c] && (owner == 0u || words[c] != owner)) {
-                            cover = cover + bilinear[c] * shadow_floor_keep(words[c], p.y);
-                        }
+                let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                for (var c = 0; c < 4; c = c + 1) {
+                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                        cover = cover + bilinear[c] * shadow_floor_keep(words[c], p.y);
                     }
                 }
             }
@@ -664,4 +684,230 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
     }
     return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep, view, u.p[1].y,
                              in.position.xy);
+}
+
+// ---- program reflect_apply_screen
+// The normal-rendering (non-debug) screen-blended version of reflect_apply: reads no copy of the
+// picture, discards non-reflective or missed pixels, and relies on hardware ZR_GPU_IMAGE_SCREEN
+// blending (src * (1 - dst) + dst, preserving dst.a).
+// p[0]: k, c of the view's depth, the strength, unused.
+// p[1]: unused, the dither (1 on), unused, unused.
+@group(0) @binding(2) var traced: texture_2d<f32>;
+@group(0) @binding(3) var target_depth: texture_2d<f32>;
+@group(0) @binding(4) var target_reflect: texture_2d<f32>;
+
+@fragment
+fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(in.position.xy);
+    let share = textureLoad(target_reflect, p, 0).r;
+    if (share <= 0.0) {
+        discard;
+    }
+    let z = view_distance(textureLoad(target_depth, p, 0).r, u.p[0].x, u.p[0].y);
+    if (z <= 0.0) {
+        discard;
+    }
+    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y);
+    if (upsampled.a <= 0.0) {
+        discard;
+    }
+    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, 1.0, u.p[1].y, in.position.xy);
+}
+
+// ---- program reflect_apply_shadowed_screen
+// The normal-rendering (non-debug) shadow-aware, screen-blended version of reflect_apply_shadowed:
+// reads no copy of the picture, discards non-reflective, missed, or fully shadowed pixels, and
+// relies on hardware ZR_GPU_IMAGE_SCREEN blending.
+// p[0]: k, c of the view's depth, the strength, unused.
+// p[1]: unused, the dither (1 on), shadow_on (1 on), shadow darkness.
+// p[2]: the view's centre and the size of a pixel at distance 1 along x and y.
+// p[3] to p[5]: the 3 rows of the camera-to-world matrix.
+@group(0) @binding(2) var traced: texture_2d<f32>;
+@group(0) @binding(3) var target_depth: texture_2d<f32>;
+@group(0) @binding(4) var target_reflect: texture_2d<f32>;
+@group(0) @binding(5) var target_normal: texture_2d<f32>;
+
+// The shadow map of the key light, as the lit draws read it (lighting.wgsl, contact.wgsl).
+struct ShadowReceive {
+    matrix: array<mat4x4f, 4>,
+    texel: array<vec4f, 4>,
+    direction: vec4f,
+    view: vec4f,
+    fade: vec4f,
+    params: vec4f,
+    floors: array<vec4f, 64>,
+}
+@group(1) @binding(1) var<uniform> shadow: ShadowReceive;
+@group(1) @binding(2) var shadow_map: texture_depth_2d_array;
+@group(1) @binding(3) var shadow_owner: texture_2d_array<u32>;
+@group(1) @binding(4) var shadow_sampler: sampler;
+@group(1) @binding(5) var shadow_tiles: texture_2d_array<f32>;
+@group(1) @binding(6) var shadow_tile_owners: texture_2d_array<u32>;
+@group(1) @binding(7) var shadow_compare: sampler_comparison;
+
+const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
+const SHADOW_FLOORS: u32 = 256u;
+
+fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
+    if (owner == 0u || owner > SHADOW_FLOORS) {
+        return 1.0;
+    }
+    let ground = shadow.floors[(owner - 1u) / 4u][(owner - 1u) % 4u];
+    let below = (ground - height) * shadow.params.w;
+    return 1.0 - smoothstep(shadow.fade.z, shadow.fade.z + shadow.fade.w, below);
+}
+
+fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
+    let tile = max(u32(size) / max(textureDimensions(shadow_tiles).x, 1u), 1u);
+    let centre = uv * size - vec2f(0.5);
+    let reach = vec2f(0.5 * spacing);
+    let last = vec2f(size - 1.0);
+    let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) / tile;
+    let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) / tile;
+    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) / tile;
+    if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
+        return vec3<bool>(false, true, false);
+    }
+    let depths = textureLoad(shadow_tiles, middle, layer, 0).rg;
+    if (depth <= depths.x) {
+        return vec3<bool>(true, false, false);
+    }
+    let casters = textureLoad(shadow_tile_owners, middle, layer, 0).r;
+    let own = owner != 0u && (casters == owner || casters == SHADOW_MIXED);
+    var lit = owner != 0u && (casters == owner || casters == 0u);
+    var whole = depth > depths.y && !own;
+    var read = own;
+    if (casters == SHADOW_MIXED) {
+        whole = false;
+        read = true;
+    } else if (casters != 0u) {
+        let keep = shadow_floor_keep(casters, height);
+        if (keep <= 0.0) {
+            lit = true;
+        } else if (keep < 1.0) {
+            whole = false;
+            read = true;
+        }
+    }
+    return vec3<bool>(lit, read, whole);
+}
+
+fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
+    let depth_in_view = dot(shadow.view.xyz, p) + shadow.view.w;
+    let away = clamp((shadow.fade.y - depth_in_view) / max(shadow.fade.y - shadow.fade.x, 1e-6), 0.0, 1.0);
+    if (away <= 0.0) {
+        return 0.0;
+    }
+    let ndotl = dot(n, shadow.direction.xyz);
+    let lit_side = smoothstep(0.0, 0.15, ndotl);
+    if (lit_side <= 0.0) {
+        return 0.0;
+    }
+    let weight_scale = away * lit_side;
+    let count = min(u32(shadow.params.y), 4u);
+    let size = shadow.params.z;
+    let facing = clamp(ndotl, 0.0, 1.0);
+    let turned = sqrt(max(1.0 - facing * facing, 0.0));
+    for (var k = 0u; k < count; k = k + 1u) {
+        let texel = shadow.texel[k];
+        let q = shadow.matrix[k] * vec4f(p + n * (texel.x * texel.y * (0.25 + turned)), 1.0);
+        let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
+        let margin = (0.5 * texel.w + 2.0) / size;
+        if (any(uv < vec2f(margin)) || any(uv > vec2f(1.0 - margin)) || q.z > 1.0) {
+            continue;
+        }
+        let depth = q.z - texel.z;
+        let tiles = shadow_tiles_read(uv, size, texel.w, k, depth, owner, p.y);
+        if (tiles.x) {
+            return 0.0;
+        }
+        if (tiles.z) {
+            return weight_scale;
+        }
+        // Fast 2 x 2 bilinear PCF (4 hardware compare taps or 4 gathers) for reflection shadow attenuation.
+        var cover = 0.0;
+        let inv_size = 1.0 / size;
+        if (!tiles.y) {
+            let step = texel.w * inv_size;
+            for (var j = 0; j < 2; j = j + 1) {
+                let oy = (f32(j) - 0.5) * step;
+                for (var i = 0; i < 2; i = i + 1) {
+                    let sample_uv = uv + vec2f((f32(i) - 0.5) * step, oy);
+                    cover = cover + textureSampleCompareLevel(shadow_map, shadow_compare, sample_uv, k, depth);
+                }
+            }
+            return (cover * 0.25) * weight_scale;
+        }
+        let base_at = uv * size - vec2f(0.5);
+        for (var j = 0; j < 2; j = j + 1) {
+            let oy = (f32(j) - 0.5) * texel.w;
+            for (var i = 0; i < 2; i = i + 1) {
+                let at = base_at + vec2f((f32(i) - 0.5) * texel.w, oy);
+                let corner = floor(at);
+                let point = (corner + vec2f(1.0)) * inv_size;
+                let stored = textureGather(shadow_map, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
+                }
+                let f = at - corner;
+                let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+                let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                for (var c = 0; c < 4; c = c + 1) {
+                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                        cover = cover + bilinear[c] * shadow_floor_keep(words[c], p.y);
+                    }
+                }
+            }
+        }
+        return (cover * 0.25) * weight_scale;
+    }
+    return 0.0;
+}
+
+@fragment
+fn reflect_apply_shadowed_screen(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(in.position.xy);
+    let refl = textureLoad(target_reflect, p, 0);
+    let share = refl.r;
+    if (share <= 0.0) {
+        discard;
+    }
+    let z = view_distance(textureLoad(target_depth, p, 0).r, u.p[0].x, u.p[0].y);
+    if (z <= 0.0) {
+        discard;
+    }
+    let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y);
+    if (upsampled.a <= 0.0) {
+        discard;
+    }
+    var shadow_keep = 1.0;
+    if (u.p[1].z > 0.5 && refl.g <= 0.75) {
+        let v = camera_point(vec2f(p) + 0.5, z, u.p[2]);
+        let c4 = vec4f(v, 1.0);
+        let world = vec3f(dot(u.p[3], c4), dot(u.p[4], c4), dot(u.p[5], c4));
+        let raw_wn = textureLoad(target_normal, p, 0);
+        let decoded_wn = raw_wn.xyz * 2.0 - 1.0;
+        var wn = vec3f(0.0);
+        if (raw_wn.w > 0.0 && dot(decoded_wn, decoded_wn) > 1e-12) {
+            wn = normalize(decoded_wn);
+        } else {
+            let nv = depth_normal_from(target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z);
+            if (dot(nv, nv) > 0.0) {
+                let wv = vec3f(dot(u.p[3].xyz, nv), dot(u.p[4].xyz, nv), dot(u.p[5].xyz, nv));
+                let sq = dot(wv, wv);
+                if (sq > 1e-12) {
+                    wn = wv * inverseSqrt(sq);
+                }
+            }
+        }
+        if (dot(wn, wn) > 0.0) {
+            let cover = shadow_cover(world, wn, 0u);
+            shadow_keep = clamp(1.0 - cover * u.p[1].w, 0.0, 1.0);
+        }
+    }
+    if (shadow_keep <= 0.0) {
+        discard;
+    }
+    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep, u.p[1].y, in.position.xy);
 }

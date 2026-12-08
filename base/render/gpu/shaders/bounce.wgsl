@@ -75,24 +75,36 @@ fn shape_point(t: vec2f, z: f32) -> vec3f {
 fn shape_half(q: vec2i) -> vec4f {
     let size = vec2i(u.p[0].zw);
     let stride = select(1, i32(u.p[2].z), u.p[2].z > 0.5);
+    let all = u.p[2].y > 0.5;
     var w = 0.0;
+    var known = true;
     for (var i = 0; i < 16; i = i + 1) {
         let p = min(q * 4 * stride + vec2i(i & 3, i >> 2) * stride + vec2i(stride / 2), size - vec2i(1));
-        w = w + source_weight_of(textureLoad(light_base, p, 0).a, u.p[2].y > 0.5);
+        let sw = source_weight_of(textureLoad(light_base, p, 0).a, all);
+        w = w + sw;
+        if (stride == 1 && (i == 0 || i == 3 || i == 12 || i == 15) && sw <= 0.0) {
+            known = false;
+        }
     }
     w = w / 16.0;
     if (w <= 0.0) {
         return vec4f(0.0);
     }
     var corner: array<vec3f, 4>;
-    var known = true;
-    for (var i = 0; i < 4; i = i + 1) {
-        let p = min(q * 4 * stride + vec2i(i & 1, i >> 1) * (4 * stride - 1), size - vec2i(1));
-        let z = view_distance(textureLoad(light_depth, p, 0).r, u.p[0].x, u.p[0].y);
-        if (z <= 0.0 || source_weight_of(textureLoad(light_base, p, 0).a, u.p[2].y > 0.5) <= 0.0) {
-            known = false;
+    if (known) {
+        for (var i = 0; i < 4; i = i + 1) {
+            let p = min(q * 4 * stride + vec2i(i & 1, i >> 1) * (4 * stride - 1), size - vec2i(1));
+            if (stride != 1 && source_weight_of(textureLoad(light_base, p, 0).a, all) <= 0.0) {
+                known = false;
+                break;
+            }
+            let z = view_distance(textureLoad(light_depth, p, 0).r, u.p[0].x, u.p[0].y);
+            if (z <= 0.0) {
+                known = false;
+                break;
+            }
+            corner[i] = shape_point(vec2f(p) + 0.5, z);
         }
-        corner[i] = shape_point(vec2f(p) + 0.5, z);
     }
     var n = vec2f(0.0);
     if (known) {
@@ -138,9 +150,22 @@ fn bounce_reduce(in: ImageOut) -> @location(0) vec4f {
     let height_before = i32(u.p[0].z);
     let q = vec2i(in.position.xy) - vec2i(select(0, half_now, right), 0);
     let offset = select(0, half_before, right);
+    let base = q * 4;
+    // Four hardware bilinear taps at the centres of the four 2 x 2 sub-blocks average all 16 texels
+    // identically when the 4 x 4 block lies inside its half; the border row/column falls back to the
+    // exact clamped loop so clamping never bleeds across the left/right half seam.
+    if (base.x + 3 < half_before && base.y + 3 < height_before) {
+        let inv = 1.0 / vec2f(textureDimensions(reduce_level));
+        let p0 = vec2f(f32(offset + base.x), f32(base.y));
+        let a = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(1.0, 1.0)) * inv, 0.0);
+        let b = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(3.0, 1.0)) * inv, 0.0);
+        let c = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(1.0, 3.0)) * inv, 0.0);
+        let d = textureSampleLevel(reduce_level, linear_clamp, (p0 + vec2f(3.0, 3.0)) * inv, 0.0);
+        return (a + b + c + d) * 0.25;
+    }
     var sum = vec4f(0.0);
     for (var i = 0; i < 16; i = i + 1) {
-        let p = min(q * 4 + vec2i(i & 3, i >> 2), vec2i(half_before - 1, height_before - 1));
+        let p = min(base + vec2i(i & 3, i >> 2), vec2i(half_before - 1, height_before - 1));
         sum = sum + textureLoad(reduce_level, p + vec2i(offset, 0), 0);
     }
     return sum / 16.0;
@@ -172,6 +197,26 @@ fn bounce_reduce(in: ImageOut) -> @location(0) vec4f {
 @group(0) @binding(5) var gather_depth: texture_2d<f32>;
 @group(0) @binding(6) var gather_normal: texture_2d<f32>;
 @group(0) @binding(7) var gather_base: texture_2d<f32>;
+
+// The 16 points of a unit disc in a golden-angle spiral: vec2f(cos(k * 2.39996323), sin(k * 2.39996323)) * sqrt((k + 0.5) / 16.0).
+const GATHER_SPIRAL = array<vec2f, 16>(
+    vec2f(0.17677670, 0.00000000),
+    vec2f(-0.22577219, 0.20682582),
+    vec2f(0.03455805, -0.39377118),
+    vec2f(0.28457122, 0.37117276),
+    vec2f(-0.52222319, -0.09237393),
+    vec2f(0.49469539, -0.31468471),
+    vec2f(-0.16546593, 0.61552500),
+    vec2f(-0.31556147, -0.60759440),
+    vec2f(0.68464216, 0.25003022),
+    vec2f(-0.71225609, 0.29400896),
+    vec2f(0.34335450, -0.73372862),
+    vec2f(0.25373024, 0.80893199),
+    vec2f(-0.76474589, -0.44318588),
+    vec2f(0.89713398, -0.19723239),
+    vec2f(-0.54750691, 0.77877223),
+    vec2f(-0.12648677, -0.97608970)
+);
 
 fn gather_point(t: vec2f, z: f32) -> vec3f {
     return vec3f((t.x - u.p[0].x) * u.p[0].z * z, -(t.y - u.p[0].y) * u.p[0].w * z, -z);
@@ -267,9 +312,7 @@ fn bounce_gather(in: ImageOut) -> @location(0) vec4f {
     var plain = 0.0;
     for (var k = 0; k < 16; k = k + 1) {
         // The points of a disc in a golden-angle spiral, the same at every picture.
-        let f = (f32(k) + 0.5) / count;
-        let angle = f32(k) * 2.39996323;
-        let at = t + vec2f(cos(angle), sin(angle)) * r * sqrt(f);
+        let at = t + GATHER_SPIRAL[k] * r;
         let inside = min(min(at.x - region.x, region.z - at.x), min(at.y - region.y, region.w - at.y));
         if (inside <= 0.0) {
             continue;
@@ -406,6 +449,7 @@ fn quarter_light(t: texture_2d<f32>, position: vec2f, z: f32, b: f32) -> vec4f {
     let h = (position - 0.5 * b) / b;
     let corner = vec2i(floor(h));
     let f = h - floor(h);
+    let inv_sigma = 1.44269504 / (0.03 * z);
     var sum = vec3f(0.0);
     var weights = 0.0;
     for (var i = 0; i < 4; i = i + 1) {
@@ -415,7 +459,7 @@ fn quarter_light(t: texture_2d<f32>, position: vec2f, z: f32, b: f32) -> vec4f {
             continue;
         }
         let bilinear = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
-        let w = (bilinear + 1e-3) * exp(-abs(s.w - z) / (0.03 * z));
+        let w = (bilinear + 1e-3) * exp2(-abs(s.w - z) * inv_sigma);
         sum = sum + s.rgb * w;
         weights = weights + w;
     }
@@ -427,13 +471,20 @@ fn quarter_light(t: texture_2d<f32>, position: vec2f, z: f32, b: f32) -> vec4f {
 // the first level's mean of the places there), held back where its own colour is already saturated,
 // never darker. p[1].z: the strength on the scenery, p[1].w: the pixels a texel of its light stands for.
 fn scenery_light(p: vec2i, base: vec4f, z: f32, position: vec2f) -> vec4f {
+    let kept = clamp((base.a - 0.3) / 0.2, 0.0, 1.0);
+    if (kept <= 0.0) {
+        discard;
+    }
     let gathered = quarter_light(resolved_scenery, position, z, u.p[1].w);
     if (gathered.w <= 1e-5) {
-        return vec4f(0.0);
+        discard;
     }
     let light = min(gathered.rgb, vec3f(1.0));
     let grey = dot(light, vec3f(0.299, 0.587, 0.114));
     let chroma = max(light - vec3f(grey), vec3f(0.0));
+    if (all(chroma <= vec3f(0.0))) {
+        discard;
+    }
     let q = p / i32(u.p[1].w);
     let half = i32(textureDimensions(apply_level).x) / 2;
     let own_w = textureLoad(apply_level, q + vec2i(half, 0), 0).x;
@@ -441,8 +492,10 @@ fn scenery_light(p: vec2i, base: vec4f, z: f32, position: vec2f) -> vec4f {
     let bright = dot(own, vec3f(0.299, 0.587, 0.114));
     let top = max(max(own.r, own.g), own.b);
     let saturation = select(0.0, (top - min(min(own.r, own.g), own.b)) / top, top > 1e-4);
-    let kept = clamp((base.a - 0.3) / 0.2, 0.0, 1.0);
     let rgb = chroma * (5.0 * bright * (1.0 - saturation) * u.p[1].z * kept);
+    if (all(rgb <= vec3f(0.0))) {
+        discard;
+    }
     return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
 }
 

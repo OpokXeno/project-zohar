@@ -307,16 +307,17 @@ struct ShadowReceive {
 @group(1) @binding(4) var shadow_sampler: sampler;
 @group(1) @binding(5) var shadow_tiles: texture_2d_array<f32>;
 @group(1) @binding(6) var shadow_tile_owners: texture_2d_array<u32>;
+@group(1) @binding(7) var shadow_compare: sampler_comparison;
 
-const SHADOW_TILE: u32 = 8u;
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 // The objects whose ground the parameters hold (ZR_GPU_SHADOW_FLOORS of zr_gpu.h).
 const SHADOW_FLOORS: u32 = 256u;
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
+const SHADOW_WEIGHT_TOTAL: f32 = 7.485696; // (0.368 + 1.0 + 1.0 + 0.368)^2
 
 // shadow_tiles_read of lighting.wgsl.
 fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = SHADOW_TILE;
+    let tile = max(u32(size) / max(textureDimensions(shadow_tiles).x, 1u), 1u);
     let centre = uv * size - vec2f(0.5);
     let reach = vec2f(1.5 * spacing);
     let last = vec2f(size - 1.0);
@@ -399,29 +400,45 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
             return weight_scale;
         }
         var cover = 0.0;
-        var total = 0.0;
-        for (var j = 0; j < 4; j = j + 1) {
-            for (var i = 0; i < 4; i = i + 1) {
-                let weight = SHADOW_WEIGHTS[i] * SHADOW_WEIGHTS[j];
-                total = total + weight;
-                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(1.5)) * texel.w;
-                let corner = floor(at);
-                let f = at - corner;
-                let point = (corner + vec2f(1.0)) / size;
-                let stored = textureGather(shadow_map, shadow_sampler, point, k);
-                var words = vec4u(0u);
-                if (tiles.y) {
-                    words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+        let inv_size = 1.0 / size;
+        if (!tiles.y) {
+            let step = texel.w * inv_size;
+            for (var j = 0; j < 4; j = j + 1) {
+                let wy = SHADOW_WEIGHTS[j];
+                let oy = (f32(j) - 1.5) * step;
+                for (var i = 0; i < 4; i = i + 1) {
+                    let sample_uv = uv + vec2f((f32(i) - 1.5) * step, oy);
+                    cover = cover + (SHADOW_WEIGHTS[i] * wy) *
+                            textureSampleCompareLevel(shadow_map, shadow_compare, sample_uv, k, depth);
                 }
+            }
+            return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
+        }
+        let base_at = uv * size - vec2f(0.5);
+        for (var j = 0; j < 4; j = j + 1) {
+            let wy = SHADOW_WEIGHTS[j];
+            let oy = (f32(j) - 1.5) * texel.w;
+            for (var i = 0; i < 4; i = i + 1) {
+                let at = base_at + vec2f((f32(i) - 1.5) * texel.w, oy);
+                let corner = floor(at);
+                let point = (corner + vec2f(1.0)) * inv_size;
+                let stored = textureGather(shadow_map, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
+                }
+                let weight = SHADOW_WEIGHTS[i] * wy;
+                let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+                let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
                 for (var c = 0; c < 4; c = c + 1) {
-                    if (depth > stored[c] && (owner == 0u || words[c] != owner)) {
+                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
                         cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
                     }
                 }
             }
         }
-        return (cover / total) * weight_scale;
+        return (cover / SHADOW_WEIGHT_TOTAL) * weight_scale;
     }
     return 0.0;
 }
@@ -458,11 +475,11 @@ fn contact_apply(in: ImageOut) -> @location(0) vec4f {
         any_shadow = any_shadow || texels[i].r > 0.0;
     }
     if (!any_shadow && u.p[13].y < 0.5) {
-        return vec4f(1.0);
+        discard;
     }
     let z = target_distance(p);
     if (z <= 0.0) {
-        return vec4f(1.0);
+        discard;
     }
     // The share of the contact shadow from those texels, weighted by a tent of one and a half texels
     // around the pixel's place and by how near their distance is to its own: the filter that spreads
@@ -501,11 +518,11 @@ fn contact_apply(in: ImageOut) -> @location(0) vec4f {
         return vec4f(mix(tint, vec3f(1.0, 0.1, 0.1), contact), 1.0);
     }
     if (contact < 1.0 / 512.0) {
-        return vec4f(1.0);
+        discard;
     }
     let found = contact_find(receivers, textureLoad(target_ids, p, 0).rg, u32(u.p[12].w));
     if (found.x == KIND_NONE) {
-        return vec4f(1.0);
+        discard;
     }
     // The point in the world and the plane of its surface from the depth around it.
     let centre = u.p[1].xy;
@@ -527,7 +544,7 @@ fn contact_apply(in: ImageOut) -> @location(0) vec4f {
     let raw_nv = cross(dy, dx);
     let nv2 = dot(raw_nv, raw_nv);
     if (!(nv2 > 1e-20)) {
-        return vec4f(1.0);
+        discard;
     }
     var nv = raw_nv * inverseSqrt(nv2);
     if (dot(nv, -v) < 0.0) {

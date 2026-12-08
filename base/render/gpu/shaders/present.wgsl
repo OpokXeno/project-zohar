@@ -101,8 +101,13 @@ fn fs_blit(in: BlitOut) -> @location(0) vec4f {
         }
         return vec4f(reduced, 1.0);
     }
-    let point = source_point(in.uv);
-    var color = textureSampleLevel(tex, samp, point / size, 0.0).rgb;
+    let one_to_one = all(size == blit.dest.xy);
+    let point = select(source_point(in.uv), in.uv * size, one_to_one);
+    var color = select(
+        textureSampleLevel(tex, samp, point / size, 0.0).rgb,
+        textureLoad(tex, clamp(vec2i(point), vec2i(0), vec2i(size) - vec2i(1)), 0).rgb,
+        one_to_one,
+    );
     if (blit.blend.x > 0.0) {
         // The copy moved up: this row shows the rows below it, and black past the last one.
         let pieces = blend_pieces();
