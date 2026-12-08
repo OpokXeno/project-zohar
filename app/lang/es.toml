@@ -8,6 +8,8 @@
 
 # ---- El lanzador ----
 "launcher.play" = "Jugar"
+"launcher.crashed.title" = "El juego se cerró de forma inesperada"
+"launcher.crashed" = "Se pierde lo jugado desde la última partida guardada. El registro de esta sesión es zohar.log, en la carpeta logs de los datos del programa."
 "launcher.no_screens" = "Faltan archivos del lanzador o están dañados. Vuelve a extraer o instalar Project Zohar."
 "launcher.unsupported_program" = "Estos datos son de la versión {1}. El juego admite {2}, así que no puede arrancar con ellos."
 "launcher.disc" = "Disco"

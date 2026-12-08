@@ -76,7 +76,7 @@ Writing a default as a comment lets the user see every described option, its cho
 
 The file is written to `PATH.tmp` first and then renamed over `PATH`, so a failed write keeps the old file whole. A registry where every option is at its default and none has a description gives an empty file.
 
-The launcher stays open beside the game it started, and both write the file. They use `zcfg_save_shared(r, path, kept)`, which reads the file first and replaces only the options changed in its own process since it last read or wrote the file. Values without an option in the process stay when their key begins with one of `kept`: a session registers the options of its own game alone, and those of the other games stay in the file. When the game has ended, the launcher takes over its changes with `zcfg_refresh(r, path)`.
+The launcher goes on running beside the game it started, and both write the file. They use `zcfg_save_shared(r, path, kept)`, which reads the file first and replaces only the options changed in its own process since it last read or wrote the file. Values without an option in the process stay when their key begins with one of `kept`: a session registers the options of its own game alone, and those of the other games stay in the file. When the game has ended, the launcher takes over its changes with `zcfg_refresh(r, path)`.
 
 ## Rules
 

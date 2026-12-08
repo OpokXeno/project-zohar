@@ -117,7 +117,7 @@ It finds the game and the disc, writes the disc's packs (`main.zpk` for Episode 
 
 ## Starting the game
 
-When both packs are in place, the launcher says Ready, and Play starts the game in a new process of the same program. The launcher stays open beside it. `zohar --game x1` skips the launcher and starts the game at once.
+When both packs are in place, the launcher says Ready, and Play starts the game in a new process of the same program. The launcher hides while the game runs and comes back when it ends. It stays open beside a game that has a disc left to convert. `zohar --game x1` skips the launcher and starts the game at once.
 
 At the start the program mounts three packs into one file system: the main pack, the render pack beside it, and the project data pack beside the program. A missing main pack ends the start with a message that asks for the disc. A missing or damaged project data pack ends the start too: the log has an error line with the path, and a person sees the message that a file that comes with the program is missing. A missing render pack is a warning in the log, and the game then runs without its textures and the text it holds. If you see a game with missing text or blank surfaces, look at the log first ([Reporting a problem](reporting-problems.md) says where it is).
 

@@ -123,6 +123,8 @@ int zp_window_display(ZpWindow *w); /* index into zp_display_list */
 void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height);
 void zp_window_set_title(ZpWindow *w, const char *title);
 void zp_window_show(ZpWindow *w);
+/* Takes the window off the screen and the task bar until zp_window_show, which brings it back in its mode. */
+void zp_window_hide(ZpWindow *w);
 /* Brings the window in front of the others, also from the task bar, as far as the system lets a program. */
 void zp_window_raise(ZpWindow *w);
 /* Whether the program runs inside gamescope, as in the Steam Deck's Game Mode, where there is no desktop and each

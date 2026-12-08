@@ -54,7 +54,7 @@ Portable mode is on when a file named `portable.txt` sits next to the executable
 
 Two handles let other modules reach the window without going through SDL3 themselves. `zp_window_native_handle(w, out)` fills a `ZpNativeHandle` for the graphics device's surface: a window handle on Windows, an X11 display and window or a Wayland display and surface on Linux, a Metal layer on macOS. It returns `Z_ERROR_UNSUPPORTED` when there is none, for example with SDL3's dummy video driver, and the session then runs without a surface ([rendering](render.md)). `zp_window_library_handle(w)` returns the SDL3 window itself, for the debug panels (the code calls them the overlay, `zdbg_overlay`), whose drawing library takes SDL3 events and windows directly.
 
-`zp_window_set_title`, `zp_window_show` and `zp_window_text_input` set the title, show a window created hidden and turn the delivery of text events on or off.
+`zp_window_set_title`, `zp_window_show`, `zp_window_hide` and `zp_window_text_input` set the title, show a hidden window, hide it and turn the delivery of text events on or off.
 
 ### Relative mouse mode
 

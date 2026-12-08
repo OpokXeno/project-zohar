@@ -213,9 +213,12 @@ struct Launcher {
     bool play_requested = false;
     bool layer_started = false; /* the generated layer of the mods of play_game is being looked for */
     const ZGameModule *play_game = nullptr;
-    /* The game that plays now, in a process of its own: the launcher goes on beside it, so that a
-     * disc the game waits for can be converted from here. */
+    /* The game that plays now, in a process of its own. The launcher's window is hidden meanwhile, but not
+     * for a game that lacks a disc: the one it waits for can be converted from here. */
     ZpProcess *session = nullptr;
+    uint64_t session_ns = 0;     /* when it was started */
+    bool hide_for_game = false;  /* the window is to be hidden once the game's is there */
+    bool hidden_for_game = false;
     bool quit = false;
     int log = 0;
     SavesScreen saves;
@@ -1252,6 +1255,11 @@ int start_session(Launcher *l, const ZGameModule *game, bool wait) {
     int exit_code = 0;
     if (!wait) {
         l->session = zp_spawn_self_start(argv.data());
+        l->session_ns = zp_time_ns();
+        l->hide_for_game = false;
+        for (size_t i = 0; l->session && !l->args.hidden && i < l->data.size(); i++)
+            if (app_games()[i] == game)
+                l->hide_for_game = l->data[i].every_disc();
         return l->session ? Z_EXIT_QUIT : Z_EXIT_ERROR;
     }
     if (zp_spawn_self(argv.data(), &exit_code) != Z_OK)
@@ -2061,6 +2069,35 @@ int wanted_window_mode(const Launcher *l) {
     return full ? ZP_BORDERLESS : ZP_WINDOWED;
 }
 
+/* Hides the window for the game that was started, when its window has taken the focus. Until then the launcher
+ * stays, so that the screen is never empty and the system lets the new window come to the front. A system that
+ * does not tell of the focus gets the time that a first start needs, which builds the shaders. */
+void hide_for_game(Launcher *l, bool focus_lost) {
+    const uint64_t kLongestWaitNs = 15000000000ull;
+    if (!l->session || !l->hide_for_game || (!focus_lost && zp_time_ns() - l->session_ns < kLongestWaitNs))
+        return;
+    l->hide_for_game = false;
+    if (l->conversion.running.load() || l->mods.stage == MODS_STAGE_COPYING || l->setup.check.started)
+        return;
+    l->hidden_for_game = true;
+    zp_window_hide(l->window);
+}
+
+/* The game has ended, in whatever way: the launcher is back in front if it was hidden or asked for. */
+void session_ended(Launcher *l, int reason) {
+    const bool back = l->hidden_for_game || reason == Z_EXIT_TO_LAUNCHER;
+    if (l->hidden_for_game)
+        zp_window_show(l->window);
+    l->hidden_for_game = l->hide_for_game = false;
+    if (back && !l->args.hidden)
+        zp_window_raise(l->window);
+    /* A session that ends with an error has said which. A crash could not. */
+    if (reason != Z_EXIT_QUIT && reason != Z_EXIT_TO_LAUNCHER && reason != Z_EXIT_ERROR) {
+        l->notice_title = ui_text("launcher.crashed.title");
+        l->notice = ui_text("launcher.crashed");
+    }
+}
+
 /* The index of a category of the settings screen by its id, the first one for another word. */
 int category_index(const std::string &id) {
     for (int i = 0; settings_rows_category(i); i++)
@@ -2241,6 +2278,7 @@ int app_run_launcher(const AppArgs &args) {
      * until an event comes, and draws twice a second for what moves with time alone. It never draws more
      * often than 60 times a second, so a hidden window or a display that does not wait cannot make it spin. */
     const uint64_t kIdleRedrawNs = 500000000ull, kShortestFrameNs = 1000000000ull / 60;
+    const uint64_t kHiddenWaitNs = 200000000ull; /* hidden for a game it only looks whether the game has ended */
     const int kSettleFrames = 6, kStartFrames = 60;
     int settle = kStartFrames;
     uint64_t last_draw_ns = 0;
@@ -2254,14 +2292,15 @@ int app_run_launcher(const AppArgs &args) {
             settings_autosave_flush(l.settings.autosave);
             if (zcfg_refresh(l.settings.registry, l.settings.path.c_str()) == Z_OK && l.home && !home_capturing(l.home))
                 home_reload_settings(l.home);
-            if (session_exit == Z_EXIT_TO_LAUNCHER && !args.hidden)
-                zp_window_raise(l.window);
+            session_ended(&l, session_exit);
             settle = std::max(settle, kSettleFrames);
         }
         const bool home_moves = l.home && home_moving(l.home);
         bool busy = l.automatic || l.conversion.running.load() || l.play_requested ||
                     l.mods.stage == MODS_STAGE_COPYING || l.setup.check.started || home_moves;
-        if (!busy && settle == 0)
+        if (l.hidden_for_game)
+            zp_wait_event(kHiddenWaitNs);
+        else if (!busy && settle == 0)
             zp_wait_event(kIdleRedrawNs);
         if (last_draw_ns)
             zp_sleep_until_ns(last_draw_ns + kShortestFrameNs);
@@ -2269,8 +2308,10 @@ int app_run_launcher(const AppArgs &args) {
         if (settle > 0)
             settle--;
         ZpEvent event;
+        bool focus_lost = false;
         while (zp_poll_event(&event)) {
             settle = std::max(settle, kSettleFrames);
+            focus_lost |= event.type == ZP_EVENT_FOCUS_LOST;
             if (event.type == ZP_EVENT_QUIT)
                 l.quit = true;
             /* The input module follows the devices for the settings screen. It comes first: the press that
@@ -2280,10 +2321,11 @@ int app_run_launcher(const AppArgs &args) {
             bool used = program_controls_event(l.controls, &event, false);
             if (!l.capturing && alt_enter(event))
                 used = event.b || switch_fullscreen(&l, true);
-            if (l.home && !l.capturing && !used)
+            if (l.home && !l.capturing && !used && !l.hidden_for_game)
                 home_event(l.home, &event);
         }
-        if (zp_window_get_mode(l.window) != wanted_window_mode(&l)) {
+        hide_for_game(&l, focus_lost);
+        if (!l.hidden_for_game && zp_window_get_mode(l.window) != wanted_window_mode(&l)) {
             zp_window_set_mode(l.window, wanted_window_mode(&l), -1, 0, 0, 0);
             settle = std::max(settle, kSettleFrames);
         }

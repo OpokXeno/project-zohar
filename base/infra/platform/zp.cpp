@@ -397,6 +397,10 @@ void zp_window_show(ZpWindow *w) {
     SDL_ShowWindow(w->window);
 }
 
+void zp_window_hide(ZpWindow *w) {
+    SDL_HideWindow(w->window);
+}
+
 void zp_window_raise(ZpWindow *w) {
     if (SDL_GetWindowFlags(w->window) & SDL_WINDOW_MINIMIZED)
         SDL_RestoreWindow(w->window);

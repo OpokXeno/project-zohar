@@ -9,6 +9,8 @@
 
 # ---- The launcher ----
 "launcher.play" = "Play"
+"launcher.crashed.title" = "The game closed unexpectedly"
+"launcher.crashed" = "Progress since your last save is lost. The log of this run is zohar.log in the logs folder of the program's data."
 "launcher.no_screens" = "The launcher's files are missing or damaged. Extract or install Project Zohar again."
 "launcher.unsupported_program" = "These data are from the {1} release. The game supports {2}, so it cannot start with them."
 "launcher.disc" = "Disc"
