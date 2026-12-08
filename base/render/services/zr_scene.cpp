@@ -306,10 +306,6 @@ struct ZrModel {
     std::vector<Binding> bindings;
     const uint8_t *section[kModelSections] = {};
     uint32_t section_count[kModelSections] = {};
-    /* Repaired copies of kSecFaceNormals / kSecNormals when a twin carries raw non-finite
-     * console floats (e.g. 0xffc00000 in retail Xenosaga II/III PXY models); empty for clean models. */
-    std::vector<float> repaired_face_normals;
-    std::vector<float> repaired_normals;
     std::vector<BoundSet> bound;
     /* Where the blocks' arrays are in the card's model arena, by block, once a block is drawn
      * with the stage on the card. They are released with the model. */
@@ -392,161 +388,6 @@ void read_window(const uint8_t *p, Window &w) {
 void copy_name(char out[33], const uint8_t *in) {
     std::memcpy(out, in, 32);
     out[32] = 0;
-}
-
-inline bool is_non_finite_bits(uint32_t bits) {
-    return (bits & 0x7F800000u) == 0x7F800000u;
-}
-
-inline bool vec3_has_non_finite(const float *v) {
-    uint32_t bits[3];
-    std::memcpy(bits, v, sizeof(bits));
-    return is_non_finite_bits(bits[0]) || is_non_finite_bits(bits[1]) || is_non_finite_bits(bits[2]);
-}
-
-/* The number the console's vector unit reads a float word as: an exponent field of all ones is
- * (1 + f 2^-23) 2^128 with the sign (no infinity, no NaN), and a denormal is zero. */
-inline double console_bits_value(uint32_t bits) {
-    const uint32_t exponent = bits & 0x7F800000u;
-    double magnitude;
-    if (exponent == 0x7F800000u) {
-        magnitude = std::ldexp(1.0 + static_cast<double>(bits & 0x007FFFFFu) * 0x1p-23, 128);
-    } else if (exponent == 0) {
-        magnitude = 0.0;
-    } else {
-        float value;
-        std::memcpy(&value, &bits, 4);
-        return static_cast<double>(value);
-    }
-    return (bits & 0x80000000u) ? -magnitude : magnitude;
-}
-
-bool section_has_non_finite_vec3(const uint8_t *data, uint32_t count) {
-    const size_t words = static_cast<size_t>(count) * 3;
-    for (size_t i = 0; i < words; i++) {
-        if (is_non_finite_bits(get_u32(data + i * 4)))
-            return true;
-    }
-    return false;
-}
-
-/* Repairs non-finite stored face normals (such as 0xffc00000 from retail Xenosaga II/III PXY
- * models) by reconstructing geometric strip normals matching each block's majority sign
- * convention (+1.0f against strip_sign * cross(p1 - p0, p2 - p0) by default, matching
- * stage_face_test). Runs once at model load so CPU and GPU stages read identical finite normals. */
-void repair_model_face_normals(ZrModel &m) {
-    const uint32_t count = m.section_count[kSecFaceNormals];
-    if (count == 0 || !section_has_non_finite_vec3(m.section[kSecFaceNormals], count))
-        return;
-    const size_t floats = static_cast<size_t>(count) * 3;
-    m.repaired_face_normals.resize(floats);
-    std::memcpy(m.repaired_face_normals.data(), m.section[kSecFaceNormals], floats * sizeof(float));
-    m.section[kSecFaceNormals] = reinterpret_cast<const uint8_t *>(m.repaired_face_normals.data());
-
-    const float *positions = reinterpret_cast<const float *>(m.section[kSecPositions]);
-    for (const Block &b : m.blocks) {
-        if (!(b.info.arrays & ZR_ARRAY_FACE_NORMALS))
-            continue;
-        double sign_sum = 0.0;
-        bool has_bad = false;
-        for (uint32_t r = 0; r < b.info.run_count; r++) {
-            const Run &run = m.runs[b.info.first_run + r];
-            for (uint32_t i = 0; i < run.vertex_count; i++) {
-                const uint32_t v = run.first_vertex + i;
-                const size_t fn_at = (static_cast<size_t>(b.first[4]) + (v - b.first_vertex)) * 3;
-                const float *fn = &m.repaired_face_normals[fn_at];
-                if (vec3_has_non_finite(fn)) {
-                    has_bad = true;
-                    continue;
-                }
-                if (i < 2)
-                    continue;
-                const float *p0 = positions + static_cast<size_t>(v - 2) * 4;
-                const float *p1 = positions + static_cast<size_t>(v - 1) * 4;
-                const float *p2 = positions + static_cast<size_t>(v) * 4;
-                const double a[3] = {static_cast<double>(p1[0]) - p0[0], static_cast<double>(p1[1]) - p0[1],
-                                     static_cast<double>(p1[2]) - p0[2]};
-                const double e[3] = {static_cast<double>(p2[0]) - p0[0], static_cast<double>(p2[1]) - p0[1],
-                                     static_cast<double>(p2[2]) - p0[2]};
-                const double strip_sign = (i & 1u) ? 1.0 : -1.0;
-                const double g[3] = {strip_sign * (a[1] * e[2] - a[2] * e[1]),
-                                     strip_sign * (a[2] * e[0] - a[0] * e[2]),
-                                     strip_sign * (a[0] * e[1] - a[1] * e[0])};
-                const double fn_len = std::sqrt(static_cast<double>(fn[0]) * fn[0] +
-                                                static_cast<double>(fn[1]) * fn[1] +
-                                                static_cast<double>(fn[2]) * fn[2]);
-                if (fn_len > 0.0) {
-                    const double d = (g[0] * fn[0] + g[1] * fn[1] + g[2] * fn[2]) / fn_len;
-                    if (std::isfinite(d))
-                        sign_sum += d;
-                }
-            }
-        }
-        if (!has_bad)
-            continue;
-        const double block_sign = sign_sum < 0.0 ? -1.0 : 1.0;
-        for (uint32_t r = 0; r < b.info.run_count; r++) {
-            const Run &run = m.runs[b.info.first_run + r];
-            for (uint32_t i = 0; i < run.vertex_count; i++) {
-                const uint32_t v = run.first_vertex + i;
-                const size_t fn_at = (static_cast<size_t>(b.first[4]) + (v - b.first_vertex)) * 3;
-                float *fn = &m.repaired_face_normals[fn_at];
-                if (!vec3_has_non_finite(fn))
-                    continue;
-                if (i < 2) {
-                    fn[0] = fn[1] = fn[2] = 0.0f;
-                    continue;
-                }
-                const float *p0 = positions + static_cast<size_t>(v - 2) * 4;
-                const float *p1 = positions + static_cast<size_t>(v - 1) * 4;
-                const float *p2 = positions + static_cast<size_t>(v) * 4;
-                const double a[3] = {static_cast<double>(p1[0]) - p0[0], static_cast<double>(p1[1]) - p0[1],
-                                     static_cast<double>(p1[2]) - p0[2]};
-                const double e[3] = {static_cast<double>(p2[0]) - p0[0], static_cast<double>(p2[1]) - p0[1],
-                                     static_cast<double>(p2[2]) - p0[2]};
-                const double s = block_sign * ((i & 1u) ? 1.0 : -1.0);
-                const double g[3] = {s * (a[1] * e[2] - a[2] * e[1]), s * (a[2] * e[0] - a[0] * e[2]),
-                                     s * (a[0] * e[1] - a[1] * e[0])};
-                const double len = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
-                if (len > 0.0 && std::isfinite(len)) {
-                    fn[0] = static_cast<float>(g[0] / len);
-                    fn[1] = static_cast<float>(g[1] / len);
-                    fn[2] = static_cast<float>(g[2] / len);
-                } else {
-                    fn[0] = fn[1] = fn[2] = 0.0f;
-                }
-            }
-        }
-    }
-    for (float &lane : m.repaired_face_normals) {
-        uint32_t bits;
-        std::memcpy(&bits, &lane, 4);
-        if (is_non_finite_bits(bits))
-            lane = 0.0f;
-    }
-}
-
-/* Replaces any vertex normal with an all-ones exponent field by its finite wide-normal stand-in
- * (console value times 2^-32, matching x1_model_twin.cpp wide_normals), so wide_normal() routes
- * it through ConsoleNumber with exact PS2 lighting and no raw NaNs remain in kSecNormals. */
-void repair_model_normals(ZrModel &m) {
-    const uint32_t count = m.section_count[kSecNormals];
-    if (count == 0 || !section_has_non_finite_vec3(m.section[kSecNormals], count))
-        return;
-    const size_t floats = static_cast<size_t>(count) * 3;
-    m.repaired_normals.resize(floats);
-    std::memcpy(m.repaired_normals.data(), m.section[kSecNormals], floats * sizeof(float));
-    m.section[kSecNormals] = reinterpret_cast<const uint8_t *>(m.repaired_normals.data());
-    for (size_t i = 0; i + 3 <= floats; i += 3) {
-        float *n = &m.repaired_normals[i];
-        if (!vec3_has_non_finite(n))
-            continue;
-        for (int k = 0; k < 3; k++) {
-            uint32_t bits;
-            std::memcpy(&bits, &n[k], 4);
-            n[k] = static_cast<float>(std::ldexp(console_bits_value(bits), -32));
-        }
-    }
 }
 
 /* Reads and checks a model twin. False with the reason in error when it is refused. */
@@ -753,8 +594,6 @@ bool parse_model(ZrModel &m, const char *&error) {
         binding.images = m.section[kSecBindingImages] + first * 8;
     }
     m.info.binding_count = static_cast<uint32_t>(m.bindings.size());
-    repair_model_face_normals(m);
-    repair_model_normals(m);
     return true;
 }
 
@@ -1240,9 +1079,9 @@ inline float host_float(ConsoleNumber value) {
     return value.value > FLT_MAX ? FLT_MAX : value.value < -FLT_MAX ? -FLT_MAX : static_cast<float>(value.value);
 }
 
-/* True for a normal that takes the console's arithmetic (wide stand-in or any non-finite lane). */
+/* True for a normal that takes the console's arithmetic. */
 inline bool wide_normal(const float *n) {
-    return !(std::fabs(n[0]) < kWideLane) || !(std::fabs(n[1]) < kWideLane) || !(std::fabs(n[2]) < kWideLane);
+    return std::fabs(n[0]) >= kWideLane || std::fabs(n[1]) >= kWideLane || std::fabs(n[2]) >= kWideLane;
 }
 
 /* The console's value of a wide normal. */
@@ -1250,12 +1089,8 @@ inline void console_normal(const float *n, ConsoleNumber out[3]) {
     const bool stand_in =
         std::fabs(n[0]) >= kStandInLane || std::fabs(n[1]) >= kStandInLane || std::fabs(n[2]) >= kStandInLane;
     const double scale = stand_in ? kStandInScale : 1.0;
-    for (int k = 0; k < 3; k++) {
-        uint32_t bits;
-        std::memcpy(&bits, &n[k], 4);
-        const double value = is_non_finite_bits(bits) ? console_bits_value(bits) : static_cast<double>(n[k]) * scale;
-        out[k] = console_number(value);
-    }
+    for (int k = 0; k < 3; k++)
+        out[k] = console_number(static_cast<double>(n[k]) * scale);
 }
 
 template <typename A, typename B> inline A dot3(const A *a, const B *b) {
@@ -3505,14 +3340,7 @@ void stage_surface(const StageInput &in, uint32_t n, const uint8_t *clip, bool m
         const float *source = nullptr;
         int16_t kind = ZR_GPU_NORMAL_VERTEX;
         if (in.normals) {
-            const float *n = in.normals + i * 3ull;
-            bool fake_t = false;
-            if (in.tex_t) {
-                const uint32_t tb = card_bits(in.tex_t[i]);
-                fake_t = card_bits(n[0]) == tb && card_bits(n[1]) == tb && card_bits(n[2]) == tb;
-            }
-            if (!fake_t)
-                source = n;
+            source = in.normals + i * 3ull;
         } else if (table && in.normal_indices[i] < kNormalTableSize) {
             source = table + in.normal_indices[i] * 3ull;
             kind = ZR_GPU_NORMAL_TABLE;

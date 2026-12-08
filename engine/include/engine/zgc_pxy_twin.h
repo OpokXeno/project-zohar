@@ -49,8 +49,9 @@ void pxy_content_key(const uint8_t *data, size_t length, uint8_t key[16]);
 bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin, std::string &error);
 
 /* The revision of what this builder writes, named in the manifests of the render packs so that a
- * change makes them stale: 2 keeps the vertex-format word of every material (both games). */
-const uint32_t kPxyTwinRevision = 2;
+ * change makes them stale: 2 keeps the vertex-format word of every material (both games), 3 omits
+ * or zeroes no-normal batch normals and repairs non-finite face normals and wide vertex normals. */
+const uint32_t kPxyTwinRevision = 3;
 
 /* The levels a model asks of a texture: the window of a mipmapped material's texture (TEX0 and
  * the region of CLAMP) and the windows of its levels 1 to MXL, at the bases and buffer widths of

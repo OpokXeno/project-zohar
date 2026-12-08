@@ -4,6 +4,7 @@
  * characters and weapons inside the bounding box its model states and every model of the packs given
  * a twin. */
 #include "engine/zgc_model_twin.h"
+#include "engine/zgc_pxy_twin.h"
 #include "x3_model_twin.h"
 #include "x3_pxy.h"
 #include "x3_xc.h"
@@ -183,10 +184,22 @@ void test_forms() {
         map_ok = map_ok && mesh.restart[3 + v] == (v == 2 ? 1 : 0);
     }
     ZTEST_CHECK(map_ok);
-    /* The twin: two runs for the map batch, the vertex-format words kept, read back the same. */
+    /* The twin: two runs for the map batch, the vertex-format words kept, mixed no-normal batch
+     * vertices written with zero normals instead of replicated (t, t, t), read back the same. */
     zgc::ModelTwin twin;
     ZTEST_CHECK(zgc::parse_model_twin(result.twin.data(), result.twin.size(), twin, error));
     ZTEST_CHECK_EQ(twin.runs.size(), 3u);
+    ZTEST_CHECK_EQ(twin.blocks.size(), 1u);
+    if (twin.blocks.size() == 1) {
+        ZTEST_CHECK((twin.blocks[0].arrays & zgc::kModelTwinNormals) != 0);
+        ZTEST_CHECK_EQ(twin.normals.size(), 7u * 3u);
+        bool mixed_normals_ok = twin.normals.size() == 7u * 3u;
+        for (uint32_t v = 3; mixed_normals_ok && v < 7; v++) {
+            mixed_normals_ok = twin.normals[v * 3 + 0] == 0.0f && twin.normals[v * 3 + 1] == 0.0f &&
+                               twin.normals[v * 3 + 2] == 0.0f;
+        }
+        ZTEST_CHECK(mixed_normals_ok);
+    }
     bool formats = false, depth = false;
     for (const zgc::ModelTwinMaterial &m : twin.materials) {
         formats = formats || m.vertex_format == zgc::kPxyVertexFixedPoint;
@@ -198,6 +211,113 @@ void test_forms() {
     x3::ModelTwinResult refused;
     ZTEST_CHECK(!x3::build_model_twin(odd.data(), odd.size(), refused, error));
     ZTEST_CHECK_EQ(refused.unknown_format, 0x10u);
+}
+
+void test_pxy_repairs() {
+    const uint32_t qnan_bits = 0xFFC00000u;
+    float qnan = 0.0f;
+    std::memcpy(&qnan, &qnan_bits, 4);
+
+    std::vector<uint8_t> raw(0x4b0, 0);
+    std::memcpy(raw.data(), "pxy", 4);
+    put_u32(raw, 0x3c, 0x4b0);
+    put_u32(raw, 0x4c, 0x4b0);
+
+    zgc::PxyFile file;
+    file.file_size = raw.size();
+    file.name = "repairs";
+
+    auto make_strip_mesh = [&](const std::vector<float> &face_vecs, bool pure_no_normals, bool wide_qnan_normals) {
+        zgc::PxyMesh mesh;
+        mesh.materials.resize(1);
+        const uint32_t count = static_cast<uint32_t>(face_vecs.empty() ? 3 : face_vecs.size() / 4);
+        mesh.vertex_count = count;
+        zgc::PxyBatch batch;
+        batch.material = 0;
+        batch.first_vertex = 0;
+        batch.vertex_count = count;
+        batch.face_vectors = !face_vecs.empty();
+        batch.no_normals = pure_no_normals;
+        mesh.batches.push_back(batch);
+        if (pure_no_normals)
+            mesh.no_normal_batches = 1;
+        mesh.has_face_vectors = !face_vecs.empty();
+
+        /* Strip vertices matching three non-overlapping triangles:
+         *   tri 0 (i=2, even): strip_geo = (0, 0, -10000) -> unit (0, 0, -1)
+         *   tri 1 (i=3, odd):  strip_geo = (0, 0, -10000) -> unit (0, 0, -1)
+         *   tri 2 (i=4, even): strip_geo = (0, 0, +10000) -> unit (0, 0, +1) */
+        static const float kPos[5][4] = {
+            {60, 100, 0, 0}, {160, 100, 0, 0}, {60, 200, 0, 0}, {160, 200, 0, 0}, {260, 100, 0, 0},
+        };
+        for (uint32_t v = 0; v < count; v++) {
+            mesh.positions.insert(mesh.positions.end(), kPos[v], kPos[v] + 4);
+            const float nval = wide_qnan_normals ? qnan : (pure_no_normals ? 0.5f : 0.0f);
+            mesh.normals.insert(mesh.normals.end(), {nval, nval, wide_qnan_normals ? qnan : (pure_no_normals ? 0.5f : 1.0f), 0.5f});
+            mesh.restart.push_back(v == 0 ? 1 : 0);
+            mesh.colors.insert(mesh.colors.end(), {128, 128, 128, 128});
+            mesh.emboss_vectors.insert(mesh.emboss_vectors.end(), 9, 0.0f);
+        }
+        mesh.face_vectors = face_vecs;
+        return mesh;
+    };
+
+    /* Mesh 0: majority finite face-normal sign +1; tri 1 and tri 2 are -qNaN. */
+    file.meshes.push_back(make_strip_mesh({qnan, qnan, qnan, 0, qnan, qnan, qnan, 0, 0, 0, -1, 0,
+                                           qnan, qnan, qnan, 0, qnan, qnan, qnan, 0},
+                                          false, false));
+    /* Mesh 1: majority finite face-normal sign -1; tri 1 and tri 2 are -qNaN. */
+    file.meshes.push_back(make_strip_mesh({qnan, qnan, qnan, 0, qnan, qnan, qnan, 0, 0, 0, 1, 0,
+                                           qnan, qnan, qnan, 0, qnan, qnan, qnan, 0},
+                                          false, false));
+    /* Mesh 2: all -qNaN face normals -> default sign +1. */
+    file.meshes.push_back(make_strip_mesh({qnan, qnan, qnan, 0, qnan, qnan, qnan, 0, qnan, qnan, qnan, 0},
+                                          false, false));
+    /* Mesh 3: raw 0xffc00000 vertex normals -> wide-normal stand-in (-1.5 * 2^96). */
+    file.meshes.push_back(make_strip_mesh({}, false, true));
+    /* Mesh 4: pure no_normals mesh -> kModelTwinNormals omitted. */
+    file.meshes.push_back(make_strip_mesh({}, true, false));
+
+    zgc::ModelTwin twin;
+    std::string error;
+    ZTEST_CHECK(zgc::build_model_twin(file, raw.data(), twin, error));
+    ZTEST_CHECK_EQ(twin.blocks.size(), 5u);
+    if (twin.blocks.size() != 5)
+        return;
+
+    auto fn_at = [&](size_t block_idx, uint32_t v) -> const float * {
+        return &twin.face_normals[(static_cast<size_t>(twin.blocks[block_idx].first[4]) + v) * 3];
+    };
+    auto vec3_near = [](const float *a, float x, float y, float z) {
+        return std::isfinite(a[0]) && std::isfinite(a[1]) && std::isfinite(a[2]) &&
+               std::fabs(a[0] - x) < 1e-5f && std::fabs(a[1] - y) < 1e-5f && std::fabs(a[2] - z) < 1e-5f;
+    };
+
+    /* Block 0 (+1): i<2 zeroed, tri 0 finite (0,0,-1), tri 1 repaired (0,0,-1), tri 2 repaired (0,0,+1). */
+    ZTEST_CHECK(vec3_near(fn_at(0, 0), 0, 0, 0));
+    ZTEST_CHECK(vec3_near(fn_at(0, 1), 0, 0, 0));
+    ZTEST_CHECK(vec3_near(fn_at(0, 2), 0, 0, -1));
+    ZTEST_CHECK(vec3_near(fn_at(0, 3), 0, 0, -1));
+    ZTEST_CHECK(vec3_near(fn_at(0, 4), 0, 0, 1));
+
+    /* Block 1 (-1): tri 0 finite (0,0,+1), tri 1 repaired (0,0,+1), tri 2 repaired (0,0,-1). */
+    ZTEST_CHECK(vec3_near(fn_at(1, 2), 0, 0, 1));
+    ZTEST_CHECK(vec3_near(fn_at(1, 3), 0, 0, 1));
+    ZTEST_CHECK(vec3_near(fn_at(1, 4), 0, 0, -1));
+
+    /* Block 2 (all -qNaN -> default +1): tri 0 repaired (0,0,-1). */
+    ZTEST_CHECK(vec3_near(fn_at(2, 0), 0, 0, 0));
+    ZTEST_CHECK(vec3_near(fn_at(2, 1), 0, 0, 0));
+    ZTEST_CHECK(vec3_near(fn_at(2, 2), 0, 0, -1));
+
+    /* Block 3: 0xffc00000 converted to finite wide-normal stand-in (-1.5 * 2^96). */
+    const float expected_wide = static_cast<float>(std::ldexp(-1.5, 96));
+    const float *wn = &twin.normals[static_cast<size_t>(twin.blocks[3].first[0]) * 3];
+    ZTEST_CHECK(std::isfinite(wn[0]) && std::isfinite(wn[1]) && std::isfinite(wn[2]));
+    ZTEST_CHECK(wn[0] == expected_wide && wn[1] == expected_wide && wn[2] == expected_wide);
+
+    /* Block 4: pure no_normals mesh omits kModelTwinNormals completely. */
+    ZTEST_CHECK((twin.blocks[4].arrays & zgc::kModelTwinNormals) == 0);
 }
 
 void test_data(bool &ran) {
@@ -266,6 +386,7 @@ void test_data(bool &ran) {
 
 int main() {
     test_forms();
+    test_pxy_repairs();
     bool ran = false;
     test_data(ran);
     if (!ran && ztest_failures == 0) {

@@ -1236,15 +1236,9 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     }
     var normal = vec2<u32>(0u, 0u);
     let mirror_sign = select(1.0, -1.0, (flags & FLAG_MIRROR) != 0u);
-    // X3 PXY map no_normals batches replicate UV t into all three normal lanes (t, t, t).
-    // Treat bit-exact (t, t, t) as absent so lighting/contact/reflect fall back to the geometric plane normal.
-    let has_tex_t = A[B + B_TEX_T] != 0u && A[B + B_TEX_T] != NONE;
-    let fake_t = has_tex_t && raw_normal.x == t && raw_normal.y == t && raw_normal.z == t;
     if (has_normals) {
-        if (!fake_t) {
-            let rn = vec3<f32>(as_f32(raw_normal.x), as_f32(raw_normal.y), as_f32(raw_normal.z));
-            normal = surface_normal(item, vec3<f32>(rn.x, rn.y * mirror_sign, rn.z), NORMAL_VERTEX);
-        }
+        let rn = vec3<f32>(as_f32(raw_normal.x), as_f32(raw_normal.y), as_f32(raw_normal.z));
+        normal = surface_normal(item, vec3<f32>(rn.x, rn.y * mirror_sign, rn.z), NORMAL_VERTEX);
     } else if (A[B + B_NORMAL_INDICES] != NONE) {
         let address = A[B + B_NORMAL_INDICES] + j;
         let index = (A[address >> 2u] >> ((address & 3u) * 8u)) & 0xffu;
