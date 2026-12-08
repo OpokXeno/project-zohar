@@ -2527,11 +2527,15 @@ void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
     zr_effects_note_view(f, view);
 }
 
-void zr_context_resize(ZrContext *c, int window_width, int window_height) {
+void zr_context_resize_quietly(ZrContext *c, int window_width, int window_height) {
     zr_context_finish(c);
     c->window_width = window_width;
     c->window_height = window_height;
     zr_gpu_resize(c->gpu, window_width, window_height);
+}
+
+void zr_context_resize(ZrContext *c, int window_width, int window_height) {
+    zr_context_resize_quietly(c, window_width, window_height);
     /* The picture on screen is shown again at the new size at once. The game presents 30
      * pictures a second, and a window dragged by its edge changes size more often than that:
      * without this the window would show its old picture stretched until the next frame. */

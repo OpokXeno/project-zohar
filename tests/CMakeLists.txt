@@ -383,6 +383,11 @@ set_tests_properties(test_model_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180
 zohar_test(test_disc_packs test_disc_packs.cpp)
 target_link_libraries(test_disc_packs PRIVATE zohar_app_convert)
 
+# The window drawn while Windows holds its thread, as during a resize by its edge.
+if(WIN32)
+    zohar_test(test_window_redraw test_window_redraw.cpp)
+endif()
+
 # The player's chosen discs, remembered in discs.txt, and the files of a game's converted data: their
 # size, the room a disc needs, and deleting them without the saves. In folders whose names have letters
 # of several languages.

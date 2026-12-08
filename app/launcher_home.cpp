@@ -1,5 +1,6 @@
 #include "launcher_home.h"
 
+#include "ui_glow.h"
 #include "ui_plate.h"
 #include "ui_strings.h"
 #include "zohar/zi.h"
@@ -16,6 +17,10 @@ namespace {
 enum Move { MOVE_NONE = 0, MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_SELECT, MOVE_BACK, MOVE_DATA };
 
 /* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. */
+/* RmlUi keeps the letters of every text size it has drawn, and each size of the window has its own. They
+ * are freed after this many sizes, and when the window has kept its size for this long. */
+const int kMostSizes = 64;
+const uint64_t kSizeKeptNs = 300000000ull;
 const uint64_t kRepeatFirstNs = 400000000ull, kRepeatNextNs = 120000000ull;
 /* A chosen menu entry dips for a moment (.is-pressed). */
 const uint64_t kPressNs = 120000000ull;
@@ -121,6 +126,9 @@ struct LauncherHome {
     Rml::Element *pressed = nullptr;
     uint64_t pressed_until = 0;
     int pad_family = -1; /* the last gamepad used, -1 the keyboard */
+
+    int sizes = 0; /* of the window since the letters of other sizes were freed */
+    uint64_t resized_ns = 0;
 };
 
 namespace {
@@ -392,6 +400,7 @@ LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log) {
     Zui *ui = zui_create(gpu, width, height);
     if (!ui)
         return nullptr;
+    ui_glow_register();
     ui_plate_register();
     for (const FontFile &f : kFonts) {
         const std::string path = base + "ui/fonts/" + f.file;
@@ -432,9 +441,18 @@ void home_destroy(LauncherHome *h) {
     delete h;
 }
 
+/* Frees the letters of every text size; those of the size in use are made again. */
+static void free_letters(LauncherHome *h) {
+    Rml::ReleaseFontResources();
+    h->sizes = 0;
+}
+
 void home_resize(LauncherHome *h, int width, int height) {
     zui_resize(h->ui, width, height);
     apply_scale(h, width, height);
+    h->resized_ns = zp_time_ns();
+    if (++h->sizes >= kMostSizes)
+        free_letters(h);
 }
 
 bool home_event(LauncherHome *h, const ZpEvent *event) {
@@ -625,6 +643,8 @@ void home_reset_focus(LauncherHome *h) {
 const ZrGpuStyledList *home_build(LauncherHome *h) {
     keep_focus(h);
     const uint64_t now = zp_time_ns();
+    if (h->sizes > 0 && now - h->resized_ns >= kSizeKeptNs)
+        free_letters(h);
     if (h->held != MOVE_NONE && now >= h->repeat_ns) {
         do_move(h, h->held);
         h->repeat_ns = now + kRepeatNextNs;

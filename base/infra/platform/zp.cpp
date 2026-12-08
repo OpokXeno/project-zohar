@@ -47,9 +47,27 @@ struct State {
     ZpWindowHoldFn hold_fn = nullptr;
     void *hold_user = nullptr;
     bool held = false;
+    /* zp_set_window_redraw_callback */
+    ZpWindowRedrawFn redraw_fn = nullptr;
+    void *redraw_user = nullptr;
+    SDL_WindowID redraw_window = 0;
+    bool redrawing = false;
 };
 
 State g;
+
+/* Sees the library's events as they are made, also inside the system's loop, where the program cannot
+ * poll them. The library sends an exposure with data1 set for each turn of its timer in that loop. */
+bool SDLCALL redraw_watch(void *, SDL_Event *e) {
+    const bool wanted = e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+                        (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1);
+    if (!wanted || !g.redraw_fn || g.redrawing || e->window.windowID != g.redraw_window || !SDL_IsMainThread())
+        return true;
+    g.redrawing = true;
+    g.redraw_fn(g.redraw_user);
+    g.redrawing = false;
+    return true;
+}
 
 /* The thread of the window is back in the program's own code: a hold of the system's loop, if
  * one began, is over. */
@@ -454,6 +472,15 @@ void zp_set_window_hold_callback(ZpWindowHoldFn fn, void *user) {
 #ifdef _WIN32
     SDL_SetWindowsMessageHook(fn ? window_message_hook : nullptr, nullptr);
 #endif
+}
+
+void zp_set_window_redraw_callback(ZpWindow *w, ZpWindowRedrawFn fn, void *user) {
+    SDL_RemoveEventWatch(redraw_watch, nullptr);
+    g.redraw_fn = fn;
+    g.redraw_user = user;
+    g.redraw_window = w ? SDL_GetWindowID(w->window) : 0;
+    if (fn && !SDL_AddEventWatch(redraw_watch, nullptr))
+        zlog_write(log_channel(), ZLOG_WARN, "the window is not drawn while it is resized: %s", SDL_GetError());
 }
 
 int zp_wait_event(uint64_t timeout_ns) {

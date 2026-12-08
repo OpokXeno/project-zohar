@@ -160,6 +160,14 @@ int zp_poll_event(ZpEvent *out);
  * never call it. Null removes the callback. */
 typedef void (*ZpWindowHoldFn)(void *user, bool held);
 void zp_set_window_hold_callback(ZpWindowHoldFn fn, void *user);
+/* For a program that draws on the thread of the window: the callback is called on that thread, from
+ * inside the event functions, as soon as the window has a new size in pixels, and again and again while
+ * the system's own loop above holds the thread. It draws a frame at the size the window has then
+ * (zp_window_get_drawable), so that the window never shows an old picture while it is dragged. It must
+ * not call the event functions, and is not called again before it returns. Null removes it; it is
+ * removed before the window is destroyed. */
+typedef void (*ZpWindowRedrawFn)(void *user);
+void zp_set_window_redraw_callback(ZpWindow *w, ZpWindowRedrawFn fn, void *user);
 /* Sleeps until an event of the platform is waiting or the time has gone by, without taking the
  * event (zp_poll_event takes it). Returns 1 when an event is waiting. */
 int zp_wait_event(uint64_t timeout_ns);

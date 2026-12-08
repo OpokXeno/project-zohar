@@ -237,6 +237,8 @@ struct Launcher {
     ModsScreen mods;
     SettingsScreen settings;
     int frames = 0;                  /* drawn so far */
+    int width = 0, height = 0;       /* of the window, in pixels, as it was last drawn */
+    uint64_t drawn_ns = 0;           /* when that was */
     uint64_t memory_checked_ns = 0;  /* watch_memory */
     uint64_t memory_limit_mib = 512; /* the size that watch_memory reports next */
     /* A conversion asked for on the command line (--launcher-open convert=DISC or render): the
@@ -2624,6 +2626,51 @@ void home_frame(Launcher *l) {
     }
 }
 
+/* Draws the launcher at the size the window has now. */
+void draw_frame(Launcher *l) {
+    int w = 0, h = 0;
+    zp_window_get_drawable(l->window, &w, &h, nullptr);
+    if (w <= 0 || h <= 0)
+        return;
+    if (w != l->width || h != l->height) {
+        l->width = w;
+        l->height = h;
+        zr_context_resize_quietly(l->render, w, h);
+        if (l->home)
+            home_resize(l->home, w, h);
+    }
+    if (l->home && l->on_home) {
+        test_click(l);
+        home_frame(l);
+        zr_context_set_overlay(l->render, nullptr);
+        zr_context_set_interface(l->render, home_build(l->home));
+    } else {
+        zr_context_set_interface(l->render, nullptr);
+        zr_context_set_overlay(l->render, zdbg_overlay_build(l->overlay));
+    }
+    ZrFrame *frame = zr_frame_begin(l->render);
+    zr_clear(frame, 1, 1, 0x00181410u);
+    zr_frame_submit(frame); /* waits for the display, so the loop does not spin */
+    l->drawn_ns = zp_time_ns();
+}
+
+/* zp_set_window_redraw_callback: the window has a new size, or Windows holds this thread while the user
+ * drags the window. The frame is on the screen before this returns, so that the system never shows the
+ * window's new size with a picture of the old one. */
+void redraw_held(void *user) {
+    Launcher *l = static_cast<Launcher *>(user);
+    if (!l->args.hidden && !zp_window_shown(l->window))
+        return;
+    int w = 0, h = 0;
+    zp_window_get_drawable(l->window, &w, &h, nullptr);
+    /* With the same size it is only the animation and a conversion's progress that go on. */
+    if (w == l->width && h == l->height && zp_time_ns() - l->drawn_ns < 1000000000ull / 60)
+        return;
+    setup_poll(l);
+    draw_frame(l);
+    zr_context_finish(l->render);
+}
+
 int app_run_launcher(const AppArgs &args) {
     Launcher l;
     l.args = args;
@@ -2694,6 +2741,10 @@ int app_run_launcher(const AppArgs &args) {
     if (!l.automatic)
         l.home = home_create(zr_context_gpu(l.render), w, h, l.log);
 
+    l.width = w;
+    l.height = h;
+    zp_set_window_redraw_callback(l.window, redraw_held, &l);
+
     int automatic_status = Z_EXIT_QUIT;
     /* The launcher draws when something can have changed: for the first second, after an event
      * for a few frames that let the interface settle (hover, an opened list), and all the time
@@ -2730,11 +2781,6 @@ int app_run_launcher(const AppArgs &args) {
              * overlay and the input module, which follows the devices for the screen. */
             if (event.type == ZP_EVENT_QUIT)
                 l.quit = true;
-            if (event.type == ZP_EVENT_RESIZED) {
-                zr_context_resize(l.render, event.a, event.b);
-                if (l.home)
-                    home_resize(l.home, event.a, event.b);
-            }
             /* The main screen takes the menu's keys, buttons and the pointer. */
             if (l.home && l.on_home) {
                 home_event(l.home, &event);
@@ -2754,18 +2800,7 @@ int app_run_launcher(const AppArgs &args) {
             continue;
         }
         watch_memory(&l);
-        if (l.home && l.on_home) {
-            test_click(&l);
-            home_frame(&l);
-            zr_context_set_overlay(l.render, nullptr);
-            zr_context_set_interface(l.render, home_build(l.home));
-        } else {
-            zr_context_set_interface(l.render, nullptr);
-            zr_context_set_overlay(l.render, zdbg_overlay_build(l.overlay));
-        }
-        ZrFrame *frame = zr_frame_begin(l.render);
-        zr_clear(frame, 1, 1, 0x00181410u);
-        zr_frame_submit(frame); /* waits for the display, so the loop does not spin */
+        draw_frame(&l);
         ++l.frames;
         if (l.automatic && l.automatic_started && !l.conversion.running.load()) {
             std::lock_guard<std::mutex> lock(l.conversion.mutex);
@@ -2798,6 +2833,7 @@ int app_run_launcher(const AppArgs &args) {
             }
         }
     }
+    zp_set_window_redraw_callback(nullptr, nullptr, nullptr);
     int status = l.automatic ? automatic_status : Z_EXIT_QUIT;
     if (args.launcher_frames > 0 && zr_gpu_error_count(zr_context_gpu(l.render)) != 0)
         status = Z_EXIT_ERROR;

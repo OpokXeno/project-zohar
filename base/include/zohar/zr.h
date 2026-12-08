@@ -293,6 +293,9 @@ ZrContext *zr_context_create(const ZrContextDesc *desc);
 void zr_context_destroy(ZrContext *c);
 ZrGpuDevice *zr_context_gpu(ZrContext *c);
 void zr_context_resize(ZrContext *c, int window_width, int window_height);
+/* The same without showing the last picture again at the new size, for a caller that submits a frame for
+ * that size at once. */
+void zr_context_resize_quietly(ZrContext *c, int window_width, int window_height);
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options);
 /* The rectangle of the window that the picture takes with the current options. */
 void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *height);

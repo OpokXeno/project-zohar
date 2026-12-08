@@ -115,16 +115,17 @@ body {
   color: var(--dim);
   transition: color 0.22s cubic-out;
 }
-/* text-shadow becomes font-effect: glow(outline blur x y colour).
+/* text-shadow becomes font-effect: zohar-glow(blur x y colour), the program's own (app/ui_glow.cpp):
+   RmlUi's glow() gives the same picture too slowly for a window that is being resized.
    Font effects only take whole pixels, not rem, so the program works out the sizes on each
    resize and sets them as variables: --fx-0-6 means 0.6rem in pixels. */
 .episode.is-selected .episode-title {
   color: var(--hi);
-  font-effect: glow(0px var(--fx-0-2) 0px 0px #ffffffd9), glow(0px var(--fx-0-9) 0px 0px #788cffd9), glow(0px var(--fx-1-9) 0px 0px #5a6effa6);
+  font-effect: zohar-glow(var(--fx-0-2) 0px 0px #ffffffd9), zohar-glow(var(--fx-0-9) 0px 0px #788cffd9), zohar-glow(var(--fx-1-9) 0px 0px #5a6effa6);
 }
 .episode.is-selected .episode-sub {
   color: var(--hi);
-  font-effect: glow(0px var(--fx-0-3) 0px var(--fx-0-15) #050814);
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
 .episode.disabled { opacity: 0.4; }
 /* a game without data and without a disc: its words are dim, and it can still be selected */
@@ -157,7 +158,7 @@ body {
   letter-spacing: var(--ls-menu);   /* 0.08em */
   text-align: center;
   color: var(--dim);
-  font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
+  font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
   tab-index: auto;
   nav: horizontal;
   transition: border-color color 0.22s cubic-out;   /* RmlUi can't animate box-shadow, so the glow switches at once */
@@ -235,7 +236,7 @@ body {
   letter-spacing: var(--ls-brand);   /* 0.2em */
   text-transform: uppercase;
   color: #d8e2ff;
-  font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
+  font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
 }
 /* Orbitron has no italic. The browser slanted it artificially; skewX does the same here.
    RmlUi sets Orbitron higher in its line than the browser: the offset puts the middle of the name
@@ -345,7 +346,7 @@ body {
   letter-spacing: var(--ls-button);   /* 0.08em */
   white-space: nowrap;
   color: var(--dim);
-  font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
+  font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
   tab-index: auto;
   transition: border-color color 0.22s cubic-out;
 }
