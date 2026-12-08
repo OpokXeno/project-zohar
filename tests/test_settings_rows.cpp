@@ -174,6 +174,14 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_row_value(&s, saves[3]).c_str(), "yesterday");
     ZTEST_CHECK(saves[5].kind == SETTINGS_ROW_TEXT && !settings_row_enabled(&s, saves[5]));
 
+    /* ---- The page of the licenses: each component with its version, and its files beside the list ---- */
+    s.components = {{"Part", "1.2", "part", "LICENSE.txt"}};
+    page.kind = SETTINGS_PAGE_LICENSES;
+    const std::vector<SettingsRow> licenses = settings_rows_page(&s, page);
+    ZTEST_CHECK_EQ(licenses.size(), 3);
+    ZTEST_CHECK_STR(settings_row_value(&s, licenses[2]).c_str(), "1.2");
+    ZTEST_CHECK_STR(settings_row_description(licenses[2]).c_str(), "licenses/part: LICENSE.txt");
+
     /* ---- The text beside the list is for the few settings that need one ---- */
     int described = 0;
     for (int c = 0; settings_rows_category(c); c++)

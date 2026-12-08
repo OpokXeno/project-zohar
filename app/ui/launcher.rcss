@@ -293,7 +293,7 @@ body {
 /* not in the demo: shown for a game that has converted data */
 #prompt-data-box { display: none; }
 #prompt-data-box.is-shown { display: block; }
-#prompt-reset-box.is-hidden { display: none; }   /* a page of saves has no defaults */
+#prompt-reset-box.is-hidden { display: none; }   /* a list of files has no defaults */
 .key {
   font-family: Orbitron;
   font-weight: 700;
@@ -603,7 +603,7 @@ body {
   color: #d8e2ff;
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
-.pane-text { display: block; margin-top: 1.4rem; max-width: 29.92rem; font-size: 1.6rem; color: var(--hi); }
+.pane-text { display: block; margin-top: 1.4rem; max-width: 29.92rem; font-size: 1.6rem; color: var(--hi); word-break: break-word; }
 
 /* ===== mods ===== */
 #mods-games { flex: 0 1 auto; }
@@ -634,7 +634,6 @@ body {
 .row.is-held .arrow { visibility: hidden; }
 
 #mods-pane { max-height: 100%; overflow: hidden auto; }
-#mods-pane .pane-text { word-break: break-word; }
 #mods-pane .pane-text.is-problem { color: #d4abc4; }
 .pane-line { display: block; margin-top: 1rem; font-size: 1.3rem; color: var(--mid); word-break: break-word; }
 

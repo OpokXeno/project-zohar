@@ -322,12 +322,15 @@ void launcher_settings_returned(LauncherSettings *s) {
 }
 
 std::string launcher_settings_select_text(const LauncherSettings *s) {
-    const bool save = s->focus >= 0 && s->shown[static_cast<size_t>(s->focus)].row.link == SETTINGS_LINK_EXPORT;
-    return ui_text(save ? "launcher.saves.export" : "launcher.home.select");
+    const int link = s->focus >= 0 ? s->shown[static_cast<size_t>(s->focus)].row.link : SETTINGS_LINK_NONE;
+    return ui_text(link == SETTINGS_LINK_EXPORT     ? "launcher.saves.export"
+                   : link == SETTINGS_LINK_LICENSES ? "launcher.setup.data_folder"
+                                                    : "launcher.home.select");
 }
 
 std::string launcher_settings_reset_text(const LauncherSettings *s) {
-    return s->page.kind == SETTINGS_PAGE_SAVES ? "" : ui_text("launcher.options.default");
+    const bool defaults = s->page.kind != SETTINGS_PAGE_SAVES && s->page.kind != SETTINGS_PAGE_LICENSES;
+    return defaults ? ui_text("launcher.options.default") : "";
 }
 
 void launcher_settings_move(LauncherSettings *s, HomeMove move) {

@@ -327,6 +327,19 @@ void add_saves(SettingsRows *s, std::vector<SettingsRow> *rows) {
     }
 }
 
+void add_licenses(SettingsRows *s, std::vector<SettingsRow> *rows) {
+    rows->push_back(named_row(SETTINGS_ROW_ITEM, "Project Zohar", SETTINGS_LINK_LICENSES));
+    rows->back().text = ZOHAR_VERSION;
+    rows->back().about = ui_text("launcher.about_text");
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, "launcher.about_components"));
+    for (const SettingsComponent &c : s->components) {
+        rows->push_back(named_row(SETTINGS_ROW_ITEM, c.name, SETTINGS_LINK_LICENSES));
+        rows->back().text = c.version;
+        rows->back().folder = c.folder;
+        rows->back().about = std::string("licenses/") + c.folder + ": " + c.files;
+    }
+}
+
 /* The display that video.display means: -1 is the primary one. */
 int display_index(const SettingsRows *s, const ZcfgOption *o) {
     const int value = zcfg_get_int(o);
@@ -576,7 +589,8 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
             add_game(s, &rows, game, true);
         rows.push_back(named_row(SETTINGS_ROW_HEAD, "launcher.about"));
         rows.push_back(named_row(SETTINGS_ROW_TEXT, "Project Zohar " ZOHAR_VERSION));
-        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.about_notices", SETTINGS_LINK_ABOUT));
+        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.about_notices"));
+        rows.back().page = SETTINGS_PAGE_LICENSES;
         break;
     default: break;
     }
@@ -587,6 +601,7 @@ std::vector<SettingsRow> settings_rows_page(SettingsRows *s, const SettingsPage 
     std::vector<SettingsRow> rows;
     switch (page.kind) {
     case SETTINGS_PAGE_SAVES: add_saves(s, &rows); return rows;
+    case SETTINGS_PAGE_LICENSES: add_licenses(s, &rows); return rows;
     default: return settings_rows_list(s, page.category);
     }
 }
@@ -598,6 +613,8 @@ std::string settings_row_name(const SettingsRow &row) {
 }
 
 std::string settings_row_description(const SettingsRow &row) {
+    if (!row.about.empty())
+        return row.about;
     if (row.program == "bug_note")
         return ui_text("launcher.options.about.bug_note");
     for (const Described &d : kDescribed)

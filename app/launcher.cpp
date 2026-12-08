@@ -225,7 +225,7 @@ struct SetupScreen {
 };
 
 /* The pages of the launcher's window, chosen in the bar at its left. */
-enum Page { PAGE_PLAY = 0, PAGE_MODS, PAGE_SETTINGS, PAGE_ABOUT, PAGE_COUNT };
+enum Page { PAGE_PLAY = 0, PAGE_MODS, PAGE_SETTINGS, PAGE_COUNT };
 
 struct Launcher {
     int page = PAGE_PLAY;
@@ -248,6 +248,7 @@ struct Launcher {
     bool quit = false;
     int log = 0;
     SavesScreen saves;
+    std::string notice; /* what went wrong on the settings screen, in its dialog until it is closed */
     /* Tests only: --launcher-open mouse=XxY holds the pointer at that point of the window, so that
      * a hidden run's picture shows what the pointer's hover does. */
     float test_mouse_x = -1.0f, test_mouse_y = -1.0f;
@@ -666,43 +667,19 @@ bool open_word(const std::string &list, const std::string &word, std::string *va
     return false;
 }
 
-/* A third-party component of the program: its name, the version it is pinned at, its folder under
- * licenses/ and the license and notice texts in that folder. */
-struct AboutComponent {
-    const char *name, *version, *folder, *files;
-};
-
-const AboutComponent kAboutComponents[] = {
+/* The third-party components, from the index of licenses/ (app/CMakeLists.txt). */
+const SettingsComponent kComponents[] = {
 #include "about_components.inc"
 };
 
-/* About: the program's version and license, and the components with their versions and the
- * license and notice texts of each, as the release carries them under licenses/. */
-void draw_about() {
-    ui_page_title(ui_text("launcher.about"));
-    ImGui::TextUnformatted(ui_format("launcher.about_version", {ZOHAR_VERSION}).c_str());
-    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
-    ui_muted(ui_text("launcher.about_text"));
-    ui_heading(ui_text("launcher.about_components"));
-    if (ImGui::BeginTable("components", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        /* Shares of the width, with every cell wrapped, so that large text never pushes a column out. */
-        ImGui::TableSetupColumn(ui_text("launcher.about_component"), ImGuiTableColumnFlags_WidthStretch, 1.2f);
-        ImGui::TableSetupColumn(ui_text("launcher.about_component_version"), ImGuiTableColumnFlags_WidthStretch, 1.5f);
-        ImGui::TableSetupColumn(ui_text("launcher.about_notices"), ImGuiTableColumnFlags_WidthStretch, 2.3f);
-        ImGui::TableHeadersRow();
-        for (const AboutComponent &c : kAboutComponents) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextWrapped("%s", c.name);
-            ImGui::TableNextColumn();
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", c.version);
-            ImGui::TableNextColumn();
-            ImGui::TextWrapped("licenses/%s/: %s", c.folder, c.files);
-            ImGui::PopStyleColor();
-        }
-        ImGui::EndTable();
-    }
+/* Opens a component's folder of licenses beside the program, the whole of them for "". */
+void open_licenses(Launcher *l, const std::string &folder) {
+    char base[1024];
+    std::error_code ec;
+    const std::string path =
+        zp_path(ZP_PATH_EXECUTABLE, base, sizeof(base)) == Z_OK ? std::string(base) + "licenses/" + folder : "";
+    if (!std::filesystem::is_directory(path, ec) || !zp_open_folder(path.c_str()))
+        l->notice = ui_format("launcher.about_no_folder", {path});
 }
 
 /* The words of --launcher-open, read before the first draw: the page shown first, the settings
@@ -779,8 +756,6 @@ void apply_open_words(Launcher *l) {
         l->page = PAGE_SETTINGS;
     else if (open_word(l->args.launcher_open, "mods", nullptr))
         l->page = PAGE_MODS;
-    else if (open_word(l->args.launcher_open, "about", nullptr))
-        l->page = PAGE_ABOUT;
     else if (!open_word(l->args.launcher_open, "play", nullptr))
         return;
     /* A page named opens that page rather than the main screen. */
@@ -1844,8 +1819,7 @@ void draw(void *user) {
         l->mods.question_open = false;
     }
     mods_poll(l);
-    static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.mods", "launcher.settings",
-                                                    "launcher.about"};
+    static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.mods", "launcher.settings"};
     const ImGuiStyle &style = ImGui::GetStyle();
     SettingsView &view = l->settings.view;
     const std::vector<SettingsGroup> groups = settings_groups(l->settings.registry);
@@ -1926,7 +1900,6 @@ void draw(void *user) {
     case PAGE_PLAY: draw_play(l); break;
     case PAGE_MODS: draw_mods(l); break;
     case PAGE_SETTINGS: settings_view_draw(&view, zp_time_ns()); break;
-    case PAGE_ABOUT: draw_about(); break;
     }
     ImGui::EndChild();
     settings_autosave_flush(l->settings.autosave);
@@ -2698,7 +2671,7 @@ void follow_link(Launcher *l, int link, const SettingsRow &row) {
         break;
     case SETTINGS_LINK_IMPORT: saves_ask_import(l, game_by_id(row.game)); return;
     case SETTINGS_LINK_EXPORT: saves_ask_export(l, game_by_id(row.game), row.slot); return;
-    case SETTINGS_LINK_ABOUT: l->page = PAGE_ABOUT; break;
+    case SETTINGS_LINK_LICENSES: open_licenses(l, row.folder); return;
     default: return;
     }
     l->on_home = false;
@@ -2728,6 +2701,8 @@ void home_frame(Launcher *l) {
     saves_poll(l);
     if (l->saves.stage != SAVES_IDLE)
         saves_answer(l, choice);
+    else if (!l->notice.empty())
+        l->notice = choice == HOME_DIALOG_NONE ? l->notice : "";
     else if (home_settings_shown(l->home))
         home_settings_answer(l->home, choice);
     else if (home_mods(l->home))
@@ -2769,6 +2744,11 @@ void home_frame(Launcher *l) {
     }
     HomeDialog question;
     if (saves_dialog(l, &question)) {
+        home_set_dialog(l->home, &question);
+    } else if (!l->notice.empty()) {
+        question.title = ui_text("launcher.about_notices");
+        question.message = l->notice;
+        question.buttons = {{1, ui_text("launcher.setup.close")}};
         home_set_dialog(l->home, &question);
     } else if (home_settings_shown(l->home)) {
         home_set_dialog(l->home, home_settings_question(l->home, &question) ? &question : nullptr);
@@ -2869,6 +2849,11 @@ void open_screen(Launcher *l) {
         home_show_settings(l->home, category_index(category));
     } else if (l->on_home && open_word(l->args.launcher_open, "saves", nullptr)) {
         open_saves(l);
+    } else if (l->on_home && open_word(l->args.launcher_open, "about", nullptr)) {
+        SettingsPage page;
+        page.kind = SETTINGS_PAGE_LICENSES;
+        home_show_settings(l->home, category_index("advanced"));
+        home_open_page(l->home, page);
     } else if (open_word(l->args.launcher_open, "modlist", &category)) {
         for (size_t i = 0; i < app_games().size(); i++)
             index = category == app_games()[i]->id ? static_cast<int>(i) : index;
@@ -2963,6 +2948,7 @@ int app_run_launcher(const AppArgs &args) {
         rows.input = l.settings.input_runtime;
         for (const ZGameModule *game : app_games())
             rows.games.push_back({game->id, game->label});
+        rows.components.assign(std::begin(kComponents), std::end(kComponents));
         rows.saves = [&l]() { return saves_list(&l); };
         home_set_settings(l.home, rows);
         home_set_mods(l.home, mods_source(&l));

@@ -35,11 +35,11 @@ enum SettingsLink {
     SETTINGS_LINK_CONTROLS, /* the page with the rest of the controls' settings */
     SETTINGS_LINK_IMPORT,   /* import saves into the row's game */
     SETTINGS_LINK_EXPORT,   /* export the row's save */
-    SETTINGS_LINK_ABOUT     /* the page of the licenses */
+    SETTINGS_LINK_LICENSES  /* open the row's folder of licenses */
 };
 
 /* A list of rows: a category, or a page that one of its rows opens and that Back leaves. */
-enum SettingsPageKind { SETTINGS_PAGE_CATEGORY = 0, SETTINGS_PAGE_SAVES };
+enum SettingsPageKind { SETTINGS_PAGE_CATEGORY = 0, SETTINGS_PAGE_SAVES, SETTINGS_PAGE_LICENSES };
 struct SettingsPage {
     int kind = SETTINGS_PAGE_CATEGORY;
     int category = 0;
@@ -59,6 +59,8 @@ struct SettingsRow {
     bool off = false;                  /* it is there to be read and cannot be chosen */
     std::string game;                  /* the id of the game of a save */
     int slot = 0;                      /* and the save's slot */
+    std::string folder;                /* the folder of a component's licenses, below licenses/ */
+    std::string about;                 /* the text beside the list, for a row without an option */
 };
 
 /* The saves of a game. ready: its data are there, and with them the saves' folder. */
@@ -68,11 +70,18 @@ struct SettingsSaves {
     std::vector<SaveFilesSlot> slots;
 };
 
+/* A third-party component of the program: its name, the version it is pinned at, its folder below
+ * licenses/ and the license and notice texts in it. */
+struct SettingsComponent {
+    const char *name, *version, *folder, *files;
+};
+
 struct SettingsRows {
     ZcfgRegistry *registry = nullptr;
     InputRuntime *input = nullptr;                          /* may be null: no controls */
     std::vector<std::pair<std::string, std::string>> games; /* id and label */
     std::function<std::vector<SettingsSaves>()> saves;      /* reads the saves of each game that can move them */
+    std::vector<SettingsComponent> components;
     /* What the system has, read when a category is shown. The sound devices are read at the first change
      * of the device, because reading them starts the system's sound. */
     std::vector<std::string> resolutions; /* as video.exclusive_resolution has them */
