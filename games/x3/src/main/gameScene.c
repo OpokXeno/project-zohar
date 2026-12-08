@@ -10,6 +10,8 @@
 #include "main/runtime.h"
 #include "main/gameLoop.h"
 #include "x3_boot.h"
+#include "x3_debug_tools.h"
+#include "x3_quick_heal.h"
 #include "main/xgl_pad.h"
 
 #include "main/xgl_render.h"
@@ -894,6 +896,12 @@ void x3_gameMainPlayStep(GameRoutineFrame *frame) {
             if (x3_gMainMenuSaveChosen) {
                 return;
             }
+        } else if ((pressedButtons & PAD_R3) && x3_slotTransitionFramesLeft() == 0 &&
+                   x3_slotGlobalFadeFramesLeft() == 0 && x3_xglRenderGlobalFadeValueGet() >= 0 &&
+                   !(x3_debug_tools_enabled() && (gPadData.held & (PAD_L1 | PAD_L2))) && x3_quick_heal_on()) {
+            /* PORT: field.quick_heal: heals the party to full HP using items and healing ethers per
+             * field.quick_heal_priority. */
+            x3_quick_heal_trigger();
         }
         if (gGameLoopRuntime.waitFrames > 0) {
             gGameLoopRuntime.waitFrames--;

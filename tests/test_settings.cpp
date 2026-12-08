@@ -5,6 +5,7 @@
 #include "autosave.h"
 #include "debug_wiring.h"
 #include "display.h"
+#include "field_options.h"
 #include "input_options.h"
 #include "mods.h"
 #include "settings_autosave.h"
@@ -85,6 +86,8 @@ int main(int argc, char **argv) {
     debug_register_options(r, &debug);
     AutosaveOptions autosave_options;
     autosave_register_options(r, &autosave_options);
+    FieldOptions field_options;
+    field_register_options(r, &field_options);
     ZTEST_CHECK(!zcfg_get_bool(debug.tester_tools)); /* the tools that change the game are off at first */
     /* Options of the kinds a game registers. */
     ZcfgMeta now = {"settings.game.test.fix.a", ZCFG_APPLY_NEXT_SCENE};
@@ -141,6 +144,20 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(zsettings_listed(autosave_options.save_anywhere));
     ZTEST_CHECK(zsettings_listed(autosave_options.minutes));
     ZTEST_CHECK(zsettings_enabled(r, autosave_options.minutes));
+    ZTEST_CHECK(!zcfg_get_bool(field_options.quick_heal)); /* off by default, as the original */
+    ZTEST_CHECK(zcfg_get_bool(field_options.quick_heal_notice));
+    ZTEST_CHECK_STR(zcfg_enum_name(field_options.quick_heal_priority, zcfg_get_int(field_options.quick_heal_priority)),
+                    "items");
+    for (ZcfgOption *o : {field_options.quick_heal, field_options.quick_heal_priority, field_options.quick_heal_notice}) {
+        ZTEST_CHECK(zsettings_listed(o));
+        ZTEST_CHECK_STR(place(o).c_str(), "game/field");
+    }
+    for (ZcfgOption *o : {field_options.quick_heal_priority, field_options.quick_heal_notice}) {
+        ZTEST_CHECK(zsettings_dependent(o) && !zsettings_enabled(r, o));
+        zcfg_set_bool(field_options.quick_heal, true);
+        ZTEST_CHECK(zsettings_enabled(r, o));
+        zcfg_reset(field_options.quick_heal);
+    }
     zcfg_set_bool(autosave_options.enabled, false);
     ZTEST_CHECK(!zsettings_enabled(r, autosave_options.minutes) && !zsettings_enabled(r, autosave_options.notice));
     zcfg_reset(autosave_options.enabled);

@@ -70,6 +70,9 @@ const Place kPlaces[] = {
     {"saves.autosave_minutes", "game", "saves"},
     {"saves.autosave_notice", "game", "saves"},
     {"saves.save_anywhere", "game", "saves"},
+    {"field.quick_heal", "game", "field"},
+    {"field.quick_heal_priority", "game", "field"},
+    {"field.quick_heal_notice", "game", "field"},
     {"ui.language", "ui", ""},
     {"ui.font_size", "ui", ""},
     {"files.dump_textures", "mods", "tools"},
@@ -88,7 +91,7 @@ const GroupOrder kGroups[] = {
     {"graphics", {"quality", "effects", "advanced"}},
     {"audio", {"volume", "output"}},
     {"input", {}},
-    {"game", {"speed", "saves"}},
+    {"game", {"speed", "saves", "field"}},
     {"ui", {""}},
     {"mods", {"mod_lists", "tools"}},
     {"advanced", {"tools"}},
@@ -103,6 +106,8 @@ const EnableRule kEnableRules[] = {
     {"video.exclusive_resolution", "video.window_mode", "exclusive"},
     {"saves.autosave_minutes", "saves.autosave", "true"},
     {"saves.autosave_notice", "saves.autosave", "true"},
+    {"field.quick_heal_priority", "field.quick_heal", "true"},
+    {"field.quick_heal_notice", "field.quick_heal", "true"},
     {"video.shadow_quality", "video.shadows", "dynamic"},
     {"video.shadow_strength", "video.shadows", "dynamic"},
     {"video.shadow_softness", "video.shadows", "dynamic"},
@@ -200,6 +205,9 @@ const char *zsettings_group(const ZcfgOption *o, char *section, size_t size) {
         } else if (space == "saves") {
             group = "game";
             place = "saves";
+        } else if (space == "field") {
+            group = "game";
+            place = "field";
         } else if (space == "debug") {
             place = "tools";
         } else if (space == "game" && dot != std::string::npos) {

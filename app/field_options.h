@@ -1,0 +1,15 @@
+/* Optional field conveniences shared by every game (Gameplay -> Field). */
+#ifndef ZOHAR_APP_FIELD_OPTIONS_H
+#define ZOHAR_APP_FIELD_OPTIONS_H
+
+#include "zohar/zcfg.h"
+
+struct FieldOptions {
+    ZcfgOption *quick_heal = nullptr;          /* field.quick_heal: press R3 in the field to heal the party to max HP */
+    ZcfgOption *quick_heal_priority = nullptr; /* field.quick_heal_priority: items or skills first */
+    ZcfgOption *quick_heal_notice = nullptr;   /* field.quick_heal_notice: show the overlay notice after quick heal */
+};
+
+void field_register_options(ZcfgRegistry *r, FieldOptions *out);
+
+#endif

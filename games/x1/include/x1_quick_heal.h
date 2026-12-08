@@ -1,0 +1,22 @@
+/* Optional field quick-heal for Episode I (the setting field.quick_heal, triggered by R3 in the field). */
+#ifndef X1_QUICK_HEAL_H
+#define X1_QUICK_HEAL_H
+
+#include "engine/zgs_quick_heal.h"
+
+/* Nonzero while the program's field.quick_heal setting is on. */
+int x1_quick_heal_on(void);
+
+/* Configured quick-heal priority: ZGAME_QUICK_HEAL_ITEMS_FIRST or ZGAME_QUICK_HEAL_SKILLS_FIRST. */
+int x1_quick_heal_priority(void);
+
+/* Heals every member of the current party to maximum HP using field-usable medicinal items and set
+ * field healing ethers in the given priority order. Writes the summary to out (when non-null) and
+ * returns ZGAME_QUICK_HEAL_*. */
+int x1_quick_heal_run(int priority, ZgsQuickHealResult *out);
+
+/* Runs x1_quick_heal_run, plays the field sound effect for the outcome and reports the result to
+ * the session's notice line. */
+void x1_quick_heal_trigger(void);
+
+#endif

@@ -58,7 +58,7 @@ add_executable(test_settings test_settings.cpp ${PROJECT_SOURCE_DIR}/app/setting
                ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
-               ${PROJECT_SOURCE_DIR}/app/autosave.cpp)
+               ${PROJECT_SOURCE_DIR}/app/autosave.cpp ${PROJECT_SOURCE_DIR}/app/field_options.cpp)
 target_link_libraries(test_settings PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 add_test(NAME test_settings COMMAND test_settings ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
@@ -70,7 +70,7 @@ add_executable(test_settings_rows test_settings_rows.cpp ${PROJECT_SOURCE_DIR}/a
                ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
-               ${PROJECT_SOURCE_DIR}/app/autosave.cpp)
+               ${PROJECT_SOURCE_DIR}/app/autosave.cpp ${PROJECT_SOURCE_DIR}/app/field_options.cpp)
 target_link_libraries(test_settings_rows PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings_rows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 target_compile_definitions(test_settings_rows PRIVATE ZOHAR_VERSION="test")
@@ -83,7 +83,7 @@ add_executable(test_mods_rows test_mods_rows.cpp ${PROJECT_SOURCE_DIR}/app/mods_
                ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
-               ${PROJECT_SOURCE_DIR}/app/autosave.cpp)
+               ${PROJECT_SOURCE_DIR}/app/autosave.cpp ${PROJECT_SOURCE_DIR}/app/field_options.cpp)
 target_link_libraries(test_mods_rows PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_mods_rows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 target_compile_definitions(test_mods_rows PRIVATE ZOHAR_VERSION="test")
@@ -110,6 +110,8 @@ add_executable(test_autosave test_autosave.cpp ${PROJECT_SOURCE_DIR}/app/autosav
 target_link_libraries(test_autosave PRIVATE zohar_base zohar_lang zohar_imgui zohar_warnings)
 target_include_directories(test_autosave PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 add_test(NAME test_autosave COMMAND test_autosave)
+zohar_test(test_quick_heal test_quick_heal.cpp ${PROJECT_SOURCE_DIR}/engine/support/zgs_quick_heal.c)
+target_include_directories(test_quick_heal PRIVATE ${PROJECT_SOURCE_DIR}/engine/include)
 zohar_test(test_display_options test_display_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp)
 zohar_test(test_audio_options test_audio_options.cpp ${PROJECT_SOURCE_DIR}/app/audio_options.cpp)
 target_include_directories(test_audio_options PRIVATE ${PROJECT_SOURCE_DIR}/app)
@@ -817,6 +819,13 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
     target_link_options(test_x1_battle_rules PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_battle_rules COMMAND test_x1_battle_rules)
     set_tests_properties(test_x1_battle_rules PROPERTIES SKIP_RETURN_CODE 77)
+    # Field quick heal on synthetic Episode I battle data, party and inventory.
+    add_executable(test_x1_quick_heal test_x1_quick_heal.c)
+    target_link_libraries(test_x1_quick_heal PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port
+                          zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_quick_heal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_options(test_x1_quick_heal PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_quick_heal COMMAND test_x1_quick_heal)
     # The think machine on every enemy program of the pack.
     add_executable(test_x1_battle_ai test_x1_battle_ai.c)
     target_link_libraries(test_x1_battle_ai PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
@@ -1516,7 +1525,7 @@ if(TARGET zohar_x2_port)
     # The script debugger and the detectors, on the game's own script machine. The whole game goes in, as it
     # goes into the program.
     if(ZOHAR_GAME_LINK_TESTS)
-        foreach(_test test_x2_script_debug test_x2_detectors test_x2_probes test_x2_step test_x2_debug_actions test_x2_render test_x2_episode1_saves)
+        foreach(_test test_x2_script_debug test_x2_detectors test_x2_probes test_x2_step test_x2_debug_actions test_x2_render test_x2_episode1_saves test_x2_quick_heal)
             zohar_test(${_test} ${_test}.c)
             foreach(_unit port main ov01 ov02)
                 target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
@@ -1575,7 +1584,7 @@ if(TARGET zohar_x3_port)
         add_test(NAME test_x3_symbols COMMAND test_x3_symbols ${_zohar_folder}/x3.project.zpk)
         # The script debugger, detectors, debug actions, probes, step, render, and Episode II clear-data check
         # on the game's own code.
-        foreach(_test test_x3_script_debug test_x3_detectors test_x3_debug_actions test_x3_probes test_x3_step test_x3_render test_x3_episode2_saves)
+        foreach(_test test_x3_script_debug test_x3_detectors test_x3_debug_actions test_x3_probes test_x3_step test_x3_render test_x3_episode2_saves test_x3_quick_heal)
             zohar_test(${_test} ${_test}.c)
             foreach(_unit port main ov01 ov02 ov04)
                 target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x3_${_unit}>")

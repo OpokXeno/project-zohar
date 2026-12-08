@@ -6,6 +6,7 @@
 #include "disc_packs.h"
 #include "detector_wiring.h"
 #include "display.h"
+#include "field_options.h"
 #include "float_trap.h"
 #include "game_menu.h"
 #include "heap_trim.h"
@@ -44,6 +45,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
 #include <cstring>
 #include <map>
 #include <string>
@@ -131,6 +133,8 @@ struct Session {
     /* The short lines over the picture (an automatic save, a profile switched, a gamepad came), in
      * the order they came, each until its time. */
     std::vector<std::pair<std::string, uint64_t>> notices;
+    std::mutex pending_notices_mutex;
+    std::vector<std::string> pending_notices; /* notices queued from game threads for the next main turn */
     std::vector<std::string> notices_shown;   /* what the overlay shows now */
     std::map<int, std::string> pad_names;     /* the connected gamepads by device, for the notice when one goes */
     AutosaveRuntime *game_autosave = nullptr; /* the automatic save of the game */
@@ -158,6 +162,20 @@ void refresh_notices(Session *s) {
     if (!s->overlay)
         return;
     const uint64_t now = zp_time_ns();
+    std::vector<std::string> queued;
+    {
+        std::lock_guard<std::mutex> lock(s->pending_notices_mutex);
+        queued.swap(s->pending_notices);
+    }
+    for (const std::string &text : queued) {
+        const uint64_t until = now + kNoticeNs;
+        auto same = std::find_if(s->notices.begin(), s->notices.end(),
+                                 [&text](const std::pair<std::string, uint64_t> &n) { return n.first == text; });
+        if (same != s->notices.end())
+            same->second = until;
+        else
+            s->notices.emplace_back(text, until);
+    }
     std::vector<std::string> want;
     if (s->disc_wait)
         want.push_back(ui_format("session.disc_wait", {std::to_string(s->disc_wait)}));
@@ -741,6 +759,65 @@ bool save_anywhere_on(void *user) {
     return g_save_anywhere && zcfg_get_bool(g_save_anywhere);
 }
 
+/* ZGameRunArgs.quick_heal_on and quick_heal_priority. */
+ZcfgOption *g_quick_heal = nullptr;
+ZcfgOption *g_quick_heal_priority = nullptr;
+ZcfgOption *g_quick_heal_notice = nullptr;
+bool quick_heal_on(void *user) {
+    (void)user;
+    return g_quick_heal && zcfg_get_bool(g_quick_heal);
+}
+int quick_heal_priority(void *user) {
+    (void)user;
+    return g_quick_heal_priority && zcfg_get_int(g_quick_heal_priority) == ZGAME_QUICK_HEAL_SKILLS_FIRST
+               ? ZGAME_QUICK_HEAL_SKILLS_FIRST
+               : ZGAME_QUICK_HEAL_ITEMS_FIRST;
+}
+
+/* ZGameRunArgs.quick_heal_notice: formats the outcome in the interface language and queues it for
+ * the overlay on the next main turn, when field.quick_heal_notice is on. */
+void quick_heal_notice(void *user, int outcome, int items_used, int ep_spent) {
+    Session *s = static_cast<Session *>(user);
+    if (!s || !s->overlay || (g_quick_heal_notice && !zcfg_get_bool(g_quick_heal_notice)))
+        return;
+    std::string text;
+    switch (outcome) {
+    case ZGAME_QUICK_HEAL_ALREADY_FULL: text = ui_text("quick_heal.notice.full_already"); break;
+    case ZGAME_QUICK_HEAL_UNAVAILABLE: text = ui_text("quick_heal.notice.unavailable"); break;
+    case ZGAME_QUICK_HEAL_FULL:
+        if (items_used > 0 && ep_spent > 0) {
+            text = items_used == 1 ? ui_format("quick_heal.notice.healed_item_one_ep", {std::to_string(ep_spent)})
+                                   : ui_format("quick_heal.notice.healed_items_ep",
+                                               {std::to_string(items_used), std::to_string(ep_spent)});
+        } else if (items_used > 0) {
+            text = items_used == 1 ? std::string(ui_text("quick_heal.notice.healed_item_one"))
+                                   : ui_format("quick_heal.notice.healed_items", {std::to_string(items_used)});
+        } else if (ep_spent > 0) {
+            text = ui_format("quick_heal.notice.healed_ep", {std::to_string(ep_spent)});
+        } else {
+            text = ui_text("quick_heal.notice.healed");
+        }
+        break;
+    case ZGAME_QUICK_HEAL_PARTIAL:
+        if (items_used > 0 && ep_spent > 0) {
+            text = items_used == 1 ? ui_format("quick_heal.notice.partial_item_one_ep", {std::to_string(ep_spent)})
+                                   : ui_format("quick_heal.notice.partial_items_ep",
+                                               {std::to_string(items_used), std::to_string(ep_spent)});
+        } else if (items_used > 0) {
+            text = items_used == 1 ? std::string(ui_text("quick_heal.notice.partial_item_one"))
+                                   : ui_format("quick_heal.notice.partial_items", {std::to_string(items_used)});
+        } else if (ep_spent > 0) {
+            text = ui_format("quick_heal.notice.partial_ep", {std::to_string(ep_spent)});
+        } else {
+            text = ui_text("quick_heal.notice.partial");
+        }
+        break;
+    default: return;
+    }
+    std::lock_guard<std::mutex> lock(s->pending_notices_mutex);
+    s->pending_notices.push_back(std::move(text));
+}
+
 /* The automatic save's notice goes through the session's own, with the profile switches and the gamepads. */
 void autosave_notify(void *user, const char *text) {
     show_notice(static_cast<Session *>(user), text);
@@ -1137,6 +1214,8 @@ int app_run_session(const AppArgs &args) {
     debug_register_options(settings, &debug_options);
     AutosaveOptions autosave_options;
     autosave_register_options(settings, &autosave_options);
+    FieldOptions field_options;
+    field_register_options(settings, &field_options);
     std::vector<std::string> game_ids;
     for (const ZGameModule *known : app_games())
         game_ids.push_back(known->id);
@@ -1462,6 +1541,12 @@ int app_run_session(const AppArgs &args) {
     run.autosave_on = autosave_on;
     g_save_anywhere = autosave_options.save_anywhere;
     run.save_anywhere_on = save_anywhere_on;
+    g_quick_heal = field_options.quick_heal;
+    g_quick_heal_priority = field_options.quick_heal_priority;
+    g_quick_heal_notice = field_options.quick_heal_notice;
+    run.quick_heal_on = quick_heal_on;
+    run.quick_heal_priority = quick_heal_priority;
+    run.quick_heal_notice = quick_heal_notice;
     run.program = data_identity.program[0] ? data_identity.program : nullptr;
     /* The game's own arguments, after its id in the place of a program name. */
     std::vector<const char *> game_argv;
@@ -1479,6 +1564,9 @@ int app_run_session(const AppArgs &args) {
         float_trap_report();
     HeapTrim *heap_trim = heap_trim_start(s.log);
     int reason = game->run(&run);
+    g_quick_heal = nullptr;
+    g_quick_heal_priority = nullptr;
+    g_quick_heal_notice = nullptr;
     heap_trim_stop(heap_trim);
     detectors_end();
     if (run.report_path)

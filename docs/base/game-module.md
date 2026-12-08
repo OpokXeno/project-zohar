@@ -125,6 +125,9 @@ Both games give their models as glTF ([models as glTF](model-forms.md)) and thei
 | `report_path` | For automated runs: the file of the run report (`--report`), or null |
 | `autosave_on` | Whether the automatic save is on now, called with `service_user` from the game's threads, so that a game's save screens show the autosave entry. Null when the program has none |
 | `save_anywhere_on` | Whether the player may save away from the game's save points (`saves.save_anywhere`), called with `service_user` from the game's threads: the game's menu then offers its save screen wherever the menu opens. Null when the program has no such setting |
+| `quick_heal_on` | Whether pressing R3 in the field heals every party member to maximum HP (`field.quick_heal`), called with `service_user` from the game's threads. Null when the program has no such setting |
+| `quick_heal_priority` | Which resource quick heal uses first (`field.quick_heal_priority`: `ZGAME_QUICK_HEAL_ITEMS_FIRST` or `ZGAME_QUICK_HEAL_SKILLS_FIRST`), called with `service_user` from the game's threads. Null defaults to items first |
+| `quick_heal_notice` | Reports the outcome (`ZGAME_QUICK_HEAL_*`) and counts (`items_used`, `ep_spent`) of a field quick heal so the program can show a short localized notice over the picture. Called with `service_user` from the game's threads. May be null |
 | `program` | The label of the program the mounted data were converted from (`ZGameDataIdentity.program`), which keys the game's saves, or null when the converter could not tell; the game then takes the program its code follows |
 
 ### Exit reasons

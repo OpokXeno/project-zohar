@@ -6,6 +6,7 @@
 #include "zohar/zr.h"
 #include "x1_boot.h"
 #include "x1_autosave.h"
+#include "x1_quick_heal.h"
 #include "x1_debug_actions.h"
 #include "x1_frame.h"
 #include "x1_run_report.h"
@@ -1592,9 +1593,11 @@ int x1_GameModeCfMain(void) {
     if (x1_GameDebugEntry()) {
         return 0;
     }
-    /* START pauses and TRIANGLE opens the main menu, when no talk, window or script blocks it. */
+    /* START pauses, TRIANGLE opens the main menu, and R3 runs optional quick heal, when no talk, window or script
+     * blocks it. */
     if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending() || x1_boot_battle_pending() ||
-        x1_run_report_end_asked() || x1_debug_gate_pending() || gameSaveScreenFrames != 0) {
+        x1_run_report_end_asked() || x1_debug_gate_pending() || gameSaveScreenFrames != 0 ||
+        (x1_quick_heal_on() && (x1_PadData.pressed & PAD_R3))) {
         const u64 *button_words;
         u64 held_buttons;
 
@@ -1692,6 +1695,10 @@ int x1_GameModeCfMain(void) {
                     x1_Java_xeno_util_Runtime_jumpCF__II(x1_stageVM, drill_arguments, 0);
                     return 0;
                 }
+            } else if (gameSaveScreenFrames == 0 && x1_quick_heal_on() && (x1_PadData.pressed & PAD_R3)) {
+                /* PORT: field.quick_heal: heals the party to full HP using items and healing ethers per
+                 * field.quick_heal_priority. */
+                x1_quick_heal_trigger();
             }
         }
     }

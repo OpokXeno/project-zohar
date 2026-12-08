@@ -337,6 +337,20 @@ typedef struct ZGameModding {
                         size_t error_size);
 } ZGameModding;
 
+/* The outcome of a field quick heal (ZGameRunArgs.quick_heal_notice). */
+enum {
+    ZGAME_QUICK_HEAL_ALREADY_FULL = 0,
+    ZGAME_QUICK_HEAL_FULL = 1,
+    ZGAME_QUICK_HEAL_PARTIAL = 2,
+    ZGAME_QUICK_HEAL_UNAVAILABLE = 3,
+};
+
+/* Which resource a field quick heal tries first (ZGameRunArgs.quick_heal_priority). */
+enum {
+    ZGAME_QUICK_HEAL_ITEMS_FIRST = 0,
+    ZGAME_QUICK_HEAL_SKILLS_FIRST = 1,
+};
+
 typedef struct ZGameRunArgs {
     ZfsSystem *files; /* the game's packs are mounted */
     ZcfgRegistry *config;
@@ -380,6 +394,16 @@ typedef struct ZGameRunArgs {
      * the game's menu then offers its save screen wherever the menu opens. Called with service_user, from
      * the game's threads. Null when the program has no such setting. */
     bool (*save_anywhere_on)(void *user);
+    /* Whether pressing R3 in the field heals the party with medicinal items and healing skills
+     * (the setting field.quick_heal). Called with service_user, from the game's threads. Null when
+     * the program has no such setting. */
+    bool (*quick_heal_on)(void *user);
+    /* Which resource quick heal uses first (the setting field.quick_heal_priority):
+     * ZGAME_QUICK_HEAL_ITEMS_FIRST or ZGAME_QUICK_HEAL_SKILLS_FIRST. Null defaults to items first. */
+    int (*quick_heal_priority)(void *user);
+    /* Reports the outcome of a field quick heal (ZGAME_QUICK_HEAL_*) so the program can show a brief
+     * notice over the picture. Called with service_user, from the game's threads. May be null. */
+    void (*quick_heal_notice)(void *user, int outcome, int items_used, int ep_spent);
     /* The label of the program the mounted data were converted from (ZGameDataIdentity.program),
      * which keys the game's saves, or null when the program could not tell (the game then takes
      * the program its code follows). */

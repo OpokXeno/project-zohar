@@ -126,7 +126,7 @@ A tab for each category is at the top. Q and E, the shoulder buttons or a click 
 | Graphics | The internal resolution, the anti-aliasing and the textures, then the lighting and effects |
 | Sound | The volumes and the output, as described in [Sound](#sound) |
 | Controls | The control profile for all games and its keys and buttons, the tuning of the sticks, and More control settings, described in [Remapping](#remapping) |
-| Gameplay | The fast forward and the battle speed, and a section for each game with its options |
+| Gameplay | The fast forward and the battle speed, the quick heal in the field, and a section for each game with its options |
 | Saves | The automatic save, save anywhere, and Import and export saves |
 | Advanced | The graphics backend, the tester tools, the folder for the dumped pictures, each game's debugging options, and the licenses of the program and its third-party components. Choosing a component opens the folder of its licenses |
 
@@ -265,6 +265,9 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `saves.autosave_notice` | `true` | A short note after each automatic save |
 | `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown on the settings page |
 | `saves.save_anywhere` | `false` | The game's own menu offers its save screen wherever the menu can be opened. A save made this way loads where the party stood |
+| `field.quick_heal` | `false` | Pressing R3 (`F` on keyboard by default) in the field heals every party member to maximum HP using medicinal items and healing skills |
+| `field.quick_heal_priority` | `items` | Which resource quick heal tries first: `items` (medicinal items first, then healing skills) or `skills` (healing skills first, then medicinal items). Shown while `field.quick_heal` is on |
+| `field.quick_heal_notice` | `true` | A short top-right overlay note after quick heal runs (sound effects always play). Shown while `field.quick_heal` is on |
 | `files.mods.x1`, `files.mods.x2` | empty | The ids of the game's active mods, separated by `,`, the first lowest. Read at start |
 | `files.dump_textures` | empty | A folder that receives every picture the game draws from its textures, as `textures/<file's path>/NN.png` with an `index.txt` in each folder. Empty for none. Read at start |
 | `debug.tester_tools` | `false` | Shows the debug panels and actions that change the game, and the problem mark in the corner of the window |
@@ -466,6 +469,14 @@ The automatic save writes the game by itself, into a slot of its own, after the 
 The autosave is the first entry of the game's save and load screens, above slot 1, marked AUTOSAVE with its age. It loads like any other slot, with the party where it stood, and cannot be chosen when saving. The load screen opens with the cursor on the newest save, and the title's Continue is offered when only an autosave exists. With `saves.autosave` off nothing is written, and the entry stays visible while an autosave exists so that it can still be loaded. Your own slots are never touched by it. It is the file `autosave.zsav` with its backup in the game's save folder of the user folder, `data/x1/saves/` or `data/x2/saves/`, beside the slot files. The launcher's list of saves and `zconv saves slots` list it, an import never writes over it, and an export does not offer it.
 
 `saves.save_anywhere` is off by default, so that a game saves at its save points as in the original. When it is on, the game's own menu offers its save screen wherever the menu can be opened: Episode I's main menu gets a Save row (its tenth row, which the original leaves empty), and Episode II's main menu gets a Save card. A save made this way loads with the party where it stood, and a save made at a save point is the same as without the option.
+
+## Field quick heal
+
+The Field section of the Gameplay settings has `field.quick_heal` (off by default), `field.quick_heal_priority` (`items` by default, or `skills`) and `field.quick_heal_notice` (on by default, hides or shows the brief top-right overlay note while always keeping the game's sound effects). When `field.quick_heal` is on, pressing R3 (`F` on the keyboard by default, remappable in Controls) while in control of the party in the field heals every party member to maximum HP:
+
+- With `field.quick_heal_priority=items` (default), it uses field-usable medicinal HP items first (preferring pure HP items before HP+EP items and avoiding unnecessary overheal), then falls back to field-usable healing skills of any party member who has one available and enough EP.
+- With `field.quick_heal_priority=skills`, it uses field-usable healing skills with available EP first (optimizing HP restored per EP), then falls back to field-usable medicinal HP items if any party member is still below maximum HP.
+- In Episode I, if `game.x1.debug.menus` is also on, R3 keeps opening the developers' script debug menu. In Episode II and Episode III, E.S. field segments heal the E.S. party using E.S. healing items (and E.S. field healing ethers where the game allows them).
 
 The interface language does not apply inside the games: their screens, the autosave entry included, are in English.
 

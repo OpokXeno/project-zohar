@@ -93,6 +93,8 @@ const char *const kSpeed[] = {"#settings.section.speed",
                               "speed.fast_forward.indicator",
                               "speed.battle",
                               nullptr};
+const char *const kField[] = {"#settings.section.field", "field.quick_heal", "field.quick_heal_priority",
+                              "field.quick_heal_notice", nullptr};
 const char *const kSaves[] = {"saves.autosave", "saves.autosave_minutes", "saves.autosave_notice",
                               "saves.save_anywhere", nullptr};
 const char *const kAdvanced[] = {"#settings.group.graphics", "video.backend",       "#settings.section.tools",
@@ -219,7 +221,7 @@ void add_layout(SettingsRows *s, std::vector<SettingsRow> *rows, const char *con
 }
 
 bool laid_out(const char *key) {
-    for (const char *const *layout : {kDisplay, kGraphics, kSound, kSpeed, kSaves, kAdvanced})
+    for (const char *const *layout : {kDisplay, kGraphics, kSound, kSpeed, kField, kSaves, kAdvanced})
         for (; *layout; layout++)
             if (!std::strcmp(*layout, key))
                 return true;
@@ -847,6 +849,7 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
     case CONTROLS: add_controls(s, &rows); break;
     case GAMEPLAY:
         add_layout(s, &rows, kSpeed);
+        add_layout(s, &rows, kField);
         add_others(s, &rows, category);
         for (const auto &game : s->games)
             add_game(s, &rows, game, false);

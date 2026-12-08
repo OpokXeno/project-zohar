@@ -4,6 +4,7 @@
 #include "autosave.h"
 #include "debug_wiring.h"
 #include "display.h"
+#include "field_options.h"
 #include "input_options.h"
 #include "mods.h"
 #include "settings_rows.h"
@@ -69,6 +70,8 @@ int main(int argc, char **argv) {
     debug_register_options(r, &debug);
     AutosaveOptions autosave;
     autosave_register_options(r, &autosave);
+    FieldOptions field;
+    field_register_options(r, &field);
     zcfg_register_bool(r, "game.test.fix.a", false, nullptr);
     zcfg_register_bool(r, "game.test.system.b", false, nullptr);
     zcfg_register_bool(r, "game.test.debug.c", false, nullptr);
