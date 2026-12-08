@@ -224,7 +224,7 @@
 "launcher.game.quit_text" = "Quit to the launcher? Progress since your last save will be lost."
 "launcher.options.desktop" = "Desktop"
 "launcher.options.language_auto" = "System ({1})"
-"launcher.options.built_in" = "Built-in"
+"launcher.options.custom" = "Custom"
 "launcher.options.profile" = "Control profile"
 "launcher.options.keyboard" = "Keyboard"
 "launcher.options.gamepad" = "Gamepad"
@@ -508,10 +508,10 @@
 # The interface options.
 "settings.ui.language.label" = "Language"
 "settings.ui.language" = "Language of the launcher and the overlay. auto uses the system's language when there is a translation for it, and English otherwise. The game's own text does not change: to translate the game, use a mod."
-"settings.ui.font.label" = "Font file"
-"settings.ui.font" = "A font file for the launcher and the overlay. Empty uses the built-in font, which only has Latin letters.\nA language in another script, such as Japanese or Greek, needs a font with its letters."
-"settings.ui.font_size.label" = "Font size"
-"settings.ui.font_size" = "Makes the interface text larger, in pixels. 0 is the normal size."
+"settings.ui.font.label" = "Debug tools font"
+"settings.ui.font" = "A font file for the debug tools and the messages over a game. Empty uses the default font, which only has Latin letters.\nA language in another script, such as Japanese or Greek, needs a font with its letters."
+"settings.ui.font_size.label" = "Debug tools font size"
+"settings.ui.font_size" = "Makes the text of the debug tools and of the messages over a game larger, in pixels. 0 is the normal size."
 
 # The file options.
 "settings.files.mods.x1.label" = "Active mods of Episode I"

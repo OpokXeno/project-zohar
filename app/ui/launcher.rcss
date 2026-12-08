@@ -527,8 +527,8 @@ body {
 }
 .value-text { display: block; width: 17rem; height: 2.43rem; text-align: center; white-space: nowrap; }
 .item-text { display: block; height: 2.43rem; white-space: nowrap; }   /* not in the demo: a save's date */
-/* a folder, not in the demo: "Select" or the path in a box, and a word that clears it */
-.path-box {
+/* a file or folder, not in the demo: "Select" or the path in a box, and a word that clears it */
+.path-box, .is-either .path-clear {
   display: block;
   box-sizing: border-box;
   min-width: 9rem;
@@ -543,6 +543,15 @@ body {
 .path-clear { display: none; margin-right: 1.4rem; height: 2.43rem; font-size: 1.5rem; line-height: 2.43rem; color: #6fe6f0; }
 .row.has-path .path-clear { display: block; }
 .row:focus .path-clear { color: var(--hi); }
+/* the font: the default in one box and the player's own in the other, and the one in use is lit */
+.row.is-either .path-clear { display: block; margin-right: 0.8rem; font-size: 1.8rem; line-height: 1.35; color: #eef9fc; }
+.row.is-either .path-box, .row.is-either.has-path .path-clear { border-color: var(--line); color: #eef9fc73; font-effect: none; }
+.row.is-either .path-clear, .row.is-either.has-path .path-box {
+  border-color: #6fe6f0;
+  background-color: #222c66;
+}
+.row.is-either.has-path .path-clear { background-color: #0a1230cc; }
+.row.is-either.has-path .path-box { color: #eef9fc; }
 /* the demo's arrows are the browser's, larger than those of Questrial: 1.3rem there */
 .arrow { display: block; width: 1.12rem; padding: 0 0.8rem; text-align: center; font-size: 1.66rem; line-height: 2.4rem; color: #6fe6f0; }
 

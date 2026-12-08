@@ -223,7 +223,7 @@
 "launcher.game.quit_text" = "¿Salir al lanzador? Se perderá el progreso desde la última partida guardada."
 "launcher.options.desktop" = "Escritorio"
 "launcher.options.language_auto" = "Sistema ({1})"
-"launcher.options.built_in" = "Incluida"
+"launcher.options.custom" = "Otra"
 "launcher.options.profile" = "Perfil de controles"
 "launcher.options.keyboard" = "Teclado"
 "launcher.options.gamepad" = "Mando"
@@ -507,10 +507,10 @@
 # Las opciones de la interfaz.
 "settings.ui.language.label" = "Idioma"
 "settings.ui.language" = "Idioma del lanzador y de la capa superpuesta. auto usa el idioma del sistema si hay traducción, y si no, inglés. El texto del juego no cambia: para traducir el juego se usa un mod."
-"settings.ui.font.label" = "Archivo de fuente"
-"settings.ui.font" = "Un archivo de fuente para el lanzador y la capa superpuesta. Vacío usa la fuente integrada, que solo tiene letras latinas.\nUn idioma con otra escritura, como el japonés o el griego, necesita una fuente con sus letras."
-"settings.ui.font_size.label" = "Tamaño de la fuente"
-"settings.ui.font_size" = "Hace más grande el texto de la interfaz, en píxeles. 0 es el tamaño normal."
+"settings.ui.font.label" = "Fuente de las herramientas de depuración"
+"settings.ui.font" = "Un archivo de fuente para las herramientas de depuración y los mensajes sobre el juego. Vacío usa la fuente predeterminada, que solo tiene letras latinas.\nUn idioma con otra escritura, como el japonés o el griego, necesita una fuente con sus letras."
+"settings.ui.font_size.label" = "Tamaño de esa fuente"
+"settings.ui.font_size" = "Hace más grande el texto de las herramientas de depuración y de los mensajes sobre el juego, en píxeles. 0 es el tamaño normal."
 
 # Las opciones de archivos.
 "settings.files.mods.x1.label" = "Mods activos de Episode I"

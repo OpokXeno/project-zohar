@@ -123,7 +123,9 @@ void write_rows(LauncherSettings *s, bool again) {
         } else if (r.row.kind == SETTINGS_ROW_PATH) {
             write(s, r, 1, r.value, settings_row_value(&s->rows, r.row),
                   s->rows.in_game ? kPathWidthInGame : kPathWidth, again);
-            write(s, r, 2, r.pad, ui_text("launcher.controls.clear"), 0.0f, false);
+            const bool font = r.row.link == SETTINGS_LINK_FONT;
+            write(s, r, 2, r.pad, ui_text(font ? "launcher.options.default" : "launcher.controls.clear"), 0.0f, false);
+            r.element->SetClass("is-either", font); /* both boxes show, and the one in use is lit */
             r.element->SetClass("has-path", zcfg_get_string(r.row.option)[0] != 0);
         } else if (r.row.kind == SETTINGS_ROW_ITEM) {
             const bool waits = static_cast<int>(i) == s->listening;
@@ -588,7 +590,9 @@ std::string launcher_settings_reset_text(const LauncherSettings *s) {
     }
     const SettingsRow *row = s->focus >= 0 ? &s->shown[static_cast<size_t>(s->focus)].row : nullptr;
     if (row && row->kind == SETTINGS_ROW_PATH)
-        return zcfg_get_string(row->option)[0] ? ui_text("launcher.controls.clear") : "";
+        return !zcfg_get_string(row->option)[0]       ? ""
+               : row->link == SETTINGS_LINK_FONT ? ui_text("launcher.options.default")
+                                                 : ui_text("launcher.controls.clear");
     const bool defaults = s->page.kind != SETTINGS_PAGE_SAVES && s->page.kind != SETTINGS_PAGE_LICENSES;
     return defaults ? ui_text("launcher.options.default") : "";
 }

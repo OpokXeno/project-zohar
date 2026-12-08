@@ -228,6 +228,19 @@ int main(int argc, char **argv) {
     settings_row_reset(&s, dump);
     ZTEST_CHECK_STR(zcfg_get_string(dump.option), "");
 
+    /* ---- The debug tools' font: the default on the left, a file on the right ---- */
+    const SettingsRow font = row_of(&s, "ui.font");
+    ZTEST_CHECK_STR(settings_row_name(font).c_str(), "Debug tools font");
+    ZTEST_CHECK_STR(settings_row_value(&s, font).c_str(), "Custom");
+    ZTEST_CHECK_EQ(settings_row_step(&s, font, 1), SETTINGS_LINK_FONT);
+    ZTEST_CHECK_STR(zcfg_get_string(font.option), ""); /* until a file is chosen */
+    zcfg_set_string(font.option, "/some/where/letters.ttf");
+    ZTEST_CHECK_STR(settings_row_value(&s, font).c_str(), "letters.ttf");
+    ZTEST_CHECK_EQ(settings_row_step(&s, font, 1), SETTINGS_LINK_NONE);
+    ZTEST_CHECK_EQ(settings_row_step(&s, font, -1), SETTINGS_LINK_NONE);
+    ZTEST_CHECK_STR(zcfg_get_string(font.option), "");
+    ZTEST_CHECK_STR(settings_row_value(&s, row_of(&s, "ui.font_size")).c_str(), "0");
+
     /* ---- The page of the saves: a game without data says so, a save that cannot be exported is greyed ---- */
     SettingsSaves ready, empty;
     ready.id = "test";

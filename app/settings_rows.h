@@ -24,7 +24,7 @@ enum SettingsRowKind {
     SETTINGS_ROW_BIND,      /* a control with its keys and its gamepad buttons */
     SETTINGS_ROW_LINK,      /* opens a page of its own, or asks something of the launcher */
     SETTINGS_ROW_ITEM,      /* the same with a text at its end: a save and its date */
-    SETTINGS_ROW_PATH,      /* a folder in a box: choosing the row selects one, the reset clears it */
+    SETTINGS_ROW_PATH,      /* a file or folder in a box: choosing the row selects one, the reset clears it */
     SETTINGS_ROW_TEXT       /* a line that cannot be chosen */
 };
 

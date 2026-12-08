@@ -161,9 +161,6 @@ const Described kDescribed[] = {{"video.field_rate", "launcher.options.about.fie
 /* The smallest step of a setting with a fraction: it reads with two decimals. */
 const double kFraction = 0.01;
 
-/* ui.font_size is in pixels above the built-in size. */
-const int kFontSize = 13;
-
 bool is(const ZcfgOption *o, const char *key) {
     return o && !std::strcmp(zcfg_key(o), key);
 }
@@ -203,6 +200,7 @@ SettingsRow option_row(ZcfgOption *o) {
     SettingsRow row;
     row.option = o;
     if (is(o, "ui.font")) {
+        row.kind = SETTINGS_ROW_PATH;
         row.link = SETTINGS_LINK_FONT;
     } else if (is(o, "files.dump_textures")) {
         row.kind = SETTINGS_ROW_PATH;
@@ -713,9 +711,7 @@ std::string option_value(const SettingsRows *s, const ZcfgOption *o) {
     if (is(o, "ui.language"))
         return text == "auto" ? ui_format("launcher.options.language_auto", {language_of(o).name}) : language_of(o).name;
     if (is(o, "ui.font"))
-        return text.empty() ? ui_text("launcher.options.built_in") : file_name(text);
-    if (is(o, "ui.font_size"))
-        return std::to_string(kFontSize + zcfg_get_int(o));
+        return text.empty() ? std::string(ui_text("launcher.options.custom")) : file_name(text);
     if (is(o, "files.dump_textures"))
         return text.empty() ? std::string(ui_text("launcher.home.select")) : text;
     if (is(o, "audio.device")) {
@@ -776,8 +772,6 @@ bool next_number(const ZcfgOption *o, int direction, int size, double *next) {
 bool option_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
     const ZcfgOption *o = row.option;
     double next = 0;
-    if (row.link != SETTINGS_LINK_NONE)
-        return (zcfg_get_string(o)[0] == 0) == (direction > 0);
     if (is(o, "video.display")) {
         const int index = std::max(-1, zcfg_get_int(o)) + direction;
         return index >= -1 && index < static_cast<int>(s->displays.size());
@@ -796,12 +790,7 @@ bool option_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
 
 int step_option(SettingsRows *s, const SettingsRow &row, int direction, int size) {
     ZcfgOption *o = row.option;
-    if (row.link != SETTINGS_LINK_NONE) {
-        /* Without a file on the left, with one that the player chooses on the right. */
-        if (direction > 0)
-            return zcfg_get_string(o)[0] ? SETTINGS_LINK_NONE : row.link;
-        zcfg_set_string(o, "");
-    } else if (is(o, "video.display")) {
+    if (is(o, "video.display")) {
         step_display(s, o, direction);
     } else if (zcfg_type(o) == ZCFG_STRING) {
         if (is(o, "audio.device"))
@@ -1038,6 +1027,12 @@ bool settings_row_long(const SettingsRow &row) {
 }
 
 int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
+    if (row.link == SETTINGS_LINK_FONT && settings_row_enabled(s, row)) {
+        /* Its two boxes: the default on the left, a file of the player's on the right. */
+        if (direction > 0)
+            return zcfg_get_string(row.option)[0] ? SETTINGS_LINK_NONE : row.link;
+        zcfg_reset(row.option);
+    }
     if (row.kind != SETTINGS_ROW_VALUE || !settings_row_enabled(s, row))
         return SETTINGS_LINK_NONE;
     const int size = std::max(1, std::abs(direction));
