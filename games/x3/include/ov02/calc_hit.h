@@ -47,7 +47,7 @@ typedef struct CombatCommand {
     u8 unk_1F;
     union { /* +0x20 */
         s8 values[4];
-        UnalignedU32 price; /* a category 0 item (main/tu177 itemDataGet): its price */
+        UnalignedU32 price __attribute__((packed)); /* a category 0 item (main/tu177 itemDataGet): its price */
     };
     union {             /* +0x24: read signed and unsigned */
         u16 actionMask; /* a category 0 item: the stats it raises (ITEM_RAISES_*, ov02/battle_data_records.h) */

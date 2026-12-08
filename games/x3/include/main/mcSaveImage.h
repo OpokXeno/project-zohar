@@ -101,8 +101,11 @@ typedef struct SaveImage {
     unsigned char unmodeled_2278[0x2298 - 0x2278]; /* +0x2278 */
     SaveBattleState battle;                        /* +0x2298 */
     unsigned char unmodeled_39EC[0x3A0C - 0x39EC]; /* +0x39EC */
-    SavedOptionState optionImage; /* +0x3A0C: the options of the mini game (gOptionSaveImage), 0xF620 bytes, cleared by
-                                     the new-game reset */
+    /* Packed + aligned(4): on MSVC ABI a typedef's aligned(4) cannot reduce a struct member's
+     * natural 8-byte alignment (from BoardImage.cameraFocus) without packed on the member. */
+    SavedOptionState optionImage __attribute__((packed, aligned(4))); /* +0x3A0C: the options of the mini game
+                                                                         (gOptionSaveImage), 0xF620 bytes, cleared by
+                                                                         the new-game reset */
     unsigned char unmodeled_1302C[0x130AA - 0x1302C];         /* +0x1302C */
     unsigned char ringWriteIndex;                             /* +0x130AA: slot the next entry goes to */
     unsigned char ringCursor;                                 /* +0x130AB: slot of the newest entry */

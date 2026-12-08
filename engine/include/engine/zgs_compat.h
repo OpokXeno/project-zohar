@@ -41,6 +41,14 @@ void zgs_srand(unsigned int seed);
 int zgs_strcasecmp(const char *left, const char *right);
 #define strcasecmp zgs_strcasecmp
 
+/* Legacy BSD copy (src, dst, len) with overlap safety; Windows UCRT does not provide it. */
+static inline void zgs_bcopy(const void *src, void *dst, size_t n) {
+    if (n != 0)
+        memmove(dst, src, n);
+}
+#undef bcopy
+#define bcopy zgs_bcopy
+
 /* The reentrant tokenizer: Windows has it as strtok_s, with the same arguments. */
 #ifdef _WIN32
 #define strtok_r strtok_s
