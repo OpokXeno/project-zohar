@@ -48,7 +48,9 @@ static const X1TitleDestination destinations[X1_TITLE_SELECT_COUNT] = {
 TEST_ENTRY void x1_YajimaTest(void);
 TEST_ENTRY void x1_YmineTest(void);
 TEST_ENTRY void x1_YtachiTest(void);
-TEST_ENTRY void x1_TanakaTest(void);
+/* Not weak: x1_pending.c always holds a stand-in of this entry, and on Windows a weak reference
+ * beside the stand-in's weak definition and overlay 11's own makes lld-link report a duplicate. */
+void x1_TanakaTest(void);
 TEST_ENTRY void x1_YamamotoTest(void);
 TEST_ENTRY void x1_EndouTest(void);
 TEST_ENTRY void x1_KarakamaTest(void);

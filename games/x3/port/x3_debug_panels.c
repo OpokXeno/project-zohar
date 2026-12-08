@@ -1,6 +1,7 @@
 /* The panels that read, the where text and the watch values (x3_debug_panels.h). */
 #include "x3_debug_panels.h"
 
+#include "x3_battle_tools.h"
 #include "x3_debug_actions.h"
 #include "x3_debug_data.h"
 #include "x3_debug_places.h"
@@ -34,8 +35,6 @@ extern XenoActor **x3_XenoActorActiveTable;
 extern int x3_XenoActorPoolCount;
 /* The step stack's top routine (main/gameRoutineStack.c). Weak, as the automatic save takes it. */
 __attribute__((weak)) GameRoutine x3_gameRoutineCurrent(void);
-/* The battle tools' own reading of a running battle (x3_battle_tools.h). Weak: the debug files stand without them. */
-__attribute__((weak)) int x3_battle_tools_in_battle(void);
 
 #define CHANGE_LOG_SIZE 64
 #define FLAGS_PER_PAGE 256
@@ -67,7 +66,7 @@ bool x3_debug_in_battle(void) {
 
     if (!x3_debug_in_game())
         return false;
-    if (x3_battle_tools_in_battle && x3_battle_tools_in_battle())
+    if (x3_battle_tools_in_battle())
         return true;
     if (!x3_gameRoutineCurrent)
         return false;

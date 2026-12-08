@@ -1,6 +1,7 @@
 /* The detectors of Episode III, see x3_detectors.h. */
 #include "x3_detectors.h"
 
+#include "x3_battle_tools.h"
 #include "x3_boot.h"
 #include "x3_memory.h"
 #include "x3_script_debug.h"
@@ -72,7 +73,6 @@ extern int x3_XenoActorPoolCount;
 extern SefEffectRecord *x3_sefEffectRecords;
 extern int x3_sefEffectRecordCount;
 extern RgDispModel x3_gMapUnitTable[RG_DISPMODEL_SLOT_COUNT];
-__attribute__((weak)) int x3_battle_tools_in_battle(void);
 
 /* The game runs 30 logic frames per second: the thresholds are in logic frames. */
 #define SECONDS(n) ((uint64_t)(n) * 30u)
@@ -338,7 +338,7 @@ void x3_detect_battle_step(uint64_t frame, int in_battle, uint64_t progress_fram
 }
 
 static void check_battle(void *user, const ZdbgDetectorContext *context) {
-    const int in_battle = x3_boot_in_game() && x3_battle_tools_in_battle != 0 && x3_battle_tools_in_battle() != 0;
+    const int in_battle = x3_boot_in_game() && x3_battle_tools_in_battle() != 0;
 
     (void)user;
     x3_detect_battle_step(context->frame, in_battle, x3_detect_battle_progress_frame(), x3_detect_battle_turn_side(),
