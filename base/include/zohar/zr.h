@@ -168,6 +168,7 @@ typedef struct ZrContextDesc {
     int window_width, window_height;
     int backend;   /* ZR_GPU_BACKEND_ */
     bool threaded; /* execute frames on a render thread */
+    bool menus_only; /* shows menus and no game: without what only a game's drawing needs (zr_gpu_create_for_menus) */
 } ZrContextDesc;
 
 /* Presentation. The game target is 512 x 448 pixels meant for a 4:3 display, so its pixels are

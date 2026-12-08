@@ -567,6 +567,11 @@ void zr_gpu_last_failure(ZrGpuFailure *out);
 /* Creates the device. With a native window the device can present. With null it is headless.
  * Null when the machine cannot run the renderer (see zr_gpu_last_failure). */
 ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference);
+/* The same for a program that shows menus only: without the timers of the passes. Their results are read
+ * back from the card, and for the first buffer that is read back the graphics library takes 64 MiB of
+ * the program's memory. */
+ZrGpuDevice *zr_gpu_create_for_menus(const ZpNativeHandle *native_window, int width, int height,
+                                     int backend_preference);
 void zr_gpu_destroy(ZrGpuDevice *d);
 void zr_gpu_get_info(ZrGpuDevice *d, ZrGpuInfo *out);
 /* Number of errors the graphics library reported since creation. */

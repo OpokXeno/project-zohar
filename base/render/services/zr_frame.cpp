@@ -2238,7 +2238,8 @@ void zr_state_default(ZrState *state) {
 }
 
 ZrContext *zr_context_create(const ZrContextDesc *desc) {
-    ZrGpuDevice *gpu = zr_gpu_create(desc->window, desc->window_width, desc->window_height, desc->backend);
+    ZrGpuDevice *gpu = (desc->menus_only ? zr_gpu_create_for_menus : zr_gpu_create)(desc->window, desc->window_width,
+                                                                                  desc->window_height, desc->backend);
     if (!gpu)
         return nullptr;
     ZrContext *c = new ZrContext();
@@ -2256,7 +2257,7 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
     c->set_target_size(ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GAME_WIDTH);
     /* Whether a second strip can be the second layer of its run's draw on this device, decided once,
      * before the render thread uses the device. */
-    c->second_layers = zr_gpu_second_layers_supported(gpu);
+    c->second_layers = !desc->menus_only && zr_gpu_second_layers_supported(gpu);
     c->threaded = desc->threaded;
     if (c->threaded)
         c->thread = std::thread([c] {

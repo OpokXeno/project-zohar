@@ -2657,7 +2657,8 @@ void zr_gpu_last_failure(ZrGpuFailure *out) {
     *out = g_failure;
 }
 
-ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
+static ZrGpuDevice *create_device(const ZpNativeHandle *native_window, int width, int height,
+                                  int backend_preference, bool timers) {
     g_failure = {};
     ZrGpuDevice *d = new ZrGpuDevice();
     wgpuSetLogCallback(on_log, nullptr);
@@ -2830,7 +2831,7 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         zr_gpu_destroy(d);
         return nullptr;
     }
-    if (d->compute.timestamps) {
+    if (timers && d->compute.timestamps) {
         WGPUQuerySetDescriptor query_desc = WGPU_QUERY_SET_DESCRIPTOR_INIT;
         query_desc.type = WGPUQueryType_Timestamp;
         query_desc.count = 2;
@@ -2839,7 +2840,7 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         for (SpanSlot &slot : d->span_slots)
             slot.buffer = make_buffer(d, 16, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
     }
-    if (wgpuDeviceHasFeature(d->device, WGPUFeatureName_TimestampQuery)) {
+    if (timers && wgpuDeviceHasFeature(d->device, WGPUFeatureName_TimestampQuery)) {
         WGPUQuerySetDescriptor query_desc = WGPU_QUERY_SET_DESCRIPTOR_INIT;
         query_desc.type = WGPUQueryType_Timestamp;
         query_desc.count = kTimingQueries;
@@ -2867,6 +2868,15 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
                c.max_bindings_per_group, c.max_workgroup_invocations, c.max_workgroup_size_x,
                c.max_workgroup_storage_bytes >> 10, c.max_workgroups_per_dimension);
     return d;
+}
+
+ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
+    return create_device(native_window, width, height, backend_preference, true);
+}
+
+ZrGpuDevice *zr_gpu_create_for_menus(const ZpNativeHandle *native_window, int width, int height,
+                                     int backend_preference) {
+    return create_device(native_window, width, height, backend_preference, false);
 }
 
 void zr_gpu_destroy(ZrGpuDevice *d) {

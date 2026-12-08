@@ -2716,6 +2716,7 @@ int app_run_launcher(const AppArgs &args) {
     render_desc.window = &native;
     render_desc.window_width = w;
     render_desc.window_height = h;
+    render_desc.menus_only = true;
     l.render = zr_context_create(&render_desc);
     if (!l.render) {
         ui_strings_register();
