@@ -1445,7 +1445,9 @@ void x3_pxySetupShadowProjector(PxyModelHeader *modelHeader) {
         x3_xglMatrixStackInverse();
         x3_xglMatrixStackSave(inverse.rows);
         x3_xglMatrixStackUnit();
-        offset.vector.x -= (x3_gRenderStateBlock.frame_width - size.vector.x) * 0.5f;
+        /* PORT: the original's screen width, 512: the projector places the shadow on the texture
+         * page, whose region does not grow with a wider picture. */
+        offset.vector.x -= (ZR_GAME_WIDTH - size.vector.x) * 0.5f;
         offset.vector.y -= (x3_gRenderStateBlock.frame_height - size.vector.y) * 0.5f;
         x3_xglMatrixStackTrans(&offset.vector);
         x3_xglMatrixStackScale(&scale.vector);
