@@ -15,8 +15,8 @@ typedef EquipRecord ItemEquipRecord __attribute__((aligned(2)));
 
 /* The record itemDataGet returns for an item: its layout is chosen by the category the item belongs to. */
 typedef union ItemData {
-    CombatCommand consumable;  /* category 0 */
-    ItemEquipRecord equipment; /* categories 1..7 */
+    CombatCommand consumable;                                        /* category 0 */
+    ItemEquipRecord equipment __attribute__((packed, aligned(2)));   /* categories 1..7 */
 } ItemData;
 
 /* Unit skills of an E.S. unit (character id 0xD and up): equipment slot 9 (equipSlotGet) holds its category 6 part,

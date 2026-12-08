@@ -41,7 +41,7 @@ u8 *x3_battleStartEquipmentGet(s32 entryNumber);
 
 /* kept: one unaligned member; the alignment 1 of the struct gives lwl/lwr. */
 typedef struct ExpWord {
-    UnalignedU32 expValue;
+    UnalignedU32 expValue __attribute__((packed));
 } ExpWord;
 
 /* Loads the battle stats of keys 1..17: each slot is set up by battleEntryLoadBase, the experience record takes the

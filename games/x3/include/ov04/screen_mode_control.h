@@ -15,7 +15,9 @@ typedef struct EntryCoord {
 
 typedef union TransformPosition {
     Vector4 vector;
-    DoublewordAlignedVector4 alignedVector; /* copied to the vectors of XenoActor */
+    /* Plain Vector4 so packed/aligned(4) on SaveImage.optionImage can lower alignment on MSVC ABI
+     * (where a nested __attribute__((aligned(8))) cannot be packed); u64 words[2] keeps align 8. */
+    Vector4 alignedVector; /* copied to the vectors of XenoActor */
     u64 words[2];
     int ivector[4];
 } TransformPosition;

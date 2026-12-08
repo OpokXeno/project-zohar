@@ -62,7 +62,7 @@ typedef struct EquipRecord {
     u8 unmodeled_00[0x04];
     u16 flags;          /* +0x04: ITEM_NOT_SELLABLE */
     u16 equipType;      /* +0x06: category 3 compares it with gEquipKindTypes */
-    UnalignedU32 price; /* +0x08 */
+    UnalignedU32 price __attribute__((packed)); /* +0x08 */
     u16 characterMask;  /* +0x0C: bit (character - 1) = the character can equip the item */
     s8 unk_0E;          /* +0x0E: what battleEntryByteByKind returns, not sure */
     u8 unk_0F;
