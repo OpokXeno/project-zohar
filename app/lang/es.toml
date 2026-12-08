@@ -144,6 +144,8 @@
 "launcher.setup.hide" = "Ocultar"
 "launcher.setup.checking" = "Comprobando el disco"
 "launcher.setup.not_chosen" = "Sin elegir"
+"launcher.setup.looking" = "Buscando {1}"
+"launcher.setup.looking_text" = "La unidad del disco aún no ha respondido. Puede que se esté activando o que esté desconectada. Puedes esperar o elegir el disco de nuevo."
 "launcher.setup.not_found" = "{1} ya no está ahí. Conecta su unidad o elígelo de nuevo."
 "launcher.setup.convert_disc" = "¿Convertir el disco de {1}?"
 "launcher.setup.convert_discs" = "¿Convertir los discos de {1}?"

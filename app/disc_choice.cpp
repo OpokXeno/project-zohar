@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <system_error>
+#include <thread>
 
 namespace {
 
@@ -60,6 +61,39 @@ bool disc_choices_write(const std::string &folder, const std::vector<std::string
 bool disc_choice_present(const std::string &path) {
     std::error_code ec;
     return !path.empty() && std::filesystem::exists(to_path(path), ec);
+}
+
+void DiscLook::ask(const std::string &chosen, bool (*present)(const std::string &)) {
+    if (chosen != path) {
+        path = chosen;
+        answer = nullptr;
+        last = path.empty() ? DISC_ABSENT : DISC_CHECKING;
+    }
+    state();
+    if (path.empty() || answer)
+        return;
+    asked = std::chrono::steady_clock::now();
+    answer = std::make_shared<std::atomic<int>>(DISC_CHECKING);
+    std::thread([to = answer, chosen, present]() { to->store(present(chosen) ? DISC_THERE : DISC_ABSENT); }).detach();
+}
+
+void DiscLook::found(const std::string &chosen) {
+    path = chosen;
+    answer = nullptr;
+    last = DISC_THERE;
+}
+
+DiscPresence DiscLook::state() {
+    if (!answer)
+        return last;
+    const int now = answer->load();
+    if (now != DISC_CHECKING) {
+        last = static_cast<DiscPresence>(now);
+        answer = nullptr;
+    } else if (last == DISC_THERE && std::chrono::steady_clock::now() - asked > std::chrono::seconds(1)) {
+        last = DISC_CHECKING;
+    }
+    return last;
 }
 
 std::string disc_choice_name(const std::string &path, size_t characters) {

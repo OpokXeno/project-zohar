@@ -145,6 +145,8 @@
 "launcher.setup.hide" = "Hide"
 "launcher.setup.checking" = "Checking the disc"
 "launcher.setup.not_chosen" = "Not selected"
+"launcher.setup.looking" = "Looking for {1}"
+"launcher.setup.looking_text" = "The disc's drive has not answered yet. It may be waking up or disconnected. You can wait, or select the disc again."
 "launcher.setup.not_found" = "{1} is no longer there. Connect its drive or select it again."
 "launcher.setup.convert_disc" = "Convert the disc of {1}?"
 "launcher.setup.convert_discs" = "Convert the discs of {1}?"

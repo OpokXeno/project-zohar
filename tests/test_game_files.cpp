@@ -4,9 +4,12 @@
 #include "game_files.h"
 #include "ztest.h"
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace stdfs = std::filesystem;
@@ -37,6 +40,45 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(disc_choices_read(folder, 1).size(), 1); /* a disc the game does not have is left out */
     ZTEST_CHECK(disc_choice_present(image));
     ZTEST_CHECK(!disc_choice_present("") && !disc_choice_present(image + ".gone"));
+
+    /* Looking for one does not wait for its drive. */
+    {
+        static std::atomic<int> asked{0};
+        static std::atomic<bool> awake{false};
+        const auto slow = [](const std::string &) {
+            asked++;
+            while (!awake.load())
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return true;
+        };
+        const auto settled = [](DiscLook &look, DiscPresence wanted) {
+            for (int i = 0; i < 5000 && look.state() != wanted; i++)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return look.state() == wanted;
+        };
+        DiscLook look;
+        look.ask("");
+        ZTEST_CHECK_EQ(look.state(), DISC_ABSENT);
+        look.ask("/slow", slow);
+        look.ask("/slow", slow);
+        ZTEST_CHECK_EQ(look.state(), DISC_CHECKING);
+        look.ask(image); /* another disc, while the drive of the first still sleeps */
+        ZTEST_CHECK(settled(look, DISC_THERE));
+        look.ask(image + ".gone");
+        ZTEST_CHECK(settled(look, DISC_ABSENT));
+        look.ask("/off", [](const std::string &) { return false; });
+        ZTEST_CHECK(settled(look, DISC_ABSENT));
+        look.ask("/off", slow);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+        ZTEST_CHECK_EQ(look.state(), DISC_ABSENT);
+        look.found("/slow");
+        look.ask("/slow", slow);
+        ZTEST_CHECK_EQ(look.state(), DISC_THERE); /* the last answer holds for a moment */
+        ZTEST_CHECK(settled(look, DISC_CHECKING));
+        awake = true;
+        ZTEST_CHECK(settled(look, DISC_THERE));
+        ZTEST_CHECK_EQ(asked.load(), 3);
+    }
     ZTEST_CHECK_STR(disc_choice_name("/a/b/long name.iso", 44).c_str(), "long name.iso");
 
     /* ---- The converted data ---- */

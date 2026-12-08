@@ -183,7 +183,7 @@ struct SetupCheck {
  * app_games(), and the dialog that asks for them and converts them. */
 struct SetupScreen {
     std::vector<std::vector<std::string>> chosen; /* the path of each disc, empty for none (disc_choice.h) */
-    std::vector<std::vector<bool>> present;       /* and whether it is there now */
+    std::vector<std::vector<DiscLook>> looks;     /* and whether it is there now */
     bool open = false;                            /* the dialog shows */
     size_t game = 0;                              /* for this game */
     std::string message;                          /* what went wrong in the last step, or a warning */
@@ -1267,6 +1267,7 @@ enum SetupStep {
     SETUP_UNSUPPORTED,   /* the data are of a release the game does not start from */
     SETUP_GRAPHICS,      /* only the render pack is missing or old */
     SETUP_NOT_CONVERTED, /* a disc was chosen and not converted */
+    SETUP_LOOKING,       /* a disc was chosen, and its drive has not said yet whether it is there */
     SETUP_NO_DISC        /* no data and no disc: greyed in the list */
 };
 
@@ -1296,11 +1297,12 @@ bool setup_disc_converted(const Launcher *l, size_t index, int disc) {
     return l->data[index].discs[static_cast<size_t>(disc)] && !setup_refused(l, index);
 }
 
-/* The chosen discs that are there and not converted, in their order. */
-std::vector<int> setup_waiting_discs(const Launcher *l, size_t index) {
+/* The chosen discs that are there and not converted, in their order, or those still looked for. */
+std::vector<int> setup_waiting_discs(Launcher *l, size_t index, DiscPresence presence = DISC_THERE) {
     std::vector<int> discs;
     for (int disc = 0; disc < app_games()[index]->disc_count; disc++)
-        if (l->setup.present[index][static_cast<size_t>(disc)] && !setup_disc_converted(l, index, disc))
+        if (!setup_disc_converted(l, index, disc) &&
+            l->setup.looks[index][static_cast<size_t>(disc)].state() == presence)
             discs.push_back(disc);
     return discs;
 }
@@ -1324,7 +1326,9 @@ SetupStep setup_step(Launcher *l, size_t index) {
         return SETUP_NOT_CONVERTED;
     if (state.can_start())
         return SETUP_UNSUPPORTED;
-    return state.main && state.any_disc() ? SETUP_GRAPHICS : SETUP_NO_DISC;
+    if (state.main && state.any_disc())
+        return SETUP_GRAPHICS;
+    return setup_waiting_discs(l, index, DISC_CHECKING).empty() ? SETUP_NO_DISC : SETUP_LOOKING;
 }
 
 /* The discs of a game of several that are not converted: "Disc 2", empty for none. */
@@ -1372,17 +1376,20 @@ std::string setup_status(Launcher *l, size_t index) {
     case SETUP_GRAPHICS: return ui_text("launcher.home.not_finished");
     case SETUP_NOT_CONVERTED:
         return ui_text(several ? "launcher.home.not_converted_discs" : "launcher.home.not_converted");
+    case SETUP_LOOKING: return ui_text("launcher.setup.checking");
     case SETUP_NO_DISC: break;
     }
     return ui_text(several ? "launcher.home.no_discs" : "launcher.home.no_disc");
 }
 
-/* Which of the chosen discs are there now, and the room the data take. */
+/* Asks which of the chosen discs are there now, and reads the room the data take. A converted disc is not
+ * needed, so its drive is left alone. */
 void setup_look(Launcher *l) {
     SetupScreen &s = l->setup;
     for (size_t i = 0; i < s.chosen.size(); i++)
         for (size_t disc = 0; disc < s.chosen[i].size(); disc++)
-            s.present[i][disc] = disc_choice_present(s.chosen[i][disc]);
+            if (!setup_disc_converted(l, i, static_cast<int>(disc)))
+                s.looks[i][disc].ask(s.chosen[i][disc]);
     s.bytes.clear();
     for (const ZGameModule *game : app_games())
         s.bytes.push_back(game_files_bytes(game, game_folder(game)));
@@ -1394,9 +1401,19 @@ void setup_start(Launcher *l) {
     SetupScreen &s = l->setup;
     for (const ZGameModule *game : app_games()) {
         s.chosen.push_back(disc_choices_read(game_folder(game), game->disc_count));
-        s.present.emplace_back(static_cast<size_t>(game->disc_count), false);
+        s.looks.emplace_back(static_cast<size_t>(game->disc_count));
     }
+    read_data_state(l, true);
     setup_look(l);
+    /* A drive that is awake answers at once, before the first picture. */
+    for (int wait = 0; wait < 20; wait++) {
+        bool looking = false;
+        for (size_t i = 0; i < s.looks.size(); i++)
+            looking = looking || !setup_waiting_discs(l, i, DISC_CHECKING).empty();
+        if (!looking)
+            break;
+        zp_sleep_until_ns(zp_time_ns() + 5000000ull);
+    }
 }
 
 void setup_open(Launcher *l, size_t index) {
@@ -1526,6 +1543,7 @@ void setup_take_disc(Launcher *l) {
     } else {
         const size_t disc = static_cast<size_t>(identity.disc);
         s.chosen[check.game][disc] = check.path;
+        s.looks[check.game][disc].found(check.path);
         setup_look(l);
         s.message = identity.variant[0] == '\0' ? ui_text("launcher.convert.untested") : "";
         if (!disc_choices_write(game_folder(game), s.chosen[check.game]))
@@ -1688,7 +1706,7 @@ HomeDialog setup_dialog(Launcher *l) {
     }
     const std::vector<int> waiting = setup_waiting_discs(l, s.game);
     const std::string missing = setup_missing_discs(l, s.game);
-    if (several || !waiting.empty()) {
+    if (several || !waiting.empty() || step == SETUP_LOOKING) {
         for (int disc = 0; disc < game->disc_count; disc++) {
             const size_t i = static_cast<size_t>(disc);
             HomeDialogRow row;
@@ -1697,8 +1715,10 @@ HomeDialog setup_dialog(Launcher *l) {
             if (setup_disc_converted(l, s.game, disc)) {
                 row.value = ui_text("launcher.disc_converted");
                 row.good = true;
-            } else if (s.present[s.game][i]) {
+            } else if (s.looks[s.game][i].state() == DISC_THERE) {
                 row.value = name;
+            } else if (s.looks[s.game][i].state() == DISC_CHECKING) {
+                row.value = ui_format("launcher.setup.looking", {name});
             } else {
                 row.value = s.chosen[s.game][i].empty() ? std::string(ui_text("launcher.setup.not_chosen"))
                                                         : ui_format("launcher.setup.not_found", {name});
@@ -1727,6 +1747,10 @@ HomeDialog setup_dialog(Launcher *l) {
         d.rows.clear();
         if (!other_running)
             button(SETUP_BUTTON_GRAPHICS, "launcher.build_render_pack");
+        break;
+    case SETUP_LOOKING:
+        d.title = ui_text("launcher.setup.checking");
+        d.text = ui_text("launcher.setup.looking_text");
         break;
     case SETUP_UNSUPPORTED:
     case SETUP_NO_DISC:
