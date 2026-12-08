@@ -2,11 +2,16 @@
 #include "x3_font.h"
 
 #include "x3_picture.h"
+#include "x3_release.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#define FONT_TWIN_PATH "mnu\\us\\font1.bin"
+#define FONT_TWIN_PATH_US "mnu\\us\\font1.bin"
+#define FONT_TWIN_PATH_JP "mnu\\jp\\font1.bin"
+static const char *font_twin_path(void) {
+    return x3_release_is_japanese() ? FONT_TWIN_PATH_JP : FONT_TWIN_PATH_US;
+}
 #define FONT_MARK_PLANE_OFFSET 0x78400
 #define FONT_MARK_WIDTH 512
 #define FONT_MARK_HEIGHT 32
@@ -107,7 +112,7 @@ ZrImage *x3_font_glyph_sheet(int palette, int *width, int *height) {
     {
         ZrTwinImage twin;
 
-        twin.path = FONT_TWIN_PATH;
+        twin.path = font_twin_path();
         twin.index = palette;
         twin.window = "font glyph sheet";
         zr_image_update_twin(image, rgba, &twin);
@@ -150,7 +155,7 @@ ZrImage *x3_font_mark_sheet(int *width, int *height) {
     {
         ZrTwinImage twin;
 
-        twin.path = FONT_TWIN_PATH;
+        twin.path = font_twin_path();
         twin.index = 4;
         twin.window = "font mark sheet";
         zr_image_update_twin(image, rgba, &twin);

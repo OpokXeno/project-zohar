@@ -37,6 +37,7 @@
 #include "main/xgl_font.h"
 #include "ov04/backgroundModel.h"
 #include "ov04/board_script.h"
+#include "x3_release.h"
 #include "x3_text.h"
 #include "x3_freecam.h"
 #include "x3_nml.h"
@@ -776,6 +777,178 @@ void x3_minigameMainLoop(void) {
     }
 }
 
+/* Japanese mg1\jp\Message.Dat layout (OV04.OVL 0x00aa1dd4..0x00aa1df4): 1,024 16-bit offsets
+   at 0x0000..0x07FF with text data directly at 0x0800 and no alignment/default-position tables.
+   Entries from 0x1BA upward are shifted relative to the North American table (0x1BA..0x1BB by -1,
+   0x1BC..0x366 by -3), and entries 0x1BD, 0x1BE and 0x376..0x3A4 lived in the Japanese overlay
+   itself. Rebuilding the table in North American entry numbering keeps every OV04 caller intact. */
+#define JP_TEXT_TABLE_ENTRIES 1024
+#define JP_TEXT_DATA_OFFSET 0x800
+#define JP_TEXT_DEFAULT_NONE -4096
+#define JP_TEXT_PATCH_MAX 56
+
+typedef struct JpTextPatch {
+    s16 entryId;
+    const char *text;
+} JpTextPatch;
+
+static int sJpTextOffsets[JP_TEXT_TABLE_ENTRIES];
+static s16 sJpTextAlignments[JP_TEXT_TABLE_ENTRIES];
+static s16 sJpTextDefaultX[JP_TEXT_TABLE_ENTRIES];
+static s16 sJpTextDefaultY[JP_TEXT_TABLE_ENTRIES];
+
+static const char *jp_text_literal(const char *text) {
+    return text;
+}
+
+static void jp_patch_add(JpTextPatch *patches, s32 *count, s16 entryId, const char *text) {
+    if (*count < JP_TEXT_PATCH_MAX) {
+        patches[*count].entryId = entryId;
+        patches[*count].text = text;
+        (*count)++;
+    }
+}
+
+static void x3_jpTextTableBuild(s32 fileSize) {
+    const u16 *rawOffsets = (const u16 *)x3_gLoadedResources[0];
+    const unsigned char *rawData = (const unsigned char *)x3_gLoadedResources[0] + JP_TEXT_DATA_OFFSET;
+    s32 rawDataSize = fileSize > JP_TEXT_DATA_OFFSET ? fileSize - JP_TEXT_DATA_OFFSET : 0;
+    JpTextPatch patches[JP_TEXT_PATCH_MAX];
+    s32 patchCount = 0;
+    const char *congrats = jp_text_literal(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_CONGRATULATIONS));
+    const char *worldYours = jp_text_literal(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_WORLD_IS_YOURS));
+    const char *worldClear = jp_text_literal(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_WORLD_CLEAR));
+    const char *tryOtherWorld = jp_text_literal(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_TRY_OTHER_WORLD));
+    const char *tryOtherStage = jp_text_literal(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_TRY_OTHER_STAGE));
+    const char *seeYouAgain = jp_text_literal(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_SEE_YOU_AGAIN));
+    const char *playMainGame = jp_text_literal(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_PLAY_NAME_III));
+    s32 totalSize;
+    unsigned char *blob;
+    s32 writePos;
+    s32 i;
+
+    jp_patch_add(patches, &patchCount, 0x1BD, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_START));
+    jp_patch_add(patches, &patchCount, 0x1BE, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_T863D082F));
+    jp_patch_add(patches, &patchCount, 0x376, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_TIME_RANK_N1ST_H1_M1));
+    jp_patch_add(patches, &patchCount, 0x377, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_NUMS_RANK_N1ST_NUM1_PTS));
+    jp_patch_add(patches, &patchCount, 0x378, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_LF_L_NR_N_BLS));
+    jp_patch_add(patches, &patchCount, 0x379, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_XX_YY_ZZ));
+    jp_patch_add(patches, &patchCount, 0x37A, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_PRESS_START_BUTTON));
+    jp_patch_add(patches, &patchCount, 0x37B, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_NOW_LOADING));
+    jp_patch_add(patches, &patchCount, 0x37C, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_MODE_SELECT));
+    jp_patch_add(patches, &patchCount, 0x37D, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_EDIT_MODE));
+    jp_patch_add(patches, &patchCount, 0x37E, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_TUTORIAL));
+    jp_patch_add(patches, &patchCount, 0x37F, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_GAME_OVER));
+    jp_patch_add(patches, &patchCount, 0x380, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_SEE_YOU_AGAIN_2));
+    jp_patch_add(patches, &patchCount, 0x381, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_FATAL_ERROR));
+    jp_patch_add(patches, &patchCount, 0x382, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_YES));
+    jp_patch_add(patches, &patchCount, 0x383, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_GOOD));
+    jp_patch_add(patches, &patchCount, 0x384, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_NICE));
+    jp_patch_add(patches, &patchCount, 0x385, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_GREAT));
+    jp_patch_add(patches, &patchCount, 0x386, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_AMAZING));
+    jp_patch_add(patches, &patchCount, 0x387, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_WONDERFUL));
+    jp_patch_add(patches, &patchCount, 0x388, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_FANTASTICK));
+    jp_patch_add(patches, &patchCount, 0x389, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_PRESS));
+    jp_patch_add(patches, &patchCount, 0x38A, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_START_2));
+    jp_patch_add(patches, &patchCount, 0x38B, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_BUTTON));
+    jp_patch_add(patches, &patchCount, 0x38C, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_ABCDEFGHIJKLMN));
+    jp_patch_add(patches, &patchCount, 0x38D, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_OPQRSTUVWXYZ));
+    jp_patch_add(patches, &patchCount, 0x38E, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_N0123456789));
+    jp_patch_add(patches, &patchCount, 0x38F, congrats);
+    jp_patch_add(patches, &patchCount, 0x390, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_EDIT_WORLD_CLEAR));
+    jp_patch_add(patches, &patchCount, 0x391, congrats);
+    jp_patch_add(patches, &patchCount, 0x392, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_THIS_IS_YOUR_GAME));
+    jp_patch_add(patches, &patchCount, 0x393, congrats);
+    jp_patch_add(patches, &patchCount, 0x394, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_TRY_BONUS_WORLD));
+    jp_patch_add(patches, &patchCount, 0x395, x3_text(X3_TEXT_OV04_MINIGAME_MAIN_WORLD_END));
+    jp_patch_add(patches, &patchCount, 0x396, seeYouAgain);
+    jp_patch_add(patches, &patchCount, 0x397, worldYours);
+    jp_patch_add(patches, &patchCount, 0x398, tryOtherWorld);
+    jp_patch_add(patches, &patchCount, 0x399, worldYours);
+    jp_patch_add(patches, &patchCount, 0x39A, playMainGame);
+    jp_patch_add(patches, &patchCount, 0x39B, worldYours);
+    jp_patch_add(patches, &patchCount, 0x39C, tryOtherWorld);
+    jp_patch_add(patches, &patchCount, 0x39D, worldClear);
+    jp_patch_add(patches, &patchCount, 0x39E, tryOtherStage);
+    jp_patch_add(patches, &patchCount, 0x39F, worldClear);
+    jp_patch_add(patches, &patchCount, 0x3A0, tryOtherStage);
+    jp_patch_add(patches, &patchCount, 0x3A1, worldClear);
+    jp_patch_add(patches, &patchCount, 0x3A2, playMainGame);
+    jp_patch_add(patches, &patchCount, 0x3A3, worldClear);
+    jp_patch_add(patches, &patchCount, 0x3A4, seeYouAgain);
+
+    totalSize = rawDataSize + 1;
+    for (i = 0; i < patchCount; i++) {
+        totalSize += (s32)strlen(patches[i].text) + 1;
+    }
+
+    blob = x3_poolBlockAlloc(totalSize);
+    if (rawDataSize > 0) {
+        memcpy(blob, rawData, (size_t)rawDataSize);
+    }
+    blob[rawDataSize] = 0;
+
+    for (i = 0; i < JP_TEXT_TABLE_ENTRIES; i++) {
+        sJpTextOffsets[i] = rawDataSize;
+        sJpTextAlignments[i] = 0;
+        sJpTextDefaultX[i] = JP_TEXT_DEFAULT_NONE;
+        sJpTextDefaultY[i] = JP_TEXT_DEFAULT_NONE;
+    }
+    for (i = 0; i <= 0x1B9; i++) {
+        if ((s32)rawOffsets[i] < rawDataSize) {
+            sJpTextOffsets[i] = (int)rawOffsets[i];
+        }
+    }
+    if ((s32)rawOffsets[0x1BA] < rawDataSize) {
+        sJpTextOffsets[0x1BB] = (int)rawOffsets[0x1BA];
+    }
+    if ((s32)rawOffsets[0x1BB] < rawDataSize) {
+        sJpTextOffsets[0x1BC] = (int)rawOffsets[0x1BB];
+    }
+    for (i = 0x1BF; i <= 0x369; i++) {
+        u16 offset = rawOffsets[i - 3];
+        if ((s32)offset < rawDataSize) {
+            sJpTextOffsets[i] = (int)offset;
+        }
+    }
+
+    writePos = rawDataSize + 1;
+    for (i = 0; i < patchCount; i++) {
+        s32 len = (s32)strlen(patches[i].text) + 1;
+        memcpy(blob + writePos, patches[i].text, (size_t)len);
+        sJpTextOffsets[patches[i].entryId] = writePos;
+        writePos += len;
+    }
+
+    x3_poolBlockFree(x3_gLoadedResources[0]);
+    x3_gLoadedResources[0] = blob;
+    x3_gTextOffsets = sJpTextOffsets;
+    x3_gTextAlignments = sJpTextAlignments;
+    x3_gTextDefaultX = sJpTextDefaultX;
+    x3_gTextDefaultY = sJpTextDefaultY;
+    x3_gTextData = blob;
+}
+
+static void x3_jpRecordImagesPatch(void) {
+    /* Japanese mg1\jp\Picture.xtx (OV04.OVL 0x00aa5098): the title logo is "GeMix!?" and the
+       three HUD icons below it sit nine pixels higher than in the North American "HaKox" sheet. */
+    static const struct {
+        s16 index;
+        RecordImage image;
+    } jpImages[13] = {
+        {0, {0, 0, 76, 42, 776}},    {1, {76, 0, 73, 42, 776}},    {2, {149, 0, 76, 42, 776}},
+        {3, {0, 42, 34, 42, 792}},   {4, {34, 42, 34, 42, 792}},   {5, {68, 42, 73, 42, 792}},
+        {6, {141, 42, 18, 42, 792}}, {7, {169, 42, 53, 42, 792}},  {8, {0, 184, 256, 10, 808}},
+        {9, {0, 88, 95, 96, 796}},   {75, {96, 89, 37, 36, 812}},  {76, {167, 89, 32, 31, 812}},
+        {77, {134, 89, 32, 31, 812}},
+    };
+    s32 i;
+
+    for (i = 0; i < 13; i++) {
+        x3_gRecordImages[jpImages[i].index] = jpImages[i].image;
+    }
+}
+
 /* Loads the OV04 files, the four characters and, when stages stay in memory, the stages, showing the messages that are
    unlocked so far. */
 void x3_loadingScreenRun(void) {
@@ -815,11 +988,16 @@ void x3_loadingScreenRun(void) {
     while (x3_xglCdReadQueuedCount(0) != 0) {
         x3_xglSleep();
     }
-    x3_gTextOffsets = x3_gLoadedResources[0];
-    x3_gTextAlignments = (s16 *)(x3_gTextOffsets + TEXT_ALIGNMENTS_OFFSET);
-    x3_gTextDefaultX = (s16 *)(x3_gTextOffsets + TEXT_DEFAULT_X_OFFSET);
-    x3_gTextDefaultY = (s16 *)(x3_gTextOffsets + TEXT_DEFAULT_Y_OFFSET);
-    x3_gTextData = (unsigned char *)(x3_gTextOffsets + TEXT_DATA_OFFSET);
+    if (x3_release_is_japanese()) {
+        x3_jpTextTableBuild(x3_xglCdGetFileSize(sMessagePath));
+        x3_jpRecordImagesPatch();
+    } else {
+        x3_gTextOffsets = x3_gLoadedResources[0];
+        x3_gTextAlignments = (s16 *)(x3_gTextOffsets + TEXT_ALIGNMENTS_OFFSET);
+        x3_gTextDefaultX = (s16 *)(x3_gTextOffsets + TEXT_DEFAULT_X_OFFSET);
+        x3_gTextDefaultY = (s16 *)(x3_gTextOffsets + TEXT_DEFAULT_Y_OFFSET);
+        x3_gTextData = (unsigned char *)(x3_gTextOffsets + TEXT_DATA_OFFSET);
+    }
     x3_stageTextTemplatesInit();
     fileRequest.path = sPicturePath;
     x3_xglGetLanguageCode(sPicturePath + 4);

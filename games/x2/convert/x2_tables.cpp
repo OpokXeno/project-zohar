@@ -37,6 +37,7 @@ using zgc::FieldType;
  * each ended by a zero byte, the table padded to four bytes. */
 
 const char kBatDatPath[] = "yamamoto\\batdat.us";
+const char kBatDatPathJapanese[] = "yamamoto\\batdat.bin";
 const size_t kBatDatRoom = 0x21D40; /* BAT_DAT_BUF_SIZE */
 const int kBatDatTables = 19;
 /* The longest name: the battle composes "<acquired> <name>..." in a buffer of 128 bytes
@@ -894,11 +895,11 @@ void record_cells(const std::vector<Column> &columns, const uint8_t *record, con
         cells.push_back(cell_of(c, record, names));
 }
 
-void export_bat(const zgc::GameTextFont &font, const BatDat &bat, const Names &names, const BatTableSpec &spec,
-                void (*table)(void *user, const ZGameTable *table), void *user) {
+void export_bat(const char *bat_path, const zgc::GameTextFont &font, const BatDat &bat, const Names &names,
+                const BatTableSpec &spec, void (*table)(void *user, const ZGameTable *table), void *user) {
     zgc::DataTable out;
     out.name = spec.file;
-    out.source = kBatDatPath;
+    out.source = bat_path;
     out.columns = {"id"};
     if (spec.row_name != NAME_NONE)
         out.columns.push_back(kInfoNameColumn);
@@ -1233,7 +1234,12 @@ int table_export(ZfsSystem *files, void (*table)(void *user, const ZGameTable *t
     int tables = 0;
     std::vector<uint8_t> data;
     std::unique_ptr<Names> names;
-    if (read_file(files, kBatDatPath, data)) {
+    const char *bat_path = kBatDatPath;
+    if (!read_file(files, bat_path, data)) {
+        bat_path = kBatDatPathJapanese;
+        read_file(files, bat_path, data);
+    }
+    if (!data.empty()) {
         BatDat bat;
         std::string why;
         if (!parse_batdat(data, bat, why)) {
@@ -1244,7 +1250,7 @@ int table_export(ZfsSystem *files, void (*table)(void *user, const ZGameTable *t
         names = std::make_unique<Names>();
         fill_names(bat, font, *names);
         for (const BatTableSpec &spec : bat_specs()) {
-            export_bat(font, bat, *names, spec, table, user);
+            export_bat(bat_path, font, bat, *names, spec, table, user);
             tables++;
         }
     }
@@ -1301,15 +1307,20 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
     /* The battle data file. */
     BatDat bat;
     bool bat_read = false, bat_changed = false;
+    const char *bat_path = kBatDatPath;
     const zgc::GameTextFont &font = text_font(files);
     auto read_bat = [&]() -> int {
         if (bat_read)
             return Z_OK;
         std::vector<uint8_t> bytes;
         std::string why;
-        if (!read_file(files, kBatDatPath, bytes)) {
-            copy_error(error, error_size, std::string("cannot read ") + kBatDatPath);
-            return Z_ERROR_IO;
+        bat_path = kBatDatPath;
+        if (!read_file(files, bat_path, bytes)) {
+            bat_path = kBatDatPathJapanese;
+            if (!read_file(files, bat_path, bytes)) {
+                copy_error(error, error_size, std::string("cannot read ") + kBatDatPath);
+                return Z_ERROR_IO;
+            }
         }
         if (!parse_batdat(bytes, bat, why)) {
             copy_error(error, error_size, why);
@@ -1406,7 +1417,7 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
                         report(e.index, why);
             }
         } else if (file) {
-            file(user, kBatDatPath, out.data(), out.size());
+            file(user, bat_path, out.data(), out.size());
         }
     }
     /* The field files. */

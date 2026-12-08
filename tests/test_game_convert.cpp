@@ -111,12 +111,13 @@ void episode1_disc(const std::filesystem::path &dir, const char *boot_file, bool
 
 /* A disc of Episode II's layout: the common group, with the files the game's code reads on its way
  * to the title screen, and one story group. */
-void episode2_disc(const std::filesystem::path &dir, const char *boot_file, int story_group, uint32_t seed = 0) {
+void episode2_disc(const std::filesystem::path &dir, const char *boot_file, int story_group, uint32_t seed = 0,
+                   bool japanese_fonts = false) {
     boot(dir, boot_file);
     Group common(false), story(false);
     common.add("credit.bin", synthetic_iso::pattern(300, 31 + seed));
-    common.add("font0.us", synthetic_iso::pattern(6000, 5));
-    common.add("font1.us", synthetic_iso::pattern(6000, 32));
+    common.add(japanese_fonts ? "font0.tex" : "font0.us", synthetic_iso::pattern(6000, 5));
+    common.add(japanese_fonts ? "font1.tex" : "font1.us", synthetic_iso::pattern(6000, 32));
     common.folder(0, "sound");
     common.folder(0, "vsf");
     common.add("SYS_SE.prj", synthetic_iso::pattern(300, 33));
@@ -137,12 +138,13 @@ void episode2_disc(const std::filesystem::path &dir, const char *boot_file, int 
 
 /* A disc of Episode III's layout: the common group, with the files the game's code reads on its way
  * to the title screen, and one story group. */
-void episode3_disc(const std::filesystem::path &dir, const char *boot_file, int story_group, uint32_t seed = 0) {
+void episode3_disc(const std::filesystem::path &dir, const char *boot_file, int story_group, uint32_t seed = 0,
+                   bool japanese = false) {
     boot(dir, boot_file);
     Group common(false), story(false);
     common.folder(0, "mnu");
     common.add("credit.bin", synthetic_iso::pattern(300, 41 + seed));
-    common.folder(0, "us");
+    common.folder(0, japanese ? "jp" : "us");
     common.add("font1.bin", synthetic_iso::pattern(6000, 42));
     common.add("menutext.txd", synthetic_iso::pattern(300, 43));
     common.add("devchk.txd", synthetic_iso::pattern(300, 44));
@@ -160,11 +162,12 @@ void episode3_disc(const std::filesystem::path &dir, const char *boot_file, int 
     story.write(dir, story_group);
 }
 
-const ZGameDiscSpec kX1Discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr}};
-const ZGameDiscSpec kX2Discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr},
-                                  {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr}};
-const ZGameDiscSpec kX3Discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
-                                  {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"}};
+const ZGameDiscSpec kX1Discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr, "SLPS-29002"}};
+const ZGameDiscSpec kX2Discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr, "SLPS-25368"},
+                                  {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr, "SLPS-25369"}};
+const ZGameDiscSpec kX3Discs[] = {
+    {"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk", "SLPS-25640"},
+    {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk", "SLPS-25641"}};
 
 ZGameModule module(const char *id, const ZGameDiscSpec *discs, int count, const ZGameConverter *converter) {
     ZGameModule m = {};
@@ -199,11 +202,15 @@ int main(int argc, char **argv) {
     episode2_disc(dir / "x2_disc1", "SLUS_208.92", 1);
     episode2_disc(dir / "x2_disc2", "SLUS_211.33", 2);
     episode2_disc(dir / "x2_mixed", "SLUS_208.92", 2); /* disc 1's boot program with disc 2's story */
-    episode2_disc(dir / "x2_japan_disc1", "SLPS_253.68", 1, 100);
+    episode2_disc(dir / "x2_japan_disc1", "SLPS_253.68", 1, 100, true);
+    episode2_disc(dir / "x2_japan_disc2", "SLPS_253.69", 2, 100, true);
+    episode2_disc(dir / "x2_europe_disc1", "SLES_820.34", 1, 101);
     episode3_disc(dir / "x3_disc1", "SLUS_213.89", 1);
     episode3_disc(dir / "x3_disc2", "SLUS_214.17", 2);
     episode3_disc(dir / "x3_mixed", "SLUS_213.89", 2); /* disc 1's boot program with disc 2's story */
-    episode3_disc(dir / "x3_japan_disc1", "SLPS_256.40", 1, 100);
+    episode3_disc(dir / "x3_japan_disc1", "SLPS_256.40", 1, 100, true);
+    episode3_disc(dir / "x3_japan_disc2", "SLPS_256.41", 2, 100, true);
+    episode3_disc(dir / "x3_asia_disc1", "SCAJ_201.79", 1, 101, true);
     episode2_disc(dir / "other_game", "SLUS_999.99", 1);
     write_file(dir / "not_a_disc.iso", synthetic_iso::pattern(5000, 12));
 
@@ -301,11 +308,29 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(!m.identity.complete && has(m.identity.notes, "archive group 20"));
     }
     {
+        /* The Japanese program of Episode II: recognised, complete and played. */
         DiscMatch m;
         match_disc((dir / "x2_japan_disc1").string(), games, m);
         ZTEST_CHECK_EQ(m.game, 1);
         ZTEST_CHECK_EQ(m.identity.disc, 0);
+        ZTEST_CHECK_STR(m.identity.release, "SLPS-25368");
         ZTEST_CHECK_STR(m.identity.program, "SLPS-25368");
+        ZTEST_CHECK(m.identity.complete && m.identity.supported);
+        DiscMatch m2;
+        match_disc((dir / "x2_japan_disc2").string(), games, m2);
+        ZTEST_CHECK_EQ(m2.game, 1);
+        ZTEST_CHECK_EQ(m2.identity.disc, 1);
+        ZTEST_CHECK_STR(m2.identity.release, "SLPS-25369");
+        ZTEST_CHECK_STR(m2.identity.program, "SLPS-25368");
+        ZTEST_CHECK(m2.identity.complete && m2.identity.supported);
+    }
+    {
+        /* Another program of Episode II's family: recognised and complete, not played. */
+        DiscMatch m;
+        match_disc((dir / "x2_europe_disc1").string(), games, m);
+        ZTEST_CHECK_EQ(m.game, 1);
+        ZTEST_CHECK_EQ(m.identity.disc, 0);
+        ZTEST_CHECK_STR(m.identity.program, "SLES-82034");
         ZTEST_CHECK(m.identity.complete && !m.identity.supported);
     }
     {
@@ -326,11 +351,29 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(!m.identity.complete && has(m.identity.notes, "archive group 20"));
     }
     {
+        /* The Japanese discs of Episode III: complete and played by the module's code. */
         DiscMatch m;
         match_disc((dir / "x3_japan_disc1").string(), games, m);
         ZTEST_CHECK_EQ(m.game, 2);
         ZTEST_CHECK_EQ(m.identity.disc, 0);
+        ZTEST_CHECK_STR(m.identity.release, "SLPS-25640");
         ZTEST_CHECK_STR(m.identity.program, "SLPS-25640");
+        ZTEST_CHECK(m.identity.complete && m.identity.supported);
+        DiscMatch m2;
+        match_disc((dir / "x3_japan_disc2").string(), games, m2);
+        ZTEST_CHECK_EQ(m2.game, 2);
+        ZTEST_CHECK_EQ(m2.identity.disc, 1);
+        ZTEST_CHECK_STR(m2.identity.release, "SLPS-25641");
+        ZTEST_CHECK_STR(m2.identity.program, "SLPS-25640");
+        ZTEST_CHECK(m2.identity.complete && m2.identity.supported);
+    }
+    {
+        /* Another program of Episode III's family: recognised and complete, not played. */
+        DiscMatch m;
+        match_disc((dir / "x3_asia_disc1").string(), games, m);
+        ZTEST_CHECK_EQ(m.game, 2);
+        ZTEST_CHECK_EQ(m.identity.disc, 0);
+        ZTEST_CHECK_STR(m.identity.program, "SCAJ-20179");
         ZTEST_CHECK(m.identity.complete && !m.identity.supported);
     }
     {
@@ -495,18 +538,30 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(game_data_state(&x2, x2_folder.string()).can_start());
     }
     {
+        /* The Japanese discs of Episode II in a folder of their own: converted and started. */
+        const std::filesystem::path folder = dir / "data" / "x2_japan";
+        std::filesystem::create_directories(folder);
+        DiscMatch m;
+        match_disc((dir / "x2_japan_disc1").string(), games, m);
+        ConvertResult result = convert_game_disc(m, &x2_game_converter, folder.string(), ConvertControl{});
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
+        GameDataState state = game_data_state(&x2, folder.string());
+        ZTEST_CHECK(state.can_start() && !state.unsupported());
+        ZTEST_CHECK_STR(state.identity.program, "SLPS-25368");
+    }
+    {
         /* A disc of another program over them, in a folder of its own copy: its common pack replaces
          * the other's, the disc packs of the other program go, and the data are not started. */
         const std::filesystem::path folder = dir / "data" / "x2_other_program";
         std::filesystem::copy(x2_folder, folder, std::filesystem::copy_options::recursive);
         DiscMatch m;
-        match_disc((dir / "x2_japan_disc1").string(), games, m);
+        match_disc((dir / "x2_europe_disc1").string(), games, m);
         ConvertResult result = convert_game_disc(m, &x2_game_converter, folder.string(), ConvertControl{});
         ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
         ZTEST_CHECK(std::filesystem::exists(folder / "disc1.zpk") && !std::filesystem::exists(folder / "disc2.zpk"));
         GameDataState state = game_data_state(&x2, folder.string());
         ZTEST_CHECK(state.can_start() && state.unsupported());
-        ZTEST_CHECK_STR(state.identity.program, "SLPS-25368");
+        ZTEST_CHECK_STR(state.identity.program, "SLES-82034");
     }
 
     /* ---- Episode III: an untested variant, disc 2 first with a stop, then disc 1 ---- */
@@ -616,13 +671,13 @@ int main(int argc, char **argv) {
         const std::filesystem::path folder = dir / "data" / "x3_other_program";
         std::filesystem::copy(x3_folder, folder, std::filesystem::copy_options::recursive);
         DiscMatch m;
-        match_disc((dir / "x3_japan_disc1").string(), games, m);
+        match_disc((dir / "x3_asia_disc1").string(), games, m);
         ConvertResult result = convert_game_disc(m, &x3_game_converter, folder.string(), ConvertControl{});
         ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
         ZTEST_CHECK(std::filesystem::exists(folder / "disc1.zpk") && !std::filesystem::exists(folder / "disc2.zpk"));
         GameDataState state = game_data_state(&x3, folder.string());
         ZTEST_CHECK(state.can_start() && state.unsupported());
-        ZTEST_CHECK_STR(state.identity.program, "SLPS-25640");
+        ZTEST_CHECK_STR(state.identity.program, "SCAJ-20179");
     }
 
     /* ---- Episode I: one disc, stopped and continued ---- */

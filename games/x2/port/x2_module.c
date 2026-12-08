@@ -14,6 +14,7 @@
 #include "x2_options.h"
 #include "x2_overlay.h"
 #include "x2_port.h"
+#include "x2_release.h"
 #include "x2_run_report.h"
 #include "x2_save_card.h"
 #include "x2_saves.h"
@@ -88,6 +89,7 @@ static int run(const ZGameRunArgs *args) {
     if (args->debug_break && x2_script_debug_set_break(args->debug_break) < 0)
         zlog_write(zlog_channel("x2"), ZLOG_WARN, "the breakpoint '%s' is not understood", args->debug_break);
     x2_run_report_start(args->report_path);
+    x2_release_set(args->program);
     x2_saves_set_program(args->program);
     x2_files_set_disc_service(args->look_for_discs, args->wait_for_disc, args->service_user);
     x2_files_set_system(args->files);
@@ -115,8 +117,8 @@ extern const ZGameConverter x2_game_converter;
 extern const ZGameModding x2_game_modding;
 
 static const ZGameDiscSpec discs[] = {
-    {"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk"},
-    {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk"},
+    {"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", 0, "SLPS-25368"},
+    {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", 0, "SLPS-25369"},
 };
 
 /* The controls the game reads through xglPadRead: the console pad's sixteen buttons (by their

@@ -108,7 +108,7 @@ extern const ZGameConverter x1_game_converter;
 extern const ZGameModding x1_game_modding;
 
 static const ZGameDiscSpec discs[] = {
-    {"disc 1", "SLUS_204.69", "SLUS-20469", 59940},
+    {"disc 1", "SLUS_204.69", "SLUS-20469", 59940, 0, 0, "SLPS-29002"},
 };
 
 static const char argument_help[] =

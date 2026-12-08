@@ -875,15 +875,63 @@ void draw_disc_row(Launcher *l, const ZGameModule *game, DiscField &field, bool 
     ImGui::EndDisabled();
 }
 
+/* Product code label for one disc in the launcher's disc list. When a disc of one program is
+ * already converted, name only the matching release's code so the user knows which remaining disc
+ * pairs with it. */
+std::string disc_code_label(const ZGameModule *game, const GameDataState &state, int disc) {
+    const ZGameDiscSpec &spec = game->discs[disc];
+    const bool has_jp = spec.jp_product_code && spec.jp_product_code[0];
+    if (state.any_disc() && state.identified && state.identity.program[0]) {
+        const char *jp0 = game->discs[0].jp_product_code;
+        if (has_jp && jp0 && std::strcmp(state.identity.program, jp0) == 0)
+            return spec.jp_product_code;
+        if (std::strcmp(state.identity.program, game->discs[0].product_code) == 0)
+            return std::string(spec.product_code) + " / Undub";
+    }
+    std::string text = spec.product_code;
+    if (has_jp) {
+        text += " / ";
+        text += spec.jp_product_code;
+    }
+    text += " / Undub";
+    return text;
+}
+
+/* Product codes accepted by a game when no disc is converted yet. */
+std::string no_data_codes_label(const ZGameModule *game) {
+    std::string na, jp;
+    for (int disc = 0; disc < game->disc_count; disc++) {
+        na += std::string(disc ? ", " : "") + game->discs[disc].product_code;
+        if (game->discs[disc].jp_product_code && game->discs[disc].jp_product_code[0])
+            jp += std::string(jp.empty() ? "" : ", ") + game->discs[disc].jp_product_code;
+    }
+    if (!jp.empty())
+        na += " / " + jp;
+    na += " / Undub";
+    return na;
+}
+
+/* Program labels supported by a game, for the unsupported-program notice. */
+std::string supported_programs_label(const ZGameModule *game) {
+    std::string text = game->discs[0].product_code;
+    if (game->discs[0].jp_product_code && game->discs[0].jp_product_code[0]) {
+        text += " / ";
+        text += game->discs[0].jp_product_code;
+    }
+    return text;
+}
+
 /* The discs of a game of several discs, each with its product code and whether it is converted. */
 void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
     if (!ImGui::BeginTable("discs", 3, ImGuiTableFlags_SizingFixedFit))
         return;
     /* The widths from the texts, so that the table is whole on the first frame it is drawn. */
+    std::vector<std::string> codes(static_cast<size_t>(game->disc_count));
     float widths[3] = {0.0f, 0.0f, 0.0f};
     for (int disc = 0; disc < game->disc_count; disc++) {
+        codes[static_cast<size_t>(disc)] = disc_code_label(game, state, disc);
         widths[0] = std::max(widths[0], ImGui::CalcTextSize(disc_name(disc).c_str()).x);
-        widths[1] = std::max(widths[1], ImGui::CalcTextSize(game->discs[disc].product_code).x);
+        widths[1] = std::max(widths[1], ImGui::CalcTextSize(codes[static_cast<size_t>(disc)].c_str()).x);
     }
     widths[2] = std::max(ImGui::CalcTextSize(ui_text("launcher.disc_converted")).x,
                          ImGui::CalcTextSize(ui_text("launcher.disc_missing")).x);
@@ -895,7 +943,7 @@ void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(disc_name(disc).c_str());
         ImGui::TableNextColumn();
-        ImGui::TextDisabled("%s", game->discs[disc].product_code);
+        ImGui::TextDisabled("%s", codes[static_cast<size_t>(disc)].c_str());
         ImGui::TableNextColumn();
         if (present)
             ImGui::TextColored(ui_color_ok(), "%s", ui_text("launcher.disc_converted"));
@@ -1049,7 +1097,7 @@ void draw_play(Launcher *l) {
             if (state.unsupported())
                 ui_colored(ui_color_warning(),
                            ui_format(refused ? "launcher.unsupported_program" : "launcher.unsupported_forced",
-                                     {state.identity.program, game->discs[0].product_code})
+                                     {state.identity.program, supported_programs_label(game)})
                                .c_str());
             if (!refused) {
                 ImGui::BeginDisabled(l->session != nullptr);
@@ -1075,12 +1123,9 @@ void draw_play(Launcher *l) {
                 start_conversion(l, game, std::string());
             ImGui::EndDisabled();
         } else if (several) {
-            std::string ids;
-            for (int disc = 0; disc < game->disc_count; disc++)
-                ids += std::string(disc ? ", " : "") + game->discs[disc].product_code;
-            ui_wrapped(ui_format("launcher.no_data_discs", {ids}).c_str());
+            ui_wrapped(ui_format("launcher.no_data_discs", {no_data_codes_label(game)}).c_str());
         } else {
-            ui_wrapped(ui_format("launcher.no_data", {game->discs[0].product_code}).c_str());
+            ui_wrapped(ui_format("launcher.no_data", {no_data_codes_label(game)}).c_str());
         }
         /* The discs while one is missing: the game plays without a missing disc until the story
          * reaches it, and then waits at the screen that asks for that disc. */

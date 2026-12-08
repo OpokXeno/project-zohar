@@ -205,3 +205,6 @@ call X2_ORIGINAL_LIMIT debug
 object x2_frameDropMessage|x2_ipuTimeoutMessage debug
 object hddSpinnerFormat|hddPercentFormat|x2_installScreenFontText ident
 object x2_hdd*Text text
+decl jpCardDataFiles ident
+call x2_dataFileLoad:0 ident
+macro X2_PROGRAM_* ident

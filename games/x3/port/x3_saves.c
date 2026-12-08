@@ -1,6 +1,7 @@
 /* Holds the save stores that the game's memory card module reads and writes (x3_saves.h). */
 #include "x3_saves.h"
 
+#include "x3_release.h"
 #include "engine/zgs_saves.h"
 
 #include <stdio.h>
@@ -32,11 +33,14 @@ ZsvStore *x3_saves_store_open(const char *program) {
 }
 
 ZsvStore *x3_saves_episode2_store(void) {
-    /* The North American program looks for the saves of Episode II's North American program, in
-     * Episode II's own store, which holds the finished game the bonus asks for. Another program reads none
-     * of them. */
-    if (!sEarlier.given && strcmp(own_program(), zgs_save_home_x3.own_program) != 0)
-        return 0;
+    /* Each release looks for the saves of Episode II of the same region, in Episode II's store,
+     * which holds the finished game the bonus asks for. Another program reads none of them. */
+    if (!sEarlier.given) {
+        if (strcmp(own_program(), X3_PROGRAM_JAPAN) == 0)
+            return zgs_saves_store(&sEarlier, &zgs_save_home_x2, "SLPS-25368");
+        if (strcmp(own_program(), zgs_save_home_x3.own_program) != 0)
+            return 0;
+    }
     return zgs_saves_store(&sEarlier, &zgs_save_home_x2, zgs_save_home_x2.own_program);
 }
 

@@ -4,6 +4,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_mc_request.h"
 #include "engine/zgs_card.h"
+#include "x3_release.h"
 #include "x3_save_picture.h"
 #include "x3_saves.h"
 #include "zohar/zdbg_problems.h"
@@ -111,12 +112,24 @@ static const char *const xglMcFileNames[6] = {0, xglMcIconSysName, xglMcSystemIc
  * (xglMcCardState.activeRequest.file): /BISLPS-29002Xeno, /BISLPS-29005Xeno, /BISLPS-25353 and
  * /BASLUS-20892Xeno2 (Episode II). */
 static const char xglMcBasePath[] = "/BASLUS-21389Xeno3";
+static const char xglMcBasePathJapan[] = "/BISLPS-25640Xeno3";
 static const char xglMcSaveDirBislps29002[] = "/BISLPS-29002Xeno";
 static const char xglMcSaveDirBislps29005[] = "/BISLPS-29005Xeno";
 static const char xglMcSaveDirBislps25353[] = "/BISLPS-25353";
 static const char xglMcSaveDirBaslus20892[] = "/BASLUS-20892Xeno2";
+static const char xglMcSaveDirBislps25368[] = "/BISLPS-25368Xeno2";
 static const char *const xglMcBasePaths[4] = {xglMcSaveDirBislps29002, xglMcSaveDirBislps29005,
                                               xglMcSaveDirBislps25353, xglMcSaveDirBaslus20892};
+static const char *const xglMcBasePathsJapan[4] = {xglMcSaveDirBislps29002, xglMcSaveDirBislps29005,
+                                                   xglMcSaveDirBislps25353, xglMcSaveDirBislps25368};
+
+static const char *mcBasePath(void) {
+    return x3_release_is_japanese() ? xglMcBasePathJapan : xglMcBasePath;
+}
+
+static const char *mcOldBasePath(int mode) {
+    return x3_release_is_japanese() ? xglMcBasePathsJapan[mode] : xglMcBasePaths[mode];
+}
 
 /*
  * The card the game sees (engine/zgs_card.h): one formatted card in port 0. Its save folders are
@@ -144,6 +157,11 @@ static const ZgsCardFamily cardFamilies[5] = {{xglMcBasePath, x3_saves_store, ca
                                               {xglMcSaveDirBislps29002, x3_saves_no_store, 0, 0, 1},
                                               {xglMcSaveDirBislps29005, x3_saves_no_store, 0, 0, 1},
                                               {xglMcSaveDirBislps25353, x3_saves_no_store, 0, 0, 1}};
+static const ZgsCardFamily cardFamiliesJapan[5] = {{xglMcBasePathJapan, x3_saves_store, cardSideFiles, 5, 0},
+                                                   {xglMcSaveDirBislps25368, x3_saves_episode2_store, 0, 0, 1},
+                                                   {xglMcSaveDirBislps29002, x3_saves_no_store, 0, 0, 1},
+                                                   {xglMcSaveDirBislps29005, x3_saves_no_store, 0, 0, 1},
+                                                   {xglMcSaveDirBislps25353, x3_saves_no_store, 0, 0, 1}};
 /* PORT: a save image is written with the sharper picture taken with its thumbnail (x3_save_picture.h). */
 static int card_sections(int slot, const void *block, uint32_t size, ZsvSection *out, int max) {
     (void)slot;
@@ -152,10 +170,12 @@ static int card_sections(int slot, const void *block, uint32_t size, ZsvSection 
 
 static const ZgsCardConfig cardConfig = {cardFamilies, 5, CARD_FREE_KILOBYTES, card_read_failed, card_write_failed,
                                          card_sections};
+static const ZgsCardConfig cardConfigJapan = {cardFamiliesJapan, 5, CARD_FREE_KILOBYTES, card_read_failed,
+                                              card_write_failed, card_sections};
 
 /* Starts the card: every file closed, no result waiting. */
 void x3_xglMcCardInit(void) {
-    zgs_card_init(&cardConfig);
+    zgs_card_init(x3_release_is_japanese() ? &cardConfigJapan : &cardConfig);
 }
 
 /* Queues a memory-card request (the parameters are copied for the commands that use them),
@@ -360,7 +380,7 @@ static char *xglMcBuildPath(const char *basePath, int saveNumber, int selector) 
 /* Full path for save number saveNumber (or -1 for the wildcard) with the suffix path, built on the base path
  * "/BASLUS-21389Xeno3". */
 static char *xglMcSetFullPath(int saveNumber, int selector) {
-    return xglMcBuildPath(xglMcBasePath, saveNumber, selector);
+    return xglMcBuildPath(mcBasePath(), saveNumber, selector);
 }
 
 /* Starts the queued request: the card call for the command and the state xglMcMain then follows. */
@@ -388,7 +408,7 @@ static void xglMcStartQueuedRequest(McQueueEntry *queuedRequest) {
         return;
     case MC_REQ_CHECK_OLD:
         xglMcCardState.activeRequest.file = 3;
-        xglMcBuildPath(xglMcBasePaths[3], MC_SAVE_NUMBER_ANY, MC_PATH_END);
+        xglMcBuildPath(mcOldBasePath(3), MC_SAVE_NUMBER_ANY, MC_PATH_END);
         zgs_card_get_dir(queuedRequest->port, xglMcCardState.full_path, MC_DIRECTORY_MAX_ENTRIES,
                          MC_DIRECTORY_TABLE(queuedRequest->bufferAddress));
         xglMcCardState.requestPhase = MC_STATE_CHECK_OLD;
@@ -585,7 +605,7 @@ static int xglMcOpenNearestSave(void) {
             return 0;
         case 2:
             xglMcCardState.activeRequest.file = 3;
-            xglMcBuildPath(xglMcBasePaths[3], MC_SAVE_NUMBER_ANY, MC_PATH_END);
+            xglMcBuildPath(mcOldBasePath(3), MC_SAVE_NUMBER_ANY, MC_PATH_END);
             zgs_card_get_dir(xglMcCardState.activeRequest.port, xglMcCardState.full_path, MC_DIRECTORY_MAX_ENTRIES,
                              MC_DIRECTORY_TABLE(xglMcCardState.activeRequest.bufferAddress));
             return -1;
@@ -594,7 +614,7 @@ static int xglMcOpenNearestSave(void) {
     }
     xglMcCardState.saveNumber = saveNumber;
     xglMcCardState.cardSearchStatus = 0;
-    xglMcBuildPath(xglMcBasePaths[xglMcCardState.activeRequest.file], saveNumber, MC_PATH_REPEAT);
+    xglMcBuildPath(mcOldBasePath(xglMcCardState.activeRequest.file), saveNumber, MC_PATH_REPEAT);
     zgs_card_open(xglMcCardState.activeRequest.port, xglMcCardState.full_path, MC_OPEN_READ);
     return 0;
 }
@@ -946,7 +966,7 @@ int x3_xglMcMain(void) {
                     if (strcmp(scanEntry->name, "icon.sys") == 0 && scanEntry->size == sizeof(McIconSys)) {
                         list->iconFlags |= MC_ICON_SYS_FOUND;
                     }
-                    if (strncmp(scanEntry->name, "BASLUS-21389Xeno3", MC_SAVE_NAME_LENGTH) == 0 &&
+                    if (strncmp(scanEntry->name, mcBasePath() + 1, MC_SAVE_NAME_LENGTH) == 0 &&
                         scanEntry->size == MC_SAVE_FILE_BYTES) {
                         list->iconFlags |= MC_SAVE_FILE_FOUND;
                     }

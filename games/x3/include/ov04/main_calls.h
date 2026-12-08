@@ -113,5 +113,8 @@ void x3_stepStateSetup(TextStep *step, char *text, int mode);
 void x3_textStepSetSortKey(TextStep *step, f32 scale);
 void x3_textStepGetScaledOffset(f32 *width, f32 *height, TextStep *step);
 void x3_textStepSetColourText(TextStep *step, int tag);
+const char *x3_pickupNameGet(s32 tableIndex, s32 itemNumber);
+s32 x3_pickupModelClassGet(s32 tableIndex, s32 itemNumber);
+const char *x3_pickupLabelGet(s32 valueIndex);
 
 #endif

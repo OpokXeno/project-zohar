@@ -7,6 +7,7 @@
 
 #include "debug_break.h"
 #include "main/xglDebugFile.h"
+#include "x3_release.h"
 
 int x3_xglDebFileSize(const char *name);
 int x3_xglDebFileRead(const char *name, void *fileBytes);
@@ -24,6 +25,7 @@ const XglLanguageCodes x3_xglLanguageCodeTable = {
 /* The language setting byte; 0 selects entry 2. */
 #include "main/mcSaveImage.h" /* the option bytes are bytes of the save image */
 
+#define XGL_LANGUAGE_JAPAN 1
 #define XGL_LANGUAGE_DEFAULT 2
 
 /* Returns the two-letter code of the selected language as a halfword; a non-null buffer receives its two characters.
@@ -33,7 +35,7 @@ unsigned short x3_xglGetLanguageCode(char *languageBytes) {
     unsigned int language = x3_xglLanguageSetting[0];
 
     if (language == 0) {
-        language = XGL_LANGUAGE_DEFAULT;
+        language = x3_release_is_japanese() ? XGL_LANGUAGE_JAPAN : XGL_LANGUAGE_DEFAULT;
     }
     /* From here on language holds the code of the selected language. */
     language = languageCodes.twoLetterCodes[language];

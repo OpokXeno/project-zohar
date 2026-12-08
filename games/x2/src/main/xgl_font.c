@@ -2,6 +2,7 @@
 #include "main/gr_screen.h"
 #include "x2_font.h"
 #include "x2_frame.h"
+#include "x2_release.h"
 #include "x2_symbols.h"
 #include "zohar/zlog.h"
 #include "engine/zgs_vec.h"
@@ -66,6 +67,7 @@ typedef enum FontOpcode {
 #define FONT_MODE_HAN 2
 /* Glyph indices below this have proportional bounds; others advance a fixed FONT_GLYPH_ADVANCE. */
 #define FONT_PROPORTIONAL_GLYPHS 0x180
+#define FONT_PROPORTIONAL_GLYPHS_JP 0xC0
 #define FONT_GLYPH_ADVANCE 19
 /* FontPositionCommand.flags: which coordinates follow, and whether the line origin stays. */
 #define FONT_POS_SET_X 0x01
@@ -1052,7 +1054,7 @@ int x2_xglFontGetStringWidth2(const char *text, int delimiter) {
             if (high < 0xa0) {
                 if ((signed char)high >= 0) {
                     if (!(fontStateFromWindow.text_mode & FONT_MODE_HAN)) {
-                        width += x2_fontAsciiWidthTable[high - 32];
+                        width += x2_release_is_japanese() ? 16 : x2_fontAsciiWidthTable[high - 32];
                         text++;
                         first = 0;
                         continue;
@@ -1066,7 +1068,7 @@ int x2_xglFontGetStringWidth2(const char *text, int delimiter) {
                 text++;
             } else {
                 low = text[1];
-                if (xglFontIsTextureGlyphCode(high, low)) {
+                if (x2_release_is_japanese() || xglFontIsTextureGlyphCode(high, low)) {
                     text += 2;
                 } else {
                     text++;
@@ -1081,7 +1083,8 @@ int x2_xglFontGetStringWidth2(const char *text, int delimiter) {
                 width += (fontStateFromWindow.compact_width * 8) >> 4;
             } else {
                 int index = x2_xglFontGetGlyphIndex(high, low);
-                if ((fontStateFromWindow.text_mode & FONT_MODE_PROP) && index < FONT_PROPORTIONAL_GLYPHS) {
+                int prop_limit = x2_release_is_japanese() ? FONT_PROPORTIONAL_GLYPHS_JP : FONT_PROPORTIONAL_GLYPHS;
+                if ((fontStateFromWindow.text_mode & FONT_MODE_PROP) && index < prop_limit) {
                     unsigned int bounds = x2_xglFontGetProportionalSize(index);
                     width += ((bounds >> 8) & 0xff) - (bounds & 0xff) + 1;
                 } else {
@@ -1143,7 +1146,7 @@ const char *x2_xglFontCopyTextUnit(char *word, const char *text, int *length) {
             int wide;
 
             high = *cursor;
-            wide = xglFontIsTextureGlyphCode(high, cursor[1]);
+            wide = x2_release_is_japanese() ? (high >= 0xA0) : xglFontIsTextureGlyphCode(high, cursor[1]);
             *word = high;
             if (wide) {
                 word[1] = cursor[1];
@@ -1818,8 +1821,10 @@ void x2_buffer_reset(void) {
 
 /* Glyphs whose top-left corner lies beyond this (12.4 fixed point) are skipped when clipping. */
 #define FONT_CLIP_LIMIT 0xf000U
-/* xglFontFlushSub flags: the low bits pick the texture (bit 0: second CLUT), FONT_DRAW_DOUBLE_SIZE doubles. */
+/* xglFontFlushSub flags: the low bits pick the texture (bit 0: second CLUT, bit 1: second
+ * texture block), FONT_DRAW_DOUBLE_SIZE doubles. */
 #define FONT_DRAW_ATTRIBUTE_MASK 15
+#define FONT_DRAW_SHEET_MASK 3
 /* Widest texture span a glyph is drawn from. */
 #define FONT_TEXTURE_SPAN_MAX 320
 
@@ -1840,7 +1845,8 @@ void x2_xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     unsigned int left = (((short)cursor->offset_x + (short)cursor->x) * 16) - 8;
     unsigned int top = (((short)cursor->offset_y + (short)cursor->y) * 16) - 9;
     int attributes = flags & FONT_DRAW_ATTRIBUTE_MASK;
-    int symbol = x2_symbols_xbox() ? x2_symbols_font_glyph(attributes & 1, texture_u >> 4, texture_v >> 4) : -1;
+    int sheet = attributes & FONT_DRAW_SHEET_MASK;
+    int symbol = x2_symbols_xbox() ? x2_symbols_font_glyph(sheet, texture_u >> 4, texture_v >> 4) : -1;
 
     if (symbol >= 0) {
         const unsigned char rgb[3] = {cursor->red, cursor->green, cursor->blue};
@@ -1875,9 +1881,9 @@ void x2_xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     if ((fontStateFromWindow.flags & FONT_STATE_CLIP) && (left > FONT_CLIP_LIMIT || top > FONT_CLIP_LIMIT)) {
         return;
     }
-    /* The sheet of the glyph: the original chose one of the two colour tables of the font
-     * texture with bit 0 of the attributes. */
-    if (!state_apply(cursor, attributes & 1, symbol)) {
+    /* The sheet of the glyph: bit 0 picks the palette, bit 1 the texture block (the Japanese
+     * font uses all four sheets). */
+    if (!state_apply(cursor, sheet, symbol)) {
         return;
     }
     x2_font_twin_sheets(&sprite.sheet_width, &sprite.sheet_height);
@@ -1983,12 +1989,26 @@ void x2_xglFontFlushSubCRLF(void) {
     cursor->y += fontStateFromWindow.line_height;
 }
 
-/* Two-byte code pairs, terminated by a 0 first byte. */
+/* Two-byte code pairs, terminated by a 0 first byte. The North American program has none;
+ * the Japanese program (SLPS-25368) holds 87 JIS level-2 kanji pairs. */
 extern unsigned char x2_fontPairGlyphCodes[];
+static const unsigned char jpFontPairGlyphCodes[] = {
+    0xD0, 0xBC, 0xD7, 0xFC, 0xE3, 0xAA, 0xD5, 0xD4, 0xD4, 0xD2, 0xF0, 0xF7, 0xE0, 0xFA, 0xDF, 0xDA,
+    0xEC, 0xDE, 0xD0, 0xCA, 0xE0, 0xC9, 0xEC, 0xCD, 0xF4, 0xA3, 0xD9, 0xB9, 0xD2, 0xF4, 0xD3, 0xCD,
+    0xE5, 0xBA, 0xEB, 0xC3, 0xD9, 0xA4, 0xE2, 0xB2, 0xD9, 0xE6, 0xE2, 0xDB, 0xE2, 0xD4, 0xE3, 0xDB,
+    0xDB, 0xDA, 0xD2, 0xEB, 0xD3, 0xDE, 0xE4, 0xA1, 0xD8, 0xB3, 0xD2, 0xD8, 0xE8, 0xB8, 0xF1, 0xD9,
+    0xE6, 0xAB, 0xE2, 0xCB, 0xDC, 0xFC, 0xDE, 0xF9, 0xD2, 0xF6, 0xD3, 0xAC, 0xD3, 0xF1, 0xED, 0xC2,
+    0xD1, 0xA7, 0xDD, 0xA3, 0xDD, 0xD3, 0xE2, 0xC1, 0xDA, 0xF4, 0xD2, 0xF1, 0xEC, 0xD3, 0xED, 0xB4,
+    0xED, 0xB0, 0xE3, 0xC7, 0xEF, 0xE8, 0xE6, 0xE8, 0xE2, 0xF9, 0xE7, 0xA5, 0xE6, 0xCA, 0xD2, 0xEC,
+    0xD0, 0xED, 0xD2, 0xE3, 0xF0, 0xF8, 0xD6, 0xB5, 0xE1, 0xD6, 0xDE, 0xFD, 0xE3, 0xF0, 0xEC, 0xFB,
+    0xD1, 0xE0, 0xD2, 0xB5, 0xD2, 0xB6, 0xD2, 0xD5, 0xE1, 0xC5, 0xDF, 0xE1, 0xDB, 0xCC, 0xEE, 0xD1,
+    0xE2, 0xD3, 0xD7, 0xEB, 0xF0, 0xA8, 0xDD, 0xB5, 0xD3, 0xCC, 0xE7, 0xD3, 0xD4, 0xBC, 0xD1, 0xEB,
+    0xE2, 0xD6, 0xE1, 0xB4, 0xE1, 0xC6, 0xDF, 0xE0, 0xE3, 0xFE, 0xD9, 0xD4, 0xDE, 0xAF, 0x00, 0x00,
+};
 
 /* Glyph index of a code pair from the fontPairGlyphCodes list (0xF95 + position), or 0x7F if absent. */
 int x2_xglFontFindPairGlyph(unsigned char high, unsigned char low) {
-    unsigned char *pair = x2_fontPairGlyphCodes;
+    const unsigned char *pair = x2_release_is_japanese() ? jpFontPairGlyphCodes : x2_fontPairGlyphCodes;
     int index = 0;
 
     while (pair[0] != 0) {
@@ -2040,7 +2060,7 @@ unsigned short x2_xglFontGetGlyphIndex(unsigned char high, unsigned char low) {
             break;
         case 0xA7: glyph = (unsigned short)(low < 0xD0 ? low + 271 : low + 256); break;
         case 0xA8: glyph = low + 351; break;
-        case 0xA9: glyph = low + 256; break;
+        case 0xA9: glyph = x2_release_is_japanese() ? FONT_GLYPH_NONE : low + 256; break;
         case EUC_ROW_NEC_SPECIAL: glyph = low + 383; break;
         }
     } else if (high < EUC_ROW_KANJI_LEVEL2) {
@@ -2422,7 +2442,7 @@ void x2_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) {
             unsigned char low;
             unsigned int code;
 
-            if ((signed char)high >= 0) {
+            if (x2_release_is_japanese() ? (high < 0xA0) : ((signed char)high >= 0)) {
                 if (cursor->flags & FONT_CURSOR_WIDE_ASCII) {
                     code = x2_xglFontAscii2Euc(high, &text);
                     high = code >> 8;
@@ -2434,7 +2454,7 @@ void x2_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) {
                 text++;
             } else {
                 low = text[1];
-                if (xglFontIsTextureGlyphCode(high, low)) {
+                if (x2_release_is_japanese() || xglFontIsTextureGlyphCode(high, low)) {
                     text += 2;
                     code = ((high << 8) + low) & 0xffff;
                 } else {
@@ -2463,8 +2483,9 @@ void x2_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) {
                     x2_xglFontFlushSub((((int)glyph >> 30) + 0x3e) << 7, FONT_SYMBOL_V, 0x508, FONT_DRAW_COMPACT);
                 }
             } else {
+                int prop_limit = x2_release_is_japanese() ? FONT_PROPORTIONAL_GLYPHS_JP : FONT_PROPORTIONAL_GLYPHS;
                 code = x2_xglFontGetGlyphIndex(high, low);
-                if ((cursor->flags & FONT_CURSOR_PROPORTIONAL) && code < 0x180) {
+                if ((cursor->flags & FONT_CURSOR_PROPORTIONAL) && (int)code < prop_limit) {
                     unsigned int bounds = x2_xglFontGetProportionalSize(code);
                     unsigned short row = code >> 5;
                     unsigned int left = bounds & 255;
@@ -2578,7 +2599,7 @@ int x2_xglFontGetProportionalSize(int code) {
     if (state->proportional_mode == 0) {
         bounds = 0xFFFF;
         image = (struct FontImage *)state->texture_buffer;
-        bounds = (image->proportional_widths[code] + 0xFF) & bounds;
+        bounds = (image->proportional_widths[code] + (x2_release_is_japanese() ? 0x1FF : 0xFF)) & bounds;
         if ((bounds & 0xFF) == 0xFF) {
             bounds = FONT_BOUNDS(0, state->default_width);
         }
@@ -2589,9 +2610,30 @@ int x2_xglFontGetProportionalSize(int code) {
 /* ASCII character to EUC-JP code, indexed by the raw character; a control character becomes a full-width space. */
 extern unsigned short x2_asciiEucTable[];
 
+static unsigned int jp_hex_digit(signed char digit) {
+    if (digit >= '0' && digit <= '9')
+        return (unsigned int)(digit - '0');
+    if (digit >= 'a' && digit <= 'f')
+        return (unsigned int)(digit - 'a' + 10);
+    if (digit >= 'A' && digit <= 'F')
+        return (unsigned int)(digit - 'A' + 10);
+    return 0;
+}
+
 unsigned short x2_xglFontAscii2Euc(signed char character, unsigned char **text) {
     if (character < 0x20) {
         return EUC_SPACE;
+    }
+    if (x2_release_is_japanese() && character == '#' && text != 0) {
+        unsigned char *p = *text;
+        if (p[1] == '#') {
+            *text = p + 1;
+            return x2_asciiEucTable['#'];
+        } else {
+            unsigned int val = ((jp_hex_digit((signed char)p[1]) << 4) + jp_hex_digit((signed char)p[2]) + 0x20u) & 0xFFFFu;
+            *text = p + 2;
+            return (unsigned short)((((val / FONT_JIS_ROW_SIZE) & 0xFFu) << 8) + (val % FONT_JIS_ROW_SIZE) + 0xD0A1u);
+        }
     }
     return x2_asciiEucTable[character];
 }
@@ -2738,11 +2780,13 @@ unsigned char x2_xglFontLoad(int font_index, CdCompletionCallback *notify) {
         }
     }
     if (font_index == 0) {
-        x2_xglCdReadFile(x2_fontTexture0Path, fontStateFromWindow.texture_buffer, read_mode, notify);
-        x2_font_twin_select(x2_fontTexture0Path);
+        const char *path = x2_release_is_japanese() ? "font0.tex" : x2_fontTexture0Path;
+        x2_xglCdReadFile(path, fontStateFromWindow.texture_buffer, read_mode, notify);
+        x2_font_twin_select(path);
     } else {
-        x2_xglCdReadFile(x2_fontTexture1Path, fontStateFromWindow.texture_buffer, read_mode, notify);
-        x2_font_twin_select(x2_fontTexture1Path);
+        const char *path = x2_release_is_japanese() ? "font1.tex" : x2_fontTexture1Path;
+        x2_xglCdReadFile(path, fontStateFromWindow.texture_buffer, read_mode, notify);
+        x2_font_twin_select(path);
     }
     return previous_font;
 }

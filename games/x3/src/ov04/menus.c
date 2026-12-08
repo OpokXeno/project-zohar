@@ -24,6 +24,7 @@
 #include "ov04/text_util.h"
 #include "ov04/best_records.h"
 #include "ov04/main_calls.h"
+#include "x3_release.h"
 #include "x3_text.h"
 
 /* Stages and stage groups: a group holds ten stages; group 8 shows the titles of the saved boards 82..91 in its
@@ -1713,13 +1714,38 @@ void x3_editorHelpUpdate(void) {
         case 4:
             x3_messageCloseKind(0x16);
             x3_messageCloseKind(0x17);
-            x3_messageShowEntry(0x1B1, 0x17, 16, 64, -1, -1, 0, 0, 1.0f, 5, 0x741F343F);
+            if (!x3_release_is_japanese()) {
+                x3_messageShowEntry(0x1B1, 0x17, 16, 64, -1, -1, 0, 0, 1.0f, 5, 0x741F343F);
+            }
             x3_messageShow(x3_gBoardStatusText, 0x18, 4, 4, -1, -1, 0, 0, 2.0f, 2, 0x802F4F5F);
             x3_messageShow(x3_gBoardCursorText, 0x18, 4, 36, -1, -1, 0, 0, 2.0f, 2, 0x802F4F5F);
             titleTextHandle = x3_messageShow(x3_gBoardTable->title, 0x18, 4, 392, -1, -1, 0, 0, 2.0f, 2, 0x802F4F5F);
             x3_gScreenModeControlStorage.textX[titleTextHandle] =
                 504.0f - x3_gScreenModeControlStorage.textWidth[titleTextHandle];
             x3_boardEditorShowKindName();
+            if (x3_release_is_japanese()) {
+                /* Japanese OV04.OVL (0x00a96d40..0x00a96ff0): nine separate HUD callouts (0x1B1..0x1B9) instead of the
+                   North American combined legend box. */
+                static const struct {
+                    s16 entry;
+                    s16 x;
+                    s16 y;
+                    f32 tailX;
+                    f32 tailY;
+                } jpCallouts[9] = {
+                    {0x1B8, 0x18, 0x15C, 160.0f, 56.0f},  {0x1B7, 0x120, 0x100, 409.0f, 24.0f},
+                    {0x1B4, 0x20, 0x100, 198.0f, 24.0f},  {0x1B6, 0xE0, 0xD0, 272.0f, 24.0f},
+                    {0x1B5, 0x100, 0xA0, 342.0f, 24.0f},  {0x1B1, 0x18, 0x80, 88.0f, 56.0f},
+                    {0x1B2, 0x10, 0x50, 56.0f, 24.0f},    {0x1B3, 0x90, 0x50, 124.0f, 24.0f},
+                    {0x1B9, 0x140, 0x15C, 464.0f, 408.0f},
+                };
+                s32 k;
+                for (k = 0; k < 9; k++) {
+                    Vector4 tail = {jpCallouts[k].tailX, jpCallouts[k].tailY, 0.0f, 0.0f};
+                    x3_messageShowEntry(jpCallouts[k].entry, 0x16, jpCallouts[k].x, jpCallouts[k].y, -1, -1, 0, &tail,
+                                        1.0f, 1, 0x70272F5F);
+                }
+            }
             break;
         case 5:
             x3_messageCloseKind(0x16);

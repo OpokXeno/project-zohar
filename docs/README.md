@@ -162,6 +162,7 @@ The game module of Episode II is `games/x2/`.
 | [Start-up, the frame and code overlays](x2/start-up-and-code-overlays.md) | How the game starts, the one thread, the frame, the two code overlays |
 | [Files and resources](x2/files-and-resources.md) | The file layer, the two discs and their packs, the resource script of a place |
 | [Disc conversion](x2/conversion.md) | What the converter reads from the two discs and writes to the packs |
+| [Releases](x2/releases.md) | The North American and Japanese releases the game plays |
 | [Text](x2/text.md) | The text tables and how they fill the game's text cells |
 | [The script machine](x2/script-machine.md) | The SB machine: images, libraries, threads and engine calls |
 | [Field](x2/field.md) | The field loop, places, actors, cut scenes and cameras |
@@ -185,6 +186,7 @@ The game module of Episode III is `games/x3/`.
 | [Start-up, the frame and code overlays](x3/start-up-and-code-overlays.md) | How the game starts, the one thread, the frame, the three code overlays |
 | [Files and resources](x3/files-and-resources.md) | The file layer, the two discs and their packs, key tables, Xc compression and place resource lists |
 | [Disc conversion](x3/conversion.md) | Release identification, the data and render packs, twins and modding hooks |
+| [Releases](x3/releases.md) | The North American and Japanese releases the game plays |
 | [Text](x3/text.md) | Episode III's text tables for mods, characters and limits |
 | [Data tables](x3/tables.md) | The battle data file and the shops as tables of mods, and the glyph patches of the font |
 | [The script machine](x3/script-machine.md) | The byte-addressed SB machine: images, 99 opcodes, tagged stacks, threads and engine calls |

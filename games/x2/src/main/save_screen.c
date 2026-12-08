@@ -23,6 +23,7 @@
 #include "main/fade_ctrl.h"
 #include "main/xgl_cd_arena.h"
 #include "main/save_party_init.h"
+#include "x2_release.h"
 #include "main/res_get_path.h"
 #include "x2_autosave.h"
 #include "x2_text.h"
@@ -2000,7 +2001,34 @@ int x2_MenuFileMain(int entryMode) {
     x2_xglSleep();
     x2_xglTickAdvance();
     x2_xglSleep();
-    x2_xglCdReadFile(x2_cardDataFileName, cardDataBuffer, 1, CD_NOTIFY_CURRENT);
+    if (x2_release_is_japanese()) {
+        static const char *const jpCardDataFiles[11] = {
+            "yajima\\mc\\clear.bin",  "yajima\\mc\\chaos.bin", "yajima\\mc\\kosmos.bin", "yajima\\mc\\shion.bin",
+            "yajima\\mc\\jin.bin",    "yajima\\mc\\ziggy.bin", "yajima\\mc\\momo.bin",   "yajima\\mc\\jr.bin",
+            "yajima\\mc\\r02.bin",    "yajima\\mc\\r05.bin",   "yajima\\mc\\r03.bin",
+        };
+        int iconIndex = 7;
+
+        if (x2_gameWork.mapId == 0x1B91) {
+            iconIndex = 0;
+        } else if (x2_ptState.splitMode != 0) {
+            PartyMember *leader = x2_ptState.slots[PARTY_FRONT_SLOTS + x2_ptState.backIndex];
+            if (leader != 0) {
+                iconIndex = leader->id - 3;
+            }
+        } else {
+            PartyMember *leader = x2_ptState.slots[x2_ptState.frontIndex];
+            if (leader != 0) {
+                iconIndex = leader->id;
+            }
+        }
+        if (iconIndex < 0 || iconIndex >= 11) {
+            iconIndex = 7;
+        }
+        x2_xglCdReadFile(jpCardDataFiles[iconIndex], cardDataBuffer, 1, CD_NOTIFY_CURRENT);
+    } else {
+        x2_xglCdReadFile(x2_cardDataFileName, cardDataBuffer, 1, CD_NOTIFY_CURRENT);
+    }
     x2_xglCdReadFile(x2_saveTextTxdPath, saveTextTable, 1, CD_NOTIFY_CURRENT);
     x2_xglCdWaitIdle();
     x2_fontObjLoadTexture(6);
@@ -2656,11 +2684,12 @@ int x2_configScreenUpdate(void) {
                 x2_soundStereoSet(x2_SaveData.soundMode != 0);
             } else {
                 {
+                    signed char captionValues[2] = {0, x2_release_is_japanese() ? 1 : 2};
                     int i;
 
                     i = 0;
                     do {
-                        if (x2_menuConfigButtonIndexTable[i] == x2_SaveData.caption_all) {
+                        if (captionValues[i] == x2_SaveData.caption_all) {
                             if (x2_PadData[0].directionPressed & PAD_LEFT) {
                                 i--;
                             } else {
@@ -2668,7 +2697,7 @@ int x2_configScreenUpdate(void) {
                             }
                             i += 2;
                             i %= 2;
-                            x2_SaveData.caption_all = x2_menuConfigButtonIndexTable[i];
+                            x2_SaveData.caption_all = captionValues[i];
                             i = -1;
                             break;
                         }

@@ -9,6 +9,9 @@
 #include "main/gameLoopRuntime.h"
 #include "ov04/options.h"
 #include "ov04/minigame_main.h"
+#include "x3_release.h"
+
+#include <stdio.h>
 
 /* Stage groups: ten stages each, six groups. */
 #define MAIN_STAGE_GROUP_COUNT 6
@@ -39,12 +42,33 @@
 #define ACTOR_SOUND_LAST 10
 #define ACTOR_SOUND_CHANNELS 2 /* sound handles per actor, one per channel */
 
+/* Shows the item notice for a stage-group reward on the Japanese release, where OV04 held the
+   notices in the overlay instead of Message.Dat. The item and category names come from the disc's
+   own resident tables. */
+static void jp_reward_notice_one(s32 category, s32 item) {
+    const char *label = x3_pickupLabelGet(x3_pickupModelClassGet(category, item));
+    const char *name = x3_pickupNameGet(category, item);
+
+    x3_itemNotice(label, name, 1);
+}
+
+static void jp_reward_notice_pair(s32 categoryA, s32 itemA, s32 categoryB, s32 itemB) {
+    char labels[96];
+    char names[160];
+
+    snprintf(labels, sizeof(labels), "%s / %s", x3_pickupLabelGet(x3_pickupModelClassGet(categoryA, itemA)),
+             x3_pickupLabelGet(x3_pickupModelClassGet(categoryB, itemB)));
+    snprintf(names, sizeof(names), "%s / %s", x3_pickupNameGet(categoryA, itemA), x3_pickupNameGet(categoryB, itemB));
+    x3_itemNotice(labels, names, 1);
+}
+
 /* Stage group `stage / 10` (six groups of ten stages): once all ten are cleared, plays the reward movie of the group
    (itemNotice, which forwards its two message texts to the movie player) and adds its reward item (not sure which item
    each one is). */
 void x3_stageGroupClearReward(s16 stage) {
     s32 stageGroup = stage / STAGES_PER_GROUP;
     s16 firstStage;
+    int japanese = x3_release_is_japanese();
 
     if (stageGroup >= MAIN_STAGE_GROUP_COUNT || !(x3_gScreenModeControlStorage.modeBits & 0x400000)) {
         return;
@@ -53,28 +77,52 @@ void x3_stageGroupClearReward(s16 stage) {
     if (x3_optionStageBitRangeAllSet(firstStage, firstStage + STAGES_PER_GROUP - 1) != 0) {
         switch (stageGroup) {
         case 0:
-            x3_itemNotice(TEXT_ENTRY(0x370), TEXT_ENTRY(0x36A), 1);
+            if (japanese) {
+                jp_reward_notice_pair(8, 6, 0, 0x25);
+            } else {
+                x3_itemNotice(TEXT_ENTRY(0x370), TEXT_ENTRY(0x36A), 1);
+            }
             x3_itemCountSet(0, 0x25, x3_itemCountGet(0, 0x25) + 1);
             x3_itemCountSet(8, 6, 1);
             break;
         case 1:
-            x3_itemNotice(TEXT_ENTRY(0x371), TEXT_ENTRY(0x36B), 1);
+            if (japanese) {
+                jp_reward_notice_one(0, 0x26);
+            } else {
+                x3_itemNotice(TEXT_ENTRY(0x371), TEXT_ENTRY(0x36B), 1);
+            }
             x3_itemCountSet(0, 0x26, x3_itemCountGet(0, 0x26) + 1);
             break;
         case 2:
-            x3_itemNotice(TEXT_ENTRY(0x372), TEXT_ENTRY(0x36C), 1);
+            if (japanese) {
+                jp_reward_notice_one(0, 0x27);
+            } else {
+                x3_itemNotice(TEXT_ENTRY(0x372), TEXT_ENTRY(0x36C), 1);
+            }
             x3_itemCountSet(0, 0x27, x3_itemCountGet(0, 0x27) + 1);
             break;
         case 3:
-            x3_itemNotice(TEXT_ENTRY(0x373), TEXT_ENTRY(0x36D), 1);
+            if (japanese) {
+                jp_reward_notice_one(2, 0x44);
+            } else {
+                x3_itemNotice(TEXT_ENTRY(0x373), TEXT_ENTRY(0x36D), 1);
+            }
             x3_itemCountSet(2, 0x44, x3_itemCountGet(2, 0x44) + 1);
             break;
         case 4:
-            x3_itemNotice(TEXT_ENTRY(0x374), TEXT_ENTRY(0x36E), 1);
+            if (japanese) {
+                jp_reward_notice_one(1, 0x5F);
+            } else {
+                x3_itemNotice(TEXT_ENTRY(0x374), TEXT_ENTRY(0x36E), 1);
+            }
             x3_itemCountSet(1, 0x5F, x3_itemCountGet(1, 0x5F) + 1);
             break;
         case 5:
-            x3_itemNotice(TEXT_ENTRY(0x375), TEXT_ENTRY(0x36F), 1);
+            if (japanese) {
+                jp_reward_notice_one(3, 0x72);
+            } else {
+                x3_itemNotice(TEXT_ENTRY(0x375), TEXT_ENTRY(0x36F), 1);
+            }
             x3_itemCountSet(3, 0x72, x3_itemCountGet(3, 0x72) + 1);
             break;
         }

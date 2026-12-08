@@ -60,6 +60,7 @@ The build makes one library for each unit (`zohar_x2_main`, `zohar_x2_ov01`, `zo
 | [Start-up, the frame and code overlays](start-up-and-code-overlays.md) | The descriptor, the session entry, the one thread, the frame, game memory, overlays in one program |
 | [Files and resources](files-and-resources.md) | Two discs and their packs, the file layer, the resource script and the file set of a place |
 | [Disc conversion](conversion.md) | Identifying the discs, the three packs, the render pack and its twins, the texture windows |
+| [Releases](releases.md) | The North American and Japanese releases the game plays |
 | [Text](text.md) | The text tables, the cells and the language folders |
 | [Data tables](tables.md) | The battle data file, the treasure boxes, the map object keys and the field enemies' behaviour as CSV tables of mods, field by field |
 | [The script machine](script-machine.md) | SB images, SBL libraries, threads, engine calls and references |

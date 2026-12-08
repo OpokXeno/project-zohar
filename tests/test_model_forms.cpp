@@ -806,11 +806,12 @@ void edited_model(const Game &g, const std::string &path, int only_block, const 
     for (const zgc::FormFile &f : forms)
         write_file(mod / mod_file(path + ZMOD_FORMS_SUFFIX "\\" + f.name), f.data.data(), f.data.size());
     ZGameModule module = {};
-    const ZGameDiscSpec x1_discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr}};
-    const ZGameDiscSpec x2_discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr},
-                                      {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr}};
-    const ZGameDiscSpec x3_discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
-                                      {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"}};
+    const ZGameDiscSpec x1_discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr, nullptr}};
+    const ZGameDiscSpec x2_discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr, nullptr},
+                                      {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr, nullptr}};
+    const ZGameDiscSpec x3_discs[] = {
+        {"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk", nullptr},
+        {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk", nullptr}};
     const bool x1 = std::strcmp(g.id, "x1") == 0, x3 = std::strcmp(g.id, "x3") == 0;
     module.id = g.id;
     module.discs = x1 ? x1_discs : x3 ? x3_discs : x2_discs;

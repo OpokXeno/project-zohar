@@ -3,6 +3,7 @@
 
 #include "x2_font.h"
 #include "x2_frame.h"
+#include "x2_release.h"
 #include "x2_text.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
@@ -789,22 +790,26 @@ int x2_symbols_paint(const char *path, unsigned int base_block, unsigned int buf
         if (palette_block == SAME || cell_drawn_with(&sheet->cells[i], palette_block))
             painted += paint_cell(&image, &original, sheet, &sheet->cells[i], palette_block, source_pixels,
                                   source_context);
-    for (i = 0; i < sheet->patch_count; i++) {
-        const Patch *patch = &sheet->patches[i];
-        Color clear = {0, 0, 0, 0};
-        int row, column;
-        for (row = 0; row < patch->h; row++)
-            for (column = 0; column < patch->w; column++)
-                if (patch->from_x == PATCH_CAPITAL_K) {
-                    Color white = {255, 255, 255, 255};
-                    white.a = (capitalK[row][column] * 128 + 127) / 255;
-                    if (row < 12 && column < 8 && white.a)
-                        put(&image, patch->x + column, patch->y + row, white);
-                } else {
-                    put(&image, patch->x + column, patch->y + row,
-                        patch->from_x == PATCH_CLEAR ? clear : pixel(&original, patch->from_x + column, patch->from_y + row));
-                }
-        painted++;
+    if (!x2_release_is_japanese()) {
+        for (i = 0; i < sheet->patch_count; i++) {
+            const Patch *patch = &sheet->patches[i];
+            Color clear = {0, 0, 0, 0};
+            int row, column;
+            for (row = 0; row < patch->h; row++)
+                for (column = 0; column < patch->w; column++)
+                    if (patch->from_x == PATCH_CAPITAL_K) {
+                        Color white = {255, 255, 255, 255};
+                        white.a = (capitalK[row][column] * 128 + 127) / 255;
+                        if (row < 12 && column < 8 && white.a)
+                            put(&image, patch->x + column, patch->y + row, white);
+                    } else {
+                        put(&image, patch->x + column, patch->y + row,
+                            patch->from_x == PATCH_CLEAR
+                                ? clear
+                                : pixel(&original, patch->from_x + column, patch->from_y + row));
+                    }
+            painted++;
+        }
     }
     free(original.rgba);
     return painted;
@@ -1076,7 +1081,7 @@ void x2_symbols_note(const ZrImage *image, ZgsTextureSet *set, unsigned int base
     for (i = 0; i < sheet->count; i++)
         if (palette_block == SAME || cell_drawn_with(&sheet->cells[i], palette_block))
             break;
-    if (i == sheet->count && sheet->patch_count == 0)
+    if (i == sheet->count && (sheet->patch_count == 0 || x2_release_is_japanese()))
         return;
     memset(&noted[notedCount], 0, sizeof(noted[0]));
     noted[notedCount].image = image;
@@ -1201,13 +1206,15 @@ ZrImage *x2_symbols_sprite_image(const ZrImage *image, int u0, int v0, int u1, i
                 *rgba = tint_to_hue(*rgba, face_hue(cell->mark));
             return entry->copy;
         }
-        for (c = 0; c < entry->sheet->patch_count; c++) {
-            const Patch *patch = &entry->sheet->patches[c];
-            if (u1 <= patch->x || u0 >= patch->x + patch->w || v1 <= patch->y || v0 >= patch->y + patch->h)
-                continue;
-            if (!entry->copy && !entry->failed && !make_copy(entry))
-                entry->failed = 1;
-            return entry->copy;
+        if (!x2_release_is_japanese()) {
+            for (c = 0; c < entry->sheet->patch_count; c++) {
+                const Patch *patch = &entry->sheet->patches[c];
+                if (u1 <= patch->x || u0 >= patch->x + patch->w || v1 <= patch->y || v0 >= patch->y + patch->h)
+                    continue;
+                if (!entry->copy && !entry->failed && !make_copy(entry))
+                    entry->failed = 1;
+                return entry->copy;
+            }
         }
         return 0;
     }

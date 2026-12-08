@@ -14,6 +14,7 @@
 #include "main/xgl_cd.h"
 #include "main/res_get_path.h"
 #include "main/sef.h"
+#include "x2_release.h"
 
 #include "main/xgl_2.h"
 #define NULL ((void *)0)
@@ -64,9 +65,11 @@ void x2_mapSceneScriptLoad(int id, signed char mode) {
     sceneName[5] = id % 10 + '0';
     sprintf(path, x2_mapScenePathFormat, sceneName);
     size = x2_xglCdReadFile(path, x2_mapSceneScriptBuffer, 0, CD_NOTIFY_CURRENT);
-    sprintf(languagePath, x2_mapSceneLanguagePathFormat, sceneName);
-    x2_xglGetLanguageCode(languagePath + 3);
-    x2_xglCdReadFile(languagePath, x2_mapSceneScriptBuffer + size, 0, CD_NOTIFY_CURRENT);
+    if (!x2_release_is_japanese()) {
+        sprintf(languagePath, x2_mapSceneLanguagePathFormat, sceneName);
+        x2_xglGetLanguageCode(languagePath + 3);
+        x2_xglCdReadFile(languagePath, x2_mapSceneScriptBuffer + size, 0, CD_NOTIFY_CURRENT);
+    }
     if (!x2_sbLibraryLink((struct SbImageHeader *)x2_mapSceneScriptBuffer,
                        (struct SbImageHeader *)(x2_mapSceneScriptBuffer + size))) {
         DEBUG_BREAK();

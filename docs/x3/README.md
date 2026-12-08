@@ -8,7 +8,7 @@ Episode III is one of the game modules that share the base (`base/`) and the pro
 
 ## What the game is made of
 
-The game came on two discs (`SLUS_213.89` and `SLUS_214.17`). Both discs hold the same programs and a common archive group. Disc 1 adds the first half of the story and disc 2 the second half. The programs are a main program that stays in memory and three code overlays, parts of the program that the console loaded on demand into one shared address range. Each program is a unit, built as one static library.
+The game came on two discs (`SLUS_213.89` / `SLUS_214.17` in North America, `SLPS_256.40` / `SLPS_256.41` in Japan). Both discs hold the same programs and a common archive group. Disc 1 adds the first half of the story and disc 2 the second half. The programs are a main program that stays in memory and three code overlays, parts of the program that the console loaded on demand into one shared address range. Each program is a unit, built as one static library.
 
 | Unit | Folder | What it holds |
 | --- | --- | --- |
@@ -59,6 +59,7 @@ The build makes one library for each unit (`zohar_x3_main`, `zohar_x3_ov01`, `zo
 | [Start-up, the frame and code overlays](start-up-and-code-overlays.md) | The descriptor, the session entry, the one thread, the frame, game memory, overlays in one program |
 | [Files and resources](files-and-resources.md) | Two discs and their packs, the file layer, the resource list and the file set of a place |
 | [Disc conversion](conversion.md) | Identifying the discs, the packs, the render packs and their twins, the texture windows |
+| [Releases](releases.md) | The North American and Japanese releases the game plays |
 | [Text](text.md) | The text tables of mods: the scripts, the menus, the Database, the narrations, the captions and the puzzle game, the characters and the limits |
 | [Data tables](tables.md) | The battle data file and the shops as CSV tables of mods, field by field, and the glyph patches of the font |
 | [The script machine](script-machine.md) | SB images, SBL libraries, bytecode, threads, engine calls and references |

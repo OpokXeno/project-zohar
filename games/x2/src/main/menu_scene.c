@@ -42,6 +42,7 @@
 #include "x2_draw.h"
 #include "x2_picture.h"
 #include "main/uwamono_record.h"
+#include "x2_release.h"
 #include "x2_text.h"
 #include "x2_frame.h"
 #include "x2_autosave.h"
@@ -4884,15 +4885,16 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
                 }
                 break;
             case 4: {
+                signed char captionValues[2] = {0, x2_release_is_japanese() ? 1 : 2};
                 int tableIndex;
                 for (tableIndex = 0; tableIndex < 2; tableIndex++) {
-                    if (x2_menuConfigButtonIndexTable[tableIndex] != x2_SaveData.caption_all) {
+                    if (captionValues[tableIndex] != x2_SaveData.caption_all) {
                         continue;
                     }
                     tableIndex = (x2_PadData[0].directionPressed & PAD_LEFT) != 0 ? tableIndex - 1 : tableIndex + 1;
                     tableIndex += 2;
                     tableIndex %= 2;
-                    x2_SaveData.caption_all = x2_menuConfigButtonIndexTable[tableIndex];
+                    x2_SaveData.caption_all = captionValues[tableIndex];
                     tableIndex = -1;
                     break;
                 }

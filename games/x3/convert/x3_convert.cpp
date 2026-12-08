@@ -58,15 +58,40 @@ const Variant kVariants[] = {
      2,
      {"510139d830c904627ccfb4959d8be5b5", "efce968939f9e4ac30189412ed335af1"},
      {9867, 1709}},
+    {"SLPS-25640",
+     "SLPS_256.40",
+     "b11cc3cf3490b4f54b520f1b4dfb5b2f",
+     1,
+     {"41dbf9f605c2b4e3862b7a204aeedbf8", "a59803e24d73c939d19efbe0a204c019"},
+     {10455, 3683}},
+    {"SLPS-25641",
+     "SLPS_256.41",
+     "b11cc3cf3490b4f54b520f1b4dfb5b2f",
+     2,
+     {"41dbf9f605c2b4e3862b7a204aeedbf8", "cf2dbbc92213064b28e6d9565c826f10"},
+     {10455, 1728}},
 };
 
 /* The files of the common group that the module's code reads on its way to the title screen,
  * which it cannot start without: the font, the system texts, the sound bank list, the credits and
- * the title. Checked for the program the code follows; another program reads files of its own. */
-const char *const kNeededFiles[] = {
+ * the title. Checked for the programs the code plays; another program reads files of its own. */
+const char *const kNeededFilesNorthAmerica[] = {
     "mnu\\us\\font1.bin",    "mnu\\us\\menutext.txd", "mnu\\us\\devchk.txd", "snd\\dat\\Master.dap",
     "mnu\\credit.bin",       "mnu\\us\\titleobj.xtx", "mnu\\us\\title1.png",  "mov\\titlebg1.sfd",
 };
+const char *const kNeededFilesJapan[] = {
+    "mnu\\jp\\font1.bin",    "mnu\\jp\\menutext.txd", "mnu\\jp\\devchk.txd", "snd\\dat\\Master.dap",
+    "mnu\\credit.bin",       "mnu\\jp\\titleobj.xtx", "mnu\\jp\\title1.png",  "mov\\titlebg1.sfd",
+};
+
+const char *const *needed_files(const char *program, size_t &count) {
+    if (program && std::strcmp(program, "SLPS-25640") == 0) {
+        count = sizeof(kNeededFilesJapan) / sizeof(kNeededFilesJapan[0]);
+        return kNeededFilesJapan;
+    }
+    count = sizeof(kNeededFilesNorthAmerica) / sizeof(kNeededFilesNorthAmerica[0]);
+    return kNeededFilesNorthAmerica;
+}
 
 bool same_path(const std::string &a, const char *b) {
     if (a.size() != std::strlen(b))
@@ -250,6 +275,17 @@ const char *pack_name(int group) {
 }
 
 const char kProgram[] = "SLUS-21389";
+const char *const kPlayedPrograms[] = {"SLUS-21389", "SLPS-25640"};
+const size_t kPlayedProgramCount = sizeof(kPlayedPrograms) / sizeof(kPlayedPrograms[0]);
+
+bool program_played(const char *program) {
+    if (!program)
+        return false;
+    for (size_t i = 0; i < kPlayedProgramCount; i++)
+        if (std::strcmp(program, kPlayedPrograms[i]) == 0)
+            return true;
+    return false;
+}
 
 int identify(ZdDisc *disc, DiscIdentity &out) {
     return identify(disc, out, kVariants, sizeof(kVariants) / sizeof(kVariants[0]));
@@ -266,7 +302,7 @@ int identify(ZdDisc *disc, DiscIdentity &out, const Variant *catalog, size_t cou
     if (result != Z_OK)
         return result;
     out.release = find_release(info.boot_file);
-    out.supported = out.release && std::strcmp(out.release->program, kProgram) == 0;
+    out.supported = out.release && program_played(out.release->program);
     if (!out.release)
         out.missing += "the boot program " + out.boot_file + " is not one of the game's releases\n";
     /* The structure: the common group and one story group open and parse, the story group is that
@@ -292,7 +328,10 @@ int identify(ZdDisc *disc, DiscIdentity &out, const Variant *catalog, size_t cou
         common.directory_hash(out.directory_hash[0]);
         out.file_count[0] = common.files().size();
         if (out.supported) {
-            for (const char *needed : kNeededFiles) {
+            size_t needed_count = 0;
+            const char *const *needed_list = needed_files(out.release->program, needed_count);
+            for (size_t i = 0; i < needed_count; i++) {
+                const char *needed = needed_list[i];
                 bool found = false;
                 for (const zgc::ArchiveFile &f : common.files())
                     if ((found = same_path(f.path, needed)))
@@ -388,8 +427,11 @@ int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &rep
 
 namespace {
 
-/* The files that get a font twin. */
-const char *const kFontPaths[] = {"mnu\\us\\font0.bin", "mnu\\us\\font1.bin"};
+/* The files that get a font twin: North America (mnu\us) and Japan (mnu\jp). */
+const char *const kFontPaths[] = {
+    "mnu\\us\\font0.bin", "mnu\\us\\font1.bin",
+    "mnu\\jp\\font0.bin", "mnu\\jp\\font1.bin",
+};
 const char kTwinPathPrefix[] = "twin:";
 
 std::string formats_text() {
@@ -968,9 +1010,16 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     zpk_identity(main_pack, main_identity);
     render_pack_identity(main_identity, identity);
     const TaggedPackSource source(main_pack, 0);
-    for (const char *path : kFontPaths)
+    const char *const font_lang =
+        source.find("mnu\\us\\font0.bin") < 0 && source.find("mnu\\us\\font1.bin") < 0 &&
+                (source.find("mnu\\jp\\font0.bin") >= 0 || source.find("mnu\\jp\\font1.bin") >= 0)
+            ? "jp"
+            : "us";
+    for (int f = 0; f < 2; f++) {
+        const std::string path = std::string("mnu\\") + font_lang + "\\font" + std::to_string(f) + ".bin";
         if (source.find(path) < 0)
             report.sources_missing++;
+    }
     int result = write_render_pack(
         source, options.output_dir + "/render.zpk", identity, 0,
         [&](uint64_t twins, uint64_t entries) { return render_manifest_text(main_identity, twins, entries); }, options,
@@ -1166,7 +1215,7 @@ int game_identify(ZdDisc *disc, ZGameDiscIdentity *out) {
     out->disc = release->disc;
     copy_text(out->release, sizeof(out->release), release->code);
     copy_text(out->program, sizeof(out->program), release->program);
-    out->supported = std::strcmp(release->program, kProgram) == 0;
+    out->supported = program_played(release->program);
     DiscIdentity id;
     result = identify(disc, id);
     if (result != Z_OK) {
@@ -1255,7 +1304,7 @@ int game_data_identity(const char *folder, ZGameDataIdentity *out) {
     }
     copy_text(out->program, sizeof(out->program), program);
     copy_text(out->variant, sizeof(out->variant), variants);
-    out->supported = program == kProgram;
+    out->supported = program_played(program.c_str());
     return Z_OK;
 }
 

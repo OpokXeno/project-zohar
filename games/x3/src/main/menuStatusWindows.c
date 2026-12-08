@@ -24,6 +24,7 @@
 #include "main/portraitCell.h"
 #include "ov02/exp_record.h"
 #include "x3_frame.h"
+#include "x3_release.h"
 
 /* A colour word of the status card fills: red, green, blue and alpha in the four bytes, low to high. */
 #define STATUS_CARD_COLOUR(red, green, blue, alpha)                                                                    \
@@ -1643,10 +1644,14 @@ void x3_optionListDraw(s32 x, s32 y, PagedTable *table, s32 separateLast) {
         case 3: valueTextId = x3_gSaveImage.cursorMemoryOff + 0x1AE; break;
         case 5:
             language = x3_gSaveImage.language;
-            if (language == 0) {
-                language = 2;
+            if (x3_release_is_japanese()) {
+                valueTextId = language + 0x1B2;
+            } else {
+                if (language == 0) {
+                    language = 2;
+                }
+                valueTextId = language + 0x1B1;
             }
-            valueTextId = language + 0x1B1;
             break;
         case 8: valueTextId = 0x1AF - x3_gSaveImage.messageSkip; break;
         }
