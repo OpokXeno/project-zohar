@@ -368,7 +368,7 @@
 "settings.video.window_y.label" = "Window top edge"
 "settings.video.window_y" = "Top edge of the window in windowed mode. Works like Window left edge."
 "settings.video.display.label" = "Display"
-"settings.video.display" = "The display used for full-screen modes and new windows, by its number in the system's list (0 is the first). -1 is the primary display."
+"settings.video.display" = "The display used for the launcher, full-screen modes and new windows, by its number in the system's list (0 is the first). -1 is the primary display."
 "settings.video.display_name.label" = "Display name"
 "settings.video.display_name" = "Name of the chosen display. If a display has this name, it is used whatever its number, so your choice survives when displays are added or removed."
 "settings.video.exclusive_resolution.label" = "Exclusive mode resolution"

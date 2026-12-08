@@ -110,7 +110,7 @@ Tab, the left face button or a click on "Game data" in the bar opens the data of
 
 Settings and Mods open [the Settings screen](#the-settings-screen) and [the Mods screen](#the-mods-screen). Escape or the right face button goes back, one step at a time. The bar at the bottom names the keys or buttons that act on what is chosen.
 
-The launcher opens as a window of 900 x 600 pixels, and its screens grow with the window. F11 (the program control Window mode) or Alt+Enter makes it cover the display and back, and so does Launcher window on the Display tab. The choice is kept in `ui.launcher_window`. Inside gamescope, as in the Steam Deck's Game Mode, it always covers the display. Its files are in the folder `ui/` beside the program. Without them it says so and quits.
+The launcher opens as a window of 900 x 600 pixels, and its screens grow with the window. F11 (the program control Window mode) or Alt+Enter makes it cover the display and back, and so does Launcher window on the Display tab. The choice is kept in `ui.launcher_window`. The launcher opens on the display that Display chooses and moves there when the setting changes. On Wayland, where the system places the windows, only the full screen follows it. Inside gamescope, as in the Steam Deck's Game Mode, it always covers the display. Its files are in the folder `ui/` beside the program. Without them it says so and quits.
 
 The launcher draws only when something can have changed: for its first second, for a few frames after each event, and all the time while a conversion runs. Otherwise it sleeps until an event comes and draws twice a second.
 
@@ -209,7 +209,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.window_mode` | `windowed` | `windowed`, `borderless` (the whole display, no mode change) or `exclusive` (the display alone, in the mode of `video.exclusive_resolution`, where the system offers it) |
 | `video.window_width`, `video.window_height` | 1280, 960 | Size of the window in the windowed mode. Kept at exit |
 | `video.window_x`, `video.window_y` | -32768 | Place of the window in the windowed mode. -32768 centres it |
-| `video.display` | -1 | The display by its number in the system's list. -1 for the primary |
+| `video.display` | -1 | The display of the game and of the launcher, by its number in the system's list. -1 for the primary |
 | `video.display_name` | empty | A display found by this name first, so the choice survives displays being added or removed |
 | `video.exclusive_resolution` | `desktop` | `desktop`, `WxH` or `WxH@HZ` for the exclusive mode. The closest mode is taken |
 | `video.backend` | `default` | `default`, `vulkan`, `metal` or `dx12`. Read at start |

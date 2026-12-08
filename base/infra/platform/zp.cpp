@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -320,6 +321,49 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
     SDL_SyncWindow(w->window);
     w->mode = ZP_BORDERLESS;
     return w->mode;
+}
+
+void zp_window_move_to_display(ZpWindow *w, int display) {
+    const SDL_DisplayID id = display_id_at(display);
+    if (!id || SDL_GetDisplayForWindow(w->window) == id)
+        return;
+    const int centered = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(id));
+    SDL_Rect room = {};
+    const bool known = SDL_GetDisplayUsableBounds(id, &room);
+    if (w->mode != ZP_WINDOWED) {
+        SDL_SetWindowPosition(w->window, centered, centered);
+        SDL_SyncWindow(w->window);
+        /* The windowed mode comes back on the new display too. */
+        if (known) {
+            w->windowed_width = std::min(w->windowed_width, room.w);
+            w->windowed_height = std::min(w->windowed_height, room.h);
+            w->windowed_x = room.x + (room.w - w->windowed_width) / 2;
+            w->windowed_y = room.y + (room.h - w->windowed_height) / 2;
+            w->windowed_placed = true;
+        }
+        return;
+    }
+    /* The system does not move a maximised window. */
+    const bool maximized = (SDL_GetWindowFlags(w->window) & SDL_WINDOW_MAXIMIZED) != 0;
+    if (maximized) {
+        SDL_RestoreWindow(w->window);
+        SDL_SyncWindow(w->window);
+    }
+    int width = 0, height = 0, top = 0, left = 0, bottom = 0, right = 0;
+    SDL_GetWindowSize(w->window, &width, &height);
+    SDL_GetWindowBordersSize(w->window, &top, &left, &bottom, &right);
+    if (known) {
+        const int across = std::min(width, room.w - left - right), down = std::min(height, room.h - top - bottom);
+        if (across != width || down != height)
+            SDL_SetWindowSize(w->window, across, down);
+        SDL_SetWindowPosition(w->window, room.x + left + (room.w - left - right - across) / 2,
+                              room.y + top + (room.h - top - bottom - down) / 2);
+    } else {
+        SDL_SetWindowPosition(w->window, centered, centered);
+    }
+    SDL_SyncWindow(w->window);
+    if (maximized)
+        SDL_MaximizeWindow(w->window);
 }
 
 int zp_window_get_mode(ZpWindow *w) {

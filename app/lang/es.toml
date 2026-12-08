@@ -367,7 +367,7 @@
 "settings.video.window_y.label" = "Borde superior de la ventana"
 "settings.video.window_y" = "Borde superior de la ventana en modo en ventana. Funciona como «Borde izquierdo de la ventana»."
 "settings.video.display.label" = "Pantalla"
-"settings.video.display" = "La pantalla que usan los modos de pantalla completa y las ventanas nuevas, por su número en la lista del sistema (0 es la primera). -1 es la pantalla principal."
+"settings.video.display" = "La pantalla que usan el lanzador, los modos de pantalla completa y las ventanas nuevas, por su número en la lista del sistema (0 es la primera). -1 es la pantalla principal."
 "settings.video.display_name.label" = "Nombre de la pantalla"
 "settings.video.display_name" = "El nombre de la pantalla elegida. Si hay una pantalla con este nombre, se usa sea cual sea su número, para que la elección sobreviva cuando se añaden o se quitan pantallas."
 "settings.video.exclusive_resolution.label" = "Resolución del modo exclusivo"

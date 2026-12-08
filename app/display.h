@@ -106,6 +106,9 @@ bool display_parse_resolution(const char *text, int *width, int *height, int *re
  * to whole fields per second: 60 for NTSC. */
 void display_field_period(int field_rate_millihertz, int rate, uint64_t *num, uint64_t *den);
 /* The window's description from the options: size, place, mode and display. */
+/* The chosen display as an index of zp_display_list: the one with the chosen name, else the number. -1 for the
+ * primary one. */
+int display_chosen(const DisplayOptions &o);
 void display_window_desc(const DisplayOptions &o, ZpWindowDesc *desc);
 /* The present options from the settings. step: a deterministic run, which waits for nothing. */
 ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate_millihertz, bool step);

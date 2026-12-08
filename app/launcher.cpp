@@ -245,6 +245,7 @@ struct Launcher {
     PathPick path_pick;
     ProgramControls *controls = nullptr; /* only Window mode does something here */
     bool capturing = false;              /* the event being handled is one of a binding's capture */
+    std::string display;                 /* display_setting as the window followed it last */
     bool always_fullscreen = false;      /* there is no desktop to have a window on */
 };
 
@@ -2063,6 +2064,13 @@ bool alt_enter(const ZpEvent &event) {
            zi_source_parse("key:KeypadEnter", &keypad) == Z_OK && (event.a == enter.code || event.a == keypad.code);
 }
 
+/* The setting Display, as a text that changes with it. The window follows a change of the setting only, so
+ * that it stays where the user drags it. */
+std::string display_setting(const Launcher *l) {
+    const DisplayOptions &o = l->settings.display;
+    return std::to_string(zcfg_get_int(o.display)) + " " + zcfg_get_string(o.display_name);
+}
+
 int wanted_window_mode(const Launcher *l) {
     const bool full = l->always_fullscreen ||
                       (!l->automatic && zcfg_get_int(l->settings.ui.launcher_window) == UI_LAUNCHER_FULLSCREEN);
@@ -2215,7 +2223,8 @@ int app_run_launcher(const AppArgs &args) {
         std::sscanf(size.c_str(), "%dx%d", &desc.width, &desc.height);
     l.always_fullscreen = !args.hidden && zp_in_gamescope();
     desc.mode = wanted_window_mode(&l);
-    desc.display = -1;
+    desc.display = display_chosen(l.settings.display);
+    l.display = display_setting(&l);
     desc.hidden = args.hidden;
     l.window = zp_window_create(&desc);
     if (!l.window)
@@ -2325,6 +2334,11 @@ int app_run_launcher(const AppArgs &args) {
                 home_event(l.home, &event);
         }
         hide_for_game(&l, focus_lost);
+        if (!l.hidden_for_game && l.display != display_setting(&l)) {
+            l.display = display_setting(&l);
+            zp_window_move_to_display(l.window, display_chosen(l.settings.display));
+            settle = std::max(settle, kSettleFrames);
+        }
         if (!l.hidden_for_game && zp_window_get_mode(l.window) != wanted_window_mode(&l)) {
             zp_window_set_mode(l.window, wanted_window_mode(&l), -1, 0, 0, 0);
             settle = std::max(settle, kSettleFrames);

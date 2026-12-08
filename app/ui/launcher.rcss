@@ -528,6 +528,9 @@ body {
 .value-text { display: block; width: 17rem; height: 2.43rem; text-align: center; white-space: nowrap; }
 .item-text { display: block; height: 2.43rem; white-space: nowrap; }   /* not in the demo: a save's date */
 /* a file or folder, not in the demo: "Select" or the path in a box, and a word that clears it */
+/* as wide as a value with its two arrows, so that the boxes stand in the same column */
+.row .value.is-path { width: 22.44rem; justify-content: center; }
+.in-game .row .value.is-path { width: 20.44rem; }
 .path-box, .is-either .path-clear {
   display: block;
   box-sizing: border-box;

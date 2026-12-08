@@ -115,6 +115,10 @@ void zp_window_destroy(ZpWindow *w);
  * falls back to borderless when the platform refuses it. Returns the mode set. */
 int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height, int refresh_millihertz);
 int zp_window_get_mode(ZpWindow *w);
+/* Moves the window to a display of zp_display_list, the primary one for an index that is not there, and keeps
+ * its mode, and its size where it fits. A window that is on that display already stays where it is. Wayland
+ * places a window itself: only a full screen moves there. */
+void zp_window_move_to_display(ZpWindow *w, int display);
 void zp_window_get_drawable(ZpWindow *w, int *width, int *height, float *scale);
 int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out);
 int zp_window_display(ZpWindow *w); /* index into zp_display_list */

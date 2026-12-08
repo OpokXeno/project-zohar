@@ -16,7 +16,7 @@ namespace {
 const uint64_t kReadAgainNs = 500000000ull;
 /* The widths of a value and of a binding, in rem (ui/launcher.rcss). */
 const float kValueWidth = 17.0f, kValueWidthInGame = 15.0f, kBindWidth = 13.0f, kItemWidth = 34.0f,
-            kPathWidth = 19.0f, kPathWidthInGame = 15.0f;
+            kPathWidth = 13.0f, kFontWidth = 9.8f, kPathLessInGame = 2.0f;
 
 /* What the screen asks in a dialog besides the conflict of a binding. */
 enum Ask {
@@ -121,9 +121,9 @@ void write_rows(LauncherSettings *s, bool again) {
             launcher_mark_arrows(r.value->GetParentNode(), settings_row_can_step(&s->rows, r.row, -1),
                                  settings_row_can_step(&s->rows, r.row, 1));
         } else if (r.row.kind == SETTINGS_ROW_PATH) {
-            write(s, r, 1, r.value, settings_row_value(&s->rows, r.row),
-                  s->rows.in_game ? kPathWidthInGame : kPathWidth, again);
             const bool font = r.row.link == SETTINGS_LINK_FONT;
+            write(s, r, 1, r.value, settings_row_value(&s->rows, r.row),
+                  (font ? kFontWidth : kPathWidth) - (s->rows.in_game ? kPathLessInGame : 0.0f), again);
             write(s, r, 2, r.pad, ui_text(font ? "launcher.options.default" : "launcher.controls.clear"), 0.0f, false);
             r.element->SetClass("is-either", font); /* both boxes show, and the one in use is lit */
             r.element->SetClass("has-path", zcfg_get_string(r.row.option)[0] != 0);
@@ -174,7 +174,7 @@ const char *row_markup(const SettingsRow &row) {
     case SETTINGS_ROW_BIND: return LAUNCHER_ROW_START "<span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
     case SETTINGS_ROW_LINK: return LAUNCHER_ROW_START;
     case SETTINGS_ROW_PATH:
-        return LAUNCHER_ROW_START "<div class=\"value\"><span class=\"path-clear\"/><span class=\"path-box\"/></div>";
+        return LAUNCHER_ROW_START "<div class=\"value is-path\"><span class=\"path-clear\"/><span class=\"path-box\"/></div>";
     case SETTINGS_ROW_ITEM: return LAUNCHER_ROW_START "<div class=\"value\"><span class=\"item-text\"/></div>";
     case SETTINGS_ROW_BIND_HEAD:
         return "<span class=\"row-name\"/><span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
