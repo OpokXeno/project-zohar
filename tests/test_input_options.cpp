@@ -185,6 +185,17 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(input_capture_update(rt, kInputCaptureNs), ZI_CAPTURE_TIMED_OUT);
     CHECK_TEXT(std::string(zcfg_get_string(o.schemes[0]->profiles[0]->bindings)), before);
 
+    /* A capture of either kind of device: a key takes the place of the control's keys alone. */
+    const int pad_sources = count_of(rt, ZI_PROFILE_GAMEPAD, kCircle);
+    ZTEST_CHECK_EQ(input_capture_begin_either(rt, kCircle, "", 0), Z_OK);
+    event(ZP_EVENT_KEY_DOWN, KEY_Z); /* free since cross lost it */
+    ZTEST_CHECK_EQ(input_capture_update(rt, 10), ZI_CAPTURE_DONE);
+    event(ZP_EVENT_KEY_UP, KEY_Z);
+    ZTEST_CHECK(!input_pending(rt, nullptr));
+    ZTEST_CHECK(count_of(rt, ZI_PROFILE_KEYBOARD, kCircle) == 1 && count_of(rt, ZI_PROFILE_GAMEPAD, kCircle) == pad_sources);
+    ZTEST_CHECK(contains(read_file(path), "circle=key:Z"));
+    ZTEST_CHECK_EQ(zcfg_set_string(o.schemes[0]->profiles[0]->bindings, before.c_str()), Z_OK);
+
     /* ---- Gamepads: tuning, a model's own profile, hot plug ---- */
     pad_added(5, kModel);
     pad_added(6, "pad-045e-028e");

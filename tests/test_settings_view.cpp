@@ -360,7 +360,8 @@ int main(int argc, char **argv) {
 
     /* ---- Every key the program's sources look up has an English text ---- */
     const char *const sources[] = {"launcher.cpp", "session.cpp", "settings_view.cpp", "input_screen.cpp",
-                                   "input_options.cpp", "autosave.cpp", "debug_wiring.cpp", "perf_stats.cpp"};
+                                   "input_options.cpp", "autosave.cpp", "debug_wiring.cpp", "perf_stats.cpp",
+                                   "settings_rows.cpp", "launcher_settings.cpp", "launcher_home.cpp"};
     std::regex lookup(R"re((?:ui_text|ui_format|ui_label|zstr_get|text)\(\s*"([a-z0-9_.]+)")re");
     std::regex choice(R"re(\?\s*"((?:launcher|settings|input)\.[a-z0-9_.]+)"\s*:)re");
     int looked_up = 0;

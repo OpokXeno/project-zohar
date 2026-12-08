@@ -177,6 +177,13 @@ struct SetupPick {
     std::string path;
     size_t game = 0; /* the game it was opened for */
 };
+/* A file or folder chosen for a setting in the same way. */
+struct PathPick {
+    std::mutex mutex;
+    bool ready = false;
+    std::string path;             /* empty when cancelled */
+    ZcfgOption *option = nullptr; /* the setting, while the dialog is open */
+};
 /* Which disc a chosen path is, read on a thread of its own. The results are the main thread's once
  * running is false. */
 struct SetupCheck {
@@ -258,6 +265,7 @@ struct Launcher {
     LauncherHome *home = nullptr;
     bool on_home = true;
     SetupScreen setup;
+    PathPick path_pick;
 };
 
 /* The game's data folder, where its packs are. */
@@ -2613,25 +2621,41 @@ void test_click(Launcher *l) {
     home_event(l->home, &event);
 }
 
-/* The file or folder chosen for a setting: user is the option. */
+/* The dialog's callback, which may run on another thread: the main screen's next frame sets the option. */
 void path_chosen(void *user, const char *path) {
-    if (path)
-        zcfg_set_string(static_cast<ZcfgOption *>(user), path);
+    PathPick *pick = static_cast<PathPick *>(user);
+    std::lock_guard<std::mutex> lock(pick->mutex);
+    pick->path = path ? path : "";
+    pick->ready = true;
+}
+
+void take_path(PathPick &pick) {
+    std::lock_guard<std::mutex> lock(pick.mutex);
+    if (!pick.ready)
+        return;
+    pick.ready = false;
+    if (pick.option && !pick.path.empty())
+        zcfg_set_string(pick.option, pick.path.c_str());
+    pick.option = nullptr;
 }
 
 /* What a row of the settings screen asks for: a file or folder, or one of the pages with what the
  * screen does not have. */
 void follow_link(Launcher *l, int link) {
     ZcfgRegistry *r = l->settings.registry;
+    PathPick &pick = l->path_pick;
+    if (link == SETTINGS_LINK_FONT || link == SETTINGS_LINK_DUMP) {
+        if (pick.option)
+            return; /* a dialog is open */
+        pick.option = zcfg_find(r, link == SETTINGS_LINK_FONT ? "ui.font" : "files.dump_textures");
+    }
     switch (link) {
     case SETTINGS_LINK_FONT:
         zp_open_file_dialog_filtered(l->window, ui_text("launcher.options.choose_font"),
-                                     ui_text("launcher.options.fonts"), "ttf;otf;ttc", path_chosen,
-                                     zcfg_find(r, "ui.font"));
+                                     ui_text("launcher.options.fonts"), "ttf;otf;ttc", path_chosen, &pick);
         return;
     case SETTINGS_LINK_DUMP:
-        zp_open_folder_dialog(l->window, ui_text("launcher.options.choose_dump"), path_chosen,
-                              zcfg_find(r, "files.dump_textures"));
+        zp_open_folder_dialog(l->window, ui_text("launcher.options.choose_dump"), path_chosen, &pick);
         return;
     case SETTINGS_LINK_CONTROLS:
         l->page = PAGE_SETTINGS;
@@ -2668,6 +2692,7 @@ void home_frame(Launcher *l) {
         home_settings_answer(l->home, choice);
     else
         setup_button(l, choice);
+    take_path(l->path_pick);
     follow_link(l, home_take_link(l->home));
     switch (home_take_action(l->home)) {
     case HOME_PLAY:

@@ -206,6 +206,35 @@ void add_layout(SettingsRows *s, std::vector<SettingsRow> *rows, const char *con
     }
 }
 
+bool laid_out(const char *key) {
+    for (const char *const *layout : {kDisplay, kGraphics, kSound, kSpeed, kSaves, kAdvanced})
+        for (; *layout; layout++)
+            if (!std::strcmp(*layout, key))
+                return true;
+    return false;
+}
+
+/* The listed options of a category that no layout above names, so that an option added to the program
+ * is on the screen without a change here. */
+void add_others(SettingsRows *s, std::vector<SettingsRow> *rows, int category) {
+    for (int i = 0; i < zcfg_count(s->registry); i++) {
+        ZcfgOption *o = zcfg_at(s->registry, i);
+        const char *key = zcfg_key(o);
+        if (!zsettings_listed(o) || laid_out(key) || starts_with(key, "game.") || starts_with(key, "input.") ||
+            starts_with(key, "files.mods."))
+            continue;
+        char section[64] = "";
+        const std::string group = zsettings_group(o, section, sizeof(section));
+        const int place = group == "display" || group == "ui"     ? DISPLAY
+                          : group == "graphics"                   ? GRAPHICS
+                          : group == "audio"                      ? SOUND
+                          : group == "game"                       ? (!std::strcmp(section, "saves") ? SAVES : GAMEPLAY)
+                                                                  : ADVANCED;
+        if (place == category)
+            rows->push_back(option_row(o));
+    }
+}
+
 /* A game's options under its label: those of its own options screen first, then the program's
  * additions to it. debug: its debugging tools instead. */
 void add_game(SettingsRows *s, std::vector<SettingsRow> *rows, const std::pair<std::string, std::string> &game,
@@ -268,6 +297,10 @@ void add_controls(SettingsRows *s, std::vector<SettingsRow> *rows) {
     for (const Tuning &t : kTuning) {
         rows->push_back(named_row(SETTINGS_ROW_VALUE, t.name));
         rows->back().tuning = t.field;
+    }
+    if (ZcfgOption *symbols = zcfg_find(s->registry, "input.button_symbols")) {
+        rows->push_back(option_row(symbols));
+        rows->back().name = "input.button_symbols"; /* the option has no label of its own */
     }
     rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.more_controls", SETTINGS_LINK_CONTROLS));
 }
@@ -491,21 +524,31 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
     case DISPLAY:
         read_displays(s);
         add_layout(s, &rows, kDisplay);
+        add_others(s, &rows, category);
         break;
-    case GRAPHICS: add_layout(s, &rows, kGraphics); break;
-    case SOUND: add_layout(s, &rows, kSound); break;
+    case GRAPHICS:
+        add_layout(s, &rows, kGraphics);
+        add_others(s, &rows, category);
+        break;
+    case SOUND:
+        add_layout(s, &rows, kSound);
+        add_others(s, &rows, category);
+        break;
     case CONTROLS: add_controls(s, &rows); break;
     case GAMEPLAY:
         add_layout(s, &rows, kSpeed);
+        add_others(s, &rows, category);
         for (const auto &game : s->games)
             add_game(s, &rows, game, false);
         break;
     case SAVES:
         add_layout(s, &rows, kSaves);
+        add_others(s, &rows, category);
         rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.saves_files", SETTINGS_LINK_SAVES));
         break;
     case ADVANCED:
         add_layout(s, &rows, kAdvanced);
+        add_others(s, &rows, category);
         for (const auto &game : s->games)
             add_game(s, &rows, game, true);
         rows.push_back(named_row(SETTINGS_ROW_HEAD, "launcher.about"));
@@ -518,7 +561,7 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
 }
 
 std::string settings_row_name(const SettingsRow &row) {
-    if (row.option)
+    if (row.option && row.name.empty())
         return ui_option_label(row.option);
     return zstr_known(row.name.c_str()) ? ui_text(row.name.c_str()) : row.name;
 }

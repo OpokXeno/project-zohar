@@ -1,0 +1,169 @@
+/* The rows of the launcher's settings screen (settings_rows.h): every option that the settings list is on
+ * the screen once, every row has its words, and the steps, the reset and the greyed rows. */
+#include "audio_options.h"
+#include "autosave.h"
+#include "debug_wiring.h"
+#include "display.h"
+#include "input_options.h"
+#include "mods.h"
+#include "settings_rows.h"
+#include "speed_control.h"
+#include "texture_dump.h"
+#include "ui_strings.h"
+
+#include "zohar/zcfg.h"
+#include "zohar/zi.h"
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
+#include "zohar/zsettings.h"
+#include "zohar/zstr.h"
+#include "ztest.h"
+
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <string>
+
+namespace {
+
+bool starts(const std::string &text, const char *prefix) {
+    return text.compare(0, std::strlen(prefix), prefix) == 0;
+}
+
+/* The row of an option, in whichever category it is. */
+SettingsRow row_of(SettingsRows *s, const char *key) {
+    for (int c = 0; settings_rows_category(c); c++)
+        for (const SettingsRow &row : settings_rows_list(s, c))
+            if (row.option && !std::strcmp(zcfg_key(row.option), key))
+                return row;
+    std::fprintf(stderr, "no row for %s\n", key);
+    ZTEST_CHECK(false);
+    return {};
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    const std::string root = std::string(argc > 1 ? argv[1] : ".") + "/test_settings_rows_root/";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root, ec);
+    zp_set_data_root(root.c_str());
+
+    ui_strings_register();
+    ZcfgRegistry *r = zcfg_registry_create();
+    DisplayOptions display;
+    display_register_options(r, &display);
+    AudioOptions audio;
+    audio_register_options(r, &audio);
+    UiOptions ui;
+    ui_register_options(r, &ui);
+    InputOptions input;
+    input_register_options(r, nullptr, &input);
+    SpeedOptions speed;
+    speed_register_options(r, &speed);
+    mods_register_options(r, {"x1", "x2", "x3"});
+    texture_dump_register_option(r);
+    DebugOptions debug;
+    debug_register_options(r, &debug);
+    AutosaveOptions autosave;
+    autosave_register_options(r, &autosave);
+    zcfg_register_bool(r, "game.test.fix.a", false, nullptr);
+    zcfg_register_bool(r, "game.test.system.b", false, nullptr);
+    zcfg_register_bool(r, "game.test.debug.c", false, nullptr);
+    /* Options that the screen's layout does not name, as a later version of the program may add. */
+    zcfg_register_bool(r, "video.later", false, nullptr);
+    zcfg_register_bool(r, "saves.later", false, nullptr);
+    zcfg_register_bool(r, "zz.later", false, nullptr);
+    ui_register_option_strings(r);
+
+    SettingsRows s;
+    s.registry = r;
+    s.input = input_start(&input, zlog_channel("test"));
+    s.games = {{"test", "Test game"}};
+
+    /* ---- Every listed option once, every row with words ---- */
+    std::map<std::string, int> seen;
+    for (int c = 0; settings_rows_category(c); c++) {
+        ZTEST_CHECK(!settings_rows_category_title(c).empty());
+        for (const SettingsRow &row : settings_rows_list(&s, c)) {
+            if (row.option)
+                seen[zcfg_key(row.option)]++;
+            const std::string name = settings_row_name(row);
+            const bool raw = starts(name, "launcher.") || starts(name, "settings.") || starts(name, "input.");
+            if (raw || (name.empty() && row.kind != SETTINGS_ROW_BIND_HEAD)) {
+                std::fprintf(stderr, "a row of %s has no name: '%s'\n", settings_rows_category(c), name.c_str());
+                ZTEST_CHECK(false);
+            }
+            if (row.kind == SETTINGS_ROW_VALUE)
+                ZTEST_CHECK(!settings_row_value(&s, row).empty());
+        }
+    }
+    for (int i = 0; i < zcfg_count(r); i++) {
+        const std::string key = zcfg_key(zcfg_at(r, i));
+        /* The controls have rows of their own, and the lists of mods are the Mods page's. */
+        const bool elsewhere =
+            (starts(key, "input.") && key != "input.button_symbols") || starts(key, "files.mods.");
+        if (elsewhere || !zsettings_listed(zcfg_at(r, i)))
+            continue;
+        if (seen[key] != 1) {
+            std::fprintf(stderr, "%s is on the screen %d times\n", key.c_str(), seen[key]);
+            ZTEST_CHECK_EQ(seen[key], 1);
+        }
+    }
+    for (const auto &entry : seen)
+        ZTEST_CHECK_EQ(entry.second <= 1, true);
+
+    /* ---- Steps stop at both ends, and the reset is of that row alone ---- */
+    const SettingsRow music = row_of(&s, "audio.volume.music");
+    ZTEST_CHECK_STR(settings_row_value(&s, music).c_str(), "100");
+    settings_row_step(&s, music, 1);
+    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 100);
+    settings_row_step(&s, music, -1);
+    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 90);
+    zcfg_set_int(audio.music, 47); /* between two steps, from the settings file */
+    settings_row_step(&s, music, 1);
+    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 50);
+    zcfg_set_int(audio.music, 47);
+    settings_row_step(&s, music, -1);
+    ZTEST_CHECK_EQ(zcfg_get_int(audio.music), 40);
+    zcfg_set_int(audio.effects, 30);
+    settings_row_reset(&s, music);
+    ZTEST_CHECK(zcfg_get_int(audio.music) == 100 && zcfg_get_int(audio.effects) == 30);
+
+    const SettingsRow pause = row_of(&s, "video.pause_unfocused");
+    settings_row_step(&s, pause, 1);
+    ZTEST_CHECK(zcfg_get_bool(display.pause_unfocused));
+    settings_row_step(&s, pause, -1);
+    ZTEST_CHECK(!zcfg_get_bool(display.pause_unfocused));
+
+    /* ---- A setting that does nothing now is greyed and keeps its value ---- */
+    const SettingsRow level = row_of(&s, "video.antialiasing_level");
+    const int before = zcfg_get_int(level.option);
+    ZTEST_CHECK(!settings_row_enabled(&s, level));
+    settings_row_step(&s, level, -1);
+    settings_row_step(&s, level, 1);
+    ZTEST_CHECK_EQ(zcfg_get_int(level.option), before);
+    settings_row_step(&s, row_of(&s, "video.antialiasing"), 1);
+    ZTEST_CHECK(settings_row_enabled(&s, level));
+
+    /* ---- A path: Right asks for one, Left takes it away ---- */
+    const SettingsRow dump = row_of(&s, "files.dump_textures");
+    ZTEST_CHECK_EQ(settings_row_step(&s, dump, 1), SETTINGS_LINK_DUMP);
+    zcfg_set_string(dump.option, "/some/where/pictures");
+    ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "pictures");
+    ZTEST_CHECK_EQ(settings_row_step(&s, dump, -1), SETTINGS_LINK_NONE);
+    ZTEST_CHECK_STR(zcfg_get_string(dump.option), "");
+
+    /* ---- The text beside the list is for the few settings that need one ---- */
+    int described = 0;
+    for (int c = 0; settings_rows_category(c); c++)
+        for (const SettingsRow &row : settings_rows_list(&s, c))
+            described += !settings_row_description(row).empty();
+    ZTEST_CHECK_EQ(described, 7); /* the eighth is an option of Episode I, which this test does not link */
+
+    input_stop(s.input);
+    zcfg_registry_destroy(r);
+    ZTEST_END();
+}
