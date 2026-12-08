@@ -1521,11 +1521,14 @@ zohar_test(test_x3_save_card test_x3_save_card.c)
 target_link_libraries(test_x3_save_card PRIVATE zohar_x3_saves)
 
 if(TARGET zohar_x3_port)
-    # The sound system of Episode III on a voice bank of the test, rendered offline.
-    zohar_test(test_x3_sound test_x3_sound.c)
-    target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
-    zohar_test(test_x3_boot test_x3_boot.c)
-    target_link_libraries(test_x3_boot PRIVATE zohar_x3_port)
+    # The sound system of Episode III on a voice bank of the test, rendered offline. The linker of Windows wants
+    # every function that the port's files name, also those of the game, which these tests do not link.
+    if(NOT WIN32)
+        zohar_test(test_x3_sound test_x3_sound.c)
+        target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
+        zohar_test(test_x3_boot test_x3_boot.c)
+        target_link_libraries(test_x3_boot PRIVATE zohar_x3_port)
+    endif()
 
     if(TARGET zohar_x3_main AND TARGET zohar_x3_ov01 AND TARGET zohar_x3_ov02 AND TARGET zohar_x3_ov04 AND ZOHAR_GAME_LINK_TESTS)
         # The Xbox button symbols: the names of the buttons in the texts, the symbols of the font that name a button
