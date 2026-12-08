@@ -1,5 +1,6 @@
 #include "launcher_home.h"
 
+#include "launcher_list.h"
 #include "launcher_mods.h"
 #include "launcher_settings.h"
 #include "ui_glow.h"
@@ -40,6 +41,7 @@ struct Codes {
     int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east, pad_west, pad_prev, pad_next;
     int axis_x, axis_y;
     int remove, home, end;
+    int pad_start, pad_select;
 };
 
 Codes read_codes() {
@@ -69,6 +71,8 @@ Codes read_codes() {
     c.pad_west = source_code("pad:west");
     c.pad_prev = source_code("pad:leftshoulder");
     c.pad_next = source_code("pad:rightshoulder");
+    c.pad_start = source_code("pad:start");
+    c.pad_select = source_code("pad:back");
     c.axis_x = source_code("axis:leftx+");
     c.axis_y = source_code("axis:lefty+");
     return c;
@@ -122,6 +126,8 @@ struct LauncherHome {
     LauncherSettings *settings = nullptr; /* its settings screen, or null */
     LauncherMods *mods = nullptr;         /* its Mods screen, or null */
     Screen screen = SCREEN_MAIN;          /* the one that shows */
+    bool in_game = false;                 /* a window over a running game */
+    bool on_quit = false;                 /* its button under the list has the focus */
 
     std::vector<HomeEpisode> episodes;
     int selected = 0;
@@ -267,7 +273,9 @@ void dialog_move(LauncherHome *h, Move move) {
 
 /* The focus of the Settings and Mods screens goes back to its row. */
 void keep_screen_focus(LauncherHome *h) {
-    if (h->screen == SCREEN_SETTINGS)
+    if (h->on_quit)
+        h->document->GetElementById("quit-row")->Focus();
+    else if (h->screen == SCREEN_SETTINGS)
         launcher_settings_keep_focus(h->settings);
     else if (h->screen == SCREEN_MODS)
         launcher_mods_keep_focus(h->mods);
@@ -298,6 +306,52 @@ void keep_focus(LauncherHome *h) {
         item->Focus();
 }
 
+/* Over a game: the focus goes to the button under the list, or back to the list. */
+void set_on_quit(LauncherHome *h, bool on) {
+    if (h->on_quit == on)
+        return;
+    h->on_quit = on;
+    launcher_settings_leave(h->settings, on);
+    keep_screen_focus(h);
+}
+
+void move_in_settings(LauncherHome *h, Move move) {
+    LauncherSettings *s = h->settings;
+    if (launcher_settings_live(s, nullptr, nullptr)) {
+        if (move == MOVE_LEFT || move == MOVE_RIGHT || move == MOVE_RESET)
+            launcher_settings_move(s, move);
+        else if (move == MOVE_SELECT || move == MOVE_BACK || move == MOVE_MENU)
+            launcher_settings_end_live(s);
+        return;
+    }
+    if (move == MOVE_MENU) {
+        h->action = HOME_RESUME;
+        return;
+    }
+    if (h->on_quit) {
+        if (move == MOVE_SELECT)
+            h->action = HOME_QUIT;
+        if (move == MOVE_UP) {
+            h->on_quit = false;
+            launcher_settings_to_end(s);
+        }
+        if (move != MOVE_PREV && move != MOVE_NEXT && move != MOVE_BACK)
+            return;
+        set_on_quit(h, false);
+    } else if (h->in_game && move == MOVE_DOWN && launcher_settings_at_end(s)) {
+        set_on_quit(h, true);
+        return;
+    }
+    if (move != MOVE_BACK) {
+        launcher_settings_move(s, move);
+    } else if (!launcher_settings_back(s)) {
+        if (h->in_game)
+            h->action = HOME_RESUME;
+        else
+            home_show_settings(h, -1);
+    }
+}
+
 void do_move(LauncherHome *h, Move move) {
     keep_focus(h);
     if (h->dialog_open) {
@@ -305,10 +359,7 @@ void do_move(LauncherHome *h, Move move) {
         return;
     }
     if (h->screen == SCREEN_SETTINGS) {
-        if (move != MOVE_BACK)
-            launcher_settings_move(h->settings, move);
-        else if (!launcher_settings_back(h->settings))
-            home_show_settings(h, -1);
+        move_in_settings(h, move);
         return;
     }
     if (h->screen == SCREEN_MODS) {
@@ -412,6 +463,8 @@ Move pad_move(const Codes &c, int code, Screen screen) {
         return MOVE_PREV;
     if (code == c.pad_next)
         return MOVE_NEXT;
+    if (screen == SCREEN_SETTINGS && (code == c.pad_start || code == c.pad_select))
+        return MOVE_MENU;
     return MOVE_NONE;
 }
 
@@ -463,8 +516,36 @@ const char *data_key(int family) {
     }
 }
 
+/* The pointer over a game, for what the launcher's settings screen does not have: the button under the list, and
+ * the strip of the one setting that is adjusted. Returns true when the event was for them. */
+bool pointer_in_game(LauncherHome *h, Rml::Event &event) {
+    Rml::Element *target = event.GetTargetElement();
+    const bool click = event.GetId() == Rml::EventId::Click;
+    if (launcher_settings_live(h->settings, nullptr, nullptr)) {
+        Rml::Element *arrow = launcher_with_class(target, "arrow");
+        if (click && arrow)
+            do_move(h, arrow->IsClassSet("arrow-left") ? MOVE_LEFT : MOVE_RIGHT);
+        else if (click && !launcher_with_class(target, "live-strip"))
+            launcher_settings_end_live(h->settings); /* a click beside the strip */
+        return true;
+    }
+    if (launcher_with_class(target, "bar-button")) {
+        if (event.GetId() == Rml::EventId::Mousemove || click)
+            set_on_quit(h, true);
+        if (click)
+            h->action = HOME_QUIT;
+        return true;
+    }
+    Rml::Element *row = launcher_with_class(target, "row");
+    if (h->on_quit && ((row && !row->IsClassSet("disabled")) || (click && launcher_with_class(target, "category"))))
+        set_on_quit(h, false);
+    return false;
+}
+
 void PointerListener::ProcessEvent(Rml::Event &event) {
     if (home_->screen != SCREEN_MAIN && !home_->dialog_open) {
+        if (home_->in_game && pointer_in_game(home_, event))
+            return;
         if (home_->screen == SCREEN_SETTINGS)
             launcher_settings_pointer(home_->settings, event);
         else
@@ -531,7 +612,7 @@ void rebuild_list(LauncherHome *h) {
 
 } // namespace
 
-LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log) {
+LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log, bool in_game) {
     char folder[1024];
     if (zp_path(ZP_PATH_EXECUTABLE, folder, sizeof(folder)) != Z_OK)
         return nullptr;
@@ -559,6 +640,8 @@ LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log) {
     h->document = document;
     h->log = log;
     h->codes = read_codes();
+    h->in_game = in_game;
+    document->GetElementById("body")->SetClass("in-game", in_game);
     h->listener = new PointerListener(h);
     document->AddEventListener(Rml::EventId::Mouseover, h->listener);
     document->AddEventListener(Rml::EventId::Click, h->listener);
@@ -600,8 +683,14 @@ void home_set_mods(LauncherHome *h, const ModsSource &source) {
  * is on the menu entry that had it. */
 static void show_screen(LauncherHome *h, Screen screen) {
     h->held = MOVE_NONE;
-    if (screen == h->screen)
+    h->on_quit = false;
+    if (h->in_game) {
+        /* A closed window sees no events: it opens with the stick at rest. */
+        h->stick_x = h->stick_y = 0;
+        h->stick = MOVE_NONE;
+    } else if (screen == h->screen) {
         return;
+    }
     h->screen = screen;
     Rml::Element *body = h->document->GetElementById("body");
     Rml::Element *shown = h->document->GetElementById(screen == SCREEN_SETTINGS ? "settings-screen"
@@ -609,6 +698,8 @@ static void show_screen(LauncherHome *h, Screen screen) {
                                                                                 : "launcher-screen");
     body->SetClass("in-settings", screen == SCREEN_SETTINGS);
     body->SetClass("in-mods", screen == SCREEN_MODS);
+    if (h->in_game)
+        shown = body; /* the window over a game fades in whole, with its bar */
     shown->SetClass("is-entering", true);
     h->document->UpdateDocument();
     shown->SetClass("is-entering", false);
@@ -686,6 +777,11 @@ void home_resize(LauncherHome *h, int width, int height) {
         launcher_mods_resize(h->mods);
 }
 
+void home_menu(LauncherHome *h) {
+    if (h->screen == SCREEN_SETTINGS && !h->dialog_open)
+        move_in_settings(h, MOVE_MENU);
+}
+
 bool home_event(LauncherHome *h, const ZpEvent *event) {
     const Codes &c = h->codes;
     switch (event->type) {
@@ -708,7 +804,7 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
     }
     case ZP_EVENT_GAMEPAD_BUTTON: {
         const Move move = pad_move(c, event->b, h->screen);
-        if (move == MOVE_NONE)
+        if (move == MOVE_NONE || (move == MOVE_MENU && !h->in_game))
             return false;
         h->pad_family = zp_gamepad_family(event->a);
         if (event->c)
@@ -795,7 +891,20 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
         if (!reset.empty())
             set_text(h->document, "prompt-reset", reset);
         h->document->GetElementById("prompt-reset-box")->SetClass("is-hidden", reset.empty());
-        set_text(h->document, "prompt-back", ui_text("launcher.options.back"));
+        const bool resumes = h->in_game && !launcher_settings_on_page(h->settings);
+        set_text(h->document, "prompt-back", ui_text(resumes ? "launcher.game.resume" : "launcher.options.back"));
+        if (h->in_game) {
+            std::string name, value;
+            const bool live = launcher_settings_live(h->settings, &name, &value);
+            h->document->GetElementById("body")->SetClass("is-live", live);
+            if (live) {
+                set_text(h->document, "live-name", name);
+                set_text(h->document, "live-value", value);
+                set_text(h->document, "live-key", back_key(h->pad_family));
+                set_text(h->document, "live-done", ui_text("launcher.game.done"));
+            }
+            set_text(h->document, "quit-row-text", ui_text("launcher.game.quit"));
+        }
     } else if (h->screen == SCREEN_MODS) {
         set_text(h->document, "move-key", select_key(h->pad_family));
         set_text(h->document, "remove-key", reset_key(h->pad_family));
@@ -851,6 +960,7 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
     set_text(d, "dialog-message", dialog->message);
     set_text(d, "dialog-step", dialog->step);
     d->GetElementById("dialog-message")->SetClass("is-good", dialog->message_good);
+    d->GetElementById("dialog")->SetClass("is-small", dialog->small);
     show("dialog-text", !dialog->text.empty());
     show("dialog-message", !dialog->message.empty());
     show("dialog-progress", dialog->progress >= 0.0f);
@@ -888,7 +998,8 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
             item->SetInnerRML("<div class=\"halo\"/><div class=\"fill\"/><span>" + Rml::StringUtilities::EncodeRml(button.label) +
                               "</span>");
             Rml::Element *added = actions->AppendChild(std::move(item));
-            if (!next || button.id == focused_id)
+            if (!next || button.id == focused_id ||
+                (opened && actions->GetNumChildren() - 1 == dialog->focus))
                 next = added;
         }
         if (next)

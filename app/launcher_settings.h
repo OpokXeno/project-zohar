@@ -29,7 +29,8 @@ enum HomeMove {
     MOVE_DATA,  /* main screen: the game data */
     MOVE_RESET, /* settings: the focused row's default */
     MOVE_PREV,  /* settings: the category before */
-    MOVE_NEXT   /* and the one after */
+    MOVE_NEXT,  /* and the one after */
+    MOVE_MENU   /* over a game: back to it from any page */
 };
 
 struct LauncherSettings;
@@ -43,6 +44,8 @@ void launcher_settings_show(LauncherSettings *s, int category);
 void launcher_settings_open(LauncherSettings *s, const SettingsPage &page);
 /* Leaves a page for the row that opened it. Returns false when a category shows: Back is then the caller's. */
 bool launcher_settings_back(LauncherSettings *s);
+/* Whether Back would leave a page. */
+bool launcher_settings_on_page(const LauncherSettings *s);
 /* What the page lists may have changed: reads it again and keeps the place. */
 void launcher_settings_reload(LauncherSettings *s);
 /* The window has the focus again: the same for a page of files. */
@@ -52,6 +55,15 @@ std::string launcher_settings_select_text(const LauncherSettings *s);
 std::string launcher_settings_reset_text(const LauncherSettings *s);
 /* MOVE_BACK is the caller's. */
 void launcher_settings_move(LauncherSettings *s, HomeMove move);
+/* Over a game, the button under the list: whether Down goes on to it, that it has the focus now (the text
+ * beside the list is then empty), and the way back up, to the last row. */
+bool launcher_settings_at_end(const LauncherSettings *s);
+void launcher_settings_leave(LauncherSettings *s, bool left);
+void launcher_settings_to_end(LauncherSettings *s);
+/* Over a game, choosing a setting of the picture leaves it alone on the screen: its name and value, until
+ * launcher_settings_end_live. Left, Right and the default still go to launcher_settings_move. */
+bool launcher_settings_live(LauncherSettings *s, std::string *name, std::string *value);
+void launcher_settings_end_live(LauncherSettings *s);
 /* An event of the pointer inside the document. */
 void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event);
 /* Gives the focus back to its row: after a click beside the rows, a dialog or another page. */

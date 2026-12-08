@@ -111,6 +111,7 @@ struct SettingsRows {
     int displays = 0, primary_display = 0;
     std::vector<std::string> devices;
     bool devices_read = false;
+    bool in_game = false; /* shown over a running game: a change that waits says so */
 };
 
 /* The categories in their order: the ids, null past the last. */
@@ -125,6 +126,11 @@ std::vector<SettingsRow> settings_rows_page(SettingsRows *s, const SettingsPage 
 std::string settings_row_name(const SettingsRow &row);
 /* The text beside the list, only for the few settings that need one. */
 std::string settings_row_description(const SettingsRow &row);
+/* The same with the line that says when a change takes effect, for a row over a running game. */
+std::string settings_row_description(const SettingsRows *s, const SettingsRow &row);
+/* Whether a change of the row shows in the game's picture at once: over a game it can be adjusted with
+ * the rest of the window out of the way. */
+bool settings_row_live(const SettingsRow &row);
 std::string settings_row_value(SettingsRows *s, const SettingsRow &row);
 /* The keys, or the gamepad buttons, of a binding: a dash for none. */
 std::string settings_row_binding(SettingsRows *s, const SettingsRow &row, bool keyboard);

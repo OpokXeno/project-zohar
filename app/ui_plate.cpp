@@ -154,10 +154,11 @@ class PlateInstancer : public Rml::DecoratorInstancer {
 
 /* The edge of a list fades into the background: the body's background is painted over it, full at the edge
  * and nothing at the other end. The colours are those of the body in ui/launcher.rcss: #090e24, and over it
- * radial-gradient(closest-side, #00000000 35%, #010208b3 130%). */
+ * radial-gradient(closest-side, #00000000 35%, #010208b3 130%). flat: the window over a game, which has the
+ * first colour alone. */
 class EdgeDecorator : public Rml::Decorator {
   public:
-    explicit EdgeDecorator(bool above) : above_(above) {}
+    EdgeDecorator(bool above, bool flat) : above_(above), flat_(flat) {}
 
     Rml::DecoratorDataHandle GenerateElementData(Rml::Element *, Rml::BoxArea) const override {
         return reinterpret_cast<Rml::DecoratorDataHandle>(new Data);
@@ -196,7 +197,7 @@ class EdgeDecorator : public Rml::Decorator {
                 const Rml::Vector2f part(static_cast<float>(x) / columns, static_cast<float>(y) / rows);
                 const Rml::Vector2f p(part.x * size.x, part.y * size.y);
                 const float dx = (at.x + p.x) / window.x * 2.0f - 1.0f, dy = (at.y + p.y) / window.y * 2.0f - 1.0f;
-                const float dark =
+                const float dark = flat_ ? 0.0f :
                     std::clamp((std::sqrt(dx * dx + dy * dy) - 0.35f) / 0.95f, 0.0f, 1.0f) * (0xb3 / 255.0f);
                 const float cover = above_ ? 1.0f - part.y : part.y;
                 const auto channel = [&](int base, int edge) {
@@ -219,19 +220,19 @@ class EdgeDecorator : public Rml::Decorator {
         return mesh;
     }
 
-    bool above_;
+    bool above_, flat_;
 };
 
 class EdgeInstancer : public Rml::DecoratorInstancer {
   public:
-    explicit EdgeInstancer(bool above) : above_(above) {}
+    EdgeInstancer(bool above, bool flat) : above_(above), flat_(flat) {}
     Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String &, const Rml::PropertyDictionary &,
                                                      const Rml::DecoratorInstancerInterface &) override {
-        return Rml::MakeShared<EdgeDecorator>(above_);
+        return Rml::MakeShared<EdgeDecorator>(above_, flat_);
     }
 
   private:
-    bool above_;
+    bool above_, flat_;
 };
 
 /* ---- The glow around a box and the line and glow inside it ----
@@ -382,9 +383,11 @@ void ui_plate_register() {
     static PlateInstancer plate(false), rim(true);
     Rml::Factory::RegisterDecoratorInstancer("zohar-plate", &plate);
     Rml::Factory::RegisterDecoratorInstancer("zohar-plate-rim", &rim);
-    static EdgeInstancer above(true), below(false);
+    static EdgeInstancer above(true, false), below(false, false), above_flat(true, true), below_flat(false, true);
     Rml::Factory::RegisterDecoratorInstancer("zohar-edge-above", &above);
     Rml::Factory::RegisterDecoratorInstancer("zohar-edge-below", &below);
+    Rml::Factory::RegisterDecoratorInstancer("zohar-edge-above-flat", &above_flat);
+    Rml::Factory::RegisterDecoratorInstancer("zohar-edge-below-flat", &below_flat);
     static HaloInstancer halo(false), inset(true);
     Rml::Factory::RegisterDecoratorInstancer("zohar-halo", &halo);
     Rml::Factory::RegisterDecoratorInstancer("zohar-inset", &inset);

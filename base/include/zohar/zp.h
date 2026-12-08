@@ -119,6 +119,8 @@ int zp_window_display(ZpWindow *w); /* index into zp_display_list */
 void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height);
 void zp_window_set_title(ZpWindow *w, const char *title);
 void zp_window_show(ZpWindow *w);
+/* Brings the window in front of the others, also from the task bar, as far as the system lets a program. */
+void zp_window_raise(ZpWindow *w);
 /* False while nothing of the window can be seen: it is minimised, hidden or wholly covered. A
  * program has no picture to draw then. */
 bool zp_window_shown(ZpWindow *w);
@@ -205,6 +207,11 @@ typedef struct ZpProcess ZpProcess;
 ZpProcess *zp_spawn_self_start(const char *const *argv);
 bool zp_process_finished(ZpProcess *process, int *exit_code);
 void zp_process_free(ZpProcess *process);
+/* For a process started by zp_spawn_self_start: zp_parent_watch, at its start, remembers the process that started
+ * it, and zp_parent_running says whether that one still runs. On Windows the latter also lets it bring its window
+ * to the front (zp_window_raise). False without a watch. */
+void zp_parent_watch(void);
+bool zp_parent_running(void);
 
 /* Opens the system's file chooser for one existing file. The callback runs later, on the
  * main thread during event handling, with the chosen path or null when the user cancelled. */

@@ -158,10 +158,10 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         chooser had returned it, remove=ID asks to remove that\n"
                      "                         mod, yes answers the question that follows with Replace\n"
                      "                         or Remove\n"
-                     "  --overlay-settings L   open the in-game settings page at the start (Escape or a gamepad's\n"
-                     "                         guide button opens and closes it) at the tab of the category\n"
-                     "                         L: display, graphics, audio, input, game, ui, mods, advanced,\n"
-                     "                         an older word (video, files, debug, speed, saves, game.ID), or -\n"
+                     "  --overlay-settings L   open the settings over the game at the start (Escape or a gamepad's\n"
+                     "                         guide button opens and closes them) at the category L: display,\n"
+                     "                         graphics, sound, controls, gameplay, saves, advanced, an older\n"
+                     "                         word (audio, input, game, ui, video, files, debug, speed), or -\n"
                      "  --strings              print every interface string with its English text, as a language\n"
                      "                         file to start a translation from, and quit\n"
                      "  --check-language FILE  list the keys a language file lacks and those the program does\n"
@@ -261,9 +261,11 @@ int main(int argc, char **argv) {
             args.launcher_frames = std::atoi(value());
         else if (!std::strcmp(argv[i], "--launcher-open"))
             args.launcher_open = value();
+        else if (!std::strcmp(argv[i], "--from-launcher")) /* the launcher's own, not in the help */
+            args.from_launcher = true;
         else if (!std::strcmp(argv[i], "--overlay-settings")) {
             args.settings_page = true;
-            args.settings_groups = value();
+            args.settings_category = value();
         } else if (!std::strcmp(argv[i], "--strings")) {
             register_all_strings();
             ui_print_template();

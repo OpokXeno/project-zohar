@@ -5,7 +5,8 @@
 </head>
 <!-- The launcher's main screen, its settings screen and its Mods screen. app/launcher_home.cpp fills in the episodes and the
      words of the menu and of the bar in the interface language, app/launcher_settings.cpp the settings and
-     app/launcher_mods.cpp the mods. -->
+     app/launcher_mods.cpp the mods. The settings screen is also the window over a running game
+     (app/game_menu.cpp): the body then has the class in-game. -->
 <body id="body">
   <div id="backdrop"/>
 
@@ -69,6 +70,7 @@
       <span><span class="key" id="move-key">A</span><span id="prompt-move"/></span>
       <span><span class="key" id="back-key-2">B</span><span id="prompt-back-2"/></span>
     </div>
+    <div class="dialog-button bar-button game-only" id="quit-row"><div class="halo"/><div class="fill"/><span id="quit-row-text"/></div>
     <span class="status home-only" id="status"/>
     <div class="prompts settings-only">
       <span><span class="key" id="select-key-2">A</span><span id="prompt-select-2"/></span>
@@ -80,6 +82,13 @@
       <span><span class="key">▲▼</span><span id="prompt-episode"/></span>
       <span><span class="key" id="select-key">A</span><span id="prompt-select"/></span>
     </div>
+  </div>
+
+  <!-- Over a game: the one setting that is adjusted while the game shows. -->
+  <div class="live-strip">
+    <span class="live-name" id="live-name"/>
+    <div class="value"><span class="arrow arrow-left">◀</span><span class="value-text" id="live-value"/><span class="arrow arrow-right">▶</span></div>
+    <div class="prompts"><span><span class="key" id="live-key">B</span><span id="live-done"/></span></div>
   </div>
 
   <!-- The steps of setting a game up: choosing the disc, converting it, what went wrong. -->

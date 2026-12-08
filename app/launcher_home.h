@@ -31,6 +31,7 @@ enum HomeAction {
     HOME_NONE = 0,
     HOME_PLAY,
     HOME_QUIT,
+    HOME_RESUME,  /* over a game: close the window */
     HOME_EPISODE, /* an episode was clicked */
     HOME_DATA     /* the selected episode's game data */
 };
@@ -63,11 +64,14 @@ struct HomeDialog {
     std::vector<HomeDialogButton> buttons;
     bool has_field = false; /* a line to type in. Enter in it chooses the first button */
     std::string field;      /* what it says when the dialog shows it first */
+    int focus = 0;          /* the index of the button that has the focus first */
+    bool small = false;     /* one line and its buttons: the dialog is as wide as they are */
 };
 enum { HOME_DIALOG_NONE = 0, HOME_DIALOG_BACK = -1 };
 
-/* Null when the document or its fonts cannot be loaded. */
-LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log);
+/* Null when the document or its fonts cannot be loaded. in_game: the settings screen alone, as a window over
+ * a running game, with a button that quits to the launcher (HOME_QUIT). Back at a category is HOME_RESUME. */
+LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log, bool in_game = false);
 void home_destroy(LauncherHome *h);
 /* Gives the main screen its settings screen, which Settings opens. */
 void home_set_settings(LauncherHome *h, const SettingsRows &rows);
@@ -93,6 +97,9 @@ void home_settings_answer(LauncherHome *h, int choice, const std::string &text);
  * nothing. */
 int home_take_link(LauncherHome *h, SettingsRow *row);
 void home_resize(LauncherHome *h, int width, int height);
+/* Over a game, what its settings control does while the window shows: closes it, or ends the adjusting of one
+ * setting. A dialog keeps the window. */
+void home_menu(LauncherHome *h);
 /* Takes the event when it is the main screen's. */
 bool home_event(LauncherHome *h, const ZpEvent *event);
 /* Sets the list, the texts in the interface language and the line of the bar. Changes the document

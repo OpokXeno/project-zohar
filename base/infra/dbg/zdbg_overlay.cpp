@@ -31,7 +31,7 @@ namespace {
 
 const float kBuiltInFontSize = 13.0f;
 
-/* The launcher's single panel and the settings page. */
+/* A single panel and the page. */
 struct Panel {
     std::string name;
     void (*draw)(void *);
@@ -63,6 +63,8 @@ struct ZdbgOverlay {
     Panel single_panel = {};
     std::string open_words;    /* the request of zdbg_overlay_open_panels, applied to later panels too */
     size_t panels_matched = 0; /* the registered panels when open_words was last applied */
+    void (*open_settings)(void *user) = nullptr; /* zdbg_overlay_set_settings */
+    void *open_settings_user = nullptr;
     Panel page = {};
     bool has_page = false;
     bool page_open = false;
@@ -536,6 +538,11 @@ bool zdbg_overlay_visible(const ZdbgOverlay *o) {
     return o->visible;
 }
 
+void zdbg_overlay_set_settings(ZdbgOverlay *o, void (*open)(void *user), void *user) {
+    o->open_settings = open;
+    o->open_settings_user = user;
+}
+
 void zdbg_overlay_set_page(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user) {
     o->page = {title ? title : "", draw, user, false};
     o->has_page = draw != nullptr;
@@ -723,7 +730,7 @@ void apply_font(ZdbgOverlay *o) {
         zlog_write(zlog_channel("dbg"), ZLOG_WARN, "the font file '%s' cannot be read", o->font_path.c_str());
 }
 
-/* The settings page: a window at the centre that takes most of the picture. */
+/* The page: a window at the centre that takes most of the picture. */
 void draw_page(ZdbgOverlay *o) {
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
     ImVec2 size(std::min(viewport->WorkSize.x, std::max(640.0f, viewport->WorkSize.x * 0.8f)),
@@ -793,9 +800,9 @@ void draw_menu_bar(ZdbgOverlay *o) {
             o->reset_places = true;
         ImGui::EndMenu();
     }
-    if (o->has_page && ImGui::BeginMenu((std::string(zstr_get("overlay.menu.settings")) + "###settings").c_str())) {
-        if (ImGui::MenuItem(zstr_get("overlay.menu.settings_open"), nullptr, o->page_open))
-            zdbg_overlay_set_page_open(o, !o->page_open);
+    if (o->open_settings && ImGui::BeginMenu((std::string(zstr_get("overlay.menu.settings")) + "###settings").c_str())) {
+        if (ImGui::MenuItem(zstr_get("overlay.menu.settings_open")))
+            o->open_settings(o->open_settings_user);
         ImGui::EndMenu();
     }
 }
@@ -909,7 +916,7 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     if (!o->open_words.empty() && zdbg_registry::panels().size() != o->panels_matched)
         apply_open_words(o);
     /* The debug panels are worked with the mouse, so that the keyboard and the gamepad stay with
-     * the game. Only the settings page and a single panel are moved through with them. */
+     * the game. Only the page and a single panel are moved through with them. */
     const ImGuiConfigFlags nav = ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     if (o->page_open || o->single)
         ImGui::GetIO().ConfigFlags |= nav;

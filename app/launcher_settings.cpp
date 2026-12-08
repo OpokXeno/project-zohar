@@ -15,7 +15,7 @@ namespace {
  * this often, when the launcher draws at all. */
 const uint64_t kReadAgainNs = 500000000ull;
 /* The widths of a value and of a binding, in rem (ui/launcher.rcss). */
-const float kValueWidth = 17.0f, kBindWidth = 13.0f, kItemWidth = 34.0f;
+const float kValueWidth = 17.0f, kValueWidthInGame = 15.0f, kBindWidth = 13.0f, kItemWidth = 34.0f;
 
 /* What the screen asks in a dialog besides the conflict of a binding. */
 enum Ask {
@@ -69,6 +69,8 @@ struct LauncherSettings {
     std::string pane_title, pane_text;
     int ask = ASK_NOTHING;
     std::string ask_name, ask_error; /* the name the dialog's field starts with, and why it was refused */
+    bool left = false; /* the button under the list has the focus */
+    bool live = false; /* the focused setting is alone on the screen */
     std::vector<std::string> gamepads; /* those that the page of the controls lists */
 };
 
@@ -85,9 +87,9 @@ void write(LauncherSettings *s, Shown &shown, int which, Rml::Element *element, 
 
 void write_pane(LauncherSettings *s) {
     std::string title, text;
-    if (s->focus >= 0) {
+    if (s->focus >= 0 && !s->left) {
         const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
-        text = settings_row_description(row);
+        text = settings_row_description(&s->rows, row);
         title = text.empty() ? "" : settings_row_name(row);
     }
     if (title == s->pane_title && text == s->pane_text)
@@ -113,7 +115,8 @@ void write_rows(LauncherSettings *s, bool again) {
         const std::string name = settings_row_name(r.row);
         write(s, r, 0, r.name, r.row.kind == SETTINGS_ROW_HEAD ? launcher_accents_up(name) : name, 0.0f, false);
         if (r.row.kind == SETTINGS_ROW_VALUE) {
-            write(s, r, 1, r.value, settings_row_value(&s->rows, r.row), kValueWidth, again);
+            write(s, r, 1, r.value, settings_row_value(&s->rows, r.row),
+                  s->rows.in_game ? kValueWidthInGame : kValueWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_ITEM) {
             const bool waits = static_cast<int>(i) == s->listening;
             write(s, r, 1, r.value,
@@ -211,6 +214,7 @@ bool same_row(const SettingsRow &a, const SettingsRow &b) {
  * else on the last one before it. */
 void show_page(LauncherSettings *s, int focus, float scroll) {
     s->pressed = s->listening = s->focus = -1;
+    s->left = s->live = false;
     build_rows(s);
     /* Laid out once before the focus, so that the plate fades in and the widths are known. */
     s->document->UpdateDocument();
@@ -238,9 +242,13 @@ void press(LauncherSettings *s, int index, uint64_t until) {
         s->shown[static_cast<size_t>(index)].element->SetClass("is-pressed", true);
 }
 
+bool adjusts_live(const LauncherSettings *s, const SettingsRow &row) {
+    return s->rows.in_game && settings_row_live(row);
+}
+
 /* Whether choosing the row does something. A value only changes with its arrows, and its row never dips. */
-bool activates(const SettingsRow &row) {
-    return row.kind != SETTINGS_ROW_VALUE || row.link != SETTINGS_LINK_NONE || row.page != SETTINGS_PAGE_CATEGORY;
+bool activates(const LauncherSettings *s, const SettingsRow &row) {
+    return adjusts_live(s, row) || row.kind != SETTINGS_ROW_VALUE || row.link != SETTINGS_LINK_NONE || row.page != SETTINGS_PAGE_CATEGORY;
 }
 
 void listen(LauncherSettings *s, int index) {
@@ -308,8 +316,12 @@ void choose(LauncherSettings *s) {
         launcher_settings_open(s, page);
         return;
     }
-    if (!activates(row))
+    if (!activates(s, row))
         return;
+    if (adjusts_live(s, row)) {
+        s->live = true;
+        return;
+    }
     press(s, s->focus, zp_time_ns() + kRowPressNs);
     if (row.kind == SETTINGS_ROW_BIND) {
         if (input_capture_begin_either(s->rows.input, row.control, row.program, zp_time_ns()) == Z_OK)
@@ -523,6 +535,10 @@ bool launcher_settings_back(LauncherSettings *s) {
     return true;
 }
 
+bool launcher_settings_on_page(const LauncherSettings *s) {
+    return !s->before.empty();
+}
+
 void launcher_settings_reload(LauncherSettings *s) {
     const int focus = s->focus;
     const SettingsRow row = focus >= 0 ? s->shown[static_cast<size_t>(focus)].row : SettingsRow();
@@ -575,6 +591,41 @@ void launcher_settings_move(LauncherSettings *s, HomeMove move) {
     }
 }
 
+bool launcher_settings_at_end(const LauncherSettings *s) {
+    for (size_t i = static_cast<size_t>(s->focus + 1); i < s->shown.size(); i++)
+        if (s->shown[i].enabled)
+            return false;
+    return true;
+}
+
+void launcher_settings_leave(LauncherSettings *s, bool left) {
+    s->left = left;
+    write_pane(s);
+}
+
+void launcher_settings_to_end(LauncherSettings *s) {
+    s->left = false;
+    s->focus = static_cast<int>(s->shown.size());
+    focus_step(s, -1);
+    if (s->focus == static_cast<int>(s->shown.size()))
+        s->focus = -1;
+}
+
+bool launcher_settings_live(LauncherSettings *s, std::string *name, std::string *value) {
+    if (!s->live || s->focus < 0)
+        return false;
+    const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
+    if (name)
+        *name = settings_row_name(row);
+    if (value)
+        *value = settings_row_value(&s->rows, row);
+    return true;
+}
+
+void launcher_settings_end_live(LauncherSettings *s) {
+    s->live = false;
+}
+
 void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
     Rml::Element *target = event.GetTargetElement();
     if (Rml::Element *tab = launcher_with_class(target, "category")) {
@@ -595,7 +646,7 @@ void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
         if (index != s->focus)
             set_focus(s, index);
         if (event == Rml::EventId::Mousedown && !launcher_with_class(target, "arrow") &&
-            activates(s->shown[static_cast<size_t>(index)].row))
+            activates(s, s->shown[static_cast<size_t>(index)].row))
             press(s, index, zp_time_ns() + kRowPressNs);
     } else if (event == Rml::EventId::Click) {
         set_focus(s, index);

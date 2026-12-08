@@ -663,13 +663,83 @@ body {
 #prompt-remove-box { visibility: hidden; }   /* not in the demo: shown for a mod of the folder */
 #prompt-remove-box.is-shown { visibility: visible; }
 
+/* ===== the window over a running game =====
+   The settings screen in the middle three quarters of the picture, with the bar as its foot. */
+.game-only { display: none; }
+.in-game .bar-button.game-only { display: block; }
+.in-game #launcher-screen, .in-game .home-only { display: none; }
+.in-game { background-color: #00000000; decorator: none; }
+
+.in-game .settings {
+  left: 12.5%; top: 12.5%; right: 12.5%; bottom: 12.5%;
+  padding: 2rem 2.4rem 5.6rem;
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  background-color: #090e24f7;
+  box-shadow: #3c50c859 0px 0px 1.6rem;
+}
+.in-game .bar {
+  left: 12.5%; right: 12.5%; bottom: 12.5%;
+  margin: 0 0.2rem 0.2rem;   /* inside the window's border */
+  border-bottom: 0;
+  border-radius: 0 0 0.8rem 0.8rem;
+  opacity: 1;
+  transition: opacity 0.2s cubic-out;
+}
+.in-game.is-entering .screen, .in-game.is-entering .bar { opacity: 0; transition: none; }
+
+.in-game .category { height: 3.13rem; padding: 0.84rem 0.2rem 0; font-size: 1rem; }
+.in-game .rows-box { flex: 1 1 0; }
+.in-game .pane { flex: 0 0 20rem; padding: 1.4rem; }
+.in-game .row .row-name { font-size: 1.5rem; }
+.in-game .value, .in-game .row .value { margin-left: 2rem; font-size: 1.6rem; }
+.in-game .value-text { width: 15rem; height: 2.16rem; }
+.in-game .edge-above { decorator: zohar-edge-above-flat(); }
+.in-game .edge-below { decorator: zohar-edge-below-flat(); }
+
+/* one setting alone, at the bottom left, while the game shows */
+.live-strip { display: none; }
+.is-live .settings, .is-live .bar { visibility: hidden; }
+.is-live .live-strip {
+  position: absolute;
+  left: 3rem;
+  bottom: 3rem;
+  display: flex;
+  align-items: center;
+  gap: 3rem;
+  padding: 1.2rem 2.4rem;
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  background-color: #090e24f7;
+  font-size: 1.2rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--hi);
+}
+.live-name { display: block; font-family: Saira; font-weight: 600; font-size: 1.7rem; }
+.live-strip .value {
+  display: flex;
+  align-items: center;
+  margin-left: 0;
+  font-family: Saira;
+  font-weight: 700;
+  color: #eef9fc;
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
+}
+.live-strip .arrow { color: var(--hi); }
+.live-strip .prompts { margin-left: 0; }
+
+/* a question of one line: the dialog is as wide as it needs */
+#dialog.is-small .confirm { width: auto; }
+#dialog.is-small .dialog-title { font-size: 1.7rem; }
+
 /* ===== reduced motion =====
    RmlUi can't read the system setting, so the program switches this theme on from
    its own setting. Highlights then switch instantly, the shine
    stops, and pressed tabs don't squeeze. */
 @media (theme: reduced-motion) {
   .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill, .dialog-button, .dialog-button .fill,
-  .halo, .screen, .category, .category .fill, .row .row-name { transition: none; }
+  .halo, .screen, .in-game .bar, .category, .category .fill, .row .row-name { transition: none; }
   .row.is-listening .bind-cell, .row.is-listening .item-text { animation: none; }
   .menu-item:focus .shine { animation: none; opacity: 0; }
   .menu-item.is-pressed { transform: none; }

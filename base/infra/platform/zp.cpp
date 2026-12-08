@@ -19,9 +19,11 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <tlhelp32.h>
+#else
+#include <unistd.h>
 #endif
 #if defined(__linux__)
-#include <unistd.h>
 #if defined(__linux__)
 #include <pthread.h>
 #endif
@@ -393,6 +395,12 @@ void zp_window_set_title(ZpWindow *w, const char *title) {
 
 void zp_window_show(ZpWindow *w) {
     SDL_ShowWindow(w->window);
+}
+
+void zp_window_raise(ZpWindow *w) {
+    if (SDL_GetWindowFlags(w->window) & SDL_WINDOW_MINIMIZED)
+        SDL_RestoreWindow(w->window);
+    SDL_RaiseWindow(w->window);
 }
 
 bool zp_window_shown(ZpWindow *w) {
@@ -813,6 +821,43 @@ bool zp_process_finished(ZpProcess *process, int *exit_code) {
 void zp_process_free(ZpProcess *process) {
     SDL_DestroyProcess(reinterpret_cast<SDL_Process *>(process));
 }
+
+#ifdef _WIN32
+static HANDLE g_parent = nullptr;
+
+void zp_parent_watch(void) {
+    HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (g_parent || list == INVALID_HANDLE_VALUE)
+        return;
+    PROCESSENTRY32W entry = {};
+    entry.dwSize = sizeof(entry);
+    DWORD parent = 0;
+    for (BOOL more = Process32FirstW(list, &entry); more && !parent; more = Process32NextW(list, &entry))
+        if (entry.th32ProcessID == GetCurrentProcessId())
+            parent = entry.th32ParentProcessID;
+    CloseHandle(list);
+    /* The open handle keeps the id from going to another process. */
+    if (parent)
+        g_parent = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent);
+}
+
+bool zp_parent_running(void) {
+    if (!g_parent || WaitForSingleObject(g_parent, 0) != WAIT_TIMEOUT)
+        return false;
+    AllowSetForegroundWindow(GetProcessId(g_parent));
+    return true;
+}
+#else
+static pid_t g_parent = 0;
+
+void zp_parent_watch(void) {
+    g_parent = getppid();
+}
+
+bool zp_parent_running(void) {
+    return g_parent > 1 && getppid() == g_parent;
+}
+#endif
 
 int zp_spawn_self(const char *const *argv, int *exit_code) {
     ZpProcess *process = zp_spawn_self_start(argv);

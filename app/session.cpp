@@ -7,6 +7,7 @@
 #include "detector_wiring.h"
 #include "display.h"
 #include "float_trap.h"
+#include "game_menu.h"
 #include "heap_trim.h"
 #include "input_options.h"
 #include "mods.h"
@@ -110,7 +111,7 @@ struct Session {
     uint64_t capture_every_next = 0;      /* the next of those, 0 for none */
     InputRuntime *input = nullptr;
     AudioRuntime *audio = nullptr;        /* the sound options: levels, output device, muting in the background */
-    SettingsView settings;                /* the in-game settings page */
+    GameMenu *menu = nullptr;             /* the settings over the game, null without a window */
     SettingsAutosave *autosave = nullptr; /* writes the settings file at each change */
     /* video.pause_unfocused, followed in a session with a window that a person uses: never in
      * a hidden or a deterministic run, whose windows have no focus to lose. */
@@ -189,14 +190,12 @@ void show_notice(Session *s, const std::string &text) {
     refresh_notices(s);
 }
 
-/* The bug note: the overlay's page shows a text field instead of the settings while the note is open. */
-void draw_settings_page(void *user);
+/* The bug note: the overlay's page shows a text field while the note is open. */
 void draw_bug_note_page(void *user);
 void close_bug_note(Session *s, bool save) {
     if (!s->bug_note_open)
         return;
     s->bug_note_open = false;
-    zdbg_overlay_set_page(s->overlay, "settings.page.title", draw_settings_page, s);
     zdbg_overlay_set_page_open(s->overlay, false);
     if (save) {
         char result[512] = {};
@@ -259,17 +258,10 @@ void bug_note_turn(Session *s) {
         close_bug_note(s, ask == 1);
 }
 
-void toggle_settings_page(Session *s) {
-    zdbg_overlay_set_page_open(s->overlay, !zdbg_overlay_page_open(s->overlay));
-}
-
-/* The in-game settings page: the launcher's settings view over the running game. */
-void draw_settings_page(void *user) {
-    Session *s = static_cast<Session *>(user);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-    ImGui::TextWrapped("%s", ui_text("settings.page.hint"));
-    ImGui::PopStyleColor();
-    settings_view_draw(&s->settings, zp_time_ns());
+/* Whether the settings or the overlay have the keyboard and the gamepads, and the game sees the pads at rest. The
+ * debug panels alone leave the input with the game. */
+bool input_taken(Session *s) {
+    return game_menu_is_open(s->menu) || (s->overlay && zdbg_overlay_takes_input(s->overlay));
 }
 
 /* The capture path with the frame number in place of a %d (with an optional zero-padded width). */
@@ -538,13 +530,27 @@ bool handle_event(Session *s, ZpEvent &event) {
         s->unfocused = true;
     if (event.type == ZP_EVENT_FOCUS_GAINED)
         s->unfocused = false;
-    /* A capture of a new binding on the settings page takes the presses first. */
-    if (s->overlay && zdbg_overlay_page_open(s->overlay) && settings_view_route_event(&s->settings, &event))
+    const bool press = event.type == ZP_EVENT_KEY_DOWN || event.type == ZP_EVENT_TEXT ||
+                       event.type == ZP_EVENT_MOUSE_WHEEL || (event.type == ZP_EVENT_MOUSE_BUTTON && event.b) ||
+                       (event.type == ZP_EVENT_GAMEPAD_BUTTON && event.c);
+    /* A row of the settings that waits for a new binding takes the presses first. */
+    if (game_menu_capturing(s->menu) &&
+        (press || event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_MOUSE_BUTTON ||
+         event.type == ZP_EVENT_GAMEPAD_BUTTON || event.type == ZP_EVENT_GAMEPAD_AXIS)) {
+        zi_handle_event(&event);
         return true;
+    }
     /* The free camera's mouse look and orbit keep the mouse until the button is let go. */
     if (zdbg_freecam_event(&event, ZDBG_FREECAM_BEFORE_OVERLAY))
         return true;
     bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
+    /* Then the settings over the game. The game gets no press while they are open, also none that they have no use
+     * for; what is let go and the sticks' travel go on, so that nothing stays held. */
+    if (!used && game_menu_is_open(s->menu)) {
+        if (game_menu_event(s->menu, &event) && press)
+            return true;
+        used = press;
+    }
     if (event.type == ZP_EVENT_RESIZED)
         zr_context_resize(s->render, event.a, event.b);
     if (event.type == ZP_EVENT_DISPLAY_CHANGED && s->display)
@@ -682,12 +688,14 @@ bool hold_while_paused(Session *s) {
         debug_hold_turn(s->debug);
         detectors_held_turn();
         bug_note_turn(s);
-        zdbg_freecam_turn(zp_time_ns(), s->overlay && zdbg_overlay_takes_input(s->overlay));
+        zdbg_freecam_turn(zp_time_ns(), input_taken(s));
         if (!debug_holding(s->debug))
             break;
         if (s->overlay) {
-            zi_set_blocked(s->no_input || zdbg_overlay_takes_input(s->overlay));
+            zi_set_blocked(s->no_input || input_taken(s));
             set_picture_rect(s);
+            game_menu_turn(s->menu);
+            keep_running = keep_running && !game_menu_quits(s->menu);
             set_overlay(s);
             zr_context_present_last(s->render);
         }
@@ -763,20 +771,20 @@ bool service(void *user) {
         keep_running = hold_while_paused(s);
     /* The free camera moves by the wall time since the last turn, whatever the game's speed. */
     bug_note_turn(s);
-    zdbg_freecam_turn(zp_time_ns(), s->overlay && zdbg_overlay_takes_input(s->overlay));
+    zdbg_freecam_turn(zp_time_ns(), input_taken(s));
     if (s->overlay) {
-        /* The settings page takes the input while it is open, and the game sees the pads at rest.
-         * The debug panels alone leave the input with the game. */
-        zi_set_blocked(s->no_input || zdbg_overlay_takes_input(s->overlay));
+        zi_set_blocked(s->no_input || input_taken(s));
         /* Building the overlay creates, writes and frees its textures on the device, and its
          * panels read the device's counters: the render thread is idle for it. No frame can be
          * submitted meanwhile, since the game's threads wait for this turn to end. The overlay
          * set here goes with every frame after the one just shown, never with half of one. */
         set_picture_rect(s);
+        game_menu_turn(s->menu);
+        keep_running = keep_running && !game_menu_quits(s->menu);
         set_overlay(s);
     }
     perf_stats_turn(s->stats);
-    debug_turn(s->debug, s->step || s->replay, s->unfocused);
+    debug_turn(s->debug, s->step || s->replay, s->unfocused, game_menu_is_open(s->menu));
     if (s->game_autosave)
         autosave_turn(s->game_autosave);
     detectors_turn();
@@ -803,7 +811,7 @@ bool service(void *user) {
                      static_cast<unsigned long long>(XXH3_64bits(rgba.data(), rgba.size())),
                      rgba.empty() ? 0.0 : static_cast<double>(sum) / (static_cast<double>(rgba.size() / 4) * 3.0));
     }
-    /* A change of a setting, from the settings page or a key, reaches the file at once. */
+    /* A change of a setting, from the settings or a key, reaches the file at once. */
     settings_autosave_flush(s->autosave);
     /* The game's logic reads the pads once per logic frame: they are latched for the frames
      * that begin one. */
@@ -840,20 +848,23 @@ bool control_overlay(void *user, bool down) {
 
 bool control_settings(void *user, bool down) {
     Session *s = static_cast<Session *>(user);
-    if (!down || !s->overlay)
+    if (!down || !s->menu)
         return false;
-    /* A text field of the panels being typed in keeps its key (Escape clears it there): the page
-     * opens once the field lets go. */
-    if (!zdbg_overlay_page_open(s->overlay) && zdbg_overlay_takes_input(s->overlay))
+    /* A text field of the panels being typed in, or the bug note, keeps its key: the settings open once it lets
+     * go. The key closes the note. */
+    if (s->bug_note_open)
+        zdbg_overlay_set_page_open(s->overlay, false);
+    else if (!game_menu_is_open(s->menu) && zdbg_overlay_takes_input(s->overlay))
         return false;
-    toggle_settings_page(s);
+    else
+        game_menu_press(s->menu);
     return true;
 }
 
 /* The bug note, like the speed keys only while the tester tools are on. */
 bool control_bug_note(void *user, bool down) {
     Session *s = static_cast<Session *>(user);
-    if (!down || !s->overlay || s->bug_note_open || !zdbg_game_changes_allowed())
+    if (!down || !s->overlay || s->bug_note_open || game_menu_is_open(s->menu) || !zdbg_game_changes_allowed())
         return false;
     open_bug_note(s);
     return true;
@@ -1301,8 +1312,6 @@ int app_run_session(const AppArgs &args) {
     s.game = game;
     s.debug = debug_start(debug_start_args);
     s.overlay = debug_overlay(s.debug);
-    if (s.overlay)
-        zdbg_overlay_set_page(s.overlay, "settings.page.title", draw_settings_page, &s);
     /* The actions that drive input in a run nobody plays; the input module itself starts below. */
     register_input_actions(&s);
     /* The detectors and the hang watchdog, from the first turn on; their actions can be asked
@@ -1324,6 +1333,10 @@ int app_run_session(const AppArgs &args) {
         zdbg_freecam_set_platform(nullptr, nullptr);
         if (s.render)
             zr_context_finish(s.render);
+        if (s.menu) {
+            game_menu_destroy(s.menu);
+            s.menu = nullptr;
+        }
         if (s.overlay) {
             zdbg_overlay_destroy(s.overlay);
             s.overlay = nullptr;
@@ -1419,14 +1432,23 @@ int app_run_session(const AppArgs &args) {
     s.autosave = settings_autosave_start(settings, settings_path);
     /* The lists leave out the options of the picture additions the game does not call for. */
     zsettings_set_picture_additions(game->picture_additions);
-    settings_view_init(&s.settings, settings, input, s.autosave, true);
     for (const ZGameModule *each : app_games())
         settings_set_game_label(each->id, each->label);
     detectors_set_settings(s.autosave);
-    if (s.overlay && args.settings_page) {
-        s.settings.open = args.settings_groups;
-        zdbg_overlay_set_page_open(s.overlay, true);
+    /* The settings over the game. */
+    if (s.overlay) {
+        SettingsRows rows;
+        rows.registry = settings;
+        rows.input = input;
+        for (const ZGameModule *each : app_games())
+            rows.games.push_back({each->id, each->label});
+        s.menu = game_menu_create(s.window, s.render, rows, s.log);
+        zdbg_overlay_set_settings(s.overlay, [](void *menu) { game_menu_open(static_cast<GameMenu *>(menu), ""); }, s.menu);
+        if (args.settings_page)
+            game_menu_open(s.menu, args.settings_category);
     }
+    if (args.from_launcher)
+        zp_parent_watch();
 
     ZGameRunArgs run = {};
     run.files = files;
@@ -1489,6 +1511,8 @@ int app_run_session(const AppArgs &args) {
     /* The game's threads stay parked, so nothing they could touch is torn down except what
      * must reach the disk. The process ends right after. */
     int status = reason;
+    if (game_menu_quits(s.menu) && status == Z_EXIT_QUIT)
+        status = Z_EXIT_TO_LAUNCHER;
     if (args.frame_limit > 0) {
         uint64_t errors = zr_gpu_error_count(zr_context_gpu(s.render));
         uint64_t frames = zr_context_frames(s.render);
@@ -1508,5 +1532,15 @@ int app_run_session(const AppArgs &args) {
     display_restore_overrides(&overridden);
     if (!settings_path.empty())
         zcfg_save(settings, settings_path.c_str());
+    /* The launcher that started the game comes to the front when it sees this status. Without one (the game was
+     * started by itself, or the launcher was closed meanwhile) a new one opens, never in an automated run. */
+    if (status == Z_EXIT_TO_LAUNCHER && !args.hidden && args.frame_limit == 0 && !zp_parent_running()) {
+        std::vector<const char *> launcher;
+        if (!args.data_dir.empty())
+            launcher = {"--data-dir", args.data_dir.c_str()};
+        launcher.push_back(nullptr);
+        if (ZpProcess *process = zp_spawn_self_start(launcher.data()))
+            zp_process_free(process);
+    }
     return status;
 }

@@ -789,8 +789,10 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
     case SAVES:
         add_layout(s, &rows, kSaves);
         add_others(s, &rows, category);
-        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.saves_files"));
-        rows.back().page = SETTINGS_PAGE_SAVES;
+        if (s->saves) {
+            rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.saves_files"));
+            rows.back().page = SETTINGS_PAGE_SAVES;
+        }
         break;
     case ADVANCED:
         add_layout(s, &rows, kAdvanced);
@@ -799,8 +801,10 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
             add_game(s, &rows, game, true);
         rows.push_back(named_row(SETTINGS_ROW_HEAD, "launcher.about"));
         rows.push_back(named_row(SETTINGS_ROW_TEXT, "Project Zohar " ZOHAR_VERSION));
-        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.about_notices"));
-        rows.back().page = SETTINGS_PAGE_LICENSES;
+        if (!s->components.empty()) {
+            rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.about_notices"));
+            rows.back().page = SETTINGS_PAGE_LICENSES;
+        }
         break;
     default: break;
     }
@@ -837,6 +841,24 @@ std::string settings_row_description(const SettingsRow &row) {
         if (is(row.option, d.key))
             return ui_text(d.text);
     return "";
+}
+
+std::string settings_row_description(const SettingsRows *s, const SettingsRow &row) {
+    std::string text = settings_row_description(row);
+    if (!s->in_game || !row.option || zcfg_apply(row.option) == ZCFG_APPLY_NOW)
+        return text;
+    const bool restart = zcfg_apply(row.option) == ZCFG_APPLY_RESTART;
+    return text + (text.empty() ? "" : " ") + ui_text(restart ? "settings.note.restart" : "settings.note.next_scene");
+}
+
+bool settings_row_live(const SettingsRow &row) {
+    if (row.kind != SETTINGS_ROW_VALUE || !row.option || zcfg_apply(row.option) != ZCFG_APPLY_NOW)
+        return false;
+    for (const char *key : {"video.scale", "video.aspect", "video.interface_width", "video.filter", "video.line_blend"})
+        if (is(row.option, key))
+            return true;
+    char section[64] = "";
+    return !std::strcmp(zsettings_group(row.option, section, sizeof(section)), "graphics");
 }
 
 std::string settings_row_value(SettingsRows *s, const SettingsRow &row) {

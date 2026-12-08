@@ -13,6 +13,7 @@
 #include "launcher_home.h"
 #include "launcher_mods.h"
 #include "mods.h"
+#include "path_pick.h"
 #include "mods_rows.h"
 #include "perf_stats.h"
 #include "settings_rows.h"
@@ -165,13 +166,6 @@ struct SetupPick {
     bool ready = false; /* it ended: path is its choice, empty when cancelled */
     std::string path;
     size_t game = 0; /* the game it was opened for */
-};
-/* A file or folder chosen for a setting in the same way. */
-struct PathPick {
-    std::mutex mutex;
-    bool ready = false;
-    std::string path;             /* empty when cancelled */
-    ZcfgOption *option = nullptr; /* the setting, while the dialog is open */
 };
 /* Which disc a chosen path is, read on a thread of its own. The results are the main thread's once
  * running is false. */
@@ -1210,7 +1204,7 @@ void watch_memory(Launcher *l) {
 /* Starts the game's session in a new process. With wait, returns when it has ended, with its exit
  * status; without, returns at once with Z_EXIT_QUIT, and the loop sees the session end. */
 int start_session(Launcher *l, const ZGameModule *game, bool wait) {
-    std::vector<std::string> strings = {"--game", game->id};
+    std::vector<std::string> strings = {"--game", game->id, "--from-launcher"};
     if (l->args.frame_limit > 0) {
         strings.push_back("--frames");
         strings.push_back(std::to_string(l->args.frame_limit));
@@ -1856,42 +1850,12 @@ void test_click(Launcher *l) {
     home_event(l->home, &event);
 }
 
-/* The dialog's callback, which may run on another thread: the main screen's next frame sets the option. */
-void path_chosen(void *user, const char *path) {
-    PathPick *pick = static_cast<PathPick *>(user);
-    std::lock_guard<std::mutex> lock(pick->mutex);
-    pick->path = path ? path : "";
-    pick->ready = true;
-}
-
-void take_path(PathPick &pick) {
-    std::lock_guard<std::mutex> lock(pick.mutex);
-    if (!pick.ready)
-        return;
-    pick.ready = false;
-    if (pick.option && !pick.path.empty())
-        zcfg_set_string(pick.option, pick.path.c_str());
-    pick.option = nullptr;
-}
-
 /* What a row of the settings screen asks for: a file or folder, a save to move, or a folder to
  * look at. */
 void follow_link(Launcher *l, int link, const SettingsRow &row) {
-    ZcfgRegistry *r = l->settings.registry;
-    PathPick &pick = l->path_pick;
-    if (link == SETTINGS_LINK_FONT || link == SETTINGS_LINK_DUMP) {
-        if (pick.option)
-            return; /* a dialog is open */
-        pick.option = zcfg_find(r, link == SETTINGS_LINK_FONT ? "ui.font" : "files.dump_textures");
-    }
+    if (path_pick_open(&l->path_pick, link, l->settings.registry, l->window))
+        return;
     switch (link) {
-    case SETTINGS_LINK_FONT:
-        zp_open_file_dialog_filtered(l->window, ui_text("launcher.options.choose_font"),
-                                     ui_text("launcher.options.fonts"), "ttf;otf;ttc", path_chosen, &pick);
-        return;
-    case SETTINGS_LINK_DUMP:
-        zp_open_folder_dialog(l->window, ui_text("launcher.options.choose_dump"), path_chosen, &pick);
-        return;
     case SETTINGS_LINK_IMPORT: saves_ask_import(l, game_by_id(row.game)); return;
     case SETTINGS_LINK_EXPORT: saves_ask_export(l, game_by_id(row.game), row.slot); return;
     case SETTINGS_LINK_LICENSES: open_licenses(l, row.folder); return;
@@ -1935,7 +1899,7 @@ void home_frame(Launcher *l) {
         mods_answer(l, choice);
     else
         setup_button(l, choice);
-    take_path(l->path_pick);
+    path_pick_take(&l->path_pick);
     SettingsRow row;
     const int link = home_take_link(l->home, &row);
     follow_link(l, link, row);
@@ -1956,6 +1920,7 @@ void home_frame(Launcher *l) {
             setup_open_data(l, index);
         break;
     case HOME_QUIT: l->quit = true; break;
+    case HOME_RESUME:
     case HOME_NONE: break;
     }
     HomeDialog question;
@@ -2216,6 +2181,8 @@ int app_run_launcher(const AppArgs &args) {
             zlog_write(l.log, ZLOG_INFO, "the session ended with reason %d", session_exit);
             zp_process_free(l.session);
             l.session = nullptr;
+            if (session_exit == Z_EXIT_TO_LAUNCHER && !args.hidden)
+                zp_window_raise(l.window);
             settle = std::max(settle, kSettleFrames);
         }
         const bool home_moves = l.home && home_moving(l.home);
