@@ -156,6 +156,7 @@
 "launcher.home.no_discs" = "No discs selected"
 "launcher.home.subtitle.x1" = "Der Wille zur Macht"
 "launcher.home.subtitle.x2" = "Jenseits von Gut und Böse"
+"launcher.home.subtitle.x3" = "Also sprach Zarathustra"
 "launcher.setup.choose_disc" = "Select your copy of {1}"
 "launcher.setup.choose_discs" = "Select your copy of {1}"
 "launcher.setup.choose_disc_text" = "Select the disc image you made from your own disc (iso, chd, cso or zso), or the folder or drive with its files. Supported: {1}, and versions that keep the same program, such as an undub."

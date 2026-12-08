@@ -11,7 +11,8 @@
 #include <string>
 #include <vector>
 
-/* The packs the game's converter writes, by name: the main pack first, the discs' and the render pack. */
+/* The packs the game's converter writes, by name: the main pack first, the discs', each with
+ * its own render pack where it has one, and the render pack. */
 std::vector<std::string> game_pack_names(const ZGameModule *game);
 /* The bytes of the packs in the folder, with what a stopped conversion left of them (NAME.part and
  * NAME.journal). 0 when there are none. */

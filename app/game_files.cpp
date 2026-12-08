@@ -50,8 +50,9 @@ uint64_t sum_folder(ZdDisc *disc, const std::string &path, int depth) {
 std::vector<std::string> game_pack_names(const ZGameModule *game) {
     std::vector<std::string> names = {game->main_pack};
     for (int disc = 0; disc < game->disc_count; disc++)
-        if (game->discs[disc].pack)
-            names.push_back(game->discs[disc].pack);
+        for (const char *name : {game->discs[disc].pack, game->discs[disc].render_pack})
+            if (name)
+                names.push_back(name);
     names.push_back("render.zpk");
     return names;
 }

@@ -155,6 +155,7 @@
 "launcher.home.no_discs" = "Ningún disco elegido"
 "launcher.home.subtitle.x1" = "Der Wille zur Macht"
 "launcher.home.subtitle.x2" = "Jenseits von Gut und Böse"
+"launcher.home.subtitle.x3" = "Also sprach Zarathustra"
 "launcher.setup.choose_disc" = "Elige tu copia de {1}"
 "launcher.setup.choose_discs" = "Elige tu copia de {1}"
 "launcher.setup.choose_disc_text" = "Elige la imagen que hiciste de tu propio disco (iso, chd, cso o zso), o la carpeta o unidad con sus archivos. Compatible: {1} y las versiones que conservan el mismo programa, como un undub."

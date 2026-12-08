@@ -40,8 +40,8 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(disc_choice_name("/a/b/long name.iso", 44).c_str(), "long name.iso");
 
     /* ---- The converted data ---- */
-    const ZGameDiscSpec discs[2] = {{"disc 1", "ONE.BIN", "ONE", 59940, "disc1.zpk"},
-                                    {"disc 2", "TWO.BIN", "TWO", 59940, "disc2.zpk"}};
+    const ZGameDiscSpec discs[2] = {{"disc 1", "ONE.BIN", "ONE", 59940, "disc1.zpk", nullptr},
+                                    {"disc 2", "TWO.BIN", "TWO", 59940, "disc2.zpk", "render2.zpk"}};
     ZGameModule game = {};
     game.id = "test";
     game.main_pack = "main.zpk";
@@ -53,8 +53,9 @@ int main(int argc, char **argv) {
     write_bytes(dir / "data" / "disc2.zpk.part", 30);
     write_bytes(dir / "data" / "disc2.zpk.journal", 4);
     write_bytes(dir / "data" / "render.zpk", 5000);
+    write_bytes(dir / "data" / "render2.zpk", 100000);
     write_bytes(dir / "data" / "saves" / "slot.zsav", 70);
-    ZTEST_CHECK_EQ(game_files_bytes(&game, folder), 6234);
+    ZTEST_CHECK_EQ(game_files_bytes(&game, folder), 106234);
     ZTEST_CHECK_EQ(folder_part_bytes(folder), 30);
 
     std::string failed;
