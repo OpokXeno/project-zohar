@@ -331,6 +331,7 @@ body {
 .dialog-part { display: none; margin-top: 1.4rem; }
 .dialog-part.is-shown { display: block; }
 #dialog-message { color: #d4abc4; }   /* the demo's --magenta */
+#dialog-text, #dialog-message { word-break: break-word; }   /* a long path */
 .dialog-row { display: flex; gap: 2rem; padding: 0.3rem 0; }
 .dialog-name { width: 7rem; font-family: Saira; font-weight: 600; color: var(--hi); }
 .dialog-value { flex: 1; font-family: Saira; font-weight: 500; color: var(--mid); }
@@ -380,9 +381,10 @@ body {
 /* A screen that shows fades in: the program sets is-entering, lays it out and takes it away again. */
 .screen { opacity: 1; transition: opacity 0.2s cubic-out; }
 .screen.is-entering { opacity: 0; transition: none; }
-#settings-screen, .settings-only { display: none; }
-.in-settings #launcher-screen, .in-settings .home-only { display: none; }
-.in-settings #settings-screen, .in-settings .settings-only { display: flex; }
+#settings-screen, .settings-only, #mods-screen, .mods-only { display: none; }
+.in-settings #launcher-screen, .in-settings .home-only, .in-mods #launcher-screen, .in-mods .home-only { display: none; }
+.in-settings #settings-screen, .in-settings .settings-only, .in-mods #mods-screen, .in-mods .prompts.mods-only { display: flex; }
+.in-mods .bar-button.mods-only, .in-mods #mods-note-box { display: block; }
 
 /* ===== settings ===== */
 .settings {
@@ -401,7 +403,7 @@ body {
   padding-bottom: 2rem;
 }
 .settings-head .key { margin: 0; }
-#categories { flex: 1; display: flex; gap: 0.8rem; }
+.categories { flex: 1; display: flex; gap: 0.8rem; }
 
 /* the tabs: the menu's shape, smaller */
 .category {
@@ -444,8 +446,8 @@ body {
 
 /* the list, 62rem wide, and the text beside it */
 .settings-body { flex: 1 1 0; min-height: 0; display: flex; gap: 3rem; align-items: flex-start; }
-#rows-box { position: relative; display: block; flex: 0 0 62.8rem; height: 100%; margin-left: -0.8rem; }
-#rows {
+.rows-box { position: relative; display: block; flex: 0 0 62.8rem; height: 100%; margin-left: -0.8rem; }
+.rows {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
@@ -557,9 +559,9 @@ body {
 }
 
 /* the scroll bar: a slim track with a brighter bar in the middle of a strip 1.8rem wide */
-#rows scrollbarvertical { width: 1.8rem; }
-#rows scrollbarvertical slidertrack { width: 0.5rem; margin: 0 0.65rem; background-color: #17208459; }
-#rows scrollbarvertical sliderbar {
+.rows scrollbarvertical, .pane scrollbarvertical { width: 1.8rem; }
+.rows scrollbarvertical slidertrack, .pane scrollbarvertical slidertrack { width: 0.5rem; margin: 0 0.65rem; background-color: #17208459; }
+.rows scrollbarvertical sliderbar, .pane scrollbarvertical sliderbar {
   width: 0.5rem;
   min-height: 2rem;
   margin: 0 0.65rem;
@@ -567,18 +569,19 @@ body {
   background-color: var(--line-hi);
   decorator: zohar-halo(0.5rem #5257ffe6);
 }
-#rows scrollbarvertical sliderarrowdec, #rows scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+.rows scrollbarvertical sliderarrowdec, .rows scrollbarvertical sliderarrowinc,
+.pane scrollbarvertical sliderarrowdec, .pane scrollbarvertical sliderarrowinc { width: 0; height: 0; }
 
 /* The list fades out at an edge with more behind it. The demo masks the list. A mask would draw the list to
    a picture of the window's size first, so the program paints the body's background over it instead
    (app/ui_plate.cpp has the colours of the body above). */
 .edge { position: absolute; left: 0; right: 0; height: 3rem; display: none; pointer-events: none; }
-#edge-above { top: 0; decorator: zohar-edge-above(); }
-#edge-below { bottom: 0; decorator: zohar-edge-below(); }
-.more-above #edge-above, .more-below #edge-below { display: block; }
+.edge-above { top: 0; decorator: zohar-edge-above(); }
+.edge-below { bottom: 0; decorator: zohar-edge-below(); }
+.more-above .edge-above, .more-below .edge-below { display: block; }
 
 /* the text for the few settings that need one */
-#pane {
+.pane {
   box-sizing: border-box;
   flex: 1 1 0;
   display: block;
@@ -588,8 +591,8 @@ body {
   border-radius: 0.4rem;
   background-color: #19378c38;
 }
-#pane.is-shown { visibility: visible; }
-#pane-title {
+.pane.is-shown { visibility: visible; }
+.pane-title {
   display: block;
   font-family: Saira;
   font-weight: 600;
@@ -598,7 +601,48 @@ body {
   color: #d8e2ff;
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
-#pane-text { display: block; margin-top: 1.4rem; max-width: 29.92rem; font-size: 1.6rem; color: var(--hi); }
+.pane-text { display: block; margin-top: 1.4rem; max-width: 29.92rem; font-size: 1.6rem; color: var(--hi); }
+
+/* ===== mods ===== */
+#mods-games { flex: 0 1 auto; }
+#mods-games .category { flex: 0 0 16rem; }
+.mod-meta {
+  margin-left: 1.4rem;
+  font-family: Questrial;
+  font-weight: 400;
+  font-size: 1.3rem;
+  letter-spacing: var(--ls-row);
+  white-space: nowrap;
+  color: var(--mid);
+  font-effect: none;
+}
+.row.is-off .row-name { color: var(--mid); }   /* mods that are off read dimmer */
+.row:focus .mod-meta, .row.is-off:focus .row-name { color: var(--hi); }
+.mod-meta.is-problem, .row:focus .mod-meta.is-problem { color: #d4abc4; }   /* not in the demo: its --magenta */
+.row.no-value .value { display: none; }
+.row.add { margin-top: 1.4rem; }   /* not in the demo */
+/* a picked-up mod: a bright outline, and the arrows step aside because Up and Down now move it */
+.row .held {
+  position: absolute;
+  left: -0.35rem; top: -0.35rem; right: -0.35rem; bottom: -0.35rem;
+  border: 0.15rem #6fe6f0;
+  display: none;
+}
+.row.is-held .held { display: block; }
+.row.is-held .arrow { visibility: hidden; }
+
+#mods-pane { max-height: 100%; overflow: hidden auto; }
+#mods-pane .pane-text { word-break: break-word; }
+#mods-pane .pane-text.is-problem { color: #d4abc4; }
+.pane-line { display: block; margin-top: 1rem; font-size: 1.3rem; color: var(--mid); word-break: break-word; }
+
+/* the folder's button in the bar is the dialog's, lower */
+.bar-button { flex-shrink: 0; padding: 0.6rem 2rem 0.36rem; line-height: 1.35; }
+#mods-note-box { flex: 0 1 auto; white-space: nowrap; font-size: 1.35rem; color: #6fe6f0; }
+#mods-note { visibility: hidden; }
+#mods-note.is-shown { visibility: visible; }
+#prompt-remove-box { visibility: hidden; }   /* not in the demo: shown for a mod of the folder */
+#prompt-remove-box.is-shown { visibility: visible; }
 
 /* ===== reduced motion =====
    RmlUi can't read the system setting, so the program switches this theme on from

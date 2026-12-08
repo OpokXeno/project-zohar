@@ -1,6 +1,6 @@
 /* The launcher's main screen: the episodes and the menu Play, Settings, Mods and Quit, drawn with
- * RmlUi (zohar/zui.h) from ui/launcher.rml beside the program. Its settings
- * screen is a part of the same document (launcher_settings.h). The other pages of the launcher are still its
+ * RmlUi (zohar/zui.h) from ui/launcher.rml beside the program. Its settings screen (launcher_settings.h)
+ * and its Mods screen (launcher_mods.h) are parts of the same document. The other pages of the launcher are still its
  * ImGui pages: the main screen asks for them through home_take_action.
  *
  * Input: Up and Down (keys, D-pad, left stick) change the episode, Left and Right move along the
@@ -21,6 +21,8 @@
 #include <vector>
 
 struct LauncherHome;
+struct LauncherMods;
+struct ModsSource;
 struct SettingsRows;
 
 enum HomeAction {
@@ -71,6 +73,12 @@ void home_set_settings(LauncherHome *h, const SettingsRows &rows);
 /* Opens the settings screen at a category, the main screen again for -1. */
 void home_show_settings(LauncherHome *h, int category);
 bool home_settings_shown(const LauncherHome *h);
+/* The same for the Mods screen, which opens at a game by its index: without it Mods is only an action
+ * (HOME_MODS). */
+void home_set_mods(LauncherHome *h, const ModsSource &source);
+void home_show_mods(LauncherHome *h, int game);
+/* The Mods screen while it shows, else null. */
+LauncherMods *home_mods(const LauncherHome *h);
 /* Whether a row of it waits for a key or button to bind: the caller gives the events to the input module
  * and not to home_event. */
 bool home_capturing(const LauncherHome *h);

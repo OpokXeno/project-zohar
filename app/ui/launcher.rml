@@ -3,8 +3,9 @@
   <title>launcher</title>
   <link type="text/rcss" href="launcher.rcss"/>
 </head>
-<!-- The launcher's main screen and its settings screen. app/launcher_home.cpp fills in the episodes and the
-     words of the menu and of the bar in the interface language, app/launcher_settings.cpp the settings. -->
+<!-- The launcher's main screen, its settings screen and its Mods screen. app/launcher_home.cpp fills in the episodes and the
+     words of the menu and of the bar in the interface language, app/launcher_settings.cpp the settings and
+     app/launcher_mods.cpp the mods. -->
 <body id="body">
   <div id="backdrop"/>
 
@@ -28,23 +29,46 @@
   <div class="settings screen" id="settings-screen">
     <div class="settings-head">
       <span class="key" id="prev-key">L1</span>
-      <div id="categories"/>
+      <div class="categories" id="categories"/>
       <span class="key" id="next-key">R1</span>
     </div>
     <div class="settings-body">
-      <div id="rows-box">
-        <div id="rows"/>
-        <div class="edge" id="edge-above"/>
-        <div class="edge" id="edge-below"/>
+      <div class="rows-box" id="rows-box">
+        <div class="rows" id="rows"/>
+        <div class="edge edge-above"/>
+        <div class="edge edge-below"/>
       </div>
-      <div id="pane">
-        <div id="pane-title"/>
-        <div id="pane-text"/>
+      <div class="pane" id="pane">
+        <div class="pane-title" id="pane-title"/>
+        <div class="pane-text" id="pane-text"/>
       </div>
     </div>
   </div>
 
+  <div class="settings screen" id="mods-screen">
+    <div class="settings-head">
+      <span class="key" id="mods-prev-key">L1</span>
+      <div class="categories" id="mods-games"/>
+      <span class="key" id="mods-next-key">R1</span>
+    </div>
+    <div class="settings-body">
+      <div class="rows-box" id="mods-box">
+        <div class="rows" id="mods-rows"/>
+        <div class="edge edge-above"/>
+        <div class="edge edge-below"/>
+      </div>
+      <div class="pane" id="mods-pane"/>
+    </div>
+  </div>
+
   <div class="bar">
+    <div class="dialog-button bar-button mods-only" id="mods-folder"><div class="halo"/><div class="fill"/><span id="mods-folder-text"/></div>
+    <span class="mods-only" id="mods-note-box"><span id="mods-note"/></span>
+    <div class="prompts mods-only">
+      <span class="prompt-remove" id="prompt-remove-box"><span class="key" id="remove-key">X</span><span id="prompt-remove"/></span>
+      <span><span class="key" id="move-key">A</span><span id="prompt-move"/></span>
+      <span><span class="key" id="back-key-2">B</span><span id="prompt-back-2"/></span>
+    </div>
     <span class="status home-only" id="status"/>
     <div class="prompts settings-only">
       <span><span class="key" id="select-key-2">A</span><span id="prompt-select-2"/></span>

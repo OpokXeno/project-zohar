@@ -12,7 +12,9 @@
 #include "input_options.h"
 #include "input_screen.h"
 #include "launcher_home.h"
+#include "launcher_mods.h"
 #include "mods.h"
+#include "mods_rows.h"
 #include "perf_stats.h"
 #include "settings_rows.h"
 #include "settings_view.h"
@@ -148,13 +150,15 @@ enum ModsStage {
     MODS_STAGE_IDLE = 0,
     MODS_STAGE_ASK_REPLACE, /* the question of replacing an installed mod */
     MODS_STAGE_COPYING,     /* a mod is being copied on a thread of its own */
-    MODS_STAGE_ASK_REMOVE   /* the question of deleting an installed mod */
+    MODS_STAGE_ASK_REMOVE,  /* the question of deleting an installed mod */
+    MODS_STAGE_ASK_KIND     /* the Mods screen's question of a folder or a pack */
 };
 struct ModsScreen {
     std::vector<std::unique_ptr<ModsGame>> games; /* in the order of app_games() */
     bool shown = false;                          /* the page was drawn in the last frame */
     int select = -1;                             /* the game whose tab is chosen at the next frame */
     std::string message;
+    bool failed = false; /* the message says what went wrong: the Mods screen shows it in a dialog */
     ModsDialog dialog;
     int stage = MODS_STAGE_IDLE;
     size_t stage_game = 0; /* the game the stage is about */
@@ -1312,24 +1316,6 @@ bool begin_mod_table(const char *id, bool ordered) {
     return true;
 }
 
-/* The text of a conflict: what both mods change and which one wins. */
-std::string mods_conflict_text(const ModsConflictRow &c) {
-    if (c.kind == ZMOD_CONFLICT_TEXT)
-        return ui_format("launcher.mods.conflict.text", {c.id, c.path, c.winner, c.loser});
-    if (c.kind == ZMOD_CONFLICT_TABLE)
-        return ui_format("launcher.mods.conflict.table", {c.column, c.id, c.path, c.winner, c.loser});
-    const char *key = c.kind == ZMOD_CONFLICT_MEMBER           ? "launcher.mods.conflict.member"
-                      : c.kind == ZMOD_CONFLICT_IMAGE          ? "launcher.mods.conflict.image"
-                      : c.kind == ZMOD_CONFLICT_FILE_AND_MEMBER ? "launcher.mods.conflict.file_and_member"
-                                                               : "launcher.mods.conflict.file";
-    return ui_format(key, {c.path, c.winner, c.loser});
-}
-
-/* The mod's name for a message: its manifest's name, else its id. */
-std::string mods_manifest_name(const ZmodManifest &m) {
-    return m.name[0] ? m.name : m.id;
-}
-
 /* The question of deleting a mod of the game at index. */
 void mods_ask_remove(ModsScreen &screen, size_t index, const ZmodInfo &mod) {
     screen.stage = MODS_STAGE_ASK_REMOVE;
@@ -1409,6 +1395,7 @@ void mods_begin_add(Launcher *l, size_t index, const std::string &path) {
         screen.message.clear();
     } else {
         screen.message = mods_add_refusal(screen.plan, game);
+        screen.failed = true;
     }
 }
 
@@ -1437,9 +1424,15 @@ void mods_finish_add(Launcher *l) {
         screen.message = ui_text("launcher.mods.add.cancelled");
     } else {
         screen.message = ui_format("launcher.mods.add.failed", {job.error});
+        screen.failed = true;
         zlog_write(l->log, ZLOG_ERROR, "mods: adding %s failed: %s", m.id, job.error.c_str());
     }
     screen.games[index]->scanned = false;
+    if (LauncherMods *shown = l->home ? home_mods(l->home) : nullptr) {
+        launcher_mods_reload(shown, job.result == MODS_COPY_OK ? m.id : "");
+        if (job.result == MODS_COPY_OK)
+            launcher_mods_changed(shown);
+    }
     screen.job.reset();
     screen.stage = MODS_STAGE_IDLE;
 }
@@ -1454,6 +1447,7 @@ void mods_do_remove(Launcher *l) {
     std::string error;
     if (!mods_remove(mods_folder(game), screen.remove_path, error)) {
         screen.message = ui_format("launcher.mods.delete_failed", {screen.remove_name, error});
+        screen.failed = true;
         zlog_write(l->log, ZLOG_ERROR, "mods: removing %s failed: %s", screen.remove_path.c_str(), error.c_str());
         return;
     }
@@ -1468,6 +1462,10 @@ void mods_do_remove(Launcher *l) {
             zcfg_set_string(option, mods_join_ids(ids).c_str());
     }
     screen.message = ui_format("launcher.mods.delete_done", {screen.remove_name});
+    if (LauncherMods *shown = l->home ? home_mods(l->home) : nullptr) {
+        launcher_mods_reload(shown, "");
+        launcher_mods_changed(shown);
+    }
 }
 
 /* Every frame, whatever page is shown: takes what a dialog chose, and ends a copy that is done. */
@@ -1575,6 +1573,24 @@ void draw_mods_question(Launcher *l) {
     (void)game;
 }
 
+/* Reads a game's folder and works out the conflicts of its enabled mods, where either is out of date. */
+void mods_look(Launcher *l, size_t index, const std::vector<std::string> &ids, bool conflicts) {
+    const ZGameModule *game = app_games()[index];
+    ModsGame &g = *l->mods.games[index];
+    if (!g.scanned) {
+        g.found.scan(game);
+        g.scanned = true;
+        g.conflicts_stale = true;
+    }
+    const std::string enabled = mods_join_ids(ids);
+    if (conflicts && (g.conflicts_stale || g.conflicts_for != enabled)) {
+        const std::string pack = l->args.pack.empty() ? app_pack_path(game) : l->args.pack;
+        g.conflicts = mods_conflict_rows(game, pack, g.found, ids);
+        g.conflicts_for = enabled;
+        g.conflicts_stale = false;
+    }
+}
+
 /* The mods of one game: the enabled ones in their order, the others, and the conflicts of the
  * enabled set. Each change is written to the setting files.mods.GAME at once, and the next start
  * of the game applies it. */
@@ -1586,19 +1602,8 @@ void draw_mods_game(Launcher *l, size_t index) {
     if (!option)
         return;
     const std::string folder = mods_folder(game);
-    if (!g.scanned) {
-        g.found.scan(game);
-        g.scanned = true;
-        g.conflicts_stale = true;
-    }
     std::vector<std::string> ids = mods_split_ids(zcfg_get_string(option));
-    const std::string enabled_text = mods_join_ids(ids);
-    if (g.conflicts_stale || g.conflicts_for != enabled_text) {
-        const std::string pack = l->args.pack.empty() ? app_pack_path(game) : l->args.pack;
-        g.conflicts = mods_conflict_rows(game, pack, g.found, ids);
-        g.conflicts_for = enabled_text;
-        g.conflicts_stale = false;
-    }
+    mods_look(l, index, ids, true);
 
     /* The actions first: adding a mod from a folder or a pack with the system's chooser, which copies it
      * into the mods folder; then the folder itself, to open or read again. */
@@ -1788,12 +1793,161 @@ void draw_mods(Launcher *l) {
     screen.select = -1;
 }
 
-/* An entry of the page bar: the whole row is its hit area. Returns whether it was chosen. */
 void go_home(Launcher *l) {
     l->on_home = true;
     home_reset_focus(l->home);
 }
 
+/* The mods for the Mods screen, with the setting files.mods.GAME behind it. */
+ModsSource mods_source(Launcher *l) {
+    const auto option = [l](int game) {
+        return mods_active_option(l->settings.registry, app_games()[static_cast<size_t>(game)]->id);
+    };
+    const auto enabled = [option](int game) { return mods_split_ids(zcfg_get_string(option(game))); };
+    ModsSource source;
+    for (const ZGameModule *game : app_games())
+        source.games.push_back(game->label);
+    source.scan = [l]() {
+        while (l->mods.games.size() < app_games().size())
+            l->mods.games.push_back(std::make_unique<ModsGame>());
+        for (std::unique_ptr<ModsGame> &g : l->mods.games)
+            g->scanned = false;
+    };
+    source.rows = [l, enabled](int game, bool settled) {
+        const std::vector<std::string> ids = enabled(game);
+        mods_look(l, static_cast<size_t>(game), ids, settled);
+        const ModsGame &g = *l->mods.games[static_cast<size_t>(game)];
+        return mods_rows_list(g.found, ids, g.conflicts, [](const char *id) -> std::string {
+            const ZGameModule *made_for = app_find_game(id);
+            return made_for ? made_for->label : id;
+        });
+    };
+    source.enable = [option, enabled](int game, const std::string &id, bool on) {
+        std::vector<std::string> ids = enabled(game);
+        if (mods_set_enabled(ids, id, on))
+            zcfg_set_string(option(game), mods_join_ids(ids).c_str());
+    };
+    source.move = [option, enabled](int game, int order, int step) {
+        std::vector<std::string> ids = enabled(game);
+        if (order < 0 || !mods_move(ids, static_cast<size_t>(order), step))
+            return false;
+        zcfg_set_string(option(game), mods_join_ids(ids).c_str());
+        return true;
+    };
+    return source;
+}
+
+/* The buttons of the Mods screen's dialogs. */
+enum { MODS_BUTTON_NO = 1, MODS_BUTTON_YES, MODS_BUTTON_FOLDER, MODS_BUTTON_PACK };
+
+/* What the Mods screen asks or tells, in the main screen's dialog. Returns false for nothing. */
+bool mods_dialog(Launcher *l, HomeDialog *d) {
+    ModsScreen &screen = l->mods;
+    const ModsAddPlan &plan = screen.plan;
+    switch (screen.stage) {
+    case MODS_STAGE_ASK_KIND:
+        d->title = ui_text("launcher.mods.add_title");
+        d->text = ui_text("launcher.mods.add_text");
+        d->buttons = {{MODS_BUTTON_FOLDER, ui_text("launcher.mods.add_folder")},
+                      {MODS_BUTTON_PACK, ui_text("launcher.mods.add_pack")},
+                      {MODS_BUTTON_NO, ui_text("launcher.mods.add.cancel")}};
+        return true;
+    case MODS_STAGE_ASK_REPLACE: {
+        const int order = mods_compare_versions(plan.manifest.version, plan.installed.manifest.version);
+        d->title = ui_text("launcher.mods.add.replace_title");
+        d->text = ui_format("launcher.mods.add.replace_text", {plan.manifest.id}) + " " +
+                  ui_format("launcher.mods.add.installed",
+                            {mods_manifest_name(plan.installed.manifest), plan.installed.manifest.version}) +
+                  ". " + ui_format("launcher.mods.add.new", {mods_manifest_name(plan.manifest), plan.manifest.version}) +
+                  ".";
+        d->message = ui_text(order > 0   ? "launcher.mods.add.newer"
+                             : order < 0 ? "launcher.mods.add.older"
+                                         : "launcher.mods.add.same");
+        d->message_good = order > 0;
+        d->buttons = {{MODS_BUTTON_NO, ui_text("launcher.mods.add.cancel")},
+                      {MODS_BUTTON_YES, ui_text("launcher.mods.add.replace")}};
+        return true;
+    }
+    case MODS_STAGE_COPYING: {
+        const uint64_t done = screen.job->state.done.load(), total = screen.job->state.total.load();
+        d->title = ui_text("launcher.mods.add_title");
+        d->text = ui_format("launcher.mods.add.copying",
+                            {mods_manifest_name(screen.job->plan.manifest), size_text(done), size_text(total)});
+        d->progress = total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f;
+        d->buttons = {{MODS_BUTTON_NO, ui_text("launcher.mods.add.cancel")}};
+        return true;
+    }
+    case MODS_STAGE_ASK_REMOVE:
+        /* Cancel first: the focus starts on it. */
+        d->title = ui_text("launcher.mods.delete_title");
+        d->text = ui_format("launcher.mods.delete_text", {screen.remove_name, screen.remove_path});
+        d->message = ui_text("launcher.mods.delete_note");
+        d->buttons = {{MODS_BUTTON_NO, ui_text("launcher.mods.add.cancel")},
+                      {MODS_BUTTON_YES, ui_text("launcher.mods.remove")}};
+        return true;
+    default: break;
+    }
+    if (!screen.failed)
+        return false;
+    d->title = ui_text("launcher.mods");
+    d->text = screen.message;
+    d->buttons = {{MODS_BUTTON_NO, ui_text("launcher.mods.ok")}};
+    return true;
+}
+
+/* The answer to it. */
+void mods_answer(Launcher *l, int choice) {
+    ModsScreen &screen = l->mods;
+    if (choice == HOME_DIALOG_NONE)
+        return;
+    const int asked = screen.stage;
+    if (asked == MODS_STAGE_COPYING) {
+        screen.job->stop(); /* mods_poll ends it */
+        return;
+    }
+    screen.stage = MODS_STAGE_IDLE;
+    screen.failed = false;
+    screen.message.clear();
+    if (choice == MODS_BUTTON_FOLDER || choice == MODS_BUTTON_PACK)
+        mods_choose(l, screen.stage_game, choice == MODS_BUTTON_PACK);
+    else if (choice == MODS_BUTTON_YES && asked == MODS_STAGE_ASK_REPLACE)
+        mods_start_copy(l, screen.stage_game);
+    else if (choice == MODS_BUTTON_YES && asked == MODS_STAGE_ASK_REMOVE)
+        mods_do_remove(l);
+}
+
+/* What was chosen on the Mods screen. */
+void mods_request(Launcher *l, LauncherMods *shown) {
+    ModsScreen &screen = l->mods;
+    ModsRow row;
+    const ModsRequest request = launcher_mods_take_request(shown, &row);
+    bool dialog_open;
+    {
+        std::lock_guard<std::mutex> lock(screen.dialog.mutex);
+        dialog_open = screen.dialog.open;
+    }
+    if (request == MODS_REQUEST_NONE || dialog_open || screen.stage != MODS_STAGE_IDLE)
+        return;
+    const size_t index = static_cast<size_t>(launcher_mods_game(shown));
+    if (request == MODS_REQUEST_ADD) {
+        screen.stage = MODS_STAGE_ASK_KIND;
+        screen.stage_game = index;
+    } else if (request == MODS_REQUEST_REMOVE) {
+        screen.stage = MODS_STAGE_ASK_REMOVE;
+        screen.stage_game = index;
+        screen.remove_path = row.path;
+        screen.remove_id = row.id;
+        screen.remove_name = row.name;
+    } else {
+        const std::string folder = mods_folder(app_games()[index]);
+        std::error_code ec;
+        std::filesystem::create_directories(folder, ec);
+        screen.failed = !zp_open_folder(folder.c_str());
+        screen.message = screen.failed ? ui_text("launcher.mods.open_failed") : "";
+    }
+}
+
+/* An entry of the page bar: the whole row is its hit area. Returns whether it was chosen. */
 bool bar_entry(const std::string &label, const char *id, bool selected, float height, float indent) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
     return ImGui::Selectable((label + "###" + id).c_str(), selected, 0, ImVec2(0.0f, height));
@@ -1856,8 +2010,15 @@ void draw(void *user) {
         const std::string id = "page" + std::to_string(page);
         /* Settings stays marked by its open categories rather than by a bar of its own. */
         const bool selected = l->page == page && page != PAGE_SETTINGS;
-        if (bar_entry(std::string("  ") + ui_text(kTitles[page]), id.c_str(), selected, kEntryHeight, 0.0f))
-            l->page = page;
+        if (bar_entry(std::string("  ") + ui_text(kTitles[page]), id.c_str(), selected, kEntryHeight, 0.0f)) {
+            /* The mods have a screen of their own beside the main one. */
+            if (page == PAGE_MODS && l->home) {
+                go_home(l);
+                home_show_mods(l->home, std::max(0, home_selected(l->home)));
+            } else {
+                l->page = page;
+            }
+        }
         if (page != PAGE_SETTINGS || l->page != PAGE_SETTINGS)
             continue;
         for (const SettingsGroup &g : groups) {
@@ -2688,12 +2849,17 @@ void home_frame(Launcher *l) {
                 listed && l->setup.bytes[index] > 0);
 
     const int choice = home_take_dialog(l->home);
+    mods_poll(l);
     if (home_settings_shown(l->home))
         home_settings_answer(l->home, choice);
+    else if (home_mods(l->home))
+        mods_answer(l, choice);
     else
         setup_button(l, choice);
     take_path(l->path_pick);
     follow_link(l, home_take_link(l->home));
+    if (LauncherMods *shown = home_mods(l->home))
+        mods_request(l, shown);
     switch (home_take_action(l->home)) {
     case HOME_PLAY:
         if (listed)
@@ -2724,6 +2890,8 @@ void home_frame(Launcher *l) {
     HomeDialog question;
     if (home_settings_shown(l->home)) {
         home_set_dialog(l->home, home_settings_question(l->home, &question) ? &question : nullptr);
+    } else if (home_mods(l->home)) {
+        home_set_dialog(l->home, mods_dialog(l, &question) ? &question : nullptr);
     } else if (l->setup.open && l->on_home) {
         home_select(l->home, static_cast<int>(l->setup.game));
         const HomeDialog dialog = setup_dialog(l);
@@ -2779,15 +2947,22 @@ void redraw_held(void *user) {
     zr_context_finish(l->render);
 }
 
-/* --launcher-open options=CATEGORY opens the settings screen there, down=N moves N rows down. */
-void open_settings_screen(Launcher *l) {
+/* --launcher-open options=CATEGORY opens the settings screen there and modlist=GAME the Mods screen, down=N
+ * moves N rows down. */
+void open_screen(Launcher *l) {
     std::string category, down;
-    if (!open_word(l->args.launcher_open, "options", &category))
-        return;
     int index = 0;
-    for (int i = 0; settings_rows_category(i); i++)
-        index = category == settings_rows_category(i) ? i : index;
-    home_show_settings(l->home, index);
+    if (open_word(l->args.launcher_open, "options", &category)) {
+        for (int i = 0; settings_rows_category(i); i++)
+            index = category == settings_rows_category(i) ? i : index;
+        home_show_settings(l->home, index);
+    } else if (open_word(l->args.launcher_open, "modlist", &category)) {
+        for (size_t i = 0; i < app_games().size(); i++)
+            index = category == app_games()[i]->id ? static_cast<int>(i) : index;
+        home_show_mods(l->home, index);
+    } else {
+        return;
+    }
     ZiBinding key = {};
     if (!open_word(l->args.launcher_open, "down", &down) || zi_source_parse("key:Down", &key) != Z_OK)
         return;
@@ -2876,7 +3051,8 @@ int app_run_launcher(const AppArgs &args) {
         for (const ZGameModule *game : app_games())
             rows.games.push_back({game->id, game->label});
         home_set_settings(l.home, rows);
-        open_settings_screen(&l);
+        home_set_mods(l.home, mods_source(&l));
+        open_screen(&l);
     }
 
     l.width = w;

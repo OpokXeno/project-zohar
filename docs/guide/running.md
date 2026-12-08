@@ -147,6 +147,7 @@ The words of `--launcher-open` are separated by commas.
 | `input`, `input=PROFILE` | The Controls category, showing the profile `keyboard`, `gamepad` or a gamepad model |
 | `capture=ACTION` | A capture of a new binding for that action of the profile shown, waiting from the start |
 | `video`, `files`, `debug`, `speed`, `game.ID` | The older words of the settings' groups, which open the category that now holds them: Display, Mods, Advanced, Gameplay. `saves` opens the Gameplay category beside `settings`, and the Saves page alone |
+| `options=CATEGORY`, `modlist=ID`, `down=N` | The main screen's Settings at that category, or its Mods at that game. `down=N` moves the focus N rows down |
 | `window=WxH` | Opens the launcher's window at that size, to see the pages in a small window |
 | `convert=DISC` | Converts that disc at once into the data of the game it belongs to, then quits with the outcome as the exit status, also with `--hidden` |
 | `add=PATH`, `remove=ID`, `yes` | For tests of the Mods page, which a hidden run cannot drive by clicking: `add=PATH` adds that mod folder or pack to the game of `game=ID` (the first game by default) as if the system's chooser had returned it, `remove=ID` asks to remove the mod with that id, and `yes` answers the question that follows (Replace, Remove) at once. They go with `mods` |

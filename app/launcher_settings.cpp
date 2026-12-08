@@ -1,5 +1,6 @@
 #include "launcher_settings.h"
 
+#include "launcher_list.h"
 #include "ui_strings.h"
 
 #include "zohar/zi.h"
@@ -7,17 +8,12 @@
 #include <RmlUi/Core.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace {
 
-/* A chosen row dips for a moment (.is-pressed). */
-const uint64_t kPressNs = 120000000ull;
 /* What can change by itself (a gamepad that is connected, a setting of a running game) is read again
  * this often, when the launcher draws at all. */
 const uint64_t kReadAgainNs = 500000000ull;
-/* The room kept between the focused row and the list's edges, for the fades, in rem. */
-const float kScrollRoom = 3.5f;
 /* The widths of a value and of a binding, in rem (ui/launcher.rcss). */
 const float kValueWidth = 17.0f, kBindWidth = 13.0f;
 
@@ -35,7 +31,8 @@ struct Shown {
 
 struct LauncherSettings {
     Rml::ElementDocument *document = nullptr;
-    Rml::Element *tabs = nullptr, *list = nullptr, *box = nullptr, *pane = nullptr;
+    LauncherList list;
+    Rml::Element *tabs = nullptr, *pane = nullptr;
     SettingsRows rows;
     std::vector<Shown> shown;
     int category = 0;
@@ -46,49 +43,10 @@ struct LauncherSettings {
     int pressed = -1;
     uint64_t pressed_until = 0;
     int listening = -1; /* the row that waits for a key or button */
-    float scroll = 0.0f; /* of the list when its edges were last looked at */
     std::string pane_title, pane_text;
 };
 
 namespace {
-
-std::string encode(const std::string &text) {
-    return Rml::StringUtilities::EncodeRml(text);
-}
-
-float rem(const LauncherSettings *s) {
-    return s->document->GetComputedValues().font_size();
-}
-
-/* The accented letters of a heading as capitals: the style sheet's uppercase changes a to z alone. */
-std::string accents_up(std::string text) {
-    for (size_t i = 1; i < text.size(); i++) {
-        const unsigned char lead = static_cast<unsigned char>(text[i - 1]), c = static_cast<unsigned char>(text[i]);
-        if (lead == 0xC3 && c >= 0xA0 && c <= 0xBE && c != 0xB7) /* U+00E0 to U+00FE without the division sign */
-            text[i] = static_cast<char>(c - 0x20);
-    }
-    return text;
-}
-
-/* The text cut to a width in pixels, with three dots when something is left out. */
-std::string fitted(Rml::Element *element, std::string text, float width) {
-    const auto fits = [&](const std::string &t) {
-        return static_cast<float>(Rml::ElementUtilities::GetStringWidth(element, t)) <= width;
-    };
-    if (fits(text))
-        return text;
-    while (!text.empty()) {
-        while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80)
-            text.pop_back(); /* the later bytes of a letter */
-        if (!text.empty())
-            text.pop_back();
-        while (!text.empty() && (text.back() == ' ' || text.back() == ','))
-            text.pop_back();
-        if (fits(text + "\xE2\x80\xA6"))
-            break;
-    }
-    return text + "\xE2\x80\xA6";
-}
 
 /* Writes a text of a row where it changed. width: in rem, 0 for as long as it is. */
 void write(LauncherSettings *s, Shown &shown, int which, Rml::Element *element, const std::string &text, float width,
@@ -96,7 +54,7 @@ void write(LauncherSettings *s, Shown &shown, int which, Rml::Element *element, 
     if (!element || (!again && shown.texts[which] == text))
         return;
     shown.texts[which] = text;
-    element->SetInnerRML(encode(width > 0.0f ? fitted(element, text, width * rem(s)) : text));
+    element->SetInnerRML(launcher_encode(width > 0.0f ? launcher_fitted(element, text, width * launcher_rem(s->document)) : text));
 }
 
 void write_pane(LauncherSettings *s) {
@@ -110,8 +68,8 @@ void write_pane(LauncherSettings *s) {
         return;
     s->pane_title = title;
     s->pane_text = text;
-    s->document->GetElementById("pane-title")->SetInnerRML(encode(title));
-    s->document->GetElementById("pane-text")->SetInnerRML(encode(text));
+    s->document->GetElementById("pane-title")->SetInnerRML(launcher_encode(title));
+    s->document->GetElementById("pane-text")->SetInnerRML(launcher_encode(text));
     s->pane->SetClass("is-shown", !text.empty());
 }
 
@@ -120,14 +78,14 @@ void write_pane(LauncherSettings *s) {
 void write_rows(LauncherSettings *s, bool again) {
     for (int i = 0; i < s->tabs->GetNumChildren(); i++) {
         Rml::Element *label = s->tabs->GetChild(i)->GetLastChild();
-        const std::string title = encode(settings_rows_category_title(i));
+        const std::string title = launcher_encode(settings_rows_category_title(i));
         if (label->GetInnerRML() != title)
             label->SetInnerRML(title);
     }
     for (size_t i = 0; i < s->shown.size(); i++) {
         Shown &r = s->shown[i];
         const std::string name = settings_row_name(r.row);
-        write(s, r, 0, r.name, r.row.kind == SETTINGS_ROW_HEAD ? accents_up(name) : name, 0.0f, false);
+        write(s, r, 0, r.name, r.row.kind == SETTINGS_ROW_HEAD ? launcher_accents_up(name) : name, 0.0f, false);
         if (r.row.kind == SETTINGS_ROW_VALUE) {
             write(s, r, 1, r.value, settings_row_value(&s->rows, r.row), kValueWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_BIND) {
@@ -136,8 +94,8 @@ void write_rows(LauncherSettings *s, bool again) {
             write(s, r, 1, r.value, waits ? press : settings_row_binding(&s->rows, r.row, true), kBindWidth, again);
             write(s, r, 2, r.pad, waits ? press : settings_row_binding(&s->rows, r.row, false), kBindWidth, again);
         } else if (r.row.kind == SETTINGS_ROW_BIND_HEAD) {
-            write(s, r, 1, r.value, accents_up(ui_text("launcher.options.keyboard")), 0.0f, false);
-            write(s, r, 2, r.pad, accents_up(ui_text("launcher.options.gamepad")), 0.0f, false);
+            write(s, r, 1, r.value, launcher_accents_up(ui_text("launcher.options.keyboard")), 0.0f, false);
+            write(s, r, 2, r.pad, launcher_accents_up(ui_text("launcher.options.gamepad")), 0.0f, false);
         }
         const bool enabled = settings_row_enabled(&s->rows, r.row);
         if (enabled != r.enabled) {
@@ -146,29 +104,6 @@ void write_rows(LauncherSettings *s, bool again) {
         }
     }
     write_pane(s);
-}
-
-/* Scrolls the focused row into sight, clear of the faded edges. */
-void scroll_to_focus(LauncherSettings *s) {
-    if (s->focus < 0)
-        return;
-    s->document->UpdateDocument();
-    Rml::Element *row = s->shown[static_cast<size_t>(s->focus)].element;
-    const float room = kScrollRoom * rem(s), now = s->list->GetScrollTop(), height = s->list->GetClientHeight();
-    const float top = row->GetAbsoluteOffset(Rml::BoxArea::Border).y -
-                      s->list->GetAbsoluteOffset(Rml::BoxArea::Padding).y + now;
-    const float bottom = top + row->GetOffsetHeight();
-    if (top - room < now)
-        s->list->SetScrollTop(std::max(0.0f, top - room));
-    else if (bottom + room > now + height)
-        s->list->SetScrollTop(std::min(bottom + room - height, s->list->GetScrollHeight() - height));
-}
-
-/* The edge with more behind it fades out. */
-void mark_edges(LauncherSettings *s) {
-    s->scroll = s->list->GetScrollTop();
-    s->box->SetClass("more-above", s->scroll > 2.0f);
-    s->box->SetClass("more-below", s->scroll + s->list->GetClientHeight() < s->list->GetScrollHeight() - 2.0f);
 }
 
 void set_focus(LauncherSettings *s, int index) {
@@ -183,7 +118,7 @@ void focus_step(LauncherSettings *s, int step) {
     for (int i = s->focus + step; i >= 0 && i < count; i += step) {
         if (s->shown[static_cast<size_t>(i)].enabled) {
             set_focus(s, i);
-            scroll_to_focus(s);
+            launcher_list_reveal(s->list, s->shown[static_cast<size_t>(i)].element);
             return;
         }
     }
@@ -191,13 +126,9 @@ void focus_step(LauncherSettings *s, int step) {
 
 const char *row_markup(const SettingsRow &row) {
     switch (row.kind) {
-    case SETTINGS_ROW_VALUE:
-        return "<div class=\"rim\"/><div class=\"plate\"/><span class=\"row-name\"/><div class=\"value\">"
-               "<span class=\"arrow arrow-left\">\xE2\x97\x80</span><span class=\"value-text\"/><span class=\"arrow arrow-right\">\xE2\x96\xB6</span></div>";
-    case SETTINGS_ROW_BIND:
-        return "<div class=\"rim\"/><div class=\"plate\"/><span class=\"row-name\"/><span class=\"bind-cell\"/>"
-               "<span class=\"bind-cell\"/>";
-    case SETTINGS_ROW_LINK: return "<div class=\"rim\"/><div class=\"plate\"/><span class=\"row-name\"/>";
+    case SETTINGS_ROW_VALUE: return LAUNCHER_ROW_START LAUNCHER_ROW_VALUE;
+    case SETTINGS_ROW_BIND: return LAUNCHER_ROW_START "<span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
+    case SETTINGS_ROW_LINK: return LAUNCHER_ROW_START;
     case SETTINGS_ROW_BIND_HEAD:
         return "<span class=\"row-name\"/><span class=\"bind-cell\"/><span class=\"bind-cell\"/>";
     default: return "";
@@ -206,8 +137,8 @@ const char *row_markup(const SettingsRow &row) {
 
 void build_rows(LauncherSettings *s) {
     s->shown.clear();
-    while (s->list->GetNumChildren() > 0)
-        s->list->RemoveChild(s->list->GetChild(0));
+    while (s->list.rows->GetNumChildren() > 0)
+        s->list.rows->RemoveChild(s->list.rows->GetChild(0));
     for (const SettingsRow &row : settings_rows_list(&s->rows, s->category)) {
         Rml::ElementPtr made = s->document->CreateElement("div");
         const bool chosen = row.kind == SETTINGS_ROW_VALUE || row.kind == SETTINGS_ROW_BIND || row.kind == SETTINGS_ROW_LINK;
@@ -219,7 +150,7 @@ void build_rows(LauncherSettings *s) {
         Shown r;
         r.row = row;
         r.enabled = true;
-        r.element = s->list->AppendChild(std::move(made));
+        r.element = s->list.rows->AppendChild(std::move(made));
         if (chosen)
             r.name = r.element->GetChild(2);
         else if (row.kind != SETTINGS_ROW_BIND_HEAD)
@@ -257,7 +188,7 @@ void choose(LauncherSettings *s) {
     if (s->focus < 0)
         return;
     const SettingsRow &row = s->shown[static_cast<size_t>(s->focus)].row;
-    press(s, s->focus, zp_time_ns() + kPressNs);
+    press(s, s->focus, zp_time_ns() + kRowPressNs);
     if (row.kind == SETTINGS_ROW_BIND) {
         if (input_capture_begin_either(s->rows.input, row.control, row.program, zp_time_ns()) == Z_OK)
             listen(s, s->focus);
@@ -275,13 +206,6 @@ void step_value(LauncherSettings *s, int direction) {
     s->stale = true;
 }
 
-/* The ancestor of an element, or itself, that has the class. */
-Rml::Element *with_class(Rml::Element *element, const char *name) {
-    while (element && !element->IsClassSet(name))
-        element = element->GetParentNode();
-    return element;
-}
-
 std::string owner_name(const LauncherSettings *s, const InputOwner &owner) {
     for (const Shown &r : s->shown)
         if (r.row.kind == SETTINGS_ROW_BIND &&
@@ -297,15 +221,12 @@ LauncherSettings *launcher_settings_create(Rml::ElementDocument *document, const
     s->document = document;
     s->rows = rows;
     s->tabs = document->GetElementById("categories");
-    s->list = document->GetElementById("rows");
-    s->box = document->GetElementById("rows-box");
+    s->list.document = document;
+    s->list.rows = document->GetElementById("rows");
+    s->list.box = document->GetElementById("rows-box");
     s->pane = document->GetElementById("pane");
-    for (int i = 0; settings_rows_category(i); i++) {
-        Rml::ElementPtr tab = document->CreateElement("div");
-        tab->SetClass("category", true);
-        tab->SetInnerRML("<div class=\"halo\"/><div class=\"fill\"/><span/>");
-        s->tabs->AppendChild(std::move(tab));
-    }
+    for (int i = 0; settings_rows_category(i); i++)
+        launcher_add_tab(document, s->tabs);
     return s;
 }
 
@@ -326,9 +247,9 @@ void launcher_settings_show(LauncherSettings *s, int category) {
     /* Laid out once before the focus, so that the plate fades in and the widths are known. */
     s->document->UpdateDocument();
     write_rows(s, true);
-    s->list->SetScrollTop(0.0f);
+    s->list.rows->SetScrollTop(0.0f);
     focus_step(s, 1);
-    mark_edges(s);
+    launcher_list_mark_edges(s->list);
 }
 
 void launcher_settings_move(LauncherSettings *s, HomeMove move) {
@@ -352,13 +273,13 @@ void launcher_settings_move(LauncherSettings *s, HomeMove move) {
 
 void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
     Rml::Element *target = event.GetTargetElement();
-    if (Rml::Element *tab = with_class(target, "category")) {
+    if (Rml::Element *tab = launcher_with_class(target, "category")) {
         for (int i = 0; event == Rml::EventId::Click && i < s->tabs->GetNumChildren(); i++)
             if (s->tabs->GetChild(i) == tab)
                 launcher_settings_show(s, i);
         return;
     }
-    Rml::Element *element = with_class(target, "row");
+    Rml::Element *element = launcher_with_class(target, "row");
     int index = -1;
     for (size_t i = 0; element && i < s->shown.size(); i++)
         if (s->shown[i].element == element && s->shown[i].enabled)
@@ -370,10 +291,10 @@ void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event) {
         if (index != s->focus)
             set_focus(s, index);
         if (event == Rml::EventId::Mousedown)
-            press(s, index, zp_time_ns() + kPressNs);
+            press(s, index, zp_time_ns() + kRowPressNs);
     } else if (event == Rml::EventId::Click) {
         set_focus(s, index);
-        if (Rml::Element *arrow = with_class(target, "arrow"))
+        if (Rml::Element *arrow = launcher_with_class(target, "arrow"))
             step_value(s, arrow->IsClassSet("arrow-left") ? -1 : 1);
         else
             choose(s);
@@ -392,8 +313,9 @@ void launcher_settings_refresh(LauncherSettings *s) {
     /* The widths follow from the size of the letters, which is known after a layout. */
     s->document->UpdateDocument();
     write_rows(s, true);
-    scroll_to_focus(s);
-    mark_edges(s);
+    if (s->focus >= 0)
+        launcher_list_reveal(s->list, s->shown[static_cast<size_t>(s->focus)].element);
+    launcher_list_mark_edges(s->list);
 }
 
 void launcher_settings_update(LauncherSettings *s, uint64_t now_ns) {
@@ -406,11 +328,11 @@ void launcher_settings_update(LauncherSettings *s, uint64_t now_ns) {
         s->read_ns = now_ns;
         write_rows(s, false);
     }
-    mark_edges(s);
+    launcher_list_mark_edges(s->list);
 }
 
 bool launcher_settings_moving(const LauncherSettings *s) {
-    return s->stale || s->pressed >= 0 || s->listening >= 0 || std::fabs(s->scroll - s->list->GetScrollTop()) > 0.01f;
+    return s->stale || s->pressed >= 0 || s->listening >= 0 || launcher_list_scrolled(s->list);
 }
 
 bool launcher_settings_capturing(const LauncherSettings *s) {
