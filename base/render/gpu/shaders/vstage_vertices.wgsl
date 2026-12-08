@@ -35,7 +35,8 @@
 // the color bytes, fog / 255), the vertex of its second strip where the run has one, the
 // position after the shape blend and the joints for the face test of the triangle pass, a flag
 // word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, bit 3
-// kept beyond the original's clip volume (stage_positions's beyond), the run's index from bit 4 on, and what the extra outputs know of the vertex (ZrGpuSurface, with the
+// kept beyond the original's clip volume (stage_positions's beyond), bits 4..6 widescreen side-guard
+// flags (horiz_only, x_neg, x_pos), the run's index from bit 7 on, and what the extra outputs know of the vertex (ZrGpuSurface, with the
 // second strip's vertex too): its position in the frame before (x, y and q, q 0 for none) for the
 // motion output, its position in the world and its normal there.
 //
@@ -523,7 +524,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let second = P[R + R_SECOND];
     let second_kind = (P[R + R_MODES] >> 2u) & 3u;
     let ends_triangle = select(0u, 4u, i >= 2u);
-    let flag_word = ends_triangle | (run_index << 4u);
+    let flag_word = ends_triangle | (run_index << 7u);
 
     // The position, through the shape blend and the joints.
     let pa = A[B + B_POSITIONS] + j * 4u;
@@ -608,11 +609,21 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             inside = true;
         }
     }
-    // A vertex kept beyond the original's volume (stage_positions's beyond, stage_ground_guard).
+    // A vertex kept beyond the original's volume, plus widescreen side-guard flags (stage_ground_guard).
     var beyond = 0u;
-    if (inside && (flags & FLAG_NO_CLIP_TEST) == 0u &&
-        !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) && x_gt(limit, ZERO))) {
-        beyond = 8u;
+    if (inside) {
+        if ((flags & FLAG_NO_CLIP_TEST) == 0u &&
+            !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) && x_gt(limit, ZERO))) {
+            beyond = beyond | 8u;
+        }
+        if (x_gt(w, ZERO) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit)) {
+            beyond = beyond | 16u;
+        }
+        if (x_lt(clip.x, ZERO)) {
+            beyond = beyond | 32u;
+        } else if (x_gt(clip.x, ZERO)) {
+            beyond = beyond | 64u;
+        }
     }
     if (!inside) {
         var nothing: array<u32, 8>;
@@ -1192,9 +1203,15 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     }
     var normal = vec2<u32>(0u, 0u);
     let mirror_sign = select(1.0, -1.0, (flags & FLAG_MIRROR) != 0u);
+    // X3 PXY map no_normals batches replicate UV t into all three normal lanes (t, t, t).
+    // Treat bit-exact (t, t, t) as absent so lighting/contact/reflect fall back to the geometric plane normal.
+    let has_tex_t = A[B + B_TEX_T] != 0u && A[B + B_TEX_T] != NONE;
+    let fake_t = has_tex_t && raw_normal.x == t && raw_normal.y == t && raw_normal.z == t;
     if (has_normals) {
-        let rn = vec3<f32>(as_f32(raw_normal.x), as_f32(raw_normal.y), as_f32(raw_normal.z));
-        normal = surface_normal(item, vec3<f32>(rn.x, rn.y * mirror_sign, rn.z), NORMAL_VERTEX);
+        if (!fake_t) {
+            let rn = vec3<f32>(as_f32(raw_normal.x), as_f32(raw_normal.y), as_f32(raw_normal.z));
+            normal = surface_normal(item, vec3<f32>(rn.x, rn.y * mirror_sign, rn.z), NORMAL_VERTEX);
+        }
     } else if (A[B + B_NORMAL_INDICES] != NONE) {
         let address = A[B + B_NORMAL_INDICES] + j;
         let index = (A[address >> 2u] >> ((address & 3u) * 8u)) & 0xffu;

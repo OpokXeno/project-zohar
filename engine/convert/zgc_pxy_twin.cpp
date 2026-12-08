@@ -109,10 +109,12 @@ bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin,
         block.first_run = static_cast<uint32_t>(twin.runs.size());
         block.first_vertex = twin.vertex_count();
         block.vertex_count = mesh.vertex_count;
+        const bool has_normals = mesh.vertex_count > 0 && mesh.no_normal_batches < mesh.batches.size();
         block.vertex_layout = kModelTwinLayoutFloat | (mesh.skinned ? kModelTwinLayoutSkin : 0);
-        block.arrays = kModelTwinNormals | kModelTwinByteColors | (mesh.has_face_vectors ? kModelTwinFaceNormals : 0) |
-                       (mesh.skinned ? kModelTwinSkin : 0);
-        block.first[0] = static_cast<uint32_t>(twin.normals.size() / 3);
+        block.arrays = (has_normals ? kModelTwinNormals : 0) | kModelTwinByteColors |
+                       (mesh.has_face_vectors ? kModelTwinFaceNormals : 0) | (mesh.skinned ? kModelTwinSkin : 0);
+        if (has_normals)
+            block.first[0] = static_cast<uint32_t>(twin.normals.size() / 3);
         block.first[2] = static_cast<uint32_t>(twin.colors_byte.size() / 4);
         if (mesh.has_face_vectors)
             block.first[4] = static_cast<uint32_t>(twin.face_normals.size() / 3);
@@ -184,12 +186,31 @@ bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin,
         block.joint_mode = joint_mode;
         block.run_count = static_cast<uint32_t>(twin.runs.size()) - block.first_run;
 
+        std::vector<uint8_t> vertex_no_normals;
+        if (has_normals && mesh.no_normal_batches > 0) {
+            vertex_no_normals.assign(mesh.vertex_count, 0);
+            for (const PxyBatch &batch : mesh.batches) {
+                if (batch.no_normals) {
+                    const uint32_t end = std::min(batch.first_vertex + batch.vertex_count, mesh.vertex_count);
+                    for (uint32_t v = batch.first_vertex; v < end; v++)
+                        vertex_no_normals[v] = 1;
+                }
+            }
+        }
+
         for (uint32_t v = 0; v < mesh.vertex_count; v++) {
             const float *position = &mesh.positions[static_cast<size_t>(v) * 4];
             const float *normal = &mesh.normals[static_cast<size_t>(v) * 4];
             twin.positions.insert(twin.positions.end(), position, position + 4);
             twin.tex_t.push_back(normal[3]);
-            twin.normals.insert(twin.normals.end(), normal, normal + 3);
+            if (has_normals) {
+                if (!vertex_no_normals.empty() && vertex_no_normals[v]) {
+                    static const float kZeroNormal[3] = {0.0f, 0.0f, 0.0f};
+                    twin.normals.insert(twin.normals.end(), kZeroNormal, kZeroNormal + 3);
+                } else {
+                    twin.normals.insert(twin.normals.end(), normal, normal + 3);
+                }
+            }
             const uint8_t *color = &mesh.colors[static_cast<size_t>(v) * 4];
             twin.colors_byte.insert(twin.colors_byte.end(), color, color + 4);
             const float *vectors = &mesh.emboss_vectors[static_cast<size_t>(v) * 9];

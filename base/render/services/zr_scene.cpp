@@ -298,6 +298,7 @@ struct ZrTextureSet {
 struct ZrModel {
     ZrContext *context = nullptr;
     TwinBytes bytes;
+    uint32_t version = 0;
     ZrModelInfo info = {};
     std::vector<Block> blocks;
     std::vector<Run> runs;
@@ -326,6 +327,11 @@ struct ZrModel {
 };
 
 namespace {
+
+/* Episode I LEX map layout flag (0x10): PXY twins (version >= kModelVersionExtended) use 0x10 for face vectors. */
+inline bool map_layout_block(const ZrModel &model, const Block &block) {
+    return model.version == kModelVersion && (block.info.material_flags & kMaterialMapLayout) != 0;
+}
 
 /* ---- Reading twins ---- */
 
@@ -411,6 +417,7 @@ bool parse_model(ZrModel &m, const char *&error) {
         error = "its size field does not match its data";
         return false;
     }
+    m.version = version;
     std::memcpy(m.info.key, d + 8, 16);
     m.info.block_count = get_u32(d + 0x1C);
     m.info.run_count = get_u32(d + 0x20);
@@ -1359,10 +1366,22 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         if (!inside && !in.no_clip_test && (w < 0.0f || z < -limit) && std::fabs(x) <= side && std::fabs(y) <= side &&
             limit > 0.0f)
             inside = true;
-        /* A vertex kept beyond the original's volume (stage_ground_guard). */
-        if (beyond)
-            beyond[i] = inside && !in.no_clip_test &&
-                        !(std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f);
+        /* A vertex kept beyond the original's volume, plus widescreen side-guard flags (stage_ground_guard). */
+        if (beyond) {
+            uint8_t flags = 0;
+            if (inside) {
+                if (!in.no_clip_test &&
+                    !(std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f))
+                    flags |= 1u;
+                if (w > 0.0f && std::fabs(y) <= limit && std::fabs(z) <= limit)
+                    flags |= 2u;
+                if (x < 0.0f)
+                    flags |= 4u;
+                else if (x > 0.0f)
+                    flags |= 8u;
+            }
+            beyond[i] = flags;
+        }
         Zr2dVertex &v = out[i];
         if (!inside) {
             clip[i] = 1;
@@ -2156,13 +2175,22 @@ void stage_facing_drop(const StageInput &in, uint32_t count, uint8_t *skip) {
 }
 
 /* Marks in skip the triangles with a vertex that stage_positions kept beyond the original's clip
- * volume (beyond) unless they lie flat in the world, as the ground does: their normal through
- * the world matrix leans less than 45 degrees from the vertical, y squared at least x squared
- * plus z squared (kClipGuard). */
+ * volume (beyond bit 0) unless:
+ *   (a) the triangle lies flat in the world (world normal within 45 degrees of vertical), OR
+ *   (b) all 3 vertices lie strictly on one side (all clip.x < 0 or all clip.x > 0, beyond bits 2/3)
+ *       and either all 3 vertices are only horizontally outside the clip volume (beyond bit 1) or
+ *       its camera-space geometric normal faces sideways (n_cam.x^2 > n_cam.z^2). */
 void stage_ground_guard(const StageInput &in, uint32_t count, const uint8_t *beyond, uint8_t *skip) {
     const float *w = in.world;
+    const float *m = in.clip_matrix;
+    const float lx2 = (m[0] * m[0] + m[4] * m[4]) + m[8] * m[8];
+    const float lz2 = (m[3] * m[3] + m[7] * m[7]) + m[11] * m[11];
     for (uint32_t i = 2; i < count; i++) {
-        if (!(beyond[i] | beyond[i - 1] | beyond[i - 2]))
+        const uint8_t b0 = beyond[i - 2], b1 = beyond[i - 1], b2 = beyond[i];
+        if (!((b0 | b1 | b2) & 1u))
+            continue;
+        const uint8_t all = b0 & b1 & b2;
+        if ((all & 2u) && (all & (4u | 8u)))
             continue;
         const float *p2 = in.positions + i * 4ull;
         const float *p0 = p2 - 8, *p1 = p2 - 4;
@@ -2172,8 +2200,15 @@ void stage_ground_guard(const StageInput &in, uint32_t count, const uint8_t *bey
         float world[3];
         for (int c = 0; c < 3; c++)
             world[c] = (n[0] * w[c] + n[1] * w[3 + c]) + n[2] * w[6 + c];
-        if (!(world[0] * world[0] + world[2] * world[2] <= world[1] * world[1]))
-            skip[i] = 1;
+        if (world[0] * world[0] + world[2] * world[2] <= world[1] * world[1])
+            continue;
+        if (all & (4u | 8u)) {
+            const float nx = (n[0] * m[0] + n[1] * m[4]) + n[2] * m[8];
+            const float nz = (n[0] * m[3] + n[1] * m[7]) + n[2] * m[11];
+            if ((nx * nx) * lz2 > (nz * nz) * lx2)
+                continue;
+        }
+        skip[i] = 1;
     }
 }
 
@@ -3247,7 +3282,14 @@ void stage_surface(const StageInput &in, uint32_t n, const uint8_t *clip, bool m
         const float *source = nullptr;
         int16_t kind = ZR_GPU_NORMAL_VERTEX;
         if (in.normals) {
-            source = in.normals + i * 3ull;
+            const float *n = in.normals + i * 3ull;
+            bool fake_t = false;
+            if (in.tex_t) {
+                const uint32_t tb = card_bits(in.tex_t[i]);
+                fake_t = card_bits(n[0]) == tb && card_bits(n[1]) == tb && card_bits(n[2]) == tb;
+            }
+            if (!fake_t)
+                source = n;
         } else if (table && in.normal_indices[i] < kNormalTableSize) {
             source = table + in.normal_indices[i] * 3ull;
             kind = ZR_GPU_NORMAL_TABLE;
@@ -4015,7 +4057,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         return;
     }
     /* The silhouette and drop shadow families have no program for the map vertex layout. */
-    if ((silhouette || drop) && (block.info.material_flags & kMaterialMapLayout)) {
+    if ((silhouette || drop) && map_layout_block(*model, block)) {
         p.skip = true;
         return;
     }
@@ -4687,7 +4729,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                        (family == ZR_FAMILY_PLAIN || family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD ||
                         family == ZR_FAMILY_ADD_ENV) &&
                        variant != ZR_VARIANT_VERTEX_COLOR && (arrays & ZR_ARRAY_NORMALS) &&
-                       !(block.info.material_flags & kMaterialMapLayout);
+                       !map_layout_block(*model, block);
     ZrGpuLighting shade = {};
     uint32_t shade_material = kNone;
     if (receives) {
@@ -5191,7 +5233,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             stage_facing_drop(in, count, scene.skip.data());
             skip = scene.skip.data();
         }
-        if (!pr.keep_beyond && std::find(scene.beyond.begin(), scene.beyond.end(), 1) != scene.beyond.end()) {
+        if (!pr.keep_beyond &&
+            std::any_of(scene.beyond.begin(), scene.beyond.end(), [](uint8_t b) { return (b & 1u) != 0; })) {
             if (!skip)
                 scene.skip.assign(count, 0);
             stage_ground_guard(in, count, scene.beyond.data(), scene.skip.data());
@@ -7201,6 +7244,21 @@ const ZrModel::ShadowBlock *shadow_block(ZrFrame *f, Scene &scene, ZrModel *mode
     return &sb;
 }
 
+/* Smooth shadow direction tracking across consecutive frames of the same context, resetting on
+ * camera cuts, scale changes, or skipped shadow frames. */
+struct ShadowSmooth {
+    std::mutex mutex;
+    ZrContext *context = nullptr;
+    uint64_t last_sequence = 0;
+    bool valid = false;
+    float dir[3] = {};
+    float cam_pos[3] = {};
+    float cam_z[3] = {};
+    float scale = 1.0f;
+    std::chrono::steady_clock::time_point last_time = {};
+};
+ShadowSmooth shadow_smooth;
+
 } // namespace
 
 int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light_set, const float direction[3]) {
@@ -7213,6 +7271,10 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     const ZrSceneLightSet &set = scene.light_sets[light_set - 1];
     if (set.key_light < 0 || set.key_light > 2)
         return 0;
+    const float near_z = std::max(camera->near_z, 0.05f);
+    const float far_z = std::min(camera->far_z, kShadowDistance * scene.shadow_scale);
+    if (!(far_z > near_z))
+        return 0;
     sp.key_light = set.key_light;
     /* The light: the direction the caller's own shadows fall along, or the key light's. */
     const float *d = direction ? direction : set.direction[set.key_light];
@@ -7221,32 +7283,122 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     normalize3(sp.direction);
     if (!(dot3f(sp.direction, sp.direction) > 0.5f))
         return 0;
-    /* Its direction across the ground and its tilt from vertical. A light straight overhead casts
-     * every shadow under its caster, where nothing shows: it leans away from the first other light of
-     * the set that shines across the ground, or else from a fixed direction of the world. */
-    float across = std::hypot(sp.direction[0], sp.direction[2]);
+    /* Its direction across the ground and its tilt from vertical. A light near overhead smoothly
+     * blends toward a fallback horizontal direction (another shining light across the ground, or
+     * kShadowFixedAcross) and kShadowOverheadTilt across [0.1 * |y|, 0.3 * |y|] so crossing
+     * kShadowOverhead never snaps. */
+    const float across = std::hypot(sp.direction[0], sp.direction[2]);
+    const float abs_y = std::fabs(sp.direction[1]);
+    const float low = 0.1f * abs_y;
+    const float high = 0.3f * abs_y;
     float toward[2] = {kShadowFixedAcross[0], kShadowFixedAcross[1]};
-    float tilt = std::atan2(across, sp.direction[1]);
-    if (across < kShadowOverhead * std::fabs(sp.direction[1])) {
+    float tilt = kShadowOverheadTilt;
+    if (across >= high && across > 0.0f) {
+        toward[0] = sp.direction[0] / across;
+        toward[1] = sp.direction[2] / across;
+        tilt = std::min(std::atan2(across, sp.direction[1]), kShadowMostTilt);
+    } else {
+        float fallback[2] = {kShadowFixedAcross[0], kShadowFixedAcross[1]};
         for (int j = 0; j < 3; j++) {
             const float *o = set.direction[j];
             const float o_across = std::hypot(o[0], o[2]);
             const bool shines = set.color[j][0] > 0.0f || set.color[j][1] > 0.0f || set.color[j][2] > 0.0f;
             if (j != set.key_light && shines && o_across > kShadowOverhead * std::fabs(o[1])) {
-                toward[0] = o[0] / o_across;
-                toward[1] = o[2] / o_across;
+                fallback[0] = o[0] / o_across;
+                fallback[1] = o[2] / o_across;
                 break;
             }
         }
-        tilt = kShadowOverheadTilt;
-    } else {
-        toward[0] = sp.direction[0] / across;
-        toward[1] = sp.direction[2] / across;
-        tilt = std::min(tilt, kShadowMostTilt);
+        if (across <= low || !(high > low)) {
+            toward[0] = fallback[0];
+            toward[1] = fallback[1];
+            tilt = kShadowOverheadTilt;
+        } else {
+            const float u = (across - low) / (high - low);
+            const float w = u * u * (3.0f - 2.0f * u);
+            const float raw_toward[2] = {sp.direction[0] / across, sp.direction[2] / across};
+            float bx = (1.0f - w) * fallback[0] + w * raw_toward[0];
+            float bz = (1.0f - w) * fallback[1] + w * raw_toward[1];
+            const float blen = std::hypot(bx, bz);
+            if (blen > 1e-4f) {
+                toward[0] = bx / blen;
+                toward[1] = bz / blen;
+            } else {
+                toward[0] = -fallback[1];
+                toward[1] = fallback[0];
+            }
+            const float raw_tilt = std::min(std::atan2(across, sp.direction[1]), kShadowMostTilt);
+            tilt = (1.0f - w) * kShadowOverheadTilt + w * raw_tilt;
+        }
     }
     sp.direction[0] = std::sin(tilt) * toward[0];
     sp.direction[1] = std::cos(tilt);
     sp.direction[2] = std::sin(tilt) * toward[1];
+
+    float view_z[3] = {camera->view[2], camera->view[6], camera->view[10]};
+    normalize3(view_z);
+    /* Camera-cut-aware smooth direction slewing across consecutive frames of continuous gameplay. */
+    const auto now = std::chrono::steady_clock::now();
+    ZrContext *const ctx = zr_frame_context(f);
+    {
+        std::lock_guard<std::mutex> lock(shadow_smooth.mutex);
+        const float raw_dt =
+            shadow_smooth.valid ? std::chrono::duration<float>(now - shadow_smooth.last_time).count() : 0.0f;
+        bool snap = !shadow_smooth.valid || shadow_smooth.context != ctx ||
+                    scene.sequence != shadow_smooth.last_sequence + 1 || shadow_smooth.scale != scene.shadow_scale ||
+                    raw_dt > 0.5f;
+        if (!snap) {
+            const float dx = camera->position[0] - shadow_smooth.cam_pos[0];
+            const float dy = camera->position[1] - shadow_smooth.cam_pos[1];
+            const float dz = camera->position[2] - shadow_smooth.cam_pos[2];
+            const float max_step = 3.0f * scene.shadow_scale;
+            if (dx * dx + dy * dy + dz * dz > max_step * max_step || dot3f(view_z, shadow_smooth.cam_z) < 0.85f)
+                snap = true;
+        }
+        if (snap) {
+            for (int k = 0; k < 3; k++)
+                shadow_smooth.dir[k] = sp.direction[k];
+        } else {
+            const float dot = dot3f(shadow_smooth.dir, sp.direction);
+            if (dot >= 0.99999f) {
+                for (int k = 0; k < 3; k++)
+                    shadow_smooth.dir[k] = sp.direction[k];
+            } else {
+                const float dt = std::clamp(raw_dt, 1.0f / 240.0f, 1.0f / 15.0f);
+                const float alpha = 1.0f - std::exp(-dt * 8.0f);
+                float blended[3];
+                for (int k = 0; k < 3; k++)
+                    blended[k] = shadow_smooth.dir[k] + alpha * (sp.direction[k] - shadow_smooth.dir[k]);
+                if (dot < -0.95f)
+                    blended[1] += 0.25f;
+                normalize3(blended);
+                const float min_y = std::cos(kShadowMostTilt);
+                if (blended[1] < min_y) {
+                    blended[1] = min_y;
+                    const float horiz = std::hypot(blended[0], blended[2]);
+                    const float target_horiz = std::sin(kShadowMostTilt);
+                    if (horiz > 1e-6f) {
+                        blended[0] *= target_horiz / horiz;
+                        blended[2] *= target_horiz / horiz;
+                    }
+                }
+                normalize3(blended);
+                for (int k = 0; k < 3; k++)
+                    shadow_smooth.dir[k] = blended[k];
+            }
+        }
+        for (int k = 0; k < 3; k++) {
+            sp.direction[k] = shadow_smooth.dir[k];
+            shadow_smooth.cam_pos[k] = camera->position[k];
+            shadow_smooth.cam_z[k] = view_z[k];
+        }
+        shadow_smooth.context = ctx;
+        shadow_smooth.last_sequence = scene.sequence;
+        shadow_smooth.scale = scene.shadow_scale;
+        shadow_smooth.last_time = now;
+        shadow_smooth.valid = true;
+    }
+
     /* The light's axes: forward along the light's travel, right and up across it. */
     for (int k = 0; k < 3; k++)
         sp.forward[k] = -sp.direction[k];
@@ -7262,15 +7414,9 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     /* The cascades: the view from near to the shadows' distance, split between equal steps and equal
      * ratios. Each slice's sphere is centred on the view's axis where it is smallest, so that its
      * size depends on the camera's projection alone and does not change while the camera moves. */
-    const float near_z = std::max(camera->near_z, 0.05f);
-    const float far_z = std::min(camera->far_z, kShadowDistance * scene.shadow_scale);
-    if (!(far_z > near_z))
-        return 0;
     sp.reach = kShadowReach * scene.shadow_scale;
     sp.distance = far_z;
     const float spread = camera->tan_half_fov * camera->tan_half_fov * (1.0f + camera->aspect * camera->aspect);
-    float view_z[3] = {camera->view[2], camera->view[6], camera->view[10]};
-    normalize3(view_z);
     /* The depth in the view grows away from the camera, along -view_z. */
     for (int k = 0; k < 3; k++)
         sp.view[k] = -view_z[k];
@@ -7330,7 +7476,7 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
      * surface loses. */
     sp.out->contact = true;
     sp.out->contact_strength = zr_contact::kStrength;
-    sp.out->contact_length = zr_contact::kLength * zr_picture::kCharacterHeight;
+    sp.out->contact_length = zr_contact::kLength * zr_picture::kCharacterHeight * scene.shadow_scale;
     for (int j = 0; j < 3; j++)
         for (int i = 0; i < 3; i++) {
             sp.out->light_direction[j][i] = set.direction[j][i];
@@ -7360,13 +7506,32 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
          family != ZR_FAMILY_ADD_ENV))
         return;
     const Block &block = model->blocks[item->block];
-    /* A block lit by its vertex colors, the painted light of the map layout, casts nothing. */
-    if (block.info.material_flags & kMaterialMapLayout)
+    /* A block lit by its vertex colors, the painted light of Episode I's map layout, casts nothing. */
+    if (map_layout_block(*model, block))
         return;
-    /* Opaque, or cut by an alpha test: a blended or added draw casts nothing. */
-    const bool tested = item->state.alpha_test != ZR_ATEST_ALWAYS && item->state.alpha_test != ZR_ATEST_NEVER;
-    if (item->state.blend != ZR_BLEND_NONE && !tested)
-        return;
+    /* Opaque, or cut by an alpha test: a blended or added draw casts nothing. When per-material
+     * states are given, each run is tested individually below. */
+    if (!item->material_states) {
+        const bool tested = item->state.alpha_test != ZR_ATEST_ALWAYS && item->state.alpha_test != ZR_ATEST_NEVER;
+        if (item->state.alpha_test == ZR_ATEST_NEVER || (item->state.blend != ZR_BLEND_NONE && !tested))
+            return;
+    } else {
+        bool any_casts = false;
+        for (uint32_t r = 0; r < block.info.run_count; r++) {
+            const Run &run = model->runs[block.info.first_run + r];
+            const ZrState &rs =
+                run.material < item->material_count ? item->material_states[run.material] : item->state;
+            if (rs.alpha_test == ZR_ATEST_NEVER)
+                continue;
+            const bool rt = rs.alpha_test != ZR_ATEST_ALWAYS;
+            if (rs.blend != ZR_BLEND_NONE && !rt)
+                continue;
+            any_casts = true;
+            break;
+        }
+        if (!any_casts)
+            return;
+    }
     const int mask = shadow_mask(sp, sphere);
     if (!mask)
         return;
@@ -7374,6 +7539,65 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
     if (!sb)
         return;
     zr_shadow::Frame &out = *sp.out;
+
+    /* The runs, joined where they follow each other with the same image and alpha test (or none). */
+    const BoundSet *bound = nullptr;
+    bool bound_looked = false;
+    struct Range {
+        uint32_t first, count;
+        ZrImage *image;
+        int sampler;
+        uint8_t alpha_test;
+        uint8_t alpha_ref;
+        float window[4];
+    };
+    std::vector<Range> ranges;
+    for (uint32_t r = 0; r < block.info.run_count; r++) {
+        const uint32_t count = sb->run_count[r];
+        if (count == 0)
+            continue;
+        const Run &run = model->runs[block.info.first_run + r];
+        const ZrState &run_state =
+            (item->material_states && run.material < item->material_count) ? item->material_states[run.material] : item->state;
+        if (run_state.alpha_test == ZR_ATEST_NEVER)
+            continue;
+        const bool run_tested = run_state.alpha_test != ZR_ATEST_ALWAYS;
+        if (run_state.blend != ZR_BLEND_NONE && !run_tested)
+            continue;
+        const Material &material = model->materials[run.material];
+        ZrImage *image = nullptr;
+        float map[4] = {1.0f, 0.0f, 1.0f, 0.0f};
+        int sampler = 0;
+        if (run_tested && item->texture_set && !(item->flags & ZR_ITEM_STATE_TEXTURE) && material.texture.mode != 0 &&
+            material.texture.alpha_from_texture) {
+            if (!bound_looked) {
+                bound = bound_set(model, item->texture_set);
+                bound_looked = true;
+            }
+            if (bound) {
+                const uint32_t index = bound->images[run.material * 2ull];
+                image = index != kNone ? zr_texture_set_image(item->texture_set, index) : nullptr;
+                if (image) {
+                    ZrState state = run_state;
+                    window_state(material.texture, image, state, map);
+                    sampler = (state.filter_linear ? ZR_SAMPLER_LINEAR : 0) | (state.clamp_u ? ZR_SAMPLER_CLAMP_U : 0) |
+                              (state.clamp_v ? ZR_SAMPLER_CLAMP_V : 0);
+                }
+            }
+        }
+        const uint8_t range_atest = image ? run_state.alpha_test : ZR_ATEST_ALWAYS;
+        const uint8_t range_aref = image ? run_state.alpha_ref : 0;
+        const uint32_t first = sb->first_index + sb->run_first[r];
+        if (!ranges.empty() && ranges.back().first + ranges.back().count == first && ranges.back().image == image &&
+            ranges.back().alpha_test == range_atest && ranges.back().alpha_ref == range_aref &&
+            (!image || (ranges.back().sampler == sampler && std::memcmp(ranges.back().window, map, sizeof(map)) == 0))) {
+            ranges.back().count += count;
+            continue;
+        }
+        ranges.push_back(Range{first, count, image, sampler, range_atest, range_aref, {map[0], map[1], map[2], map[3]}});
+    }
+    if (ranges.empty())
+        return;
 
     const float r = std::fabs(sphere[3]);
     const float z = dot3f(sphere, sp.forward);
@@ -7417,44 +7641,6 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
     const uint32_t item_index = static_cast<uint32_t>(out.items.size());
     out.items.push_back(record);
 
-    /* The runs, joined where they follow each other with the same image (or none). */
-    const BoundSet *bound = tested && item->texture_set && !(item->flags & ZR_ITEM_STATE_TEXTURE)
-                                ? bound_set(model, item->texture_set)
-                                : nullptr;
-    struct Range {
-        uint32_t first, count;
-        ZrImage *image;
-        int sampler;
-        float window[4];
-    };
-    std::vector<Range> ranges;
-    for (uint32_t r = 0; r < block.info.run_count; r++) {
-        const uint32_t count = sb->run_count[r];
-        if (count == 0)
-            continue;
-        const Run &run = model->runs[block.info.first_run + r];
-        const Material &material = model->materials[run.material];
-        ZrImage *image = nullptr;
-        float map[4] = {1.0f, 0.0f, 1.0f, 0.0f};
-        int sampler = 0;
-        if (bound && material.texture.mode != 0 && material.texture.alpha_from_texture) {
-            const uint32_t index = bound->images[run.material * 2ull];
-            image = index != kNone ? zr_texture_set_image(item->texture_set, index) : nullptr;
-            if (image) {
-                ZrState state = item->state;
-                window_state(material.texture, image, state, map);
-                sampler = (state.filter_linear ? ZR_SAMPLER_LINEAR : 0) | (state.clamp_u ? ZR_SAMPLER_CLAMP_U : 0) |
-                          (state.clamp_v ? ZR_SAMPLER_CLAMP_V : 0);
-            }
-        }
-        const uint32_t first = sb->first_index + sb->run_first[r];
-        if (!ranges.empty() && ranges.back().first + ranges.back().count == first && ranges.back().image == image &&
-            (!image || (ranges.back().sampler == sampler && std::memcmp(ranges.back().window, map, sizeof(map)) == 0))) {
-            ranges.back().count += count;
-            continue;
-        }
-        ranges.push_back(Range{first, count, image, sampler, {map[0], map[1], map[2], map[3]}});
-    }
     for (int k = 0; k < sp.count; k++) {
         if (!(mask & (1 << k)))
             continue;
@@ -7462,8 +7648,8 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
             ZrGpuShadowDraw draw = {};
             draw.item = item_index;
             draw.cascade = static_cast<uint32_t>(k);
-            draw.alpha_test = range.image ? item->state.alpha_test : ZR_ATEST_ALWAYS;
-            draw.alpha_ref = item->state.alpha_ref;
+            draw.alpha_test = range.alpha_test;
+            draw.alpha_ref = range.alpha_ref;
             std::memcpy(draw.window, range.window, sizeof(draw.window));
             draw.scroll[0] = item->uv_scroll[0];
             draw.scroll[1] = item->uv_scroll[1];

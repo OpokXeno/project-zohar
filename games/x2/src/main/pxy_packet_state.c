@@ -1000,7 +1000,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     memset(out, 0, sizeof(*out));
     out->program = ZR_MATERIAL_PROGRAM_LIGHT;
     out->second_scale[0] = out->second_scale[1] = 1.0f;
-    out->keep_beyond = (flags & 0x800) != 0;
+    out->keep_beyond = (flags & 0x800) != 0 || work_pass;
     /* The vertex colour program's distance fade (material flag 0x4000): the alpha of a vertex past
      * the material's start distance from the camera fades over its range. */
     if (vertex_color && (flags & 0x4000) && info->fade_range != 0.0f) {
@@ -1631,6 +1631,12 @@ static int packet_casts(const PxyPacket *packet) {
     return packet->drawMode != 0 || root->drawMode != 0 || packet_pack(packet) != 0 || packet_pack(root) != 0;
 }
 
+int x2_pxyPacketIsShadowCaster(const PxyPacket *packet) {
+    if (packet == 0 || packet->header == 0 || (packet->header->flags & 1))
+        return 0;
+    return packet->drawMode != 0 || packet_pack(packet) != 0;
+}
+
 /* main/xenoActor.c */
 extern XenoActor **x2_XenoActorActiveTable;
 extern int x2_XenoActorPoolCount;
@@ -1699,14 +1705,18 @@ int x2_pxyShadowCastersBegin(const XglLightSet *light, int fieldRise) {
     set.ambient[2] = light->ambientColor.z;
     set.key_light = 0;
     number = zr_scene_add_light_set(frame, &set);
-    if (light->shadows[0].w == 0.0f) {
-        direction[0] = light->directions[0][0];
-        direction[1] = fieldRise ? light->directions[0][1] : 2.0f;
-        direction[2] = light->directions[0][2];
-    } else {
-        direction[0] = light->shadows[0].x;
-        direction[1] = light->shadows[0].y;
-        direction[2] = light->shadows[0].z;
+    {
+        float s0 = light->shadows[0].x * light->shadows[0].x + light->shadows[0].y * light->shadows[0].y +
+                   light->shadows[0].z * light->shadows[0].z;
+        if (light->shadows[0].w != 0.0f && s0 > 1e-6f) {
+            direction[0] = light->shadows[0].x;
+            direction[1] = light->shadows[0].y;
+            direction[2] = light->shadows[0].z;
+        } else {
+            direction[0] = light->directions[0][0];
+            direction[1] = fieldRise ? light->directions[0][1] : 2.0f;
+            direction[2] = light->directions[0][2];
+        }
     }
     memset(&view, 0, sizeof(view));
     x2_xglCameraViewParams(camera, 1u, &view);

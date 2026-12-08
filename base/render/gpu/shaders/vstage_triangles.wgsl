@@ -31,6 +31,7 @@ const H_RUNS: u32 = 2u;
 const H_VERTICES: u32 = 5u;
 const H_LIGHTS: u32 = 9u;
 const ITEM_WORDS: u32 = 56u;
+const I_CLIP: u32 = 0u;
 const I_FLAGS: u32 = 17u;
 const I_LIGHT: u32 = 28u;
 const I_WORLD: u32 = 32u; // rows 0 to 3 of the world matrix, 3 words each
@@ -77,9 +78,14 @@ fn face_skip(R: u32, item: u32, mode: u32, v: u32, i: u32) -> bool {
     return select(front, !front, front_pass);
 }
 
-// stage_ground_guard for the triangle that ends at vertex v: true when its normal through the
-// world matrix leans 45 degrees or more from the vertical.
-fn ground_skip(item: u32, v: u32) -> bool {
+// stage_ground_guard for the triangle that ends at vertex v: true when a beyond triangle
+// should be dropped. Kept when (a) flat in the world, or (b) all 3 vertices lie strictly on one
+// side and either all 3 are only horizontally outside the clip volume or its camera-space
+// geometric normal faces sideways.
+fn ground_skip(item: u32, v: u32, all_flags: u32) -> bool {
+    if ((all_flags & 16u) != 0u && (all_flags & (32u | 64u)) != 0u) {
+        return false;
+    }
     let p0 = position(v - 2u);
     let p1 = position(v - 1u);
     let p2 = position(v);
@@ -92,7 +98,26 @@ fn ground_skip(item: u32, v: u32) -> bool {
     for (var c = 0u; c < 3u; c = c + 1u) {
         world[c] = x_add(x_add(x_mul(n.x, P[WM + c]), x_mul(n.y, P[WM + 3u + c])), x_mul(n.z, P[WM + 6u + c]));
     }
-    return !x_le(x_add(x_mul(world.x, world.x), x_mul(world.z, world.z)), x_mul(world.y, world.y));
+    if (x_le(x_add(x_mul(world.x, world.x), x_mul(world.z, world.z)), x_mul(world.y, world.y))) {
+        return false;
+    }
+    if ((all_flags & (32u | 64u)) != 0u) {
+        let CM = item + I_CLIP;
+        let m0 = P[CM];
+        let m4 = P[CM + 4u];
+        let m8 = P[CM + 8u];
+        let m3 = P[CM + 3u];
+        let m7 = P[CM + 7u];
+        let m11 = P[CM + 11u];
+        let lx2 = x_add(x_add(x_mul(m0, m0), x_mul(m4, m4)), x_mul(m8, m8));
+        let lz2 = x_add(x_add(x_mul(m3, m3), x_mul(m7, m7)), x_mul(m11, m11));
+        let nx = x_add(x_add(x_mul(n.x, m0), x_mul(n.y, m4)), x_mul(n.z, m8));
+        let nz = x_add(x_add(x_mul(n.x, m3), x_mul(n.y, m7)), x_mul(n.z, m11));
+        if (x_gt(x_mul(x_mul(nx, nx), lz2), x_mul(x_mul(nz, nz), lx2))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 @compute @workgroup_size(64)
@@ -105,13 +130,15 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
     if ((f & 4u) == 0u) {
         return;
     }
-    let run = f >> 4u;
+    let run = f >> 7u;
     let t = v - 2u * (run + 1u);
     let R = P[H_RUNS] + run * RUN_WORDS;
     let item_index = P[R + R_ITEM];
+    let f1 = F[v - 1u];
+    let f0 = F[v - 2u];
     // 0 kept, 1 dropped by the clip rule, 2 dropped by the face test.
     var decision = 0u;
-    if (((f | F[v - 1u] | F[v - 2u]) & 1u) != 0u) {
+    if (((f | f1 | f0) & 1u) != 0u) {
         decision = 1u;
     } else {
         let mode = P[R + R_MODES] & 3u;
@@ -120,7 +147,7 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
             decision = 2u;
         } else if (mode != 0u && face_skip(R, item, mode, v, v - P[R + R_FIRST])) {
             decision = 2u;
-        } else if ((P[R + R_MODES] & 16u) == 0u && ((f | F[v - 1u] | F[v - 2u]) & 8u) != 0u && ground_skip(item, v)) {
+        } else if ((P[R + R_MODES] & 16u) == 0u && ((f | f1 | f0) & 8u) != 0u && ground_skip(item, v, f & f1 & f0)) {
             decision = 2u;
         }
     }

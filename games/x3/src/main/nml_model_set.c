@@ -18,6 +18,9 @@
 #include "vu0_macro.h"
 #include "quadword.h"
 #include "main/pxyProfile.h"
+#include "main/stageState.h"
+#include "main/XenoActorEvent.h"
+#include <stdint.h>
 
 typedef int s32;
 
@@ -4603,35 +4606,126 @@ void x3_pxyRenderModelBatches(void) {
     }
 }
 
+extern u8 *x3_xenoActorLightTableGet(void);
+extern int x3_pxyPacketIsShadowCaster(const PxyPacket *packet);
+
+static int pxy_light_has_direction(const XglLightSet *l) {
+    float d0, s0;
+
+    if (l == 0)
+        return 0;
+    if (l->shadows[0].w != 0.0f) {
+        s0 = l->shadows[0].x * l->shadows[0].x + l->shadows[0].y * l->shadows[0].y +
+             l->shadows[0].z * l->shadows[0].z;
+        if (s0 > 1e-6f)
+            return 1;
+    }
+    d0 = l->directions[0][0] * l->directions[0][0] + l->directions[0][1] * l->directions[0][1] +
+         l->directions[0][2] * l->directions[0][2];
+    return d0 > 1e-6f;
+}
+
+static int pxy_event_light_active(const XglLightSet *l) {
+    float d0, s0;
+
+    if (l == 0)
+        return 0;
+    if (l->shadows[0].w != 0.0f) {
+        s0 = l->shadows[0].x * l->shadows[0].x + l->shadows[0].y * l->shadows[0].y +
+             l->shadows[0].z * l->shadows[0].z;
+        if (s0 > 1e-6f)
+            return 1;
+    }
+    d0 = l->directions[0][0] * l->directions[0][0] + l->directions[0][1] * l->directions[0][1] +
+         l->directions[0][2] * l->directions[0][2];
+    return d0 > 1e-6f && (l->colors[0][0] > 0.0f || l->colors[0][1] > 0.0f || l->colors[0][2] > 0.0f);
+}
+
+static int pxy_shadow_batch_better(const PxyPacket *cand, const PxyPacket *best) {
+    if (best == 0)
+        return 1;
+    if ((uintptr_t)cand->modelHeader != (uintptr_t)best->modelHeader)
+        return (uintptr_t)cand->modelHeader < (uintptr_t)best->modelHeader;
+    return (uintptr_t)cand < (uintptr_t)best;
+}
+
 /*
  * The shadow pass of the render services' own shadows (video.shadows = dynamic), before the cameras:
  * the opaque batches of the main camera drawn as in its draw mode 0, of which the parts of the
- * casters go into the pass (x3_pxyShadowCastersBegin, pxy_packet_state.c). The light is that of the
- * first model lit by lights.
+ * casters go into the pass (x3_pxyShadowCastersBegin, pxy_packet_state.c). The scene shadow light
+ * is chosen deterministically (independent of depth sort): active event global light, active field
+ * stage light, or the lowest-address visible casting model with a valid light direction.
  */
 static void pxy_draw_shadow_casters(void) {
     const XglLightSet *light = 0;
+    const XglLightSet *eventLight = 0;
+    const PxyPacket *bestCaster = 0;
+    const PxyPacket *bestFallback = 0;
     PxyBatchTable *table;
     PxyBatch *batch;
+    int inEvent;
     int i;
 
-    for (i = 0; i < pxyState.overlayBatchCount && light == 0; i++) {
-        if (!(pxyState.overlayBatches[i]->packet->modelHeader->flags & 1))
-            light = pxyState.overlayBatches[i]->packet->currentLight;
-    }
-    table = &pxyState.batchTables[0];
-    batch = pxyState.firstBatch;
-    while (light == 0 && pxyState.firstBatch != 0) {
-        if (!(batch->packet->modelHeader->flags & 1))
-            light = batch->packet->currentLight;
-        if (batch->nextBatch < 0)
-            break;
-        batch = &table->batches[batch->nextBatch];
-    }
     pxyState.camera = 0;
     pxyState.activeCamera = x3_xglStudioSelectGetActiveCamera(0);
     if (pxyState.activeCamera == 0 || x3_pxyCameraEnabled[0] == 0)
         return;
+
+    table = &pxyState.batchTables[0];
+    inEvent = x3_gXevDesc.actorCount != 0 && x3_gXevDesc.cluster != 0;
+    if (inEvent) {
+        eventLight = (const XglLightSet *)x3_xenoActorLightTableGet();
+        if (pxy_event_light_active(eventLight))
+            light = eventLight;
+    } else {
+        GameStateBlock *stateBlock = x3_stateBlockGet();
+        if (stateBlock != 0 && stateBlock->stageModel != 0 && !(stateBlock->stageModel->attr & 0x8)) {
+            const XglLightSet *stageLight = (const XglLightSet *)stateBlock->light;
+            if (pxy_light_has_direction(stageLight))
+                light = stageLight;
+        }
+    }
+
+    if (light == 0) {
+        for (i = 0; i < pxyState.overlayBatchCount; i++) {
+            const PxyPacket *pkt = pxyState.overlayBatches[i]->packet;
+            if ((x3_pxyCameraEnabled[0] == 1 || pkt->activeCameraIndex == 0) && pkt->cameraVisible[0] != 0 &&
+                !(pkt->modelHeader->flags & 1) && pxy_light_has_direction(pkt->currentLight)) {
+                if (x3_pxyPacketIsShadowCaster(pkt)) {
+                    if (pxy_shadow_batch_better(pkt, bestCaster))
+                        bestCaster = pkt;
+                } else if (pxy_shadow_batch_better(pkt, bestFallback)) {
+                    bestFallback = pkt;
+                }
+            }
+        }
+        batch = pxyState.firstBatch;
+        while (pxyState.firstBatch != 0) {
+            const PxyPacket *pkt = batch->packet;
+            if ((x3_pxyCameraEnabled[0] == 1 || pkt->activeCameraIndex == 0) && pkt->cameraVisible[0] != 0 &&
+                !(pkt->renderStatus & 0x10) && !(pkt->modelHeader->flags & 1) &&
+                pxy_light_has_direction(pkt->currentLight)) {
+                if (x3_pxyPacketIsShadowCaster(pkt)) {
+                    if (pxy_shadow_batch_better(pkt, bestCaster))
+                        bestCaster = pkt;
+                } else if (pxy_shadow_batch_better(pkt, bestFallback)) {
+                    bestFallback = pkt;
+                }
+            }
+            if (batch->nextBatch < 0)
+                break;
+            batch = &table->batches[batch->nextBatch];
+        }
+        if (bestCaster != 0)
+            light = bestCaster->currentLight;
+        else if (bestFallback != 0)
+            light = bestFallback->currentLight;
+        else if (inEvent && pxy_light_has_direction(eventLight))
+            light = eventLight;
+        else if (pxy_light_has_direction(&pxyState.light))
+            light = &pxyState.light;
+    }
+
     x3_pxyPacketCacheCamera(0);
     if (!x3_pxyShadowCastersBegin(light, (pxyState.drawFlags & 0x10) != 0))
         return;
