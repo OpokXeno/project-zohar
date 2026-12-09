@@ -1828,6 +1828,34 @@ static void saveScreenBackdropFrame(void) {
     x3_menuFrameStep();
 }
 
+/* PORT: pre-captured field thumbnail taken right before opening the main menu (saves.save_anywhere), so choosing Save
+ * from the main menu cross-fades straight into the save screen without flashing back to the field. */
+static unsigned char sPreCaptureThumbnail[0xE000];
+static int sPreCaptureValid = 0;
+static int sSaveFromMenu = 0;
+static int sSaveSessionFromMenu = 0;
+
+void x3_savePreCaptureFieldThumbnail(void) {
+    s32 thumbnailQuality = 75;
+
+    memset(sPreCaptureThumbnail, 0, sizeof(sPreCaptureThumbnail));
+    while (x3_saveThumbnailEncode(thumbnailQuality, sPreCaptureThumbnail) > SAVE_THUMBNAIL_BYTES &&
+           thumbnailQuality > 0) {
+        thumbnailQuality -= 25;
+    }
+    zgs_save_picture_take(x3_save_picture_game(), sPreCaptureThumbnail);
+    sPreCaptureValid = 1;
+}
+
+void x3_saveDiscardPreCapture(void) {
+    sPreCaptureValid = 0;
+    zgs_save_picture_release(x3_save_picture_game());
+}
+
+void x3_saveSetFromMenu(int from_menu) {
+    sSaveFromMenu = from_menu != 0;
+}
+
 /* Builds the save screen menus, the first thumbnail and the file read for the current mode, then waits for the CD read.
  */
 void x3_saveScreenSetup(void) {
@@ -1846,22 +1874,28 @@ void x3_saveScreenSetup(void) {
     x3_helpLineReset();
     x3_gSaveScreen->portAsked = 0;
     if (x3_gSaveScreen->mode == 0) {
-        thumbnailBuffer = (unsigned char *)x3_memPoolAlloc(0xE000);
-        memset(thumbnailBuffer, 0, 0xE000);
-        thumbnailQuality = 75;
-        while (x3_saveThumbnailEncode(thumbnailQuality, thumbnailBuffer) > SAVE_THUMBNAIL_BYTES) {
-            thumbnailQuality -= 25;
+        if (sSaveSessionFromMenu && sPreCaptureValid) {
+            memcpy(x3_gSaveThumbnailEncoded, sPreCaptureThumbnail, SAVE_THUMBNAIL_BYTES);
+            sPreCaptureValid = 0;
+        } else {
+            thumbnailBuffer = (unsigned char *)x3_memPoolAlloc(0xE000);
+            memset(thumbnailBuffer, 0, 0xE000);
+            thumbnailQuality = 75;
+            while (x3_saveThumbnailEncode(thumbnailQuality, thumbnailBuffer) > SAVE_THUMBNAIL_BYTES &&
+                   thumbnailQuality > 0) {
+                thumbnailQuality -= 25;
+            }
+            /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
+             * (engine/zgs_save_picture.h). */
+            zgs_save_picture_take(x3_save_picture_game(), thumbnailBuffer);
+            memcpy(x3_gSaveThumbnailEncoded, thumbnailBuffer, SAVE_THUMBNAIL_BYTES);
+            x3_memPoolFree(thumbnailBuffer);
         }
-        /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
-         * (engine/zgs_save_picture.h). */
-        zgs_save_picture_take(x3_save_picture_game(), thumbnailBuffer);
-        memcpy(x3_gSaveThumbnailEncoded, thumbnailBuffer, SAVE_THUMBNAIL_BYTES);
-        x3_memPoolFree(thumbnailBuffer);
         x3_gSaveFileBuffer = (McCreateFileTable *)x3_memPoolAlloc(0x4000);
         x3_gSaveScreen->fileImageReady = 0;
         x3_xglGetLanguageCode(x3_gSaveImagePath + 4);
         x3_xglCdReadFile(x3_gSaveImagePath, x3_gSaveFileBuffer, 1, x3_saveFileReadCallback);
-        if (x3_gSaveScreen->unmodeled_5BB2D != 0) {
+        if (x3_gSaveScreen->unmodeled_5BB2D != 0 || sSaveSessionFromMenu != 0) {
             while (x3_xglCdServiceIfPending()) {
                 x3_menuFrameStep();
             }
@@ -1912,12 +1946,17 @@ s32 x3_saveScreenLoop(void);
 s32 x3_saveScreenRun(s32 mode) {
     s32 savedVsyncsPerFrame;
     s32 screenResult;
+    int fromMenu = 0;
 
+    if (mode == 0) {
+        fromMenu = sSaveFromMenu;
+        sSaveFromMenu = 0;
+    }
     savedVsyncsPerFrame = x3_gVsyncsPerFrame;
     /* The original synced the card between two steps of its service. The card layer answers at once. */
     x3_xglMcMain();
     x3_xglMcMain();
-    if (mode == 0) {
+    if (mode == 0 && !fromMenu) {
         if (x3_slotTransitionFramesLeft() != 0) {
             return 0;
         }
@@ -1925,7 +1964,12 @@ s32 x3_saveScreenRun(s32 mode) {
     }
     x3_gVsyncsPerFrame = 1;
     x3_memPoolInit(x3_memWindowAt(X3_WIN_MENU_POOL), 0x100000);
+    sSaveSessionFromMenu = fromMenu;
     screenResult = x3_saveScreenSession(mode);
+    sSaveSessionFromMenu = 0;
+    if (sPreCaptureValid) {
+        x3_saveDiscardPreCapture();
+    }
     x3_pagedTablePoolShutdown();
     x3_memPoolReset();
     x3_gVsyncsPerFrame = savedVsyncsPerFrame;

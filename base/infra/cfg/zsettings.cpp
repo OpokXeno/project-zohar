@@ -34,6 +34,7 @@ const Place kPlaces[] = {
     {"video.anisotropy", "graphics", "quality"},
     {"video.dither", "graphics", "quality"},
     {"video.lighting", "graphics", "effects"},
+    {"video.materials", "graphics", "effects"},
     {"video.shadows", "graphics", "effects"},
     {"video.shadow_quality", "graphics", "effects"},
     {"video.shadow_strength", "graphics", "effects"},
@@ -52,7 +53,6 @@ const Place kPlaces[] = {
     {"video.bounce_light_radius", "graphics", "effects"},
     {"video.bounce_light_scenery", "graphics", "effects"},
     {"video.tone_mapping", "graphics", "effects"},
-    {"video.materials", "graphics", "effects"},
     {"video.volumetric_light", "graphics", "effects"},
     {"video.dof", "graphics", "effects"},
     {"video.lens_flare", "graphics", "effects"},
@@ -129,6 +129,7 @@ const EnableRule kEnableRules[] = {
     {"video.bounce_light_scenery", "video.bounce_light", "true"},
     {"video.antialiasing_level", "video.antialiasing", "!off"},
     {"video.hdr_paper_white", "video.hdr", "!off"},
+    {"video.materials", "video.lighting", "pixel"},
 };
 
 /* Settings the lists leave out: the window's place and size and the display it was on, which the

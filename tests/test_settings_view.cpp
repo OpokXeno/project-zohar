@@ -17,6 +17,7 @@
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
+#include "zohar/zr_scene.h"
 #include "zohar/zsettings.h"
 #include "zohar/zstr.h"
 #include "ztest.h"
@@ -138,6 +139,12 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_section_for(display.materials), "effects");
     ZTEST_CHECK_STR(zcfg_enum_name(display.materials, zcfg_get_int(display.materials)), "classic");
     ZTEST_CHECK_STR(zcfg_enum_name(display.materials, ZR_MATERIALS_PBR), "pbr");
+    ZTEST_CHECK(zsettings_dependent(display.materials));
+    ZTEST_CHECK(!settings_option_enabled(r, display.materials));
+    zcfg_set_int(display.lighting, ZR_LIGHTING_PIXEL);
+    ZTEST_CHECK(settings_option_enabled(r, display.materials));
+    zcfg_reset(display.lighting);
+    ZTEST_CHECK(!settings_option_enabled(r, display.materials));
     /* Cinematic HDR post-processing options: defaults, widgets, and graphics/effects placement. */
     ZTEST_CHECK_EQ(settings_widget_for(display.volumetric_light), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_STR(settings_group_for(display.volumetric_light), "graphics");

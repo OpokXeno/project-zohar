@@ -1833,7 +1833,8 @@ void configure_surface(ZrGpuDevice *d) {
             zlog_write(log_channel(), ZLOG_INFO, "surface format RGBA16Float (scRGB HDR, paper white %.0f nits)",
                        static_cast<double>(d->hdr_paper_white));
         else if (format == WGPUTextureFormat_RGB10A2Unorm)
-            zlog_write(log_channel(), ZLOG_INFO, "surface format RGB10A2Unorm (10-bit wide color)");
+            zlog_write(log_channel(), ZLOG_INFO,
+                       "surface format RGB10A2Unorm (10-bit SDR; scRGB HDR unavailable on this surface)");
         else if (want_hdr)
             zlog_write(log_channel(), ZLOG_INFO,
                        "HDR requested but surface offers no HDR or 10-bit format, using 8-bit SDR");
@@ -3887,16 +3888,14 @@ void zr_gpu_set_hdr(ZrGpuDevice *d, int mode, bool display_hdr, float paper_whit
         return;
     if (mode < ZR_HDR_OFF || mode > ZR_HDR_ON)
         mode = ZR_HDR_OFF;
-    paper_white = std::isfinite(paper_white) ? std::clamp(paper_white, 80.0f, 500.0f) : 200.0f;
+    paper_white = std::isfinite(paper_white) ? std::clamp(paper_white, 80.0f, 480.0f) : 200.0f;
     const bool old_want = d->hdr_mode == ZR_HDR_ON || (d->hdr_mode == ZR_HDR_AUTO && d->hdr_display);
     const bool new_want = mode == ZR_HDR_ON || (mode == ZR_HDR_AUTO && display_hdr);
     const bool display_changed = d->hdr_display != display_hdr;
     d->hdr_mode = mode;
     d->hdr_display = display_hdr;
     d->hdr_paper_white = paper_white;
-    if ((old_want != new_want ||
-         (new_want && (display_changed || d->surface_format != WGPUTextureFormat_RGBA16Float))) &&
-        d->surface && d->surface_configured)
+    if (d->surface && d->surface_configured && (old_want != new_want || (new_want && display_changed)))
         configure_surface(d);
 }
 

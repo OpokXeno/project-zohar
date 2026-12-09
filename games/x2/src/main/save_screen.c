@@ -1911,6 +1911,35 @@ void x2_saveAutosaveBuild(unsigned char *image) {
     save_image_keep_position((struct x2_SaveData *)image);
 }
 
+/* PORT: pre-captured field thumbnail and sharper picture taken at main-menu entry so opening the save screen
+ * directly from the menu's Save card never flashes the field and still saves a clean field screenshot. */
+static unsigned char preCaptureThumb[SAVE_SLOT_THUMBNAIL_BYTES];
+static int preCaptureValid;
+static int saveFromMenu;
+
+void x2_savePreCaptureFieldThumbnail(void) {
+    int jpegQuality;
+    int encodedSize;
+
+    memset(preCaptureThumb, 0, sizeof(preCaptureThumb));
+    jpegQuality = 100;
+    do {
+        encodedSize = x2_saveThumbnailEncode(jpegQuality, preCaptureThumb);
+        jpegQuality -= 25;
+    } while (encodedSize >= 0x1001);
+    zgs_save_picture_take(x2_save_picture_game(), preCaptureThumb);
+    preCaptureValid = 1;
+}
+
+void x2_saveDiscardPreCapture(void) {
+    preCaptureValid = 0;
+    zgs_save_picture_release(x2_save_picture_game());
+}
+
+void x2_saveSetFromMenu(int from_menu) {
+    saveFromMenu = from_menu ? 1 : 0;
+}
+
 extern int (*x2_saveUiUpdateTable[])(void);
 const char x2_cardDataFileName[16] = "carddata.bin";
 const char x2_saveTextTxdPath[24] = "yosikawa\\Location.txd";
@@ -1922,22 +1951,31 @@ int x2_MenuFileMain(int entryMode) {
     int jpegQuality;
     int encodedSize;
     int i;
+    int fromMenu;
 
     mode = entryMode & 0xFF;
     handlerResult = 0;
+    fromMenu = 0;
     if (mode == 0) {
         XglRenderState *frame = &x2_sRender;
 
+        fromMenu = saveFromMenu;
+        saveFromMenu = 0;
         if (frame->fade_update_callback != 0) {
+            if (fromMenu) {
+                x2_saveDiscardPreCapture();
+            }
             return 1;
         }
-        x2_XenoActorDoit();
-        x2_XenoActorDisp();
-        /* PORT: the picture that the screen takes shows the field's whole logic frame (x2_xglSleepFinish). */
-        x2_pxyFrameSettingsKeep();
-        x2_xglSleepFinish(x2_GameFieldDrawAgain);
-        x2_grCopyFrame(frame->vram.work_buffer_base, frame->draw_buffer_base);
-        x2_pxySkipOverlayDraw();
+        if (!fromMenu) {
+            x2_XenoActorDoit();
+            x2_XenoActorDisp();
+            /* PORT: the picture that the screen takes shows the field's whole logic frame (x2_xglSleepFinish). */
+            x2_pxyFrameSettingsKeep();
+            x2_xglSleepFinish(x2_GameFieldDrawAgain);
+            x2_grCopyFrame(frame->vram.work_buffer_base, frame->draw_buffer_base);
+            x2_pxySkipOverlayDraw();
+        }
     }
 
     x2_gameWork.control |= 0x04000000;
@@ -1974,27 +2012,41 @@ int x2_MenuFileMain(int entryMode) {
     x2_fontObjLoadTexture(3);
     x2_bgLayerLoadAll();
     if (mode == 0) {
-        memset(saveThumbnailBuffer, 0, SAVE_SLOT_THUMBNAIL_BYTES);
-        jpegQuality = 100;
-        do {
-            encodedSize = x2_saveThumbnailEncode(jpegQuality, saveThumbnailBuffer);
-            jpegQuality -= 25;
-        } while (encodedSize >= 0x1001);
-        /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
-         * (engine/zgs_save_picture.h). */
-        zgs_save_picture_take(x2_save_picture_game(), saveThumbnailBuffer);
+        if (fromMenu && preCaptureValid) {
+            memcpy(saveThumbnailBuffer, preCaptureThumb, SAVE_SLOT_THUMBNAIL_BYTES);
+            preCaptureValid = 0;
+        } else {
+            preCaptureValid = 0;
+            memset(saveThumbnailBuffer, 0, SAVE_SLOT_THUMBNAIL_BYTES);
+            jpegQuality = 100;
+            do {
+                encodedSize = x2_saveThumbnailEncode(jpegQuality, saveThumbnailBuffer);
+                jpegQuality -= 25;
+            } while (encodedSize >= 0x1001);
+            /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
+             * (engine/zgs_save_picture.h). */
+            zgs_save_picture_take(x2_save_picture_game(), saveThumbnailBuffer);
+        }
     }
     if (mode == 0) {
-        do {
-            /* The original waited for the vertical blank here first; the frame is paced by xglSleep.
-             * PORT: the darkening steps are shown on their way between two logic frames. */
-            x2_grDarkenFrameBegin();
-            x2_grFillFrame();
-            x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
-            x2_xglTickAdvance();
-            x2_StepLoopFrameEnd();
-        } while (x2_xglCdGetServicePending() != 0);
-        x2_grDarkenLoopFinish();
+        if (fromMenu) {
+            while (x2_xglCdGetServicePending() != 0) {
+                x2_xglRenderClearFrame();
+                x2_xglTickAdvance();
+                x2_xglSleep();
+            }
+        } else {
+            do {
+                /* The original waited for the vertical blank here first; the frame is paced by xglSleep.
+                 * PORT: the darkening steps are shown on their way between two logic frames. */
+                x2_grDarkenFrameBegin();
+                x2_grFillFrame();
+                x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
+                x2_xglTickAdvance();
+                x2_StepLoopFrameEnd();
+            } while (x2_xglCdGetServicePending() != 0);
+            x2_grDarkenLoopFinish();
+        }
     }
 
     x2_xglTickAdvance();

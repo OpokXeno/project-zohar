@@ -305,9 +305,12 @@ ZrGpuDevice *zr_context_gpu(ZrContext *c);
 void zr_context_resize(ZrContext *c, int window_width, int window_height);
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options);
 /* Sets the HDR / wide-color presentation mode (ZR_HDR_), whether the window's display has HDR
- * enabled, and the SDR paper-white reference luminance in nits (80..500). Applies at the next
- * present. */
+ * enabled, and the SDR paper-white reference luminance in nits (80..480). Applies at the next
+ * frame / present. */
 void zr_context_set_hdr(ZrContext *c, int mode, bool display_hdr, float paper_white);
+/* Sets the display's reported HDR peak luminance in nits (0 when unknown, falling back to 1000
+ * nits during HDR tone mapping). */
+void zr_context_set_hdr_peak(ZrContext *c, float max_nits);
 /* True when the window's surface is configured for extended linear HDR output (RGBA16Float). */
 bool zr_context_hdr_active(const ZrContext *c);
 /* The rectangle of the window that the picture takes with the current options. */

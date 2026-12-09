@@ -416,6 +416,7 @@ struct ZrContext {
     int hdr_mode = ZR_HDR_OFF;
     bool hdr_display = false;
     float hdr_paper_white = 200.0f;
+    std::atomic<float> hdr_max_nits{0.0f};
     bool present_dirty = true;
     std::vector<ZrGpuUiVertex> overlay_vertices;
     std::vector<uint32_t> overlay_indices;
@@ -1818,6 +1819,30 @@ void ZrContext::set_outputs(int set) {
 }
 
 void ZrContext::execute(ZrFrame *frame) {
+    /* Snapshot paper white under options_mutex and flush pending present/HDR updates before
+     * rendering so run_tonemap() sees the current HDR state without a 1-frame lag or data race. */
+    float frame_hdr_paper_white = 200.0f;
+    {
+        int flush_vsync = ZR_VSYNC_ON;
+        int flush_hdr_mode = ZR_HDR_OFF;
+        bool flush_hdr_display = false;
+        bool flush_present = false;
+        {
+            std::lock_guard<std::mutex> lock(options_mutex);
+            frame_hdr_paper_white = hdr_paper_white;
+            if (present_dirty) {
+                flush_vsync = present.vsync;
+                flush_hdr_mode = hdr_mode;
+                flush_hdr_display = hdr_display;
+                flush_present = true;
+                present_dirty = false;
+            }
+        }
+        if (flush_present) {
+            zr_gpu_set_vsync_mode(gpu, flush_vsync);
+            zr_gpu_set_hdr(gpu, flush_hdr_mode, flush_hdr_display, frame_hdr_paper_white);
+        }
+    }
     /* Resolve any deferred trailing full-target capture from the previous frame before resizing or
      * overwriting the target. If this frame never reads the slot before overwriting it whole, the
      * copy (and capture allocation) is skipped completely. */
@@ -1932,8 +1957,9 @@ void ZrContext::execute(ZrFrame *frame) {
     if (picture_state && !picture_options.glow)
         zr_picture::release_glow(gpu, picture_state);
     const bool tonemap_on = picture_options.tone_mapping != ZR_TONE_MAPPING_CLASSIC;
-    const bool pbr_active =
-        picture_options.materials == ZR_MATERIALS_PBR && pbr_lighting.load(std::memory_order_relaxed);
+    const bool pbr_active = picture_options.materials == ZR_MATERIALS_PBR &&
+                            lighting.load(std::memory_order_relaxed) == ZR_LIGHTING_PIXEL &&
+                            pbr_lighting.load(std::memory_order_relaxed);
     const bool cinema_configured = picture_options.volumetric_light != ZR_VOLUMETRIC_OFF ||
                                    picture_options.dof != ZR_DOF_OFF || picture_options.lens_flare != 0;
     const bool cinema_on = cinema_configured && frame->cinema_enabled;
@@ -2543,8 +2569,12 @@ void ZrContext::execute(ZrFrame *frame) {
         in.mode = picture_options.tone_mapping;
         in.dither = picture_options.dither != 0;
         in.hdr_display = zr_gpu_hdr_active(gpu);
-        if (in.hdr_display)
-            in.hdr_peak_ratio = std::clamp(1000.0f / std::max(hdr_paper_white, 80.0f), 1.5f, 8.0f);
+        if (in.hdr_display) {
+            const float paper_white = std::max(frame_hdr_paper_white, 80.0f);
+            const float max_nits = hdr_max_nits.load(std::memory_order_relaxed);
+            const float peak_nits = (max_nits > paper_white * 1.25f) ? max_nits : 1000.0f;
+            in.hdr_peak_ratio = std::clamp(peak_nits / paper_white, 1.5f, 8.0f);
+        }
         if (!kept)
             in.target_swap = &targets[target_index];
         zr_picture::tonemap(gpu, picture_state, in);
@@ -3550,11 +3580,19 @@ void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options) {
 void zr_context_set_hdr(ZrContext *c, int mode, bool display_hdr, float paper_white) {
     if (!c)
         return;
+    paper_white = std::isfinite(paper_white) ? std::clamp(paper_white, 80.0f, 480.0f) : 200.0f;
     std::lock_guard<std::mutex> lock(c->options_mutex);
     c->hdr_mode = mode;
     c->hdr_display = display_hdr;
     c->hdr_paper_white = paper_white;
     c->present_dirty = true;
+}
+
+void zr_context_set_hdr_peak(ZrContext *c, float max_nits) {
+    if (!c)
+        return;
+    const float peak = (std::isfinite(max_nits) && max_nits > 0.0f) ? max_nits : 0.0f;
+    c->hdr_max_nits.store(peak, std::memory_order_relaxed);
 }
 
 bool zr_context_hdr_active(const ZrContext *c) {
@@ -4538,10 +4576,6 @@ zr_vstage::Context *zr_frame_vstage_context(ZrContext *c) {
 
 std::atomic<int> &zr_context_lighting(ZrContext *c) {
     return c->lighting;
-}
-
-bool zr_context_pbr_lighting(ZrContext *c) {
-    return c && c->pbr_lighting.load(std::memory_order_relaxed);
 }
 
 zr_shadow::Frame *zr_frame_shadow(ZrFrame *f) {

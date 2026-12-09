@@ -13,6 +13,12 @@ typedef struct SaveTextMaximaBytes {
 
 /* Runs the save/load screen; entryMode is reduced to a byte that selects the mode (callers pass 0 or 1). */
 int x2_MenuFileMain(int entryMode);
+/* Pre-captures the clean field thumbnail and sharper picture at main-menu entry for the Save card transition. */
+void x2_savePreCaptureFieldThumbnail(void);
+/* Discards any pre-captured field thumbnail and sharper picture when leaving the menu without opening Save. */
+void x2_saveDiscardPreCapture(void);
+/* Marks the next save-mode x2_MenuFileMain(0) call as opened directly from the main menu (already faded to black). */
+void x2_saveSetFromMenu(int from_menu);
 void x2_configScreenRun(void);
 void x2_configScreenStateReset(void);
 /* Copies the six saved maxima to dst; returns the byte at configNoticeShown (the caller tests its low two bits). */

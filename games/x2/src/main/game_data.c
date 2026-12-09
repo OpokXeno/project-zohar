@@ -776,8 +776,14 @@ void x2_Game(void) {
                             x2_menuSceneRunLoop();
                             x2_soundSetMuted(0);
                             x2_GameCameraStateRestore();
-                            /* PORT: the menu's Save card (saves.save_anywhere): the save screen opens once the menu's
-                             * fade back to the field has ended (below), as a save point's does from the field. */
+                            /* PORT: the menu's Save card (saves.save_anywhere): open the save screen immediately while
+                             * the screen is still black from the menu's fade-out, before the field draws another frame. */
+                            if (x2_menuSaveChosen) {
+                                x2_menuSaveChosen = 0;
+                                x2_saveSetFromMenu(1);
+                                x2_GameSaveScreenOpen(1);
+                                pressed = 0;
+                            }
                         } else if (pressed & 0x20) {
                             choice = x2_uwamonoGetNearbyUnitType();
                             if ((unsigned int)(choice - 7) < 2) {
@@ -785,6 +791,12 @@ void x2_Game(void) {
                             }
                             if (choice == 9) {
                                 x2_menuSceneRunKeyCheck();
+                                if (x2_menuSaveChosen) {
+                                    x2_menuSaveChosen = 0;
+                                    x2_saveSetFromMenu(1);
+                                    x2_GameSaveScreenOpen(1);
+                                    pressed = 0;
+                                }
                             }
                         } else if ((pressed & PAD_R3) && x2_gameWork.nextMap == -1 && x2_uwamonoCurrentIndex >= 0 &&
                                    !(x2_gameWork.control & (0x10 | 0x20 | 0x04000000)) && x2_gameWork.fadeTimer == 0 &&

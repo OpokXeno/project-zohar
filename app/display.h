@@ -46,7 +46,7 @@ struct DisplayOptions {
     ZcfgOption *filter = nullptr;          /* ZR_PRESENT_ */
     ZcfgOption *line_blend = nullptr;      /* ZR_LINE_BLEND_ */
     ZcfgOption *hdr = nullptr;             /* ZR_HDR_, applied at the next present */
-    ZcfgOption *hdr_paper_white = nullptr; /* float 80 to 500 nits, applied at the next present */
+    ZcfgOption *hdr_paper_white = nullptr; /* float 80 to 480 nits, applied at the next present */
     ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */
     ZcfgOption *vertex_stage = nullptr;    /* ZR_VERTEX_STAGE_, applied at the next frame */
     ZcfgOption *resolution = nullptr;      /* DISPLAY_RESOLUTION_, applied at the next frame */

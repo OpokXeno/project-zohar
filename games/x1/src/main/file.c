@@ -7,6 +7,7 @@
 #include "main/menu_1.h"
 #include "shared.h"
 #include "file.h"
+#include "main/file.h"
 #include "main/xgl_hdd.h"
 #include "main/xgl_jpeg.h"
 #include "main/menu_top_command_check.h"
@@ -3454,6 +3455,31 @@ static void FileSnapShotTake(unsigned char *thumbnail) {
 }
 
 /*
+ * PORT: field snapshot pre-captured on entry to the main menu (main/window_tex_load.c) so that
+ * choosing the menu's Save row (saves.save_anywhere) enters the save screen directly from the
+ * menu without flashing the field and still stores the field's thumbnail and sharper picture.
+ */
+static unsigned char sPreCaptureThumbnail[FILE_THUMBNAIL_SIZE];
+static int sPreCaptureValid;
+static int sFromMenu;
+
+void x1_FilePreCaptureFieldSnapshot(void) {
+    FileSnapShotTake(sPreCaptureThumbnail);
+    sPreCaptureValid = 1;
+}
+
+void x1_FileDiscardPreCapture(void) {
+    if (sPreCaptureValid) {
+        sPreCaptureValid = 0;
+        zgs_save_picture_release(x1_save_picture_game());
+    }
+}
+
+void x1_FileSetFromMenu(int from_menu) {
+    sFromMenu = from_menu ? 1 : 0;
+}
+
+/*
  * Runs the file menu from setup to teardown: work area, tasks, staging buffers
  * and save data, then the state machine until it finishes, then the previous
  * screen is restored. Returns 1 when FileWork->result stayed 0; cancelling a load or accepting a
@@ -3490,6 +3516,9 @@ int x1_MenuFileMain(int menu_mode) {
     XglTaskPrefix *entry;
     FileObjectEntryView *images;
     int i;
+    int fromMenu = sFromMenu;
+
+    sFromMenu = 0;
 
     FileFrameCopy();
     x1_GameLoopState.flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
@@ -3543,8 +3572,17 @@ int x1_MenuFileMain(int menu_mode) {
     x1_FileSaveData = &fileSaveRecord;
     x1_FileExistCheckWork = fileExistCheck;
     memset(x1_FileExistCheckWork, 0, FILE_EXIST_CHECK_SIZE);
-    if (menu_mode == 0)
-        FileSnapShotTake(x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail);
+    if (menu_mode == 0) {
+        if (fromMenu && sPreCaptureValid) {
+            memcpy(x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail, sPreCaptureThumbnail, FILE_THUMBNAIL_SIZE);
+            sPreCaptureValid = 0;
+        } else {
+            sPreCaptureValid = 0;
+            FileSnapShotTake(x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail);
+        }
+    } else if (sPreCaptureValid) {
+        x1_FileDiscardPreCapture();
+    }
     x1_MenuLoadInit();
     x1_MenuFontLoad(1, 1);
     x1_WindowTexLoad(0, 0x10001);

@@ -132,5 +132,10 @@ struct StatBlock {
 
     /* The original synced the card between two steps of its service. The card layer answers at once. */
 s32 x3_saveScreenRun(s32 mode);
+/* PORT: pre-captures the clean field framebuffer before entering the main menu so Save from the main menu can cross-fade
+ * straight into the save screen without returning to the field for a frame. */
+void x3_savePreCaptureFieldThumbnail(void);
+void x3_saveDiscardPreCapture(void);
+void x3_saveSetFromMenu(int from_menu);
 
 #endif

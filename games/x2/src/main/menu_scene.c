@@ -8,6 +8,7 @@
 #include "main/font_obj.h"
 #include "main/cursor_buffer.h"
 #include "main/menu_scene.h"
+#include "main/save_screen.h"
 #include "main/menu_draw.h"
 #include "main/ysegf.h"
 #include "main/se_bank_load.h"
@@ -5365,6 +5366,9 @@ int x2_menuSceneRunLoop(void) {
 
         x2_grCopyFrame(frame->vram.work_buffer_base, frame->draw_buffer_base);
     }
+    /* PORT: capture the clean field frame before the menu draws so the Save card can open the save screen
+     * directly from black without flashing the field back on screen. */
+    x2_savePreCaptureFieldThumbnail();
     x2_pxySkipOverlayDraw();
     x2_gameWork.control |= 0x04000000;
     padPort0 = x2_PadData;
@@ -5599,7 +5603,7 @@ finish:
     x2_StepLoopLeave();
     x2_menuSceneExit();
     if ((x2_gameWork.control & 0x10000000) == 0) {
-        if (x2_menuChoiceAction == 0) {
+        if (x2_menuChoiceAction == 0 && x2_menuSaveChosen == 0) {
             x2_seVoiceStartDefault(MENU_SE_CANCEL);
         }
         renderBases = &x2_sRender;
@@ -5630,8 +5634,15 @@ finish:
             x2_uwamonoDetachCurrent();
         } else {
             x2_fadeReset();
-            x2_fadeStartIn(30);
+            if (x2_menuSaveChosen == 0) {
+                x2_fadeStartIn(30);
+            }
         }
+    } else {
+        x2_menuSaveChosen = 0;
+    }
+    if (x2_menuSaveChosen == 0) {
+        x2_saveDiscardPreCapture();
     }
     x2_gameWork.control &= ~0x04000000;
     return 0;

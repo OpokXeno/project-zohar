@@ -430,7 +430,7 @@
 "settings.video.tone_mapping.choice.agx" = "AgX"
 "settings.video.tone_mapping.choice.aces" = "ACES"
 "settings.video.materials.label" = "Materials"
-"settings.video.materials" = "Shading model for scene surfaces. An addition to the original.\n- classic: the original shading (mod normal and height maps apply with per-pixel lighting, and roughness maps with reflections; full PBR metallic/roughness shading requires PBR mode).\n- PBR: physically-based metallic highlights, soft character skin shading, subtle close-up surface detail, and roughness-aware reflections."
+"settings.video.materials" = "Shading model for scene surfaces (requires Lighting = per pixel). An addition to the original.\n- classic: the original shading (mod normal and height maps apply with per-pixel lighting, and roughness maps with reflections; full PBR metallic/roughness shading requires PBR mode).\n- PBR: physically-based metallic highlights, soft character skin shading, subtle close-up surface detail, and roughness-aware reflections. Requires per-pixel lighting."
 "settings.video.materials.choice.classic" = "classic"
 "settings.video.materials.choice.pbr" = "PBR"
 "settings.video.volumetric_light.label" = "Volumetric light"

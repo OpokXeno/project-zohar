@@ -4,6 +4,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zr_gpu.h"
+#include "zohar/zr_scene.h"
 #include "zr_picture.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -1220,8 +1221,14 @@ void test_pbr_materials_frame() {
         zr_frame_submit(f);
     };
 
-    /* 1. Exercise zr_context_set_hdr() and zr_context_hdr_active() across OFF / AUTO / ON with
-     *    display_hdr = false and true (headless context has no HDR window surface, 0 GPU errors). */
+    /* 1. Exercise zr_context_set_hdr(), zr_context_set_hdr_peak(), and zr_context_hdr_active()
+     *    across OFF / AUTO / ON with display_hdr = false and true (headless context has no HDR
+     *    window surface, 0 GPU errors). */
+    zr_context_set_hdr_peak(nullptr, 1000.0f);
+    zr_context_set_hdr_peak(ctx, 1000.0f);
+    zr_context_set_hdr_peak(ctx, 0.0f);
+    zr_context_set_hdr_peak(ctx, NAN);
+    zr_context_set_hdr_peak(ctx, 800.0f);
     for (int mode : {ZR_HDR_OFF, ZR_HDR_AUTO, ZR_HDR_ON}) {
         for (bool display_hdr : {false, true}) {
             zr_context_set_hdr(ctx, mode, display_hdr, 240.0f);
@@ -1233,6 +1240,7 @@ void test_pbr_materials_frame() {
         }
     }
     zr_context_set_hdr(ctx, ZR_HDR_OFF, false, 200.0f);
+    zr_context_set_hdr_peak(ctx, 0.0f);
 
     /* 2. Live toggle ZR_MATERIALS_CLASSIC -> ZR_MATERIALS_PBR -> ZR_MATERIALS_CLASSIC and
      *    ZR_TONE_MAPPING_AGX + ZR_ANTIALIASING_TAA -> ZR_ANTIALIASING_OFF (exercises
@@ -1249,6 +1257,7 @@ void test_pbr_materials_frame() {
     ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
     ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
 
+    zr_scene_set_lighting(ctx, ZR_LIGHTING_PIXEL);
     opt.materials = ZR_MATERIALS_PBR;
     opt.reflections = 1;
     opt.reflection_strength = 0.5f;
@@ -1266,7 +1275,8 @@ void test_pbr_materials_frame() {
     ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
     ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
 
-    /* Toggle materials back to CLASSIC (and tonemap back to CLASSIC). */
+    /* Toggle materials back to CLASSIC (and tonemap back to CLASSIC, lighting back to VERTEX). */
+    zr_scene_set_lighting(ctx, ZR_LIGHTING_VERTEX);
     opt.materials = ZR_MATERIALS_CLASSIC;
     opt.reflections = 0;
     opt.tone_mapping = ZR_TONE_MAPPING_CLASSIC;

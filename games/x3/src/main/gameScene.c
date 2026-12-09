@@ -9,6 +9,7 @@
 #include "main/sound_driver.h"
 #include "main/runtime.h"
 #include "main/gameLoop.h"
+#include "x3_autosave.h"
 #include "x3_boot.h"
 #include "x3_debug_tools.h"
 #include "x3_quick_heal.h"
@@ -853,8 +854,8 @@ void x3_gameMainPlayStep(GameRoutineFrame *frame) {
         x3_gMainMenuSaveChosen = 0;
         return;
     }
-    /* PORT: the main menu's Save row (saves.save_anywhere) opens the save screen once the menu's cross-fade back to
-     * the field has ended, so the save screen captures a clean field frame. */
+    /* PORT: fallback if x3_gMainMenuSaveChosen was set outside the Triangle main-menu path below (e.g. a script or
+     * debug command): wait for any active transition to finish so the save screen captures a clean field frame. */
     if (x3_gMainMenuSaveChosen) {
         if ((gGameLoopRuntime.loopFlags & (1 | 0x4800 | LOOP_FLAG_SCENE_RETURN)) || !actorSlot ||
             !(actorSlot->modelFlags & 0x400000) || actorSlot->block.player.mode) {
@@ -884,16 +885,29 @@ void x3_gameMainPlayStep(GameRoutineFrame *frame) {
     if (!(gGameLoopRuntime.loopFlags & 0x4800) && (actorSlot->modelFlags & 0x400000) &&
         !actorSlot->block.player.mode) {
         if (pressedButtons & PAD_BUTTON_TRIANGLE) {
+            int saveChosen;
+
+            if (x3_save_anywhere_field_ready()) {
+                x3_savePreCaptureFieldThumbnail();
+            }
             x3_cameraCaptureOrRestoreSlots(1);
             x3_soundDriverSetOutputMode(1);
             x3_soundSlotSetLevelIfStill(1, 1);
             x3_mainMenuRun((actorSlot->modelFlags >> 8) & 1);
+            saveChosen = x3_gMainMenuSaveChosen != 0 && !(gGameLoopRuntime.loopFlags & LOOP_FLAG_ABORT);
+            x3_gMainMenuSaveChosen = 0;
+            if (saveChosen) {
+                x3_saveSetFromMenu(1);
+                x3_saveScreenRun(0);
+            } else {
+                x3_saveDiscardPreCapture();
+            }
             x3_cameraCaptureOrRestoreSlots(0);
             x3_soundDriverSetOutputMode(0);
             x3_soundSlotSetLevelIfStill(1, 0);
             gGameLoopRuntime.waitFrames = 5;
             actorSlot->previousStateBits &= 0xfff2ffff;
-            if (x3_gMainMenuSaveChosen) {
+            if (saveChosen) {
                 return;
             }
         } else if ((pressedButtons & PAD_R3) && x3_slotTransitionFramesLeft() == 0 &&

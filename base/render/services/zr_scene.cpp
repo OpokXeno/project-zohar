@@ -1060,8 +1060,6 @@ Scene *scene_of(ZrFrame *f) {
         scene->card_mode = card ? zr_vstage::active_mode(card).load() : ZR_VERTEX_STAGE_PRECISE;
         scene->card_native = card && zr_vstage::compare_native(card).load() != 0;
         scene->lighting = zr_context_lighting(zr_frame_context(f)).load();
-        if (scene->lighting != ZR_LIGHTING_PIXEL && zr_context_pbr_lighting(zr_frame_context(f)))
-            scene->lighting = ZR_LIGHTING_PIXEL;
         scene->mipmaps = level_options(zr_frame_context(f)).mipmaps.load();
         scene->anisotropy = level_options(zr_frame_context(f)).anisotropy.load();
         scene->shadows = zr_context_shadows(zr_frame_context(f)).load();

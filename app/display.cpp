@@ -559,14 +559,18 @@ void apply_hdr(void *user) {
         return;
     const int mode = d->step ? ZR_HDR_OFF : zcfg_get_int(d->options.hdr);
     const float paper_white = d->options.hdr_paper_white ? zcfg_get_float(d->options.hdr_paper_white) : 200.0f;
-    float sdr_white_nits = 80.0f, max_nits = 80.0f;
+    float sdr_white_nits = 0.0f, max_nits = 0.0f;
     const bool display_hdr = d->window ? zp_window_hdr_enabled(d->window, &sdr_white_nits, &max_nits) : false;
     zr_context_set_hdr(d->render, mode, display_hdr, paper_white);
-    if (display_hdr)
+    zr_context_set_hdr_peak(d->render, max_nits);
+    if (display_hdr && max_nits > 0.0f)
         zlog_write(d->log, ZLOG_INFO,
                    "hdr %s (display hdr on, sdr white %.0f nits, max %.0f nits, paper white %.0f nits)",
                    kHdrModes[std::clamp(mode, 0, ZR_HDR_COUNT - 1)], static_cast<double>(sdr_white_nits),
                    static_cast<double>(max_nits), static_cast<double>(paper_white));
+    else if (display_hdr)
+        zlog_write(d->log, ZLOG_INFO, "hdr %s (display hdr on, peak nits unknown, paper white %.0f nits)",
+                   kHdrModes[std::clamp(mode, 0, ZR_HDR_COUNT - 1)], static_cast<double>(paper_white));
     else
         zlog_write(d->log, ZLOG_INFO, "hdr %s (display hdr off, paper white %.0f nits)",
                    kHdrModes[std::clamp(mode, 0, ZR_HDR_COUNT - 1)], static_cast<double>(paper_white));

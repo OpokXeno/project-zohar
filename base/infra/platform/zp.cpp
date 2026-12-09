@@ -377,6 +377,14 @@ bool zp_window_hdr_enabled(const ZpWindow *w, float *sdr_white_nits, float *max_
             if (SDL_PropertiesID dprops = SDL_GetDisplayProperties(display))
                 hdr = SDL_GetBooleanProperty(dprops, SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false);
         }
+        if (hdr) {
+            /* Display reports HDR, but window HDR luminance properties are not populated yet. */
+            if (sdr_white_nits)
+                *sdr_white_nits = 0.0f;
+            if (max_nits)
+                *max_nits = 0.0f;
+            return true;
+        }
     }
     if (!std::isfinite(sdr_level) || sdr_level <= 0.0f)
         sdr_level = 1.0f;

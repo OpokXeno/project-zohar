@@ -429,7 +429,7 @@
 "settings.video.tone_mapping.choice.agx" = "AgX"
 "settings.video.tone_mapping.choice.aces" = "ACES"
 "settings.video.materials.label" = "Materiales"
-"settings.video.materials" = "Modelo de sombreado para las superficies de la escena. Es un añadido al original.\n- clásico: el sombreado original (los mapas normales y de altura de mods se aplican con iluminación por píxel y los de rugosidad con reflejos; el sombreado PBR completo metálico/rugosidad requiere el modo PBR).\n- PBR: reflejos metálicos realistas, piel más suave en los personajes, detalle sutil de cerca y reflejos según la rugosidad."
+"settings.video.materials" = "Modelo de sombreado para las superficies de la escena (requiere Iluminación = por píxel). Es un añadido al original.\n- clásico: el sombreado original (los mapas normales y de altura de mods se aplican con iluminación por píxel y los de rugosidad con reflejos; el sombreado PBR completo metálico/rugosidad requiere el modo PBR).\n- PBR: reflejos metálicos realistas, piel más suave en los personajes, detalle sutil de cerca y reflejos según la rugosidad. Requiere iluminación por píxel."
 "settings.video.materials.choice.classic" = "clásico"
 "settings.video.materials.choice.pbr" = "PBR"
 "settings.video.volumetric_light.label" = "Luz volumétrica"
