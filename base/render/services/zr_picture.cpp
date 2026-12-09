@@ -473,11 +473,11 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     m[4] = in.radius;
     m[5] = 0.35f;
     m[6] = 0.06f * static_cast<float>(in.height) / cell;
-    m[7] = static_cast<float>(s->frame % 64u);
+    m[7] = static_cast<float>(s->frame % 1024u);
     for (int k = 0; k < 4; k++)
         m[8 + k] = region[k];
-    /* Slices: the history holds twice as many pictures of the same time at a high rate. */
-    m[12] = in.picture_rate >= 90.0 ? 1.0f : 2.0f;
+    /* Always use two orthogonal slices so high frame rates do not flip direction frame to frame. */
+    m[12] = 2.0f;
     m[13] = 3.0f; /* steps on each side */
     m[14] = 1.0f; /* the share of the small radius within which a character darkens the place under it */
     m[15] = 1.0f; /* the weight of the large scale */
@@ -494,11 +494,11 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
         ZrGpuTexture *main_inputs[3] = {l0, l1, l2};
         zr_gpu_image_pass(gpu, s->occ_main, raw, main_inputs, m, sizeof(m));
     }
-    /* The history: as many pictures as 50 ms hold, from 4 to 12, found through the cameras: the
+    /* The history: as many pictures as 80 ms hold, from 6 to 16, found through the cameras: the
      * matrix from the camera now to the world (the inverse of its view matrix, whose element of row i
      * and column j is view[4 j + i]) and the view matrix of the camera before. */
     float r[64] = {};
-    r[0] = static_cast<float>(std::clamp(static_cast<int>(std::lround(in.picture_rate * 0.05)), 4, 12));
+    r[0] = static_cast<float>(std::clamp(static_cast<int>(std::lround(in.picture_rate * 0.08)), 6, 16));
     r[1] = cut ? 1.0f : 0.0f;
     r[2] = cell;
     const float projection[4] = {centre_x, centre_y, pixel_x, pixel_y};

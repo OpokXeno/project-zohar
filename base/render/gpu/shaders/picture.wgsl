@@ -229,7 +229,7 @@ fn cs_level_sample(at: vec2f, len2: f32, tile_origin: vec2i) -> vec3f {
     return vec3f(cs_level_texel(textureLoad(level2, vec2i(at * 0.25), 0)), 4.0);
 }
 
-fn cs_hidden(s: CsSearch, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) -> u32 {
+fn cs_hidden(s: CsSearch, offset: vec2f, reach: f32, reach_lit: f32, fade_start: f32, thickness: f32) -> u32 {
     let at = s.h + offset;
     if (at.x < 0.0 || at.y < 0.0 || at.x >= s.size.x || at.y >= s.size.y) {
         return 0u;
@@ -249,16 +249,29 @@ fn cs_hidden(s: CsSearch, offset: vec2f, reach: f32, reach_lit: f32, thickness: 
     if (d2 < 1e-10 || d2 > max_r * max_r) {
         return 0u;
     }
+    let inv_dist = inverseSqrt(d2);
+    let att = 1.0 - smoothstep(max_r * fade_start, max_r, d2 * inv_dist);
+    if (att <= 0.0) {
+        return 0u;
+    }
     let dot_dv = dot(delta, s.v);
-    let front = acos(clamp(dot_dv * inverseSqrt(d2), -1.0, 1.0));
+    let front = acos(clamp(dot_dv * inv_dist, -1.0, 1.0));
     let bd = delta - s.v * thickness;
     let back = acos(clamp(dot(normalize(bd), s.v), -1.0, 1.0));
     let a = s.sign_side * front;
     let b = s.sign_side * back;
     let base_angle = s.n_angle - PI * 0.5;
-    let low = (min(a, b) - base_angle) / PI;
-    let high = (max(a, b) - base_angle) / PI;
-    return cs_sectors(clamp(low, 0.0, 1.0), clamp(high, 0.0, 1.0));
+    var low = clamp((min(a, b) - base_angle) / PI, 0.0625, 0.9375);
+    var high = clamp((max(a, b) - base_angle) / PI, 0.0625, 0.9375);
+    if (high <= low) {
+        return 0u;
+    }
+    if (s.sign_side > 0.0) {
+        low = mix(high, low, att);
+    } else {
+        high = mix(low, high, att);
+    }
+    return cs_sectors(low, high);
 }
 
 fn cs_l0_depth(c: vec2i, dims: vec2i, tile_origin: vec2i) -> f32 {
@@ -431,8 +444,8 @@ fn cs_occ_main(
     let large_lit = 0.0;
     let inner = small_longest / max(large_longest, 1.0);
     let frame = u.p[1].w;
-    let noise_slice = gradient_noise(h + vec2f(5.588238 * frame, 0.0));
-    let noise_step = gradient_noise(h + vec2f(17.0, 23.0 + 5.588238 * frame));
+    let noise_slice = fract(gradient_noise(h) + frame * 0.61803399);
+    let noise_step = fract(gradient_noise(h + vec2f(17.0, 23.0)) + frame * 0.75487767);
     let slices = u32(u.p[3].x);
     let steps = u32(u.p[3].y);
     let inv_steps = 1.0 / f32(steps);
@@ -468,17 +481,15 @@ fn cs_occ_main(
             for (var t = 0u; t < steps; t = t + 1u) {
                 var f = (f32(t) + jitter) * inv_steps;
                 f = max(f * f, inv_small_longest);
-                let reach = 0.6 + 0.4 * fract(noise_step * 7.0 + f);
-                mask = mask | cs_hidden(s, omega * small.xy * f * s.sign_side, small.z * reach, small_lit * reach,
+                mask = mask | cs_hidden(s, omega * small.xy * f * s.sign_side, small.z, small_lit, 0.6,
                                         small_thick);
             }
             if (large_steps > 0u) {
                 for (var t = 0u; t < large_steps; t = t + 1u) {
                     let u_t = (f32(t) + jitter) * inv_large_steps;
                     let f = mix(inner, 1.0, u_t * sqrt(u_t));
-                    let reach = 0.4 + 0.6 * fract(noise_step * 11.0 + f);
-                    mask_large = mask_large | cs_hidden(s, omega * large.xy * f * s.sign_side, large.z * reach,
-                                                        large_lit * reach, large_thick);
+                    mask_large = mask_large | cs_hidden(s, omega * large.xy * f * s.sign_side, large.z,
+                                                        large_lit, 0.4, large_thick);
                 }
             }
         }
@@ -592,9 +603,9 @@ fn cs_occ_resolve(
                 let old_cnt = h_cnt / h_w;
                 let max_cnt = mix(1.0, u.p[0].x, h_w);
                 count = min(old_cnt + 1.0, max_cnt);
-                let band = max(1.5 * sigma, 0.01);
-                let c_low = max(low, now - band);
-                let c_high = min(high, now + band);
+                let band = max(2.2 * sigma, 0.04);
+                let c_low = max(low - 0.02, now - band);
+                let c_high = min(high + 0.02, now + band);
                 let held = clamp(old_vis, c_low, c_high);
                 result = mix(held, now, 1.0 / count);
             }
@@ -785,7 +796,7 @@ struct Search {
 // where nothing was drawn, on the surface's own plane, or farther than the reach in the world (for
 // a character's surface, the reach of characters). Each is taken from its front to its back, the
 // thickness behind it.
-fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) -> u32 {
+fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, fade_start: f32, thickness: f32) -> u32 {
     let at = s.h + offset;
     let size = vec2f(textureDimensions(level0));
     if (at.x < 0.0 || at.y < 0.0 || at.x >= size.x || at.y >= size.y) {
@@ -808,16 +819,29 @@ fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) 
     if (dot(delta, s.n) < found.x * s.texel_size * level_guard + 2.0 * depth_step) {
         return 0u;
     }
-    if (distance < 1e-5 || distance > select(reach, reach_lit, found.y > 0.75)) {
+    let max_r = select(reach, reach_lit, found.y > 0.75);
+    if (distance < 1e-5 || distance > max_r) {
+        return 0u;
+    }
+    let att = 1.0 - smoothstep(max_r * fade_start, max_r, distance);
+    if (att <= 0.0) {
         return 0u;
     }
     let front = acos(clamp(dot(delta / distance, s.v), -1.0, 1.0));
     let back = acos(clamp(dot(normalize(delta - s.v * thickness), s.v), -1.0, 1.0));
     let a = s.sign_side * front;
     let b = s.sign_side * back;
-    let low = (min(a, b) - (s.n_angle - PI * 0.5)) / PI;
-    let high = (max(a, b) - (s.n_angle - PI * 0.5)) / PI;
-    return sectors(clamp(low, 0.0, 1.0), clamp(high, 0.0, 1.0));
+    var low = clamp((min(a, b) - (s.n_angle - PI * 0.5)) / PI, 0.0625, 0.9375);
+    var high = clamp((max(a, b) - (s.n_angle - PI * 0.5)) / PI, 0.0625, 0.9375);
+    if (high <= low) {
+        return 0u;
+    }
+    if (s.sign_side > 0.0) {
+        low = mix(high, low, att);
+    } else {
+        high = mix(low, high, att);
+    }
+    return sectors(low, high);
 }
 
 // The radius on the screen along each axis for a radius in the world at distance z, in half-size
@@ -972,8 +996,8 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     // The share of the large radius inside the small one, where the large scale's samples start.
     let inner = small_longest / max(large_longest, 1.0);
     let frame = u.p[1].w;
-    let noise_slice = gradient_noise(in.position.xy + vec2f(5.588238 * frame, 0.0));
-    let noise_step = gradient_noise(in.position.xy + vec2f(17.0, 23.0 + 5.588238 * frame));
+    let noise_slice = fract(gradient_noise(in.position.xy) + frame * 0.61803399);
+    let noise_step = fract(gradient_noise(in.position.xy + vec2f(17.0, 23.0)) + frame * 0.75487767);
     let slices = u32(u.p[3].x);
     let steps = u32(u.p[3].y);
     var s: Search;
@@ -1001,18 +1025,13 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
             for (var t = 0u; t < steps; t = t + 1u) {
                 var f = (f32(t) + jitter) / f32(steps);
                 f = max(f * f, 1.0 / small_longest);
-                // The fade toward the radius, spread by the noise across the frames.
-                let reach = 0.6 + 0.4 * fract(noise_step * 7.0 + f);
-                mask = mask | hidden(s, omega * small.xy * f * s.sign_side, small.z * reach, small_lit * reach,
+                mask = mask | hidden(s, omega * small.xy * f * s.sign_side, small.z, small_lit, 0.6,
                                      small.z * u.p[1].y);
             }
             for (var t = 0u; t < large_steps; t = t + 1u) {
                 let f = mix(inner, 1.0, pow((f32(t) + jitter) / f32(large_steps), 1.5));
-                // A longer fade, from a fifth of the radius, as the large scale's occluders weigh less
-                // with their distance.
-                let reach = 0.4 + 0.6 * fract(noise_step * 11.0 + f);
-                mask_large = mask_large | hidden(s, omega * large.xy * f * s.sign_side, large.z * reach,
-                                                 large_lit * reach, large.z * u.p[4].y);
+                mask_large = mask_large | hidden(s, omega * large.xy * f * s.sign_side, large.z,
+                                                 large_lit, 0.4, large.z * u.p[4].y);
             }
         }
         // The two sectors at each end, within about 11 degrees of the surface's plane, are left open:
@@ -1117,9 +1136,9 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
                 let old_cnt = h_cnt / h_w;
                 let max_cnt = mix(1.0, u.p[0].x, h_w);
                 count = min(old_cnt + 1.0, max_cnt);
-                let band = max(1.5 * sigma, 0.01);
-                let c_low = max(low, now - band);
-                let c_high = min(high, now + band);
+                let band = max(2.2 * sigma, 0.04);
+                let c_low = max(low - 0.02, now - band);
+                let c_high = min(high + 0.02, now + band);
                 let held = clamp(old_vis, c_low, c_high);
                 result = mix(held, now, 1.0 / count);
             }

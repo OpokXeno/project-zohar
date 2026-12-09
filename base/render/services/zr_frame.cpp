@@ -2827,7 +2827,7 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.space_width = space_width;
                     in.strength_map = picture_options.occlusion_map;
                     in.strength_object = picture_options.occlusion_object;
-                    in.radius = picture_options.occlusion_radius * zr_picture::kCharacterHeight;
+                    in.radius = picture_options.occlusion_radius * 0.30f * zr_picture::kCharacterHeight;
                     in.dither = picture_options.dither != 0;
                     in.picture_rate = picture_options.picture_rate;
                     occluded = zr_picture::occlusion(gpu, picture_state, in);

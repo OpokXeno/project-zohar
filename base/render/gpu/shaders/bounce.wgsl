@@ -166,7 +166,7 @@ fn shape_half(q: vec2i) -> vec4f {
     let bright = dot(own, vec3f(0.299, 0.587, 0.114));
     let top = max(max(own.r, own.g), own.b);
     let saturation = select(0.0, (top - min(min(own.r, own.g), own.b)) / top, top > 1e-4);
-    let scenery_gain = 5.0 * bright * (1.0 - saturation);
+    let scenery_gain = 1.8 * bright * (1.0 - saturation);
     return vec4f(w, n * w, scenery_gain);
 }
 
@@ -759,7 +759,7 @@ fn cs_bounce_level(
         let bright = dot(own, vec3f(0.299, 0.587, 0.114));
         let top = max(max(own.r, own.g), own.b);
         let saturation = select(0.0, (top - min(min(own.r, own.g), own.b)) / top, top > 1e-4);
-        let scenery_gain = 5.0 * bright * (1.0 - saturation);
+        let scenery_gain = 1.8 * bright * (1.0 - saturation);
         shape_out = vec4f(w, n * w, scenery_gain);
     }
     textureStore(out_level, q + vec2i(half, 0), shape_out);
