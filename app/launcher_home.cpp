@@ -22,8 +22,9 @@ namespace {
 using Move = HomeMove;
 
 /* RmlUi keeps the letters of every text size it has drawn, and each size of the window has its own. They
- * are freed after this many sizes, and when the window has kept its size for this long. */
-const int kMostSizes = 64;
+ * are freed when the window has kept its size for this long, not while its size is dragged, which freeing
+ * them would hold up; only after this many sizes in one go, which no drag reaches, are they freed at once. */
+const int kMostSizes = 2000;
 const uint64_t kSizeKeptNs = 300000000ull;
 /* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. Along a long scale of the
  * settings it goes on every 0.05 s, by 5 after a second and a half and by 10 after three. */
