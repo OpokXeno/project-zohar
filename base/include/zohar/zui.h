@@ -42,6 +42,9 @@ const ZrGpuStyledList *zui_build(Zui *ui);
 void zui_trim(Zui *ui);
 /* The Rml::Context, for C++ code. */
 void *zui_rml_context(Zui *ui);
+/* Gives back every texture and letter (zui_trim) and draws with gpu from now on, which can be null
+ * while nothing is drawn: the device can then be destroyed and another made later. */
+void zui_set_gpu(Zui *ui, ZrGpuDevice *gpu);
 /* The graphics device takes textures compressed in BC7 blocks (zr_gpu_has_bc7). */
 bool zui_takes_bc7(void);
 /* Makes the next texture RmlUi generates, which must be of width x height, from these BC7 blocks

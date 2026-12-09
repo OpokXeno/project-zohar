@@ -101,7 +101,13 @@ class Recorder : public Rml::RenderInterface {
         for (const Dead &dead : dead_)
             zr_gpu_texture_destroy(gpu_, dead.texture);
         dead_.clear();
-        zr_gpu_trim(gpu_);
+        if (gpu_)
+            zr_gpu_trim(gpu_);
+    }
+
+    void set_gpu(ZrGpuDevice *gpu) {
+        gpu_ = gpu;
+        g_gpu = gpu;
     }
 
     const ZrGpuStyledList *list() {
@@ -599,4 +605,11 @@ void zui_next_texture_bc7(const void *blocks, int width, int height) {
     g_next_blocks = blocks;
     g_next_width = width;
     g_next_height = height;
+}
+
+void zui_set_gpu(Zui *ui, ZrGpuDevice *gpu) {
+    if (!ui)
+        return;
+    zui_trim(ui);
+    ui->recorder->set_gpu(gpu);
 }

@@ -863,6 +863,10 @@ static void free_letters(LauncherHome *h) {
     h->sizes = 0;
 }
 
+void home_set_gpu(LauncherHome *h, ZrGpuDevice *gpu) {
+    zui_set_gpu(h->ui, gpu);
+}
+
 void home_resize(LauncherHome *h, int width, int height) {
     zui_resize(h->ui, width, height);
     apply_scale(h, width, height);

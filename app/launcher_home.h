@@ -101,6 +101,8 @@ void home_settings_answer(LauncherHome *h, int choice, const std::string &text);
  * nothing. */
 int home_take_link(LauncherHome *h, SettingsRow *row);
 void home_resize(LauncherHome *h, int width, int height);
+/* The graphics device the screens draw with; null while there is none (zui_set_gpu). */
+void home_set_gpu(LauncherHome *h, ZrGpuDevice *gpu);
 /* Over a game, what its settings control does while the window shows: closes it, or ends the adjusting of one
  * setting. A dialog keeps the window. */
 void home_menu(LauncherHome *h);

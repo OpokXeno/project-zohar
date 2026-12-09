@@ -2144,6 +2144,8 @@ void home_frame(Launcher *l) {
 
 /* Draws the launcher at the size the window has now. */
 void draw_frame(Launcher *l) {
+    if (!l->render)
+        return;
     int w = 0, h = 0;
     zp_window_get_drawable(l->window, &w, &h, nullptr);
     if (w <= 0 || h <= 0)
@@ -2171,7 +2173,7 @@ void draw_frame(Launcher *l) {
  * window's new size with a picture of the old one. */
 void redraw_held(void *user) {
     Launcher *l = static_cast<Launcher *>(user);
-    if (!l->args.hidden && !zp_window_shown(l->window))
+    if ((!l->args.hidden && !zp_window_shown(l->window)) || !l->render)
         return;
     int w = 0, h = 0;
     zp_window_get_drawable(l->window, &w, &h, nullptr);
@@ -2215,6 +2217,35 @@ int wanted_window_mode(const Launcher *l) {
     return full ? ZP_BORDERLESS : ZP_WINDOWED;
 }
 
+/* The graphics device of the window. */
+bool start_graphics(Launcher *l) {
+    int w = 0, h = 0;
+    zp_window_get_drawable(l->window, &w, &h, nullptr);
+    ZpNativeHandle native = {};
+    if (zp_window_native_handle(l->window, &native) != Z_OK)
+        return false;
+    ZrContextDesc render_desc = {};
+    render_desc.window = &native;
+    render_desc.window_width = w;
+    render_desc.window_height = h;
+    render_desc.menus_only = true;
+    l->render = zr_context_create(&render_desc);
+    return l->render != nullptr;
+}
+
+/* While the game plays, the launcher holds no graphics device: its memory on the graphics card, and the
+ * driver's beside it in the launcher's own, are the game's. The screens keep their state and make their
+ * textures and letters again with the next device. */
+void stop_graphics(Launcher *l) {
+    if (!l->render)
+        return;
+    if (l->home)
+        home_set_gpu(l->home, nullptr);
+    zr_context_destroy(l->render);
+    l->render = nullptr;
+    zlog_write(l->log, ZLOG_INFO, "the launcher let go of its graphics device while the game plays");
+}
+
 /* Hides the window for the game that was started, when its window has taken the focus. Until then the launcher
  * stays, so that the screen is never empty and the system lets the new window come to the front. A system that
  * does not tell of the focus gets the time that a first start needs, which builds the shaders. */
@@ -2227,11 +2258,28 @@ void hide_for_game(Launcher *l, bool focus_lost) {
         return;
     l->hidden_for_game = true;
     zp_window_hide(l->window);
+    stop_graphics(l);
 }
 
 /* The game has ended, in whatever way: the launcher is back in front if it was hidden or asked for. */
 void session_ended(Launcher *l, int reason) {
     const bool back = l->hidden_for_game || reason == Z_EXIT_TO_LAUNCHER;
+    if (!l->render) {
+        /* The device again, and a first frame drawn before the window shows, so that it never shows empty. */
+        const uint64_t start = zp_time_ns();
+        if (!start_graphics(l)) {
+            zlog_write(l->log, ZLOG_ERROR, "%s", ui_gpu_failure_text(true).c_str());
+            l->quit = true;
+            return;
+        }
+        if (l->home)
+            home_set_gpu(l->home, zr_context_gpu(l->render));
+        l->width = l->height = 0;
+        draw_frame(l);
+        zr_context_finish(l->render);
+        zlog_write(l->log, ZLOG_INFO, "the launcher's graphics device is back after %.2f s",
+                   static_cast<double>(zp_time_ns() - start) / 1e9);
+    }
     if (l->hidden_for_game)
         zp_window_show(l->window);
     l->hidden_for_game = l->hide_for_game = false;
@@ -2377,16 +2425,7 @@ int app_run_launcher(const AppArgs &args) {
         return Z_EXIT_ERROR;
     int w = 0, h = 0;
     zp_window_get_drawable(l.window, &w, &h, nullptr);
-    ZpNativeHandle native = {};
-    if (zp_window_native_handle(l.window, &native) != Z_OK)
-        return Z_EXIT_ERROR;
-    ZrContextDesc render_desc = {};
-    render_desc.window = &native;
-    render_desc.window_width = w;
-    render_desc.window_height = h;
-    render_desc.menus_only = true;
-    l.render = zr_context_create(&render_desc);
-    if (!l.render) {
+    if (!start_graphics(&l)) {
         const std::string english = ui_gpu_failure_text(true);
         zlog_write(l.log, ZLOG_ERROR, "%s", english.c_str());
         if (!args.hidden) {
@@ -2506,12 +2545,12 @@ int app_run_launcher(const AppArgs &args) {
                        message_text(l.conversion.message, l.conversion.message_args).c_str(),
                        l.conversion.detail.empty() ? "" : " ", l.conversion.detail.c_str());
             l.quit = true;
-            if (!args.capture_path.empty())
+            if (!args.capture_path.empty() && l.render)
                 capture_window(l.render, args.capture_path, l.log);
         }
         if (!l.automatic && args.launcher_frames > 0 && l.frames >= args.launcher_frames) {
             l.quit = true;
-            if (!args.capture_path.empty())
+            if (!args.capture_path.empty() && l.render)
                 capture_window(l.render, args.capture_path, l.log);
         }
         if (l.play_requested && !l.conversion.running.load()) {
@@ -2531,7 +2570,7 @@ int app_run_launcher(const AppArgs &args) {
         }
     }
     zp_set_window_redraw_callback(nullptr, nullptr, nullptr);
-    if (args.launcher_frames > 0 && zr_gpu_error_count(zr_context_gpu(l.render)) != 0)
+    if (args.launcher_frames > 0 && l.render && zr_gpu_error_count(zr_context_gpu(l.render)) != 0)
         status = Z_EXIT_ERROR;
     l.conversion.cancel.store(true);
     if (l.conversion.thread.joinable())
@@ -2545,7 +2584,8 @@ int app_run_launcher(const AppArgs &args) {
     settings_autosave_flush(l.settings.autosave);
     input_stop(l.settings.input_runtime);
     home_destroy(l.home);
-    zr_context_destroy(l.render);
+    if (l.render)
+        zr_context_destroy(l.render);
     zp_window_destroy(l.window);
     zp_shutdown();
     return status;
