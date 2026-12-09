@@ -1901,7 +1901,6 @@
 "views.hide.scene" = "Escena 3D"
 "views.hide.effects" = "Efectos"
 "views.hide.fog" = "Niebla"
-"views.hide.interface" = "Interfaz (texto, ventanas de mensajes, radar)"
 "views.hide.families" = "Dibujos de la escena por familia de programa de vértices"
 "views.family.0" = "familia 0"
 "views.family.1" = "con esqueleto"

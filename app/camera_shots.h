@@ -17,14 +17,13 @@ struct CameraShot {
     uint64_t state_frames = 0;                      /* logic frames since the game's state last changed */
     ZdbgFreecamPose pose = {};
     unsigned switches = 0; /* ZDBG_FREECAM_ */
-    bool hide_interface = false; /* render.option hide_interface was on: the picture has no text or radar */
 };
 
 /* The entry of the file. Its command puts the free camera there again in the debug console. */
 std::string camera_shot_text(const CameraShot &shot);
 /* Adds the pose to the file and has the game's picture written to a path. result gets the sentence for the
  * notice. Main thread. */
-int camera_shot_save(const ZGameModule *game, const ZdbgFreecamPose &pose, bool hide_interface,
+int camera_shot_save(const ZGameModule *game, const ZdbgFreecamPose &pose,
                      const std::function<bool(const std::string &path)> &write_picture, std::string *result);
 
 #endif

@@ -55,7 +55,6 @@ const Option kOptions[] = {
     {"hide_scene", "views.hide.scene", ZR_VIEW_HIDE_SCENE},
     {"hide_effects", "views.hide.effects", ZR_VIEW_HIDE_EFFECTS},
     {"hide_fog", "views.hide.fog", ZR_VIEW_HIDE_FOG},
-    {"hide_interface", "views.hide.interface", ZR_VIEW_HIDE_INTERFACE},
     {"hide_family_1", "views.family.1", 1u << (ZR_VIEW_HIDE_FAMILY_SHIFT + 1)},
     {"hide_family_2", "views.family.2", 1u << (ZR_VIEW_HIDE_FAMILY_SHIFT + 2)},
     {"hide_family_3", "views.family.3", 1u << (ZR_VIEW_HIDE_FAMILY_SHIFT + 3)},
@@ -66,7 +65,7 @@ const Option kOptions[] = {
     {"depth_linear", "views.depth.linear", 0},
 };
 const int kOptionCount = static_cast<int>(sizeof(kOptions) / sizeof(kOptions[0]));
-const int kFirstFamilyOption = 5;
+const int kFirstFamilyOption = 4;
 
 const char *const kClassKeys[ZR_VIEW_CLASSES] = {
     "views.class.opaque", "views.class.no_depth_write", "views.class.alpha_test", "views.class.blend",

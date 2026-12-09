@@ -1,7 +1,7 @@
 /* The panel "Render views" (base.render_views) and its actions, over the debug views of the
  * renderer (zohar/zr_views.h):
  *   render.view name=normal|wireframe|wireframe_over|depth|no_textures|textures_only|overdraw|states
- *   render.option name=ID on=0|1   (hide_2d, hide_scene, hide_effects, hide_fog, hide_interface, hide_family_N for
+ *   render.option name=ID on=0|1   (hide_2d, hide_scene, hide_effects, hide_fog, hide_family_N for
  *                                   the scene families 1 to 7, depth_linear)
  *   render.step n=N                (0: every draw; N: only the first N draws, the last one marked)
  *   render.depth_range percent=P   (the far end of the depth ramp, 1 to 100 % of the projection's)
