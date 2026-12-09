@@ -232,6 +232,7 @@ int main() {
     feed(key(ZP_EVENT_KEY_UP, 20));
     feed(key(ZP_EVENT_KEY_UP, 225));
     ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, 29))); /* Z: the game's cross */
+    ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, 6)));  /* C: the game's square */
     ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, 40))); /* Return */
     ZTEST_CHECK(!feed(button(1, true)));            /* the left button without Alt */
     feed(button(1, false));
@@ -262,6 +263,22 @@ int main() {
     ZTEST_CHECK(near(pose().fov, 42.5f * kPi / 180.0f));
     zdbg_freecam_set_fov(3.0f);
     ZTEST_CHECK(near(pose().fov, 100.0f * kPi / 180.0f));
+    /* Comma and period held lean the camera left and right, 30 degrees a second, / levels it. */
+    {
+        uint64_t t = 1000000000000ull;
+        zdbg_freecam_turn(t, false);
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 54)));
+        t = run(t, 1.0f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 54));
+        ZTEST_CHECK(near(pose().roll, 30.0f * kPi / 180.0f));
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 55)));
+        t = run(t, 2.0f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 55));
+        ZTEST_CHECK(near(pose().roll, -30.0f * kPi / 180.0f));
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 56)));
+        feed(key(ZP_EVENT_KEY_UP, 56));
+        ZTEST_CHECK(near(pose().roll, 0.0f));
+    }
     /* The keys that the program uses for itself are not the camera's. */
     ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, ZDBG_FREECAM_TOGGLE_SCANCODE)));
     ZTEST_CHECK(g_game_input.empty());

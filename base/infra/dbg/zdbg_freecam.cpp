@@ -34,6 +34,9 @@ enum : int {
     kKeySpace = 44,
     kKeyLeftBracket = 47,
     kKeyRightBracket = 48,
+    kKeyComma = 54,
+    kKeyPeriod = 55,
+    kKeySlash = 56,
     kKeyF10 = 67,
     kKeyHome = 74,
     kKeyLeftCtrl = 224,
@@ -67,6 +70,8 @@ const float kFovStep = 2.5f * kDegree; /* per wheel notch with Alt, and per [ or
 const float kPitchLimit = 89.0f * kDegree;
 const float kMouseTurn = 0.0022f; /* radians per pixel of motion */
 const float kPadTurn = 2.4f;      /* radians per second with a stick pushed fully */
+/* Radians per second that a held roll key turns the view about its axis. */
+const float kRollTurn = 30.0f * kDegree;
 const float kPadDeadZone = 0.15f;
 /* Movement reaches the speed of the keys held with this time constant, and stops with it: short
  * enough to feel direct, long enough that a tap does not jerk the view. Looking is not eased. */
@@ -220,6 +225,13 @@ void set_fov_locked(State &s, float fov) {
     changed(s);
 }
 
+void set_roll_locked(State &s, float roll) {
+    if (!detach(s))
+        return;
+    s.pose.roll = std::remainder(roll, 2.0f * kPi);
+    changed(s);
+}
+
 void turn_view(State &s, float yaw_delta, float pitch_delta) {
     if (!detach(s))
         return;
@@ -290,6 +302,9 @@ bool camera_key(int code) {
     case kKeyQ:
     case kKeyE:
     case kKeySpace:
+    case kKeyComma:
+    case kKeyPeriod:
+    case kKeySlash:
     case kKeyK:
     case kKeyP:
     case kKeyHome:
@@ -552,6 +567,12 @@ void draw_panel(void *) {
             float fov = pose.fov / kDegree;
             if (zdbg_slider_float(text("freecam.fov"), &fov, kMinFov / kDegree, kMaxFov / kDegree, "%.1f°"))
                 zdbg_freecam_set_fov(fov * kDegree);
+            float roll = std::remainder(pose.roll, 2.0f * kPi) / kDegree;
+            if (zdbg_slider_float(text("freecam.roll"), &roll, -180.0f, 180.0f, "%.1f°"))
+                zdbg_freecam_set_roll(roll * kDegree);
+            zdbg_tooltip(text("freecam.tip.roll"));
+            if (zdbg_button(text("freecam.button.level")))
+                zdbg_freecam_set_roll(0.0f);
         } else {
             zdbg_text_wrapped("%s", text("freecam.no_world"));
         }
@@ -714,6 +735,12 @@ void zdbg_freecam_set_fov(float radians) {
     set_fov_locked(s, radians);
 }
 
+void zdbg_freecam_set_roll(float radians) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    set_roll_locked(s, radians);
+}
+
 void zdbg_freecam_set_pad(bool on) {
     State &s = g();
     std::lock_guard<std::recursive_mutex> lock(s.mutex);
@@ -806,6 +833,8 @@ bool zdbg_freecam_event(const ZpEvent *event, int phase) {
                 zdbg_freecam_home();
             else if (event->a == kKeyP)
                 to_player_locked(s);
+            else if (event->a == kKeySlash)
+                set_roll_locked(s, 0.0f);
             else if (event->a == kKeyK)
                 zdbg_action_request("freecam.save");
             else if (event->a == kKeyLeftBracket || event->a == kKeyRightBracket) {
@@ -884,6 +913,10 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
     }
     if (look_yaw != 0.0f || look_pitch != 0.0f)
         turn_view(s, look_yaw, look_pitch);
+    const float roll = (key(s, kKeyComma) ? 1.0f : 0.0f) - (key(s, kKeyPeriod) ? 1.0f : 0.0f);
+    if (roll != 0.0f && detach(s))
+        set_roll_locked(s, s.pose.roll + roll * kRollTurn * dt * (shift(s) ? kFastFactor : 1.0f) *
+                                             (ctrl(s) ? kSlowFactor : 1.0f));
     float length = std::sqrt(ask[0] * ask[0] + ask[1] * ask[1] + ask[2] * ask[2]);
     if (length > 1.0f)
         for (float &a : ask)

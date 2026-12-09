@@ -95,6 +95,8 @@ float zdbg_freecam_speed(void);
 bool zdbg_freecam_notice(uint64_t now_ns, char *out, size_t size);
 void zdbg_freecam_set_speed(float units_per_second);
 void zdbg_freecam_set_fov(float radians);
+/* Positive turns the camera to the left, 0 is level. */
+void zdbg_freecam_set_roll(float radians);
 /* Whether the gamepad flies the camera: left stick moves, right stick looks, the triggers go down
  * and up. Its sticks and triggers do not reach the game then. Off by default. */
 void zdbg_freecam_set_pad(bool on);
