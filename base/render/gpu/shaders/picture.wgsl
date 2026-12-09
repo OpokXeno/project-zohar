@@ -1976,14 +1976,11 @@ fn linear_to_srgb_ext(c: vec3f) -> vec3f {
     return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - vec3f(0.055), x * 12.92, x <= vec3f(0.0031308));
 }
 
-fn agx_default_contrast_approx(x: vec3f) -> vec3f {
-    let x2 = x * x;
-    let x4 = x2 * x2;
-    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
-}
-
-fn tonemap_agx(color: vec3f) -> vec3f {
-    // Troy Sobotka's AgX inset / outset matrices (column-major).
+fn tonemap_agx(color: vec3f, peak: f32) -> vec3f {
+    // Troy Sobotka's AgX inset / outset matrices (column-major) for hue-preserving highlight
+    // desaturation, paired with a C1-continuous highlight shoulder starting at 0.65 linear:
+    // shadows, midtones, skin tones, and bright SDR whites stay faithful to the original art
+    // (no grey washout on bright white scenes) while HDR highlights roll smoothly up to peak.
     const agx_mat = mat3x3f(
         vec3f(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
         vec3f(0.0784335999999992, 0.878468636469772, 0.0784336),
@@ -1994,52 +1991,17 @@ fn tonemap_agx(color: vec3f) -> vec3f {
         vec3f(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
         vec3f(-0.0990297440797205, -0.0989611768448433, 1.15107367264116),
     );
-    const min_ev: f32 = -12.47393;
-    const max_ev: f32 = 4.026069;
-    // Calibrated pre-exposure (0.80) and gentle output scale (1.06) keep midtones and shadows
-    // aligned with classic exposure while preserving AgX's smooth highlight roll-off.
-    var val = agx_mat * (max(color, vec3f(0.0)) * 0.80);
-    val = clamp(log2(max(val, vec3f(1e-10))), vec3f(min_ev), vec3f(max_ev));
-    val = (val - min_ev) / (max_ev - min_ev);
-    val = agx_default_contrast_approx(val);
-    val = agx_mat_inv * val;
-    return clamp(pow(clamp(val, vec3f(0.0), vec3f(1.0)), vec3f(2.2)) * 1.06, vec3f(0.0), vec3f(1.0));
+    const start: f32 = 0.65;
+    let d = max(peak - start, 1e-4);
+    let inset = max(agx_mat * max(color, vec3f(0.0)), vec3f(0.0));
+    let compressed = select(inset, vec3f(peak) - vec3f(d * d) / (inset + vec3f(d - start)), inset > vec3f(start));
+    return clamp(agx_mat_inv * compressed, vec3f(0.0), vec3f(peak));
 }
 
-fn tonemap_agx_hdr(color: vec3f, peak: f32) -> vec3f {
-    const agx_mat = mat3x3f(
-        vec3f(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
-        vec3f(0.0784335999999992, 0.878468636469772, 0.0784336),
-        vec3f(0.0792237451477643, 0.0791661274605434, 0.879142973793104),
-    );
-    const agx_mat_inv = mat3x3f(
-        vec3f(1.19687900512017, -0.0528968517574562, -0.0529716355144438),
-        vec3f(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
-        vec3f(-0.0990297440797205, -0.0989611768448433, 1.15107367264116),
-    );
-    const min_ev: f32 = -12.47393;
-    const max_ev: f32 = 4.026069;
-    // C1-continuous rational highlight shoulder anchored at mid-grey (0.18 linear * 0.80 = 0.144):
-    // shadows and midtones stay identical to SDR AgX while highlights roll smoothly up to peak
-    // inside AgX inset/outset space for natural chromatic desaturation.
-    const pivot: f32 = 0.144;
-    const y0: f32 = 0.18910;
-    const slope: f32 = 1.12447;
-    let inset = agx_mat * (max(color, vec3f(0.0)) * 0.80);
-    let t = (clamp(log2(max(inset, vec3f(1e-10))), vec3f(min_ev), vec3f(max_ev)) - min_ev) / (max_ev - min_ev);
-    let enc_sdr = clamp(agx_default_contrast_approx(t), vec3f(0.0), vec3f(1.0));
-    let head = max(peak - y0, 1e-4);
-    let h = max(inset - vec3f(pivot), vec3f(0.0));
-    let hdr_lin = vec3f(y0) + head * (slope * h) / (slope * h + vec3f(head));
-    let enc_hdr = pow(max(hdr_lin / 1.06, vec3f(0.0)), vec3f(1.0 / 2.2));
-    let enc = select(enc_sdr, enc_hdr, inset > vec3f(pivot));
-    let out_enc = max(agx_mat_inv * enc, vec3f(0.0));
-    return clamp(pow(out_enc, vec3f(2.2)) * 1.06, vec3f(0.0), vec3f(peak));
-}
-
-fn tonemap_aces(color: vec3f) -> vec3f {
-    // ACES AP1 primaries + Narkowicz filmic curve calibrated so mid-grey (~0.18 linear) and shadows
-    // match classic brightness while giving punchy filmic contrast on bright lights and explosions.
+fn tonemap_aces(color: vec3f, peak: f32) -> vec3f {
+    // ACES AP1 primaries with a subtle filmic toe for richer shadow contrast and a C1-continuous
+    // highlight shoulder starting at 0.58 linear so SDR whites remain crisp while HDR lights roll
+    // off cleanly toward peak with ACES's warm highlight chroma.
     const aces_input = mat3x3f(
         vec3f(0.59719, 0.07600, 0.02840),
         vec3f(0.35458, 0.90834, 0.13383),
@@ -2050,33 +2012,13 @@ fn tonemap_aces(color: vec3f) -> vec3f {
         vec3f(-0.53108, 1.10813, -0.07276),
         vec3f(-0.07367, -0.00605, 1.07602),
     );
-    let v = aces_input * (max(color, vec3f(0.0)) * 0.65);
-    let mapped = (v * (2.51 * v + 0.12)) / (v * (2.43 * v + 0.59) + 0.14);
-    return clamp(aces_output * mapped, vec3f(0.0), vec3f(1.0));
-}
-
-fn tonemap_aces_hdr(color: vec3f, peak: f32) -> vec3f {
-    const aces_input = mat3x3f(
-        vec3f(0.59719, 0.07600, 0.02840),
-        vec3f(0.35458, 0.90834, 0.13383),
-        vec3f(0.04823, 0.01566, 0.83777),
-    );
-    const aces_output = mat3x3f(
-        vec3f(1.60475, -0.10208, -0.00327),
-        vec3f(-0.53108, 1.10813, -0.07276),
-        vec3f(-0.07367, -0.00605, 1.07602),
-    );
-    // C1-continuous rational highlight shoulder anchored at mid-grey (0.18 linear * 0.65 = 0.117):
-    // matches SDR ACES on shadows/midtones and rolls highlights smoothly up to peak in AP1 space.
-    const pivot: f32 = 0.117;
-    const y0: f32 = 0.19975;
-    const slope: f32 = 1.96414;
-    let v = max(aces_input * (max(color, vec3f(0.0)) * 0.65), vec3f(0.0));
-    let sdr = (v * (2.51 * v + 0.12)) / (v * (2.43 * v + 0.59) + 0.14);
-    let head = max(peak - y0, 1e-4);
-    let h = max(v - vec3f(pivot), vec3f(0.0));
-    let hdr = vec3f(y0) + head * (slope * h) / (slope * h + vec3f(head));
-    let mapped = select(sdr, hdr, v > vec3f(pivot));
+    const toe_pivot: f32 = 0.22;
+    const start: f32 = 0.58;
+    let d = max(peak - start, 1e-4);
+    let raw = max(aces_input * max(color, vec3f(0.0)), vec3f(0.0));
+    let shaped = select(raw, vec3f(toe_pivot) * pow(max(raw / toe_pivot, vec3f(0.0)), vec3f(1.10)),
+                        raw < vec3f(toe_pivot));
+    let mapped = select(shaped, vec3f(peak) - vec3f(d * d) / (shaped + vec3f(d - start)), shaped > vec3f(start));
     return clamp(aces_output * mapped, vec3f(0.0), vec3f(peak));
 }
 
@@ -2088,24 +2030,14 @@ fn tonemap(in: ImageOut) -> @location(0) vec4f {
     let safe_rgb = select(vec3f(0.0), min(own.rgb, vec3f(65504.0)), own.rgb > vec3f(0.0));
     let linear_in = min(srgb_to_linear(safe_rgb), vec3f(65504.0));
     let hdr_peak = u.p[0].z;
-    var srgb_out: vec3f;
-    if (hdr_peak > 1.01) {
-        var mapped = min(linear_in, vec3f(hdr_peak));
-        if (u.p[0].x > 1.5) {
-            mapped = tonemap_aces_hdr(linear_in, hdr_peak);
-        } else if (u.p[0].x > 0.5) {
-            mapped = tonemap_agx_hdr(linear_in, hdr_peak);
-        }
-        srgb_out = linear_to_srgb_ext(mapped);
-    } else {
-        var mapped = linear_in;
-        if (u.p[0].x > 1.5) {
-            mapped = tonemap_aces(linear_in);
-        } else if (u.p[0].x > 0.5) {
-            mapped = tonemap_agx(linear_in);
-        }
-        srgb_out = linear_to_srgb(mapped);
+    let peak = select(1.0, hdr_peak, hdr_peak > 1.01);
+    var mapped = min(linear_in, vec3f(peak));
+    if (u.p[0].x > 1.5) {
+        mapped = tonemap_aces(linear_in, peak);
+    } else if (u.p[0].x > 0.5) {
+        mapped = tonemap_agx(linear_in, peak);
     }
+    let srgb_out = select(linear_to_srgb(mapped), linear_to_srgb_ext(mapped), hdr_peak > 1.01);
     let out_a = select(0.0, clamp(own.a, 0.0, 1.0), own.a > 0.0);
     return vec4f(srgb_out, out_a);
 }
