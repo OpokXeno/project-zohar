@@ -34,6 +34,7 @@ const float kFadeFrom = 0.16f, kFadeTo = 0.50f; /* of the window's width */
 const float kBottomClear = 4.0f;                /* rem from the bottom with nothing */
 const float kBottomWhole = 0.30f;               /* of the height from the bottom, whole above */
 const float kBrightness = 0.8f;
+const float kEdgeFade = 0.12f; /* of the width: a picture edge right of where the fade starts fades in */
 
 std::string g_path;
 float g_shift = 0.0f, g_keep = 0.0f;
@@ -196,12 +197,16 @@ class ArtDecorator : public Rml::Decorator {
         float x1 = std::min(W, x0 + (sw - anchor) * scale);
         if (x1 <= x0)
             return INVALID_DECORATORDATAHANDLE;
+        /* Left of the 16:9 part the picture goes on into the fade toward the list, so that it has no edge
+         * there: from where the fade starts, or from the picture's own edge, which then fades in. */
+        const float xl = std::min(x0, std::max({x0 - anchor * scale, kFadeFrom * W, 0.0f}));
+        const float edge_fade = std::max(1.0f, kEdgeFade * W);
         /* Only the part that shows is read, at about the window's size. */
         Crop need;
         need.step = std::max(1, static_cast<int>(1.0f / scale));
-        need.x = static_cast<int>(anchor);
+        need.x = std::max(0, static_cast<int>(anchor - (x0 - xl) / scale));
         need.y = std::max(0, static_cast<int>(-y0 / scale));
-        need.w = std::min(width_ - need.x, static_cast<int>(std::ceil((x1 - x0) / scale)) + need.step);
+        need.w = std::min(width_ - need.x, static_cast<int>(std::ceil((x1 - xl) / scale)) + need.step);
         need.h = std::min(height_ - need.y, static_cast<int>(std::ceil(H / scale)) + need.step);
         const bool fits = texture_loaded_ && loaded_.holds(need);
         if (texture_loaded_ && !fits && g_hold) {
@@ -237,9 +242,9 @@ class ArtDecorator : public Rml::Decorator {
         std::vector<float> xs, ys;
         const int kSteps = 24;
         for (int i = 0; i <= kSteps; i++)
-            xs.push_back(x0 + (x1 - x0) * static_cast<float>(i) / kSteps);
-        for (const float x : {kFadeFrom * W, kFadeTo * W})
-            if (x > x0 && x < x1)
+            xs.push_back(xl + (x1 - xl) * static_cast<float>(i) / kSteps);
+        for (const float x : {kFadeFrom * W, kFadeTo * W, xl + edge_fade})
+            if (x > xl && x < x1)
                 xs.push_back(x);
         for (int i = 0; i <= kSteps; i++)
             ys.push_back(H * static_cast<float>(i) / kSteps);
@@ -254,7 +259,9 @@ class ArtDecorator : public Rml::Decorator {
             for (const float x : xs) {
                 const float across = clamp01((x / W - kFadeFrom) / (kFadeTo - kFadeFrom));
                 const float up = clamp01((H - y - kBottomClear * rem) / bottom_span);
-                const float a = across * up * opacity;
+                /* The picture's own left edge, where it has no more to the left, fades in too. */
+                const float in = xl > kFadeFrom * W + 0.5f ? clamp01((x - xl) / edge_fade) : 1.0f;
+                const float a = across * in * up * opacity;
                 Rml::Vertex v;
                 v.position = {x, y};
                 v.tex_coord = {clamp01((anchor + (x - x0) / scale - tu0) / tw),
