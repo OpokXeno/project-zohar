@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <map>
+#include <mutex>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -18,10 +20,22 @@ namespace fs = std::filesystem;
 
 namespace {
 
-/* Episode I: the Zohar in the giant Gnosis (ev2540), the party on the walkway below it. The frame
- * counts from the start of a run that opens the scene; at it no one speaks, so no text box shows. */
+/* Episode I. The frame counts from the start of a run that opens the scene; at it no one speaks, so
+ * no text box shows. The first: the Zohar in the giant Gnosis (ev2540), the party on the walkway
+ * below it. Then a man at a desk of screens (ev1990), KOS-MOS asleep in her pod (ev2110), a bridge
+ * under a green ring and a hall of capsules (ev2490), a red ship with a gold cross (ev2620). */
 const ArtRecipe kRecipes[] = {
-    {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f, 1.15f},
+    {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f, 1.15f,
+     true},
+    {"x1", "ev1990", 354, "pos=0.0629,1.2584,0.0624 yaw=45.2348 pitch=-3.2733 fov=32.5 roll=0", 0.20f, 1.15f,
+     false},
+    {"x1", "ev2110", 520, "pos=0.5491,1.7504,-0.2186 yaw=133.3884 pitch=-21.8262 fov=31.2 roll=0", 0.20f, 1.45f,
+     false},
+    {"x1", "ev2490", 129, "pos=-4.78,-0.7856,-6.2667 yaw=-144.92 pitch=6.8724 fov=42.8 roll=4.48", 0.20f, 1.45f,
+     false},
+    {"x1", "ev2490", 210, "pos=-29.9346,6.2313,-0.2489 yaw=-90.0763 pitch=-1.1843 fov=60.2 roll=0", 0.20f, 1.15f,
+     false},
+    {"x1", "ev2620", 118, "pos=-10.59,-4.41,1.41 yaw=-36.5 pitch=6.5 fov=55 roll=12", 0.20f, 1.30f, false},
 };
 
 /* The best picture the program draws, whatever the player chose: per-pixel light, real shadows,
@@ -69,8 +83,13 @@ std::string recipe_note(const ArtRecipe &r) {
     return line;
 }
 
-std::string note_path(const std::string &folder) {
-    return from_path(to_path(folder) / "launcher-art.txt");
+std::string file_name(int index, const char *extension) {
+    return index == 0 ? std::string("launcher-art.") + extension
+                      : "launcher-art-" + std::to_string(index + 1) + "." + extension;
+}
+
+std::string note_path(const std::string &folder, int index) {
+    return from_path(to_path(folder) / file_name(index, "txt"));
 }
 
 std::string work_folder(const std::string &folder) {
@@ -80,7 +99,8 @@ std::string work_folder(const std::string &folder) {
 /* One hidden run of the program. */
 ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::string &pack,
                     const char *const *settings, size_t setting_count, const std::function<bool()> &stop,
-                    const std::function<void(float)> &progress, const std::string &picture, int log) {
+                    const std::function<void(float)> &progress, const std::string &picture, bool quick,
+                    bool background, int log) {
     std::vector<std::string> strings = {"--game",       r.game,         "--data-dir", work_folder(folder),
                                         "--pack",       pack,           "--hidden",   "--step",
                                         "--no-input",   "--frames",     std::to_string(r.frame + 1),
@@ -91,11 +111,11 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
      * reproducible as before; the picture differs from one drawn with them all along only by a
      * step or two of brightness in a few pixels. */
     const char *const kQuick[] = {"video.resolution=240p", "video.aspect=32:9", "audio.volume.master=0"};
-    for (const char *setting : kQuick) {
+    for (size_t i = 0; i < (quick ? sizeof(kQuick) / sizeof(kQuick[0]) : setting_count); i++) {
         strings.push_back("--set");
-        strings.push_back(setting);
+        strings.push_back(quick ? kQuick[i] : settings[i]);
     }
-    for (size_t i = 0; i < setting_count; i++) {
+    for (size_t i = 0; quick && i < setting_count; i++) {
         const std::string setting = settings[i];
         const size_t equals = setting.find('=');
         strings.push_back("--debug-action");
@@ -121,6 +141,8 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
         zlog_write(log, ZLOG_WARN, "artwork: the program could not be started again");
         return ArtOutcome::Failed;
     }
+    if (background)
+        zp_process_lower(process);
     const uint64_t start = zp_time_ns();
     int exit_code = -1;
     ArtOutcome outcome = ArtOutcome::Failed;
@@ -153,57 +175,105 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
 
 } // namespace
 
-const ArtRecipe *art_recipe(const ZGameModule *game) {
+int art_count(const ZGameModule *game) {
+    int count = 0;
     for (const ArtRecipe &r : kRecipes)
-        if (game && std::strcmp(game->id, r.game) == 0)
+        count += game && std::strcmp(game->id, r.game) == 0;
+    return count;
+}
+
+const ArtRecipe *art_recipe(const ZGameModule *game, int index) {
+    for (const ArtRecipe &r : kRecipes)
+        if (game && std::strcmp(game->id, r.game) == 0 && index-- == 0)
             return &r;
     return nullptr;
 }
 
-std::string art_picture_path(const std::string &folder) {
-    return from_path(to_path(folder) / "launcher-art.png");
+std::string art_picture_path(const std::string &folder, int index) {
+    return from_path(to_path(folder) / file_name(index, "png"));
 }
 
-bool art_current(const ZGameModule *game, const std::string &folder) {
-    const ArtRecipe *r = art_recipe(game);
+bool art_current(const ZGameModule *game, const std::string &folder, int index) {
+    const ArtRecipe *r = art_recipe(game, index);
     std::error_code ec;
-    if (!r || !fs::exists(to_path(art_picture_path(folder)), ec))
+    if (!r || !fs::exists(to_path(art_picture_path(folder, index)), ec))
         return false;
-    std::ifstream file(to_path(note_path(folder)));
+    std::ifstream file(to_path(note_path(folder, index)));
     std::string line;
     std::getline(file, line);
     return line == recipe_note(*r);
 }
 
+int art_shown(const ZGameModule *game, const std::string &folder) {
+    static std::mutex mutex;
+    static std::map<std::string, int> chosen;
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = chosen.find(folder);
+    if (it != chosen.end() && it->second >= 0 && art_current(game, folder, it->second))
+        return it->second;
+    const fs::path last_path = to_path(folder) / "launcher-art-last.txt";
+    int last = -1;
+    {
+        std::ifstream file(last_path);
+        file >> last;
+    }
+    std::vector<int> drawn;
+    for (int i = 0; i < art_count(game); i++)
+        if (art_current(game, folder, i))
+            drawn.push_back(i);
+    int pick = -1;
+    if (drawn.size() == 1) {
+        pick = drawn[0];
+    } else if (drawn.size() > 1) {
+        drawn.erase(std::remove(drawn.begin(), drawn.end(), last), drawn.end());
+        pick = drawn[static_cast<size_t>(zp_time_ns() / 1000ull % drawn.size())];
+    }
+    chosen[folder] = pick;
+    if (pick >= 0 && pick != last) {
+        std::ofstream file(last_path, std::ios::binary);
+        file << pick << "\n";
+    }
+    return pick;
+}
+
 void art_remove(const std::string &folder) {
     std::error_code ec;
-    fs::remove(to_path(art_picture_path(folder)), ec);
-    fs::remove(to_path(note_path(folder)), ec);
+    for (int i = 0; i < 16; i++) {
+        fs::remove(to_path(art_picture_path(folder, i)), ec);
+        fs::remove(to_path(note_path(folder, i)), ec);
+    }
+    fs::remove(to_path(folder) / "launcher-art-last.txt", ec);
     fs::remove_all(to_path(work_folder(folder)), ec);
 }
 
-ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const std::string &pack,
-                    const std::function<bool()> &stop, const std::function<void(float)> &progress, int log,
-                    std::string *error) {
-    const ArtRecipe *r = art_recipe(game);
+ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const std::string &pack, int index,
+                    bool background, const std::function<bool()> &stop, const std::function<void(float)> &progress,
+                    int log, std::string *error) {
+    const ArtRecipe *r = art_recipe(game, index);
     if (!r)
         return ArtOutcome::Failed;
-    art_remove(folder);
     std::error_code ec;
+    fs::remove(to_path(art_picture_path(folder, index)), ec);
+    fs::remove(to_path(note_path(folder, index)), ec);
+    fs::remove_all(to_path(work_folder(folder)), ec);
     fs::create_directories(to_path(work_folder(folder)), ec);
     const std::string picture = from_path(to_path(work_folder(folder)) / "picture.png");
     const uint64_t start = zp_time_ns();
-    zlog_write(log, ZLOG_INFO, "artwork: drawing %s at frame %d of %s", game->id, r->frame, r->scene);
-    ArtOutcome outcome =
-        run_once(*r, folder, pack, kBest, sizeof(kBest) / sizeof(kBest[0]), stop, progress, picture, log);
+    zlog_write(log, ZLOG_INFO, "artwork: drawing %s picture %d at frame %d of %s", game->id, index + 1, r->frame,
+               r->scene);
+    const size_t best = sizeof(kBest) / sizeof(kBest[0]), lighter = sizeof(kLighter) / sizeof(kLighter[0]);
+    ArtOutcome outcome = run_once(*r, folder, pack, kBest, best, stop, progress, picture, r->quick, background, log);
+    if (outcome == ArtOutcome::Failed && r->quick) {
+        zlog_write(log, ZLOG_INFO, "artwork: trying again with the whole scene played at the best settings");
+        outcome = run_once(*r, folder, pack, kBest, best, stop, progress, picture, false, background, log);
+    }
     if (outcome == ArtOutcome::Failed) {
         zlog_write(log, ZLOG_INFO, "artwork: trying again with lighter settings");
-        outcome = run_once(*r, folder, pack, kLighter, sizeof(kLighter) / sizeof(kLighter[0]), stop, progress,
-                           picture, log);
+        outcome = run_once(*r, folder, pack, kLighter, lighter, stop, progress, picture, false, background, log);
     }
     if (outcome == ArtOutcome::Done) {
-        fs::rename(to_path(picture), to_path(art_picture_path(folder)), ec);
-        std::ofstream note(to_path(note_path(folder)), std::ios::binary);
+        fs::rename(to_path(picture), to_path(art_picture_path(folder, index)), ec);
+        std::ofstream note(to_path(note_path(folder, index)), std::ios::binary);
         note << recipe_note(*r) << "\n";
         note.close();
         if (ec || !note) {
@@ -213,8 +283,10 @@ ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const st
         }
     }
     fs::remove_all(to_path(work_folder(folder)), ec);
-    if (outcome != ArtOutcome::Done)
-        art_remove(folder);
+    if (outcome != ArtOutcome::Done) {
+        fs::remove(to_path(art_picture_path(folder, index)), ec);
+        fs::remove(to_path(note_path(folder, index)), ec);
+    }
     zlog_write(log, outcome == ArtOutcome::Done ? ZLOG_INFO : ZLOG_WARN, "artwork: %s after %.1f s",
                outcome == ArtOutcome::Done ? "drawn" : outcome == ArtOutcome::Stopped ? "stopped" : "not drawn",
                static_cast<double>(zp_time_ns() - start) / 1e9);

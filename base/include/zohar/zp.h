@@ -221,6 +221,10 @@ ZpProcess *zp_spawn_self_start(const char *const *argv);
 bool zp_process_finished(ZpProcess *process, int *exit_code);
 /* Ends the process at once, for a job that was stopped. The handle stays to be freed. */
 void zp_process_kill(ZpProcess *process);
+/* Lets the process have the processor only when nothing else wants it, for work in the background. */
+void zp_process_lower(ZpProcess *process);
+/* The computer runs on its battery. */
+bool zp_on_battery(void);
 void zp_process_free(ZpProcess *process);
 /* For a process started by zp_spawn_self_start: zp_parent_watch, at its start, remembers the process that started
  * it, and zp_parent_running says whether that one still runs. On Windows the latter also lets it bring its window

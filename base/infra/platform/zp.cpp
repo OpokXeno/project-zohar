@@ -22,6 +22,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #else
+#include <sys/resource.h>
 #include <unistd.h>
 #endif
 #if defined(__linux__)
@@ -892,6 +893,26 @@ bool zp_process_finished(ZpProcess *process, int *exit_code) {
 
 void zp_process_kill(ZpProcess *process) {
     SDL_KillProcess(reinterpret_cast<SDL_Process *>(process), true);
+}
+
+void zp_process_lower(ZpProcess *process) {
+    const Sint64 pid = SDL_GetNumberProperty(SDL_GetProcessProperties(reinterpret_cast<SDL_Process *>(process)),
+                                             SDL_PROP_PROCESS_PID_NUMBER, 0);
+    if (pid <= 0)
+        return;
+#ifdef _WIN32
+    HANDLE handle = OpenProcess(PROCESS_SET_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (handle) {
+        SetPriorityClass(handle, IDLE_PRIORITY_CLASS);
+        CloseHandle(handle);
+    }
+#else
+    setpriority(PRIO_PROCESS, static_cast<id_t>(pid), 19);
+#endif
+}
+
+bool zp_on_battery(void) {
+    return SDL_GetPowerInfo(nullptr, nullptr) == SDL_POWERSTATE_ON_BATTERY;
 }
 
 void zp_process_free(ZpProcess *process) {

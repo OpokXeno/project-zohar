@@ -209,8 +209,9 @@ struct ArtJob {
     std::thread thread;
     std::atomic<bool> running{false};
     std::atomic<bool> stop{false};
-    std::vector<bool> tried;           /* by game: drawn once since the launcher started, done or not */
+    std::vector<std::vector<bool>> tried; /* by game and picture: drawn once since the start, done or not */
     std::vector<std::string> pictures; /* by game: the picture to show, "" for none */
+    std::vector<int> shown;            /* and its recipe */
     std::vector<uint64_t> stamps;      /* and when it was written */
 };
 
@@ -307,30 +308,36 @@ bool read_data_state(Launcher *l, bool now) {
     l->data.clear();
     l->art.pictures.clear();
     l->art.stamps.clear();
+    l->art.shown.clear();
     for (const ZGameModule *game : app_games()) {
         const std::string folder = game_folder(game);
         l->data.push_back(game_data_state(game, folder));
         /* The picture is shown only once it is whole: art_draw writes its note last. */
-        const bool art = art_current(game, folder);
+        const int shown = art_shown(game, folder);
+        const bool art = shown >= 0;
+        const std::string picture = art ? art_picture_path(folder, shown) : std::string();
         std::error_code ec;
-        const auto written = art ? std::filesystem::last_write_time(std::filesystem::path(std::u8string(
-                                       folder.begin(), folder.end())) / "launcher-art.png", ec)
+        const auto written = art ? std::filesystem::last_write_time(
+                                       std::filesystem::path(std::u8string(picture.begin(), picture.end())), ec)
                                  : std::filesystem::file_time_type();
-        l->art.pictures.push_back(art ? art_picture_path(folder) : std::string());
+        l->art.shown.push_back(shown);
+        l->art.pictures.push_back(picture);
         l->art.stamps.push_back(static_cast<uint64_t>(written.time_since_epoch().count()));
     }
     return true;
 }
 
-/* Draws a missing picture in the background while nothing else runs, once a start. A game, a
- * conversion or the deletion of the data stop it. */
+/* Draws the missing pictures in the background, one at a time, while nothing else runs and the
+ * computer is not on its battery; each is tried once a start. A game, a conversion, the deletion of
+ * the data or the battery stop it; what is left is drawn at a later start. */
 void art_poll(Launcher *l) {
     ArtJob &a = l->art;
     if (a.thread.joinable() && !a.running.load()) {
         a.thread.join();
         read_data_state(l, true);
     }
-    const bool other = l->session || l->play_requested || l->conversion.running.load() || l->automatic;
+    const bool other =
+        l->session || l->play_requested || l->conversion.running.load() || l->automatic || zp_on_battery();
     if (a.running.load()) {
         if (other)
             a.stop.store(true);
@@ -339,25 +346,31 @@ void art_poll(Launcher *l) {
     if (other || !l->home)
         return;
     const std::vector<const ZGameModule *> &games = app_games();
-    a.tried.resize(games.size(), false);
+    a.tried.resize(games.size());
     for (size_t i = 0; i < games.size() && i < l->data.size(); i++) {
-        if (a.tried[i] || !art_recipe(games[i]) || !l->data[i].every_disc() || !a.pictures[i].empty())
+        if (!l->data[i].every_disc())
             continue;
-        a.tried[i] = true;
-        const ZGameModule *game = games[i];
-        const std::string folder = game_folder(game);
-        if (art_current(game, folder))
-            continue;
-        a.stop.store(false);
-        a.running.store(true);
-        a.thread = std::thread([l, game, folder]() {
-            zp_thread_set_name("artwork");
-            std::string error;
-            art_draw(game, folder, app_pack_path(game), [l]() { return l->art.stop.load(); }, nullptr, l->log,
-                     &error);
-            l->art.running.store(false);
-        });
-        return;
+        a.tried[i].resize(static_cast<size_t>(art_count(games[i])), false);
+        for (size_t k = 0; k < a.tried[i].size(); k++) {
+            if (a.tried[i][k])
+                continue;
+            a.tried[i][k] = true;
+            const ZGameModule *game = games[i];
+            const std::string folder = game_folder(game);
+            const int index = static_cast<int>(k);
+            if (art_current(game, folder, index))
+                continue;
+            a.stop.store(false);
+            a.running.store(true);
+            a.thread = std::thread([l, game, folder, index]() {
+                zp_thread_set_name("artwork");
+                std::string error;
+                art_draw(game, folder, app_pack_path(game), index, true, [l]() { return l->art.stop.load(); },
+                         nullptr, l->log, &error);
+                l->art.running.store(false);
+            });
+            return;
+        }
     }
 }
 
@@ -477,7 +490,7 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             c.bytes_total.store(1000);
             c.bytes_done.store(0);
             std::string error;
-            art_draw(game, folder, app_pack_path(game), [&c]() { return c.cancel.load(); },
+            art_draw(game, folder, app_pack_path(game), 0, false, [&c]() { return c.cancel.load(); },
                      [&c](float part) { c.bytes_done.store(static_cast<uint64_t>(part * 1000.0f)); }, l->log, &error);
         }
     }
@@ -2016,8 +2029,8 @@ void home_frame(Launcher *l) {
         if (i < l->art.pictures.size() && !l->art.pictures[i].empty()) {
             episode.art = l->art.pictures[i];
             episode.art_stamp = l->art.stamps[i];
-            episode.art_shift = art_recipe(games[i])->shift;
-            episode.art_keep = art_recipe(games[i])->keep;
+            episode.art_shift = art_recipe(games[i], l->art.shown[i])->shift;
+            episode.art_keep = art_recipe(games[i], l->art.shown[i])->keep;
         }
         episodes.push_back(std::move(episode));
     }
@@ -2318,8 +2331,8 @@ int app_run_launcher(const AppArgs &args) {
      * shows with the first frame. */
     if (!l.automatic)
         for (const ZGameModule *game : app_games())
-            if (art_current(game, game_folder(game))) {
-                ui_art_preload(art_picture_path(game_folder(game)));
+            if (const int shown = art_shown(game, game_folder(game)); shown >= 0) {
+                ui_art_preload(art_picture_path(game_folder(game), shown));
                 break;
             }
     l.controls = program_controls_create(l.settings.input.program);
