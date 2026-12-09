@@ -22,6 +22,8 @@ struct ArtRecipe {
     int frame;          /* the frame of the picture in a run from the scene's start */
     const char *camera; /* the arguments of freecam.set */
     float shift;        /* the picture's left edge on the main screen, in parts of the window's width */
+    float keep;         /* the right edge of what must show, from that edge, in parts of the picture's height:
+                         * a narrow window moves the picture left to keep it in view */
 };
 
 /* The recipe of the game, or null for a game that has none. */

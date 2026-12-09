@@ -13,7 +13,9 @@
 /* Registers the decorator. Called after RmlUi starts and before a document uses it. */
 void ui_art_register();
 /* The picture the decorator made next uses: its file and its left edge in parts of the width.
- * Returns a number for the decorator's property, new for each picture: zohar-art(N). */
-int ui_art_set(const std::string &path, float shift);
+ * keep: in a window narrower than 16:9 the picture moves left so that this much of it, in parts of
+ * the window's height, still shows right of its left edge. Returns a number for the decorator's
+ * property, new for each picture: zohar-art(N). */
+int ui_art_set(const std::string &path, float shift, float keep);
 
 #endif

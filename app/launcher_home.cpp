@@ -214,7 +214,7 @@ void show_art(LauncherHome *h) {
     if (shown && (episode->art != h->art_path || episode->art_stamp != h->art_stamp)) {
         h->art_path = episode->art;
         h->art_stamp = episode->art_stamp;
-        const int number = ui_art_set(episode->art, episode->art_shift);
+        const int number = ui_art_set(episode->art, episode->art_shift, episode->art_keep);
         art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
     }
     art->SetClass("is-shown", shown);
@@ -990,6 +990,7 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
         e.art = episodes[i].art;
         e.art_stamp = episodes[i].art_stamp;
         e.art_shift = episodes[i].art_shift;
+        e.art_keep = episodes[i].art_keep;
     }
     if (art_changed)
         show_art(h);

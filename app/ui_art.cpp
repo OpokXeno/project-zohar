@@ -33,7 +33,7 @@ const float kBottomWhole = 0.30f;               /* of the height from the bottom
 const float kBrightness = 0.8f;
 
 std::string g_path;
-float g_shift = 0.0f;
+float g_shift = 0.0f, g_keep = 0.0f;
 int g_number = 0;
 
 float clamp01(float v) {
@@ -102,7 +102,7 @@ struct ArtData {
 
 class ArtDecorator : public Rml::Decorator {
   public:
-    ArtDecorator(std::string path, float shift) : path_(std::move(path)), shift_(shift) {
+    ArtDecorator(std::string path, float shift, float keep) : path_(std::move(path)), shift_(shift), keep_(keep) {
         int channels = 0;
         std::FILE *file = nullptr;
 #ifdef _WIN32
@@ -131,7 +131,7 @@ class ArtDecorator : public Rml::Decorator {
         const float W = size.x, H = size.y;
         const float sw = static_cast<float>(width_), sh = static_cast<float>(height_);
         const float anchor = std::max(0.0f, (sw - sh * 16.0f / 9.0f) / 2.0f); /* in the picture's pixels */
-        const float x0 = shift_ * W;
+        const float x0 = keep_ > 0.0f ? std::min(shift_ * W, W - keep_ * H) : shift_ * W;
         const float scale = std::max(H / sh, (W - x0) / (sw - anchor)); /* window pixels per picture pixel */
         const float y0 = (H - sh * scale) / 2.0f;
         const float x1 = std::min(W, x0 + (sw - anchor) * scale);
@@ -215,7 +215,7 @@ class ArtDecorator : public Rml::Decorator {
 
   private:
     std::string path_;
-    float shift_;
+    float shift_, keep_;
     int width_ = 0, height_ = 0;
     mutable Rml::CallbackTexture texture_;
     mutable bool texture_loaded_ = false;
@@ -232,7 +232,7 @@ class ArtInstancer : public Rml::DecoratorInstancer {
                                                      const Rml::DecoratorInstancerInterface &) override {
         if (g_path.empty())
             return nullptr;
-        return Rml::MakeShared<ArtDecorator>(g_path, g_shift);
+        return Rml::MakeShared<ArtDecorator>(g_path, g_shift, g_keep);
     }
 
   private:
@@ -247,8 +247,9 @@ void ui_art_register() {
     Rml::Factory::RegisterDecoratorInstancer("zohar-art", instancer.get());
 }
 
-int ui_art_set(const std::string &path, float shift) {
+int ui_art_set(const std::string &path, float shift, float keep) {
     g_path = path;
     g_shift = shift;
+    g_keep = keep;
     return ++g_number;
 }

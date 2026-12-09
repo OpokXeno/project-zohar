@@ -21,7 +21,7 @@ namespace {
 /* Episode I: the Zohar in the giant Gnosis (ev2540), the party on the walkway below it. The frame
  * counts from the start of a run that opens the scene; at it no one speaks, so no text box shows. */
 const ArtRecipe kRecipes[] = {
-    {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f},
+    {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f, 1.15f},
 };
 
 /* The best picture the program draws, whatever the player chose: per-pixel light, real shadows,

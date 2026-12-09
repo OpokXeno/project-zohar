@@ -46,6 +46,7 @@ struct HomeEpisode {
     std::string art;        /* the picture behind the main screen while it is selected, "" for none */
     uint64_t art_stamp = 0; /* changes when the picture is drawn again */
     float art_shift = 0.0f; /* the picture's left edge, in parts of the window's width */
+    float art_keep = 0.0f;  /* what must show right of it, in parts of the window's height (ArtRecipe) */
 };
 
 /* What the dialog shows. A part that is empty is left out. */

@@ -2015,6 +2015,7 @@ void home_frame(Launcher *l) {
             episode.art = l->art.pictures[i];
             episode.art_stamp = l->art.stamps[i];
             episode.art_shift = art_recipe(games[i])->shift;
+            episode.art_keep = art_recipe(games[i])->keep;
         }
         episodes.push_back(std::move(episode));
     }
