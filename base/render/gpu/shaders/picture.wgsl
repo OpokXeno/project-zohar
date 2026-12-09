@@ -130,7 +130,7 @@ fn cs_occ_depth_pyramid(
                 continue;
             }
             let z = view_distance(textureLoad(depth_full, p, 0).r, u.p[0].x, u.p[0].y);
-            if (z > 0.0 && (best.x == 0.0 || z < best.x)) {
+            if (z > 0.0 && z <= 65000.0 && (best.x == 0.0 || z < best.x)) {
                 best = vec2f(z, kind);
             }
         }
@@ -240,7 +240,8 @@ fn cs_hidden(s: CsSearch, offset: vec2f, reach: f32, reach_lit: f32, thickness: 
     }
     let delta = cs_view_point(at, found.x) - s.p;
     let depth_step = found.x * found.x * s.inv_k;
-    if (dot(delta, s.n) < found.x * s.texel_size * (found.z + 1.0) + 2.0 * depth_step) {
+    let level_guard = found.z + 1.0 + select(0.0, found.z * 0.5 * sqrt(max(1.0 - s.n.z * s.n.z, 0.0)), found.z > 1.5);
+    if (dot(delta, s.n) < found.x * s.texel_size * level_guard + 2.0 * depth_step) {
         return 0u;
     }
     let d2 = dot(delta, delta);
@@ -258,6 +259,95 @@ fn cs_hidden(s: CsSearch, offset: vec2f, reach: f32, reach_lit: f32, thickness: 
     let low = (min(a, b) - base_angle) / PI;
     let high = (max(a, b) - base_angle) / PI;
     return cs_sectors(clamp(low, 0.0, 1.0), clamp(high, 0.0, 1.0));
+}
+
+fn cs_l0_depth(c: vec2i, dims: vec2i, tile_origin: vec2i) -> f32 {
+    if (c.x < 0 || c.y < 0 || c.x >= dims.x || c.y >= dims.y) {
+        return 0.0;
+    }
+    let rel = c - tile_origin;
+    if (rel.x >= 0 && rel.x < 18 && rel.y >= 0 && rel.y < 18) {
+        return sh_l0_z[rel.y * 18 + rel.x];
+    }
+    return cs_level_texel(textureLoad(level0, c, 0)).x;
+}
+
+// Planar inverse-depth (1/z) slope along `axis` for normal reconstruction: 1/z is affine in screen
+// coordinates on every flat 3D plane and quantized by a constant step inv_k, so testing wider
+// central and one-sided baselines avoids 1-texel depth-staircase normal snapping on walls/floors.
+fn cs_planar_inv_z_slope(q: vec2i, axis: vec2i, z: f32, zm1: f32, zp1: f32, dims: vec2i,
+                         tile_origin: vec2i, inv_k: f32) -> f32 {
+    let iz = 1.0 / z;
+    let tol = max(2.2 * inv_k, 0.002 * iz);
+    let zm4 = cs_l0_depth(q - axis * 4, dims, tile_origin);
+    let zp4 = cs_l0_depth(q + axis * 4, dims, tile_origin);
+    if (zm4 > 0.0 && zp4 > 0.0) {
+        let izm4 = 1.0 / zm4;
+        let izp4 = 1.0 / zp4;
+        if (abs(0.5 * (izm4 + izp4) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(mix(iz, izm4, 0.25) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(mix(iz, izp4, 0.25) - 1.0 / zp1) <= tol)) {
+            return (izp4 - izm4) * 0.125;
+        }
+    }
+    let zm2 = cs_l0_depth(q - axis * 2, dims, tile_origin);
+    let zp2 = cs_l0_depth(q + axis * 2, dims, tile_origin);
+    if (zm2 > 0.0 && zp2 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izp2 = 1.0 / zp2;
+        if (abs(0.5 * (izm2 + izp2) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(0.5 * (iz + izm2) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(0.5 * (iz + izp2) - 1.0 / zp1) <= tol)) {
+            return (izp2 - izm2) * 0.25;
+        }
+    }
+    var best_err = tol + 1.0;
+    var best_slope = 0.0;
+    if (zm2 > 0.0 && zm4 > 0.0 && zm1 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izm4 = 1.0 / zm4;
+        let e1 = abs(0.5 * (iz + izm4) - izm2);
+        let e2 = abs(0.5 * (iz + izm2) - 1.0 / zm1);
+        let e = max(e1, e2);
+        if (e <= tol) {
+            best_err = e;
+            best_slope = (iz - izm4) * 0.25;
+        }
+    }
+    if (zp2 > 0.0 && zp4 > 0.0 && zp1 > 0.0) {
+        let izp2 = 1.0 / zp2;
+        let izp4 = 1.0 / zp4;
+        let e1 = abs(0.5 * (iz + izp4) - izp2);
+        let e2 = abs(0.5 * (iz + izp2) - 1.0 / zp1);
+        let e = max(e1, e2);
+        if (e <= tol && e < best_err) {
+            best_err = e;
+            best_slope = (izp4 - iz) * 0.25;
+        }
+    }
+    if (best_err <= tol) {
+        return best_slope;
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return iz - 1.0 / zm1;
+    }
+    return 1.0 / zp1 - iz;
+}
+
+fn cs_axis_tangent(h: vec2f, p: vec3f, axis: vec2f, z: f32, zm1: f32, zp1: f32, slope: f32) -> vec3f {
+    let iz = 1.0 / z;
+    let iz_p = iz + slope;
+    if (iz_p > iz * 0.25) {
+        return cs_view_point(h + axis, 1.0 / iz_p) - p;
+    }
+    let iz_m = iz - slope;
+    if (iz_m > iz * 0.25) {
+        return p - cs_view_point(h - axis, 1.0 / iz_m);
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return p - cs_view_point(h - axis, zm1);
+    }
+    return cs_view_point(h + axis, zp1) - p;
 }
 
 fn cs_screen_radius(radius: f32, z: f32, largest: f32) -> vec3f {
@@ -310,14 +400,11 @@ fn cs_occ_main(
         textureStore(out_raw, q, vec4f(1.0, z, 0.0, 0.0));
         return;
     }
-    var dx = cs_view_point(h + vec2f(1.0, 0.0), zr) - p;
-    if (zr <= 0.0 || (zl > 0.0 && abs(zl - z) < abs(zr - z))) {
-        dx = p - cs_view_point(h - vec2f(1.0, 0.0), zl);
-    }
-    var dy = cs_view_point(h + vec2f(0.0, 1.0), zd) - p;
-    if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
-        dy = p - cs_view_point(h - vec2f(0.0, 1.0), zu);
-    }
+    let inv_k = select(0.0, 1.0 / u.p[5].x, u.p[5].x > 0.0);
+    let slope_x = cs_planar_inv_z_slope(q, vec2i(1, 0), z, zl, zr, dims, tile_origin, inv_k);
+    let slope_y = cs_planar_inv_z_slope(q, vec2i(0, 1), z, zu, zd, dims, tile_origin, inv_k);
+    let dx = cs_axis_tangent(h, p, vec2f(1.0, 0.0), z, zl, zr, slope_x);
+    let dy = cs_axis_tangent(h, p, vec2f(0.0, 1.0), z, zu, zd, slope_y);
     let v = normalize(-p);
     let raw_n = cross(dy, dx);
     let n2 = dot(raw_n, raw_n);
@@ -360,7 +447,7 @@ fn cs_occ_main(
     s.n = n;
     s.texel_size = u.p[5].y * max(u.p[0].z, u.p[0].w);
     s.size = vec2f(dims);
-    s.inv_k = select(0.0, 1.0 / u.p[5].x, u.p[5].x > 0.0);
+    s.inv_k = inv_k;
     s.tile_origin = tile_origin;
     var visible_small = 0.0;
     var visible_large = 0.0;
@@ -443,6 +530,7 @@ fn cs_occ_resolve(
     }
     let z = here.x;
     var sum = 0.0;
+    var sum2 = 0.0;
     var weights = 0.0;
     var low = 1.0;
     var high = 0.0;
@@ -455,6 +543,7 @@ fn cs_occ_resolve(
             }
             let w = exp(-abs(s.y - z) / (0.03 * z)) * select(0.6, 1.0, dx == 1u && dy == 1u);
             sum = sum + s.x * w;
+            sum2 = sum2 + s.x * s.x * w;
             weights = weights + w;
             if (w > 0.3) {
                 low = min(low, s.x);
@@ -463,6 +552,9 @@ fn cs_occ_resolve(
         }
     }
     let now = select(1.0, sum / weights, weights > 0.0);
+    low = min(low, now);
+    high = max(high, now);
+    let sigma = select(0.0, sqrt(max(sum2 / weights - now * now, 0.0)), weights > 0.0);
     var count = 1.0;
     var result = now;
     if (u.p[0].y < 0.5) {
@@ -474,10 +566,36 @@ fn cs_occ_resolve(
         let before = vec2f(b.x / (u.p[2].z * z_before) + u.p[2].x, -b.y / (u.p[2].w * z_before) + u.p[2].y) / u.p[0].z;
         let hsize = vec2f(dims);
         if (z_before > 0.0 && before.x >= 0.0 && before.y >= 0.0 && before.x < hsize.x && before.y < hsize.y) {
-            let old = textureLoad(history, vec2i(before), 0);
-            if (old.a > 0.0 && abs(old.g - z_before) < 0.04 * z_before && abs(old.b - here.y) < 0.25) {
-                count = min(old.a + 1.0, u.p[0].x);
-                let held = clamp(old.r, low - 0.05, high + 0.05);
+            let p_hist = before - vec2f(0.5);
+            let base = vec2i(floor(p_hist));
+            let frac = p_hist - vec2f(base);
+            var h_vis = 0.0;
+            var h_cnt = 0.0;
+            var h_w = 0.0;
+            for (var hy = 0; hy <= 1; hy = hy + 1) {
+                for (var hx = 0; hx <= 1; hx = hx + 1) {
+                    let hc = base + vec2i(hx, hy);
+                    if (hc.x < 0 || hc.y < 0 || hc.x >= dims.x || hc.y >= dims.y) {
+                        continue;
+                    }
+                    let tap = textureLoad(history, hc, 0);
+                    if (tap.a > 0.0 && abs(tap.g - z_before) < 0.02 * z_before && abs(tap.b - here.y) < 0.25) {
+                        let bw = select(1.0 - frac.x, frac.x, hx == 1) * select(1.0 - frac.y, frac.y, hy == 1);
+                        h_vis = h_vis + tap.r * bw;
+                        h_cnt = h_cnt + tap.a * bw;
+                        h_w = h_w + bw;
+                    }
+                }
+            }
+            if (h_w > 0.25) {
+                let old_vis = h_vis / h_w;
+                let old_cnt = h_cnt / h_w;
+                let max_cnt = mix(1.0, u.p[0].x, h_w);
+                count = min(old_cnt + 1.0, max_cnt);
+                let band = max(1.5 * sigma, 0.01);
+                let c_low = max(low, now - band);
+                let c_high = min(high, now + band);
+                let held = clamp(old_vis, c_low, c_high);
                 result = mix(held, now, 1.0 / count);
             }
         }
@@ -564,7 +682,7 @@ fn occlusion_depth(in: ImageOut) -> @location(0) vec4f {
             continue;
         }
         let z = view_distance(textureLoad(depth_full, p, 0).r, u.p[0].x, u.p[0].y);
-        if (z > 0.0 && (best.x == 0.0 || z < best.x)) {
+        if (z > 0.0 && z <= 65000.0 && (best.x == 0.0 || z < best.x)) {
             best = vec2f(z, kind);
         }
     }
@@ -686,7 +804,8 @@ fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) 
     // camera, as under a long lens, is a stair of such steps, whose edges are no higher than a step
     // or two.
     let depth_step = select(0.0, found.x * found.x / u.p[5].x, u.p[5].x > 0.0);
-    if (dot(delta, s.n) < found.x * s.texel_size * (found.z + 1.0) + 2.0 * depth_step) {
+    let level_guard = found.z + 1.0 + select(0.0, found.z * 0.5 * sqrt(max(1.0 - s.n.z * s.n.z, 0.0)), found.z > 1.5);
+    if (dot(delta, s.n) < found.x * s.texel_size * level_guard + 2.0 * depth_step) {
         return 0u;
     }
     if (distance < 1e-5 || distance > select(reach, reach_lit, found.y > 0.75)) {
@@ -714,6 +833,87 @@ fn screen_radius(radius: f32, z: f32, largest: f32) -> vec3f {
     return vec3f(r, world);
 }
 
+fn l0_depth(c: vec2i, dims: vec2i) -> f32 {
+    if (c.x < 0 || c.y < 0 || c.x >= dims.x || c.y >= dims.y) {
+        return 0.0;
+    }
+    return level_texel(textureLoad(level0, c, 0)).x;
+}
+
+fn planar_inv_z_slope(q: vec2i, axis: vec2i, z: f32, zm1: f32, zp1: f32, dims: vec2i, inv_k: f32) -> f32 {
+    let iz = 1.0 / z;
+    let tol = max(2.2 * inv_k, 0.002 * iz);
+    let zm4 = l0_depth(q - axis * 4, dims);
+    let zp4 = l0_depth(q + axis * 4, dims);
+    if (zm4 > 0.0 && zp4 > 0.0) {
+        let izm4 = 1.0 / zm4;
+        let izp4 = 1.0 / zp4;
+        if (abs(0.5 * (izm4 + izp4) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(mix(iz, izm4, 0.25) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(mix(iz, izp4, 0.25) - 1.0 / zp1) <= tol)) {
+            return (izp4 - izm4) * 0.125;
+        }
+    }
+    let zm2 = l0_depth(q - axis * 2, dims);
+    let zp2 = l0_depth(q + axis * 2, dims);
+    if (zm2 > 0.0 && zp2 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izp2 = 1.0 / zp2;
+        if (abs(0.5 * (izm2 + izp2) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(0.5 * (iz + izm2) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(0.5 * (iz + izp2) - 1.0 / zp1) <= tol)) {
+            return (izp2 - izm2) * 0.25;
+        }
+    }
+    var best_err = tol + 1.0;
+    var best_slope = 0.0;
+    if (zm2 > 0.0 && zm4 > 0.0 && zm1 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izm4 = 1.0 / zm4;
+        let e1 = abs(0.5 * (iz + izm4) - izm2);
+        let e2 = abs(0.5 * (iz + izm2) - 1.0 / zm1);
+        let e = max(e1, e2);
+        if (e <= tol) {
+            best_err = e;
+            best_slope = (iz - izm4) * 0.25;
+        }
+    }
+    if (zp2 > 0.0 && zp4 > 0.0 && zp1 > 0.0) {
+        let izp2 = 1.0 / zp2;
+        let izp4 = 1.0 / zp4;
+        let e1 = abs(0.5 * (iz + izp4) - izp2);
+        let e2 = abs(0.5 * (iz + izp2) - 1.0 / zp1);
+        let e = max(e1, e2);
+        if (e <= tol && e < best_err) {
+            best_err = e;
+            best_slope = (izp4 - iz) * 0.25;
+        }
+    }
+    if (best_err <= tol) {
+        return best_slope;
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return iz - 1.0 / zm1;
+    }
+    return 1.0 / zp1 - iz;
+}
+
+fn axis_tangent(h: vec2f, p: vec3f, axis: vec2f, z: f32, zm1: f32, zp1: f32, slope: f32) -> vec3f {
+    let iz = 1.0 / z;
+    let iz_p = iz + slope;
+    if (iz_p > iz * 0.25) {
+        return view_point(h + axis, 1.0 / iz_p) - p;
+    }
+    let iz_m = iz - slope;
+    if (iz_m > iz * 0.25) {
+        return p - view_point(h - axis, 1.0 / iz_m);
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return p - view_point(h - axis, zm1);
+    }
+    return view_point(h + axis, zp1) - p;
+}
+
 @fragment
 fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
@@ -724,8 +924,9 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     }
     let z = here.x;
     let p = view_point(h, z);
-    // The plane of the surface from the depth around it: on each axis the side nearer in depth.
-    let size = vec2i(textureDimensions(level0)) - vec2i(1);
+    // The plane of the surface from the depth around it using planar inverse-depth (1/z) slopes.
+    let dims = vec2i(textureDimensions(level0));
+    let size = dims - vec2i(1);
     let zl = select(0.0, level_texel(textureLoad(level0, max(q - vec2i(1, 0), vec2i(0)), 0)).x, q.x > 0);
     let zr = select(0.0, level_texel(textureLoad(level0, min(q + vec2i(1, 0), size), 0)).x, q.x < size.x);
     let zu = select(0.0, level_texel(textureLoad(level0, max(q - vec2i(0, 1), vec2i(0)), 0)).x, q.y > 0);
@@ -733,14 +934,11 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     if ((zl <= 0.0 && zr <= 0.0) || (zu <= 0.0 && zd <= 0.0)) {
         return vec4f(1.0, z, 0.0, 0.0);
     }
-    var dx = view_point(h + vec2f(1.0, 0.0), zr) - p;
-    if (zr <= 0.0 || (zl > 0.0 && abs(zl - z) < abs(zr - z))) {
-        dx = p - view_point(h - vec2f(1.0, 0.0), zl);
-    }
-    var dy = view_point(h + vec2f(0.0, 1.0), zd) - p;
-    if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
-        dy = p - view_point(h - vec2f(0.0, 1.0), zu);
-    }
+    let inv_k = select(0.0, 1.0 / u.p[5].x, u.p[5].x > 0.0);
+    let slope_x = planar_inv_z_slope(q, vec2i(1, 0), z, zl, zr, dims, inv_k);
+    let slope_y = planar_inv_z_slope(q, vec2i(0, 1), z, zu, zd, dims, inv_k);
+    let dx = axis_tangent(h, p, vec2f(1.0, 0.0), z, zl, zr, slope_x);
+    let dy = axis_tangent(h, p, vec2f(0.0, 1.0), z, zu, zd, slope_y);
     let v = normalize(-p);
     let raw_n = cross(dy, dx);
     let n2 = dot(raw_n, raw_n);
@@ -853,8 +1051,10 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
         return vec4f(1.0, 0.0, 0.0, 0.0);
     }
     let z = here.x;
-    let size = vec2i(textureDimensions(raw)) - vec2i(1);
+    let dims = vec2i(textureDimensions(raw));
+    let size = dims - vec2i(1);
     var sum = 0.0;
+    var sum2 = 0.0;
     var weights = 0.0;
     var low = 1.0;
     var high = 0.0;
@@ -866,6 +1066,7 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
             }
             let w = exp(-abs(s.y - z) / (0.03 * z)) * select(0.6, 1.0, x == 0 && y == 0);
             sum = sum + s.x * w;
+            sum2 = sum2 + s.x * s.x * w;
             weights = weights + w;
             if (w > 0.3) {
                 low = min(low, s.x);
@@ -874,6 +1075,9 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
         }
     }
     let now = select(1.0, sum / weights, weights > 0.0);
+    low = min(low, now);
+    high = max(high, now);
+    let sigma = select(0.0, sqrt(max(sum2 / weights - now * now, 0.0)), weights > 0.0);
     var count = 1.0;
     var result = now;
     if (u.p[0].y < 0.5) {
@@ -884,12 +1088,39 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
         let b = vec3f(dot(u.p[6], w), dot(u.p[7], w), dot(u.p[8], w));
         let z_before = -b.z;
         let before = vec2f(b.x / (u.p[2].z * z_before) + u.p[2].x, -b.y / (u.p[2].w * z_before) + u.p[2].y) / u.p[0].z;
-        let hsize = vec2f(textureDimensions(history));
+        let hdims = vec2i(textureDimensions(history));
+        let hsize = vec2f(hdims);
         if (z_before > 0.0 && before.x >= 0.0 && before.y >= 0.0 && before.x < hsize.x && before.y < hsize.y) {
-            let old = textureLoad(history, vec2i(before), 0);
-            if (old.a > 0.0 && abs(old.g - z_before) < 0.04 * z_before && abs(old.b - here.y) < 0.25) {
-                count = min(old.a + 1.0, u.p[0].x);
-                let held = clamp(old.r, low - 0.05, high + 0.05);
+            let p_hist = before - vec2f(0.5);
+            let base = vec2i(floor(p_hist));
+            let frac = p_hist - vec2f(base);
+            var h_vis = 0.0;
+            var h_cnt = 0.0;
+            var h_w = 0.0;
+            for (var hy = 0; hy <= 1; hy = hy + 1) {
+                for (var hx = 0; hx <= 1; hx = hx + 1) {
+                    let hc = base + vec2i(hx, hy);
+                    if (hc.x < 0 || hc.y < 0 || hc.x >= hdims.x || hc.y >= hdims.y) {
+                        continue;
+                    }
+                    let tap = textureLoad(history, hc, 0);
+                    if (tap.a > 0.0 && abs(tap.g - z_before) < 0.02 * z_before && abs(tap.b - here.y) < 0.25) {
+                        let bw = select(1.0 - frac.x, frac.x, hx == 1) * select(1.0 - frac.y, frac.y, hy == 1);
+                        h_vis = h_vis + tap.r * bw;
+                        h_cnt = h_cnt + tap.a * bw;
+                        h_w = h_w + bw;
+                    }
+                }
+            }
+            if (h_w > 0.25) {
+                let old_vis = h_vis / h_w;
+                let old_cnt = h_cnt / h_w;
+                let max_cnt = mix(1.0, u.p[0].x, h_w);
+                count = min(old_cnt + 1.0, max_cnt);
+                let band = max(1.5 * sigma, 0.01);
+                let c_low = max(low, now - band);
+                let c_high = min(high, now + band);
+                let held = clamp(old_vis, c_low, c_high);
                 result = mix(held, now, 1.0 / count);
             }
         }

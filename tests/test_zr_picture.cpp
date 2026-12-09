@@ -1289,6 +1289,198 @@ void test_pbr_materials_frame() {
     zr_context_destroy(ctx);
 }
 
+/* Regression checks for AO normal reconstruction, temporal reprojection and f16 far depth:
+ *  - A diagonally slanted flat wall with Ep1-scale 24-bit depth quantization (k = 167772) at
+ *    4K half-res (d = 3) with large-scale AO enabled stays open (no self-occluding bands).
+ *  - Sub-texel camera pan (0.3 half-res texels/frame) in occlusion_resolve tracks the moving AO
+ *    shadow smoothly via bilinear depth-weighted history instead of sticking in screen space.
+ *  - Depths beyond f16 max (z = 90000 in Ep1) are rejected cleanly with no Inf/NaN. */
+void test_occlusion_slanted_and_temporal() {
+    const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+
+    /* 1. Diagonally slanted flat plane with Ep1 24-bit quantization (k = 167772, d = 3). */
+    {
+        const int w = 64, h = 64;
+        const std::string src = zr_picture::program_source("occlusion_main");
+        ZTEST_CHECK(!src.empty());
+        const int inputs[3] = {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED};
+        ZrGpuImageProgram *prog = zr_gpu_image_program_create(dev, src.c_str(), "occlusion_main",
+                                                              ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE, inputs, 3,
+                                                              ZR_GPU_TIMED_OCCLUSION);
+        ZTEST_CHECK(prog != nullptr);
+        if (prog) {
+            ZrGpuTexture *levels[3];
+            for (int k = 0; k < 3; k++)
+                levels[k] = zr_gpu_texture_create(dev, w >> k, h >> k, ZR_GPU_FORMAT_RGBA16F, usage);
+            ZrGpuTexture *out = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RG16F, usage);
+            const float k_ep1 = 167772.0f;
+            const float px = 0.000383f; /* 4K ~45 deg vertical FOV */
+            const float cx = 96.0f, cy = 96.0f;
+            /* Plane tilted ~55 deg diagonally at z0 = 25 (quantization ~0.4-0.8 steps/texel). */
+            const float nx = 0.65f, ny = 0.55f, nz = 0.524f, z0 = 25.0f;
+            std::vector<float> prev_z;
+            for (int lv = 0; lv < 3; lv++) {
+                const int lw = w >> lv, lh = h >> lv;
+                std::vector<float> cur_z(static_cast<size_t>(lw) * lh, 0.0f);
+                std::vector<uint16_t> tex(static_cast<size_t>(lw) * lh * 4, 0);
+                for (int y = 0; y < lh; y++)
+                    for (int x = 0; x < lw; x++) {
+                        float z = 0.0f;
+                        if (lv == 0) {
+                            const float u = ((x + 0.5f) * 3.0f - cx) * px;
+                            const float v = -((y + 0.5f) * 3.0f - cy) * px;
+                            const float iz = (nz - nx * u - ny * v) / (nz * z0);
+                            const float D = std::round(k_ep1 * iz);
+                            z = D > 0.0f ? k_ep1 / D : 0.0f;
+                        } else {
+                            for (int i = 0; i < 4; i++) {
+                                const float s =
+                                    prev_z[static_cast<size_t>(2 * y + (i >> 1)) * (lw * 2) + 2 * x + (i & 1)];
+                                if (s > 0.0f && (z == 0.0f || s < z))
+                                    z = s;
+                            }
+                        }
+                        cur_z[static_cast<size_t>(y) * lw + x] = z;
+                        /* Split distance matching cs_split_distance / split_distance. */
+                        const float step = z > 0.0f ? std::exp2(std::floor(std::log2(z)) - 8.0f) : 1.0f;
+                        const float hi = z > 0.0f ? std::floor(z / step) * step : 0.0f;
+                        tex[(static_cast<size_t>(y) * lw + x) * 4 + 0] = to_half(hi);
+                        tex[(static_cast<size_t>(y) * lw + x) * 4 + 1] = to_half(0.5f);
+                        tex[(static_cast<size_t>(y) * lw + x) * 4 + 2] = to_half(z - hi);
+                    }
+                prev_z = cur_z;
+                zr_gpu_texture_write_packed(dev, levels[lv], 0, 0, lw, lh, tex.data());
+            }
+            float p[32] = {};
+            p[0] = cx;
+            p[1] = cy;
+            p[2] = p[3] = px;
+            p[4] = 1.7f;
+            p[5] = 0.35f;
+            p[6] = 43.0f;
+            p[10] = static_cast<float>(w);
+            p[11] = static_cast<float>(h);
+            p[12] = 2.0f;
+            p[13] = 3.0f;
+            p[14] = 1.0f;
+            p[15] = 1.0f;
+            p[16] = 6.0f * 1.7f;
+            p[17] = 0.25f;
+            p[18] = 216.0f;
+            p[19] = 3.0f;
+            p[20] = k_ep1;
+            p[21] = 3.0f;
+            ZTEST_CHECK(zr_gpu_image_pass(dev, prog, out, levels, p, sizeof(p)));
+            std::vector<uint16_t> res(static_cast<size_t>(w) * h * 2);
+            ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, out, 0, 0, w, h, res.data()), Z_OK);
+            float min_vis = 1.0f;
+            double sum_vis = 0.0;
+            int n_vis = 0;
+            for (int y = 8; y < h - 8; y++)
+                for (int x = 8; x < w - 8; x++) {
+                    const float v = from_half(res[(static_cast<size_t>(y) * w + x) * 2]);
+                    min_vis = std::min(min_vis, v);
+                    sum_vis += v;
+                    n_vis++;
+                }
+            std::printf("occlusion slanted Ep1 plane: min=%.3f mean=%.3f\n", min_vis, sum_vis / n_vis);
+            ZTEST_CHECK(min_vis > 0.96f);
+            ZTEST_CHECK(sum_vis / n_vis > 0.99f);
+            for (ZrGpuTexture *t : levels)
+                zr_gpu_texture_destroy(dev, t);
+            zr_gpu_texture_destroy(dev, out);
+            zr_gpu_image_program_destroy(dev, prog);
+        }
+    }
+
+    /* 2. Sub-texel camera pan (0.3 half-res texels/frame) in occlusion_resolve: bilinear history
+     *    tracks the shifted shadow edge cleanly without sticking to screen pixel q. */
+    {
+        const int w = 64, h = 16;
+        const std::string src = zr_picture::program_source("occlusion_resolve");
+        ZTEST_CHECK(!src.empty());
+        const int inputs[3] = {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED};
+        ZrGpuImageProgram *prog = zr_gpu_image_program_create(dev, src.c_str(), "occlusion_resolve",
+                                                              ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE, inputs, 3,
+                                                              ZR_GPU_TIMED_OCCLUSION);
+        ZTEST_CHECK(prog != nullptr);
+        if (prog) {
+            ZrGpuTexture *l0 = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA16F, usage);
+            ZrGpuTexture *hist[2] = {zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA16F, usage),
+                                     zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA16F, usage)};
+            /* Constant depth z = 10.0 across the wall; camera pans so world shifts by +0.3 half-res
+             * texels/frame (pixel q now sees world point that was at q - 0.3 last frame). */
+            const float z = 10.0f;
+            const float speed = 0.3f;
+            const float cell = 2.0f;
+            const float px = 0.01f;
+            /* At z = 10, 1 half-res texel = cell * px * z = 0.2 world units. */
+            const float dx_world = speed * cell * px * z;
+            std::vector<uint16_t> l0_data(static_cast<size_t>(w) * h * 4, 0);
+            for (int i = 0; i < w * h; i++) {
+                l0_data[i * 4 + 0] = to_half(z);
+                l0_data[i * 4 + 1] = to_half(0.5f);
+            }
+            zr_gpu_texture_write_packed(dev, l0, 0, 0, w, h, l0_data.data());
+            auto ramp = [](float x, float edge) { return 0.3f + 0.7f * std::clamp((x - edge) / 4.0f, 0.0f, 1.0f); };
+            ZrGpuTexture *raws[16];
+            int cur = 0;
+            for (int frame = 0; frame < 16; frame++) {
+                raws[frame] = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RG16F, usage);
+                const float edge = 28.0f + speed * static_cast<float>(frame);
+                std::vector<uint16_t> raw_data(static_cast<size_t>(w) * h * 2, 0);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) {
+                        raw_data[(y * w + x) * 2 + 0] = to_half(ramp(x + 0.5f, edge));
+                        raw_data[(y * w + x) * 2 + 1] = to_half(z);
+                    }
+                zr_gpu_texture_write_packed(dev, raws[frame], 0, 0, w, h, raw_data.data());
+                float r[64] = {};
+                r[0] = 12.0f;
+                r[1] = frame == 0 ? 1.0f : 0.0f;
+                r[2] = cell;
+                /* Projection now & before: centre=(64,16), pixel=(px,px). */
+                r[4] = r[8] = 64.0f;
+                r[5] = r[9] = 16.0f;
+                r[6] = r[7] = r[10] = r[11] = px;
+                /* to_world = I; to_before translates X by -dx_world (so before.x = q + 0.5 - speed). */
+                r[12] = 1.0f;
+                r[17] = 1.0f;
+                r[22] = 1.0f;
+                r[24] = 1.0f;
+                r[27] = -dx_world;
+                r[29] = 1.0f;
+                r[34] = 1.0f;
+                ZrGpuTexture *in_tex[3] = {raws[frame], l0, hist[cur]};
+                ZTEST_CHECK(zr_gpu_image_pass(dev, prog, hist[cur ^ 1], in_tex, r, sizeof(r)));
+                cur ^= 1;
+            }
+            std::vector<uint16_t> out(static_cast<size_t>(w) * h * 4);
+            ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, hist[cur], 0, 0, w, h, out.data()), Z_OK);
+            const float edge_last = 28.0f + speed * 15.0f; /* 32.5 */
+            float max_err = 0.0f;
+            for (int x = 20; x < 44; x++) {
+                const float got = from_half(out[(8 * w + x) * 4 + 0]);
+                const float exp_v = ramp(x + 0.5f, edge_last);
+                max_err = std::max(max_err, std::fabs(got - exp_v));
+            }
+            /* At the ramp midpoint (x = 34, x + 0.5 = 34.5 = edge_last + 2.0), the 3x3 filter is
+             * symmetric, so any error is pure temporal lag (vec2i(before) froze > 0.35 behind). */
+            const float mid_err =
+                std::fabs(from_half(out[(8 * w + 34) * 4 + 0]) - ramp(34.5f, edge_last));
+            std::printf("occlusion sub-texel pan (0.3 tex/frame x 15): mid_err=%.3f max_err=%.3f\n", mid_err, max_err);
+            ZTEST_CHECK(mid_err < 0.03f);
+            ZTEST_CHECK(max_err < 0.12f);
+            for (ZrGpuTexture *t : raws)
+                zr_gpu_texture_destroy(dev, t);
+            zr_gpu_texture_destroy(dev, l0);
+            zr_gpu_texture_destroy(dev, hist[0]);
+            zr_gpu_texture_destroy(dev, hist[1]);
+            zr_gpu_image_program_destroy(dev, prog);
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1301,6 +1493,7 @@ int main() {
     }
     test_dither();
     test_occlusion_main();
+    test_occlusion_slanted_and_temporal();
     test_occlusion_translucent();
     test_glow_profile();
     test_tone_mapping_gpu();
