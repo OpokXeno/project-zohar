@@ -223,6 +223,7 @@ void x1_battleProc(void) {
     const float outerPhase = x1_StepPhase;
     const float outerSince = x1_StepSince;
     const int outerDrawTick = x1_StepDrawTick;
+    const int outerUndrawn = x1_StepUndrawn;
     const float outerFrameDt = x1_StepFrameDt;
 
     printf(x1_entryFirstInitBattleStartText);
@@ -253,6 +254,7 @@ void x1_battleProc(void) {
 
         for (piece = 0; piece < piece_count; piece++) {
             x1_Step = pieces[piece];
+            x1_StepUndrawn = (piece < piece_count - 1);
             x1_StepSince = battlePieceBefore;
             battlePieceBefore = x1_Step.dt;
             /* The developer's check of the step layer (x1_step_audit.h): no time goes by on a
@@ -335,6 +337,7 @@ void x1_battleProc(void) {
             x1_xglFontTickEnd();
             x1_StepPhase += x1_Step.dt;
         }
+        x1_StepUndrawn = 0;
         if (leave) {
             break;
         }
@@ -389,6 +392,7 @@ void x1_battleProc(void) {
     x1_StepPhase = outerPhase;
     x1_StepSince = outerSince;
     x1_StepDrawTick = outerDrawTick;
+    x1_StepUndrawn = outerUndrawn;
     x1_StepFrameDt = outerFrameDt;
 }
 

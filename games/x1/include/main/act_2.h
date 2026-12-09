@@ -36,6 +36,8 @@ void x1_ACT_updateMotionLogic(Actor *x1_actor);
 void x1_ACT_updateMotionShown(Actor *root);
 /* A logic frame begins: the poses produced since the last one are forgotten. */
 void x1_ACT_stepLogicFrame(void);
+void x1_ACT_clearPoseState(Actor *x1_actor);
+void x1_ACT_clearAllPoseStates(void);
 /* Produces the actors' poses for a picture that shows the part `reached` of the logic frame. */
 void x1_ACT_stepMotion(float reached);
 void x1_ACT_stepMotionActor(Actor *root, float reached);

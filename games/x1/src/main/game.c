@@ -2099,6 +2099,7 @@ void x1_Game(void) {
 
         for (piece = 0; piece < piece_count && !leave; piece++) {
             x1_Step = pieces[piece];
+            x1_StepUndrawn = (piece < piece_count - 1);
             x1_StepSince = sFieldPieceBefore;
             sFieldPieceBefore = x1_Step.dt;
             /* A developer's check (the environment variable X1_STEP_FREEZE): no time goes by on a
@@ -2157,6 +2158,7 @@ void x1_Game(void) {
             x1_xglFontTickEnd();
             x1_StepPhase += x1_Step.dt;
         }
+        x1_StepUndrawn = 0;
         if (leave) {
             break;
         }

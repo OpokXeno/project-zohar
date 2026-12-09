@@ -1180,12 +1180,19 @@ static void xenoPoseKeep(XenoActor *actor) {
     record->at = xenoPoseArenaUsed;
     if (matrices > 0) {
         unsigned char *kept = xenoPoseArena + xenoPoseArenaUsed;
+        const size_t matrixBytes = (size_t)matrices * sizeof(XenoMatrix);
+        /* PORT: if a global motion blend swapped pack->globalMat and pack->blendMat since the last
+         * advance (actor->resetFlags & 0x10 with TI_MTN_BLEND_RUNNING (0x2) set and
+         * TI_MTN_BLEND_LOCAL (0x4) clear on the active blend state), pack->blendMat holds the
+         * previous logic frame's global pose while pack->globalMat holds the stale buffer. */
+        const int globalSwapped =
+            (actor->resetFlags & 0x10) != 0 && pack->blendMat != 0 &&
+            (((pack->bodyAnimBlend.motionFlags & 0x6) == 0x2) || ((pack->faceAnimBlend.motionFlags & 0x6) == 0x2));
 
-        memcpy(kept, pack->localMat, (size_t)matrices * sizeof(XenoMatrix));
-        memcpy(kept + (size_t)matrices * sizeof(XenoMatrix), pack->globalMat, (size_t)matrices * sizeof(XenoMatrix));
+        memcpy(kept, pack->localMat, matrixBytes);
+        memcpy(kept + matrixBytes, globalSwapped ? pack->blendMat : pack->globalMat, matrixBytes);
         if (dynamics > 0) {
-            memcpy(kept + (size_t)matrices * 2 * sizeof(XenoMatrix), pack->dynMat,
-                   (size_t)dynamics * sizeof(TiSolverState));
+            memcpy(kept + matrixBytes * 2, pack->dynMat, (size_t)dynamics * sizeof(TiSolverState));
         }
     }
     record->place = pack->placeMat != 0;
@@ -2943,7 +2950,7 @@ void x3_XenoActorStepRestore(void) {
     xenoStepPlaceCount = 0;
 }
 
-static void xenoActorDrawMotionBody(XenoActor *actor);
+static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible);
 
 /* Draws one actor: sets the alpha and distance fade of its parts and shadow, then the joint matrices, focus and clip
  * planes, submits its model pack and draws its children. Returns early when the alpha reaches zero or the record is not
@@ -2964,7 +2971,7 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
         }
         xenoStepDrawing = form;
         xenoStepDrawingTick = 1;
-        xenoActorDrawMotionBody(actor);
+        xenoActorDrawMotionBody(actor, 0);
         xenoStepDrawing = 0;
         xenoStepPutBack(actor, form);
         return;
@@ -2972,35 +2979,48 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
     for (i = xenoTickDrawCursor; i < xenoTickDrawCount && xenoTickDrawActors[i] != actor; i++) {
     }
     if (i >= xenoTickDrawCount) {
+        int drewVisible = 0;
+
         /* The logic frame did not draw the actor, or kept no copy of it: it is drawn as it is. */
         if (xenoTickDrawCount < XENO_TICK_DRAW_COPIES) {
             return;
         }
         now = *actor;
-        xenoActorDrawMotionBody(actor);
+        xenoActorDrawMotionBody(actor, &drewVisible);
+        if (drewVisible) {
+            now.resetFlags &= ~0x10000u;
+        }
         *actor = now;
         return;
     }
-    xenoTickDrawCursor = i + 1;
-    now = *actor;
-    *actor = xenoTickDrawCopies[i];
-    xenoStepDrawing = i < xenoStepCount[xenoStepBank] ? &xenoStepForms[xenoStepBank][i] : 0;
-    xenoStepDrawingTick = 0;
-    xenoActorDrawMotionBody(actor);
-    xenoStepDrawing = 0;
-    if (i < xenoStepCount[xenoStepBank]) {
-        xenoStepForms[xenoStepBank][i].shown = 0;
+    {
+        int drewVisible = 0;
+
+        xenoTickDrawCursor = i + 1;
+        now = *actor;
+        *actor = xenoTickDrawCopies[i];
+        xenoStepDrawing = i < xenoStepCount[xenoStepBank] ? &xenoStepForms[xenoStepBank][i] : 0;
+        xenoStepDrawingTick = 0;
+        xenoActorDrawMotionBody(actor, &drewVisible);
+        xenoStepDrawing = 0;
+        if (i < xenoStepCount[xenoStepBank]) {
+            xenoStepForms[xenoStepBank][i].shown = 0;
+        }
+        xenoStepShownActor = 0;
+        if (drewVisible) {
+            now.resetFlags &= ~0x10000u;
+        }
+        *actor = now;
     }
-    xenoStepShownActor = 0;
-    *actor = now;
 }
 
-static void xenoActorDrawMotionBody(XenoActor *actor) {
+static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
     int keepDepthWrite;
     int renderLevel;
     float drawAlpha;
     float distanceFade;
     float alphaFactor;
+    float animTime;
     PxyModelHeader *pack;
     PxyModelHeader *submitPack;
     XenoMatrix *focusMatrix;
@@ -3293,7 +3313,11 @@ static void xenoActorDrawMotionBody(XenoActor *actor) {
         if ((actor->drawFlags & 0x80000000) != 0) {
             x3_pxyForceCameraVisibleSet();
         }
-        x3_pxySetAnimTime(actor->animTime);
+        animTime = actor->animTime;
+        if (zstep_active() && x3_StepShown < 1.0f && !x3_XenoActorHoldFlag && !(actor->drawFlags & 0x400)) {
+            animTime -= actor->unmodeled_0ac * (1.0f - x3_StepShown);
+        }
+        x3_pxySetAnimTime(animTime);
         x3_pxyAddRenderLevel(renderLevel);
         x3_pxySubmitModel(submitPack);
         if (x3_pxyIsModelHidden() != 0) {
@@ -3302,6 +3326,9 @@ static void xenoActorDrawMotionBody(XenoActor *actor) {
             }
         } else {
             actor->resetFlags &= ~0x10000;
+            if (drewVisible != 0) {
+                *drewVisible = 1;
+            }
         }
         if (submitPack->subPackOffset != 0) {
             x3_pxySetParentModel(submitPack);
@@ -3332,7 +3359,7 @@ static void xenoActorDrawMotionBody(XenoActor *actor) {
                 x3_nmlModelSetTransparency(1.0f);
             }
             x3_nmlModelSetHideMask(actor->subVisibility);
-            x3_pxySetAnimTime(actor->animTime);
+            x3_pxySetAnimTime(animTime);
             x3_pxyAddRenderLevel(renderLevel);
             x3_pxySubmitModel((PxyModelHeader *)((unsigned char *)submitPack + submitPack->subPackOffset));
         }
@@ -3551,8 +3578,6 @@ void x3_XenoActorDisp(void) {
         x3_ACT_DrawShadowEnd();
     }
     x3_gXenoActorSuppressFogFlag = 0;
-    /* PORT: the places of the picture are those of its draws only. */
-    xenoStepPlaceCount = 0;
 }
 
 /* Returns the index of the first geometry entry (112 bytes each, from the model pack's geometryOffset) whose name

@@ -4725,7 +4725,7 @@ typedef struct MsgRangeShown {
 static MsgRangeShown msgRangeShown[MSG_RANGE_SHOWN_COUNT];
 
 static MsgRangeShown *msgRangeShownFor(const MsgRange *range) {
-    const unsigned long long logic = x2_xglStepLogicFrame();
+    const unsigned long long logic = x2_xglStepPictureLogicFrame();
     MsgRangeShown *shown = 0;
     int i;
 

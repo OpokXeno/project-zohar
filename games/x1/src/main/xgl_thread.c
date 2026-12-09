@@ -55,6 +55,7 @@ int x1_xglThreadExitReason(void) {
 
 ZstepPiece x1_Step = {1.0f, 1};
 int x1_StepDrawTick = 1;
+int x1_StepUndrawn = 0;
 float x1_StepPhase = 0.0f;
 float x1_StepSince = 1.0f;
 float x1_StepFrameDt = 1.0f;
@@ -70,6 +71,7 @@ void x1_xglSleep(void) {
     x1_Step.dt = 1.0f;
     x1_Step.tick = 1;
     x1_StepDrawTick = 1;
+    x1_StepUndrawn = 0;
     x1_StepPhase = 0.0f;
     x1_StepSince = 1.0f;
     x1_StepFrameDt = 1.0f;
@@ -83,6 +85,7 @@ void x1_xglSleepFrame(void) {
     x1_Step.dt = 1.0f;
     x1_Step.tick = 1;
     x1_StepDrawTick = 1;
+    x1_StepUndrawn = 0;
 }
 
 void x1_xglYield(void) {
@@ -152,6 +155,7 @@ int x1_xglStepPieces(ZstepPiece pieces[2]) {
     if (sPieceCount == 1 && sPieces[0].dt == 1.0f)
         x1_StepFrameDt = 1.0f;
     x1_StepDrawTick = sPieces[sPieceCount - 1].tick;
+    x1_StepUndrawn = 0;
     return sPieceCount;
 }
 

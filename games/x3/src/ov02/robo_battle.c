@@ -47,6 +47,7 @@
 #include "ov02/formation_records.h"
 #include "main/battleMode.h"
 #include "main/runtime.h"
+#include "x3_frame.h"
 
 const char x3_gRoboBattleAdrTag[8] = "adr";
 
@@ -425,11 +426,14 @@ void x3_roboBattleMainLoop(void) {
         if (zstep_active()) {
             x3_pxyFrameSettingsKeep();
         }
-        x3_XenoActorDisp();
-        /* PORT: the cameras the logic frame left, for the pictures of the rest of the logic frame,
-         * and the cameras of this picture. */
+        /* PORT: keep and apply the picture camera before XenoActorDisp so model/map culling matches
+         * the camera pxyFlush draws with, and notify the renderer on camera cuts. */
         x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+        if (x3_xglStudioStepCut(0)) {
+            x3_frame_camera_cut();
+        }
         x3_xglStudioStepShow(x3_StepReached);
+        x3_XenoActorDisp();
         ranFrame = 1;
         x3_xglSleepFrame();
     }

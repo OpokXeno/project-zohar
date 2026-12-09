@@ -9,6 +9,7 @@
 #include "vu0_macro.h"
 #include "quadword.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "main/seft.h"
 #include "main/vu0_matrix.h"
 #include "x3_effect.h"
@@ -16,6 +17,7 @@
 #include "x3_page.h"
 #include "engine/zgs_vec.h"
 #include "engine/zgs_console_float.h"
+#include "zohar/zstep.h"
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -2234,7 +2236,14 @@ void x3_svSetModelRenderState(SvRenderItem *renderItem, Matrix4 *matrix, int sor
         modelDrawFlags = svModelDrawFlags;
         transparency = (unsigned int)renderItem->color[3] * 0.0078125f;
         x3_pxySetLightCopy(x3_svCurrentVertexViewBlock);
-        x3_pxySetAnimTime(renderItem->age);
+        {
+            float animTime = (float)renderItem->age;
+
+            if (zstep_active() && x3_StepShown < 1.0f && x3_sefEffectFlagTest(1) == 0 && renderItem->age > 0) {
+                animTime -= 1.0f - x3_StepShown;
+            }
+            x3_pxySetAnimTime(animTime);
+        }
         x3_nmlModelSetTexture((TxyBlock *)part->palette);
         x3_nmlModelSetDrawMatrix(*matrix);
         if (svColourScale != 0) {

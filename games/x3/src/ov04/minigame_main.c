@@ -38,6 +38,7 @@
 #include "ov04/backgroundModel.h"
 #include "ov04/board_script.h"
 #include "x3_release.h"
+#include "x3_frame.h"
 #include "x3_text.h"
 #include "x3_freecam.h"
 #include "x3_nml.h"
@@ -722,8 +723,11 @@ void x3_minigameMainLoop(void) {
             x3_cameraSyncMove();
             /* PORT: keep the logic frame's cameras and apply the interpolated camera at x3_StepReached
              * before model submission, actor display and background grid projection so frustum culling,
-             * near-camera fades and 2D projections match minigameDrawRun. */
+             * near-camera fades and 2D projections match minigameDrawRun, and notify on camera cuts. */
             x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+            if (x3_xglStudioStepCut(0)) {
+                x3_frame_camera_cut();
+            }
             x3_xglStudioStepShow(x3_StepReached);
             if (x3_gMasterCodeActive == MASTER_CODE_DEBUG) {
                 x3_debugDrawReset();

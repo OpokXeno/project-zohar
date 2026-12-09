@@ -260,6 +260,7 @@ void x1_ACT_init(void) {
         x1_EXM_InitMovedHair(self);
         self->previous_joint_matrices = 0;
     }
+    x1_ACT_clearAllPoseStates();
     x1_EXM_InitWind();
 }
 
@@ -323,6 +324,7 @@ Actor *x1_ACT_create(int slot, int id) {
     self->touch_method_name = 0;
     x1_EXM_InitMovedHair(self);
     self->previous_joint_matrices = 0;
+    x1_ACT_clearPoseState(self);
     return self;
 }
 
@@ -358,6 +360,7 @@ void x1_ACT_dispose2(Actor *self, int quick) {
     self->update = 0;
     self->draw = 0;
     self->flags = 0;
+    x1_ACT_clearPoseState(self);
     if (!quick) {
         count = 10;
         resource = ACTOR_RESOURCES(self) + ACTOR_RESOURCE_COUNT - 1;
