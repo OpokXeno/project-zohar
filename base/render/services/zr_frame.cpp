@@ -5256,8 +5256,9 @@ void zr_image_update_twin(ZrImage *image, const void *rgba_pixels, const ZrTwinI
         zr_replace::active(replace)
             ? zr_replace::find(replace, image->width, image->height, static_cast<const uint8_t *>(rgba_pixels), twin)
             : nullptr;
-    if (!picture) {
+    if (!picture || picture->rgba.empty()) {
         zr_image_update(image, rgba_pixels);
+        image->replacement = std::move(picture);
         return;
     }
     image->replacement = std::move(picture);
@@ -5265,7 +5266,7 @@ void zr_image_update_twin(ZrImage *image, const void *rgba_pixels, const ZrTwinI
 }
 
 bool zr_image_replaced_levels(ZrImage *image, int alpha_reference) {
-    if (!image || !image->replacement)
+    if (!image || !image->replacement || image->replacement->rgba.empty())
         return false;
     update_replaced(image, true, alpha_reference);
     return true;

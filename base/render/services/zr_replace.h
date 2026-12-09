@@ -12,14 +12,40 @@
 #include <memory>
 #include <vector>
 
+/* Companion PBR data maps probed beside NN.png (NN_n.png, NN_r.png, NN_m.png, NN_h.png, plus
+ * NN_orm.png as a packed occlusion/roughness/metallic shorthand). */
+enum ZrPbrMapKind {
+    ZR_PBR_NORMAL = 0,
+    ZR_PBR_ROUGHNESS = 1,
+    ZR_PBR_METALLIC = 2,
+    ZR_PBR_HEIGHT = 3,
+    ZR_PBR_MAPS = 4,
+};
+
+/* Bitmask stored in the alpha channel of zr_replace::Picture::pbr_rmh indicating which channels
+ * hold authored data (R = roughness, G = metallic, B = height). */
+enum ZrPbrRmhFlag : uint8_t {
+    ZR_PBR_RMH_NONE = 0,
+    ZR_PBR_RMH_HAS_ROUGHNESS = 1u << 0,
+    ZR_PBR_RMH_HAS_METALLIC = 1u << 1,
+    ZR_PBR_RMH_HAS_HEIGHT = 1u << 2,
+};
+
 namespace zr_replace {
 
 /* A replacement read from its PNG: the stored picture, the original's size times scale on each side,
- * RGBA with alpha on the original's scale (128 opaque). */
+ * RGBA with alpha on the original's scale (128 opaque). When a mod provides only companion PBR maps
+ * over an original texture, rgba is empty (width = height = 0) and normal and/or pbr_rmh are set. */
 struct Picture {
     int width = 0, height = 0;
     int scale = 1;
     std::vector<uint8_t> rgba;
+    /* Optional linear PBR companion maps (null when absent).
+     * normal: tangent-space normal map (_n.png), linear RGBA8 without PS2 0..128 alpha remapping.
+     * pbr_rmh: packed linear RGBA8 map (R = roughness, G = metallic, B = height,
+     *          A = ZrPbrRmhFlag bitmask) packed from _r/_m/_orm/_h. */
+    std::shared_ptr<const Picture> normal;
+    std::shared_ptr<const Picture> pbr_rmh;
 };
 
 /* The replacements and the dump of one context. */
@@ -33,10 +59,23 @@ void set_files(State *s, ZfsSystem *files);
 void set_dump(State *s, const char *folder);
 /* Whether find has anything to do: replacements to look up or a dump to write. */
 bool active(const State *s);
+/* Whether any mount above the game's packs holds a PBR companion PNG (_n, _r, _m, _orm, _h). */
+bool has_pbr_maps(const State *s);
+/* Packs optional linear RGBA8 companion maps into one linear RGBA8 texture:
+ * R = roughness (from roughness's R, or orm's G when roughness is null),
+ * G = metallic (from metallic's R, or orm's B when metallic is null),
+ * B = height (from height's R),
+ * A = ZrPbrRmhFlag bitmask (bit0=roughness, bit1=metallic, bit2=height).
+ * Returns null when all inputs are null or empty. When inputs differ in size, the largest size is
+ * chosen and smaller maps are sampled by nearest texel. */
+std::shared_ptr<Picture> pack_pbr_rmh(const Picture *roughness, const Picture *metallic, const Picture *orm,
+                                      const Picture *height);
 /* The replacement of picture twin of width by height pixels (rgba on the original's scale), <path>.edit\NN.png,
- * or null; null too for a twin without a path. Writes the picture to the dump first when there is
- * one. A name looked up before is not looked up again while a picture of it is in use or after it
- * was found missing or refused. Safe from any thread. */
+ * or null; null too for a twin without a path. When companion PBR maps exist in any mounted mod,
+ * probes NN_n.png, NN_r.png, NN_m.png, NN_orm.png and NN_h.png alongside it (and even when NN.png
+ * is absent). Writes the picture to the dump first when there is one. A name looked up before is
+ * not looked up again while a picture of it is in use or after it was found missing or refused.
+ * Safe from any thread. */
 std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8_t *rgba, const ZrTwinImage *twin);
 /* The relative folder of a twin's pictures in the layout of a mod folder, textures/<path>
  * (zmod_path_of_key): each '\' and ':' of the path a separator. */

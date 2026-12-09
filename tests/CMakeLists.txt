@@ -1435,7 +1435,8 @@ set_tests_properties(test_zr_resolution_default PROPERTIES SKIP_RETURN_CODE 77 L
 # replacements, the dump and the export of a twin loaded back, without a window.
 add_executable(test_zr_image_replace test_zr_image_replace.cpp)
 target_link_libraries(test_zr_image_replace PRIVATE zohar_base zohar_engine_convert zohar_stb zohar_warnings)
-target_include_directories(test_zr_image_replace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(test_zr_image_replace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                         ${PROJECT_SOURCE_DIR}/base/render/services)
 add_test(NAME test_zr_image_replace_default COMMAND test_zr_image_replace ${CMAKE_CURRENT_BINARY_DIR} default)
 set_tests_properties(test_zr_image_replace_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
