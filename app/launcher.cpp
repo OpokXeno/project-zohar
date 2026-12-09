@@ -262,6 +262,7 @@ struct Launcher {
     PathPick path_pick;
     ProgramControls *controls = nullptr; /* only Window mode does something here */
     bool capturing = false;              /* the event being handled is one of a binding's capture */
+    int open_episode = -1;               /* --launcher-open episode=ID: selected once the list is there */
     std::string display;                 /* display_setting as the window followed it last */
     bool always_fullscreen = false;      /* there is no desktop to have a window on */
 };
@@ -2070,6 +2071,10 @@ void home_frame(Launcher *l) {
     const size_t index = listed ? static_cast<size_t>(selected) : 0;
     home_update(l->home, episodes, listed ? setup_status(l, index) : std::string(),
                 listed && l->setup.bytes[index] > 0);
+    if (l->open_episode >= 0) {
+        home_select(l->home, l->open_episode);
+        l->open_episode = -1;
+    }
 
     const int choice = home_take_dialog(l->home);
     const std::string typed = home_dialog_text(l->home);
@@ -2453,6 +2458,8 @@ int app_run_launcher(const AppArgs &args) {
             zp_message_box("Project Zohar", ui_text("launcher.no_screens"), true);
         l.quit = true;
     }
+    if (open_word(args.launcher_open, "episode", nullptr))
+        l.open_episode = static_cast<int>(open_game(&l, "episode")); /* episode=x2: for pictures */
     if (l.home) {
         SettingsRows rows;
         rows.registry = l.settings.registry;
