@@ -213,6 +213,7 @@ struct ArtJob {
     bool compressed = false;              /* the pictures drawn before were given compressed copies */
     std::vector<std::string> pictures; /* by game: the picture to show, "" for none */
     std::vector<int> shown;            /* and its recipe */
+    std::vector<std::vector<HomeArt>> all; /* every drawn picture of each game, for the turn of pictures */
     std::vector<uint64_t> stamps;      /* and when it was written */
 };
 
@@ -310,6 +311,7 @@ bool read_data_state(Launcher *l, bool now) {
     l->art.pictures.clear();
     l->art.stamps.clear();
     l->art.shown.clear();
+    l->art.all.clear();
     for (const ZGameModule *game : app_games()) {
         const std::string folder = game_folder(game);
         l->data.push_back(game_data_state(game, folder));
@@ -324,6 +326,11 @@ bool read_data_state(Launcher *l, bool now) {
         l->art.shown.push_back(shown);
         l->art.pictures.push_back(picture);
         l->art.stamps.push_back(static_cast<uint64_t>(written.time_since_epoch().count()));
+        std::vector<HomeArt> all;
+        for (int k = 0; art && k < art_count(game); k++)
+            if (art_current(game, folder, k))
+                all.push_back({art_picture_path(folder, k), art_recipe(game, k)->shift, art_recipe(game, k)->keep});
+        l->art.all.push_back(std::move(all));
     }
     return true;
 }
@@ -2053,6 +2060,7 @@ void home_frame(Launcher *l) {
             episode.art_stamp = l->art.stamps[i];
             episode.art_shift = art_recipe(games[i], l->art.shown[i])->shift;
             episode.art_keep = art_recipe(games[i], l->art.shown[i])->keep;
+            episode.arts = l->art.all[i];
         }
         episodes.push_back(std::move(episode));
     }
@@ -2519,6 +2527,8 @@ int app_run_launcher(const AppArgs &args) {
                 home_event(l.home, &event);
         }
         hide_for_game(&l, focus_lost);
+        if (l.home)
+            home_pause_art(l.home, l.hidden_for_game || !zp_window_shown(l.window));
         if (!l.hidden_for_game && l.display != display_setting(&l)) {
             l.display = display_setting(&l);
             zp_window_move_to_display(l.window, display_chosen(l.settings.display));

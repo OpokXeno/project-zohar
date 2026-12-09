@@ -48,6 +48,15 @@ body {
 }
 #art.is-shown { opacity: 1; }
 #art.is-instant { transition: none; }
+/* The next of the episode's pictures, above: it fades in, or out over the one below (kArtFadeNs) */
+#art-next {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  opacity: 0;
+  transition: opacity 1.5s quadratic-in-out;
+}
+#art-next.is-shown { opacity: 1; }
+#art-next.is-instant { transition: none; }
 
 /* ===== launcher ===== */
 .launcher {

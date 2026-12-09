@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace {
 
@@ -142,6 +143,17 @@ struct LauncherHome {
     int art_frames = 0;       /* the frames built: the picture of the first ones shows at once */
     bool art_reading = false; /* the picture is read again at the window's settled size */
     int art_trim = 0;         /* the steps after it: the old sizes' textures are freed, then its pixels */
+    /* The selected episode's pictures change in turn: the layer "art" and above it "art-next", one of them
+     * holding the picture shown. A new picture comes on the other one, which fades in over it or, below it,
+     * shows while the one above fades out; then the old one lets its picture go. */
+    int art_layer = 0;            /* 0: "art" holds the picture shown, 1: "art-next" */
+    bool art_paused = false;      /* nothing of the window shows */
+    uint64_t art_next_ns = 0;     /* when the next picture comes, 0 when not counted */
+    uint64_t art_fade_end_ns = 0; /* the fade between two pictures ends, 0 when none runs */
+    bool art_loading = false;     /* the next picture is read ahead */
+    HomeArt art_coming;           /* and it */
+    std::string art_order_id;     /* the episode whose order of pictures this is */
+    std::vector<std::string> art_order; /* the pictures still to come, shuffled; each comes once a round */
     std::string status, texts_language;
     HomeAction action = HOME_NONE;
     bool has_data = false; /* the prompt for the data shows */
@@ -207,12 +219,39 @@ void mark_episodes(LauncherHome *h) {
     }
 }
 
+/* How long a picture shows before the next one comes, and the fade between them. */
+constexpr uint64_t kArtHoldNs = 15000000000ull;
+constexpr uint64_t kArtFadeNs = 1500000000ull; /* the transition of #art-next in launcher.rcss */
+constexpr uint64_t kArtReadAheadNs = 1000000000ull;
+
+Rml::Element *art_layer(LauncherHome *h, int layer) {
+    return h->document->GetElementById(layer == 0 ? "art" : "art-next");
+}
+
+/* Ends a fade between two pictures, or one cut short: the layer not shown lets its picture go. */
+void end_art_fade(LauncherHome *h) {
+    Rml::Element *other = art_layer(h, 1 - h->art_layer);
+    if (other) {
+        other->SetClass("is-instant", true);
+        other->SetClass("is-shown", false);
+        other->RemoveProperty("decorator");
+    }
+    if (h->art_fade_end_ns)
+        h->art_trim = std::max(h->art_trim, 3);
+    h->art_fade_end_ns = 0;
+}
+
 /* The selected episode's picture behind the screen. The layer keeps the last picture while it fades
  * out, so a picture is read only when another episode's or a new one is shown. */
 void show_art(LauncherHome *h) {
-    Rml::Element *art = h->document->GetElementById("art");
+    Rml::Element *art = art_layer(h, h->art_layer);
     if (!art)
         return;
+    if (h->art_fade_end_ns || h->art_loading) {
+        end_art_fade(h);
+        h->art_loading = false;
+    }
+    h->art_next_ns = 0;
     const bool listed = h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size());
     const HomeEpisode *episode = listed ? &h->episodes[static_cast<size_t>(h->selected)] : nullptr;
     const bool shown = episode && !episode->art.empty() ;
@@ -1001,11 +1040,18 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
     bool art_changed = false;
     for (size_t i = 0; i < episodes.size() && i < h->episodes.size(); i++) {
         HomeEpisode &e = h->episodes[i];
+        /* While the same pictures are drawn, the one the turn brought stays. */
+        bool same = e.arts.size() == episodes[i].arts.size() && !e.art.empty();
+        for (size_t k = 0; same && k < e.arts.size(); k++)
+            same = e.arts[k].path == episodes[i].arts[k].path;
+        if (same && e.art_stamp == episodes[i].art_stamp)
+            continue;
         art_changed |= e.art != episodes[i].art || e.art_stamp != episodes[i].art_stamp;
         e.art = episodes[i].art;
         e.art_stamp = episodes[i].art_stamp;
         e.art_shift = episodes[i].art_shift;
         e.art_keep = episodes[i].art_keep;
+        e.arts = episodes[i].arts;
     }
     if (art_changed)
         show_art(h);
@@ -1203,6 +1249,81 @@ void home_reset_focus(LauncherHome *h) {
         play->Focus();
 }
 
+/* The selected episode's next picture, in a shuffled order that brings each once a round. */
+void cycle_art(LauncherHome *h, uint64_t now) {
+    if (h->art_fade_end_ns) {
+        if (now >= h->art_fade_end_ns)
+            end_art_fade(h);
+        return;
+    }
+    const bool listed = h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size());
+    HomeEpisode *episode = listed ? &h->episodes[static_cast<size_t>(h->selected)] : nullptr;
+    if (!episode || episode->arts.size() < 2 || episode->art.empty() || episode->art != h->art_path ||
+        h->art_paused || h->sizes > 0 || h->art_reading) {
+        h->art_next_ns = 0;
+        h->art_loading = false;
+        return;
+    }
+    if (h->art_next_ns == 0) {
+        h->art_next_ns = now + kArtHoldNs;
+        return;
+    }
+    if (!h->art_loading && now + kArtReadAheadNs >= h->art_next_ns) {
+        if (h->art_order_id != episode->id)
+            h->art_order.clear();
+        h->art_order_id = episode->id;
+        std::erase_if(h->art_order, [episode](const std::string &p) {
+            return p == episode->art ||
+                   std::none_of(episode->arts.begin(), episode->arts.end(), [&p](const HomeArt &a) { return a.path == p; });
+        });
+        if (h->art_order.empty()) {
+            for (const HomeArt &a : episode->arts)
+                if (a.path != episode->art)
+                    h->art_order.push_back(a.path);
+            std::shuffle(h->art_order.begin(), h->art_order.end(), std::mt19937(static_cast<unsigned>(now)));
+        }
+        const std::string next = h->art_order.back();
+        h->art_order.pop_back();
+        for (const HomeArt &a : episode->arts)
+            if (a.path == next)
+                h->art_coming = a;
+        ui_art_preload(next);
+        h->art_loading = true;
+    }
+    if (!h->art_loading || now < h->art_next_ns || !ui_art_ready())
+        return;
+    h->art_loading = false;
+    Rml::Element *shown = art_layer(h, h->art_layer), *other = art_layer(h, 1 - h->art_layer);
+    if (!shown || !other)
+        return;
+    const HomeArt next = h->art_coming;
+    const int number = ui_art_set(next.path, next.shift, next.keep);
+    other->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+    if (h->art_layer == 0) {
+        /* The new picture fades in above. */
+        other->SetClass("is-instant", false);
+        other->SetClass("is-shown", true);
+    } else {
+        /* The new picture is below: it shows at once, and the one above fades out. */
+        other->SetClass("is-instant", true);
+        other->SetClass("is-shown", true);
+        h->art_instant = true;
+        shown->SetClass("is-instant", false);
+        shown->SetClass("is-shown", false);
+    }
+    h->art_layer = 1 - h->art_layer;
+    h->art_fade_end_ns = now + kArtFadeNs + 100000000ull;
+    h->art_next_ns = h->art_fade_end_ns + kArtHoldNs;
+    episode->art = next.path;
+    episode->art_shift = next.shift;
+    episode->art_keep = next.keep;
+    h->art_path = next.path;
+}
+
+void home_pause_art(LauncherHome *h, bool paused) {
+    h->art_paused = paused;
+}
+
 bool home_moving(const LauncherHome *h) {
     return h->held != MOVE_NONE || h->pressed || h->sizes > 0 || h->art_reading || h->art_trim > 0 ||
            (h->screen == SCREEN_SETTINGS && launcher_settings_moving(h->settings)) ||
@@ -1215,8 +1336,9 @@ const ZrGpuStyledList *home_build(LauncherHome *h) {
         h->art_frames++;
     else if (h->art_instant) {
         h->art_instant = false;
-        if (Rml::Element *art = h->document->GetElementById("art"))
-            art->SetClass("is-instant", false);
+        for (int layer = 0; layer < 2; layer++)
+            if (Rml::Element *art = art_layer(h, layer); art && art->IsClassSet("is-shown"))
+                art->SetClass("is-instant", false);
     }
     const uint64_t now = zp_time_ns();
     /* Once the size settles the letters and textures of the other sizes are freed. The picture of the
@@ -1243,11 +1365,12 @@ const ZrGpuStyledList *home_build(LauncherHome *h) {
         const HomeEpisode *episode = h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size())
                                          ? &h->episodes[static_cast<size_t>(h->selected)]
                                          : nullptr;
-        if (Rml::Element *art = h->document->GetElementById("art"); art && episode && episode->art == h->art_path) {
+        if (Rml::Element *art = art_layer(h, h->art_layer); art && episode && episode->art == h->art_path) {
             const int number = ui_art_set(episode->art, episode->art_shift, episode->art_keep);
             art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
         }
     }
+    cycle_art(h, now);
     if (h->held != MOVE_NONE && now >= h->repeat_ns)
         repeat_held(h, now);
     if (h->pressed && now >= h->pressed_until) {

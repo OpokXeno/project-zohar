@@ -12,6 +12,7 @@
 
   <div class="launcher screen" id="launcher-screen">
     <div id="art"/>
+    <div id="art-next"/>
     <div class="episodes" id="episodes"/>
 
     <div class="menu">

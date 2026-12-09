@@ -36,6 +36,12 @@ enum HomeAction {
     HOME_DATA     /* the selected episode's game data */
 };
 
+/* One of an episode's pictures behind the main screen. */
+struct HomeArt {
+    std::string path;
+    float shift = 0.0f, keep = 0.0f;
+};
+
 /* One line of the episode list. */
 struct HomeEpisode {
     std::string id;       /* the game module's id */
@@ -47,6 +53,7 @@ struct HomeEpisode {
     uint64_t art_stamp = 0; /* changes when the picture is drawn again */
     float art_shift = 0.0f; /* the picture's left edge, in parts of the window's width */
     float art_keep = 0.0f;  /* what must show right of it, in parts of the window's height (ArtRecipe) */
+    std::vector<HomeArt> arts; /* all its pictures that are drawn: the main screen goes through them in turn */
 };
 
 /* What the dialog shows. A part that is empty is left out. */
@@ -115,6 +122,8 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
                  bool has_data);
 /* The index of the selected episode in the list. */
 int home_selected(const LauncherHome *h);
+/* While nothing of the window shows (minimised, hidden for a game) the pictures do not change. */
+void home_pause_art(LauncherHome *h, bool paused);
 /* The window's size changed in the last moments. */
 bool home_resizing(const LauncherHome *h);
 /* The entry chosen since the last call, once. */
