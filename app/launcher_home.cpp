@@ -137,6 +137,8 @@ struct LauncherHome {
     int pointed = -1; /* the episode under the pointer, which has the plate, or -1 */
     std::string art_path;   /* the picture the art layer holds, "" for none */
     uint64_t art_stamp = 0; /* and its stamp */
+    bool art_instant = false; /* the layer shows without its fade for this frame */
+    int art_frames = 0;       /* the frames built: the picture of the first ones shows at once */
     std::string status, texts_language;
     HomeAction action = HOME_NONE;
     bool has_data = false; /* the prompt for the data shows */
@@ -216,6 +218,11 @@ void show_art(LauncherHome *h) {
         h->art_stamp = episode->art_stamp;
         const int number = ui_art_set(episode->art, episode->art_shift, episode->art_keep);
         art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+    }
+    /* At the start the picture is simply there: it fades only when it changes later. */
+    if (shown && !art->IsClassSet("is-shown") && h->art_frames < 2) {
+        art->SetClass("is-instant", true);
+        h->art_instant = true;
     }
     art->SetClass("is-shown", shown);
 }
@@ -1192,6 +1199,13 @@ bool home_moving(const LauncherHome *h) {
 
 const ZrGpuStyledList *home_build(LauncherHome *h) {
     keep_focus(h);
+    if (h->art_frames < 2)
+        h->art_frames++;
+    else if (h->art_instant) {
+        h->art_instant = false;
+        if (Rml::Element *art = h->document->GetElementById("art"))
+            art->SetClass("is-instant", false);
+    }
     const uint64_t now = zp_time_ns();
     if (h->sizes > 0 && now - h->resized_ns >= kSizeKeptNs) {
         zui_trim(h->ui);

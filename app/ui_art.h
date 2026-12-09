@@ -16,6 +16,9 @@ void ui_art_register();
  * keep: in a window narrower than 16:9 the picture moves left so that this much of it, in parts of
  * the window's height, still shows right of its left edge. Returns a number for the decorator's
  * property, new for each picture: zohar-art(N). */
+/* Starts reading the picture on a thread of its own, so that it shows with the launcher's first
+ * frame. Its first use takes it; it can be called before RmlUi starts. */
+void ui_art_preload(const std::string &path);
 int ui_art_set(const std::string &path, float shift, float keep);
 
 #endif

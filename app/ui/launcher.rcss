@@ -47,6 +47,7 @@ body {
   transition: opacity 0.4s cubic-out;
 }
 #art.is-shown { opacity: 1; }
+#art.is-instant { transition: none; }
 
 /* ===== launcher ===== */
 .launcher {

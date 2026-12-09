@@ -22,6 +22,8 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -50,7 +52,13 @@ struct Crop {
 
 /* Reads the part of the picture, each step x step block one pixel, with its colours premultiplied as
  * RmlUi takes them. */
-bool read_picture(const std::string &path, const Crop &crop, std::vector<unsigned char> &out, int &w, int &h) {
+struct Decoded {
+    unsigned char *pixels = nullptr;
+    int w = 0, h = 0;
+};
+
+Decoded decode(const std::string &path) {
+    Decoded d;
     std::FILE *file = nullptr;
 #ifdef _WIN32
     std::wstring wide(path.size() + 1, L'\0');
@@ -60,10 +68,50 @@ bool read_picture(const std::string &path, const Crop &crop, std::vector<unsigne
     file = std::fopen(path.c_str(), "rb");
 #endif
     if (!file)
-        return false;
-    int sw = 0, sh = 0, channels = 0;
-    unsigned char *pixels = stbi_load_from_file(file, &sw, &sh, &channels, 4);
+        return d;
+    int channels = 0;
+    d.pixels = stbi_load_from_file(file, &d.w, &d.h, &channels, 4);
     std::fclose(file);
+    return d;
+}
+
+/* A picture read ahead on a thread of its own (ui_art_preload), taken by its first use. */
+struct Preload {
+    std::mutex mutex;
+    std::string path;
+    std::thread thread;
+    Decoded decoded; /* written by the thread, read once it is joined */
+    ~Preload() {
+        if (thread.joinable())
+            thread.join();
+        if (decoded.pixels)
+            stbi_image_free(decoded.pixels);
+    }
+};
+Preload &preload() {
+    static Preload p;
+    return p;
+}
+
+Decoded take_preloaded(const std::string &path) {
+    Preload &p = preload();
+    std::lock_guard<std::mutex> lock(p.mutex);
+    if (p.path != path)
+        return {};
+    if (p.thread.joinable())
+        p.thread.join();
+    Decoded d = p.decoded;
+    p.decoded = {};
+    p.path.clear();
+    return d;
+}
+
+bool read_picture(const std::string &path, const Crop &crop, std::vector<unsigned char> &out, int &w, int &h) {
+    Decoded d = take_preloaded(path);
+    if (!d.pixels)
+        d = decode(path);
+    unsigned char *pixels = d.pixels;
+    const int sw = d.w, sh = d.h;
     if (!pixels)
         return false;
     const int step = crop.step;
@@ -245,6 +293,18 @@ void ui_art_register() {
     static std::unique_ptr<ArtInstancer> instancer;
     instancer = std::make_unique<ArtInstancer>();
     Rml::Factory::RegisterDecoratorInstancer("zohar-art", instancer.get());
+}
+
+void ui_art_preload(const std::string &path) {
+    Preload &p = preload();
+    std::lock_guard<std::mutex> lock(p.mutex);
+    if (p.thread.joinable())
+        p.thread.join();
+    if (p.decoded.pixels)
+        stbi_image_free(p.decoded.pixels);
+    p.decoded = {};
+    p.path = path;
+    p.thread = std::thread([path]() { preload().decoded = decode(path); });
 }
 
 int ui_art_set(const std::string &path, float shift, float keep) {

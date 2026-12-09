@@ -12,6 +12,7 @@
 #include "field_options.h"
 #include "input_options.h"
 #include "launcher_art.h"
+#include "ui_art.h"
 #include "launcher_home.h"
 #include "launcher_mods.h"
 #include "mods.h"
@@ -2312,6 +2313,14 @@ int app_run_launcher(const AppArgs &args) {
     zi_init();
     ui_strings_register();
     settings_open(l.settings, l.log);
+    /* The main screen's picture is read while the window and the graphics card start, so that it
+     * shows with the first frame. */
+    if (!l.automatic)
+        for (const ZGameModule *game : app_games())
+            if (art_current(game, game_folder(game))) {
+                ui_art_preload(art_picture_path(game_folder(game)));
+                break;
+            }
     l.controls = program_controls_create(l.settings.input.program);
     program_controls_on(l.controls, "window_mode", switch_fullscreen, &l);
     ZpWindowDesc desc = {};
