@@ -3164,6 +3164,7 @@ JntStaticChannel *x1_JNT_resetMatrix(JntWork *work, JntStaticChannel *channel) {
             work->current_index++;
         } while (work->current_index < matrix_end);
     }
+    jntCopyMatrix(&work->matrix_buffer[0], &work->root_matrix);
     return next;
 }
 

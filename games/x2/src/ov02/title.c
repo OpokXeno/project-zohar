@@ -352,10 +352,12 @@ void x2_titleRunScene(void) {
     Matrix4 saved;
     u32 entry;
     XglCamera *camera;
+    int shot_cut = 0;
 
     switch (titleTable.table_ready) {
     case TITLE_TABLE_READY: titleTable.table_ready = TITLE_TABLE_BEGIN_LIST; titleTable.list_index = 0;
     case TITLE_TABLE_BEGIN_LIST:
+        shot_cut = 1;
         cur = x2_titleTableLists[titleTable.list_index];
         while (cur == 0 || titleTable.table_count < cur[1]) {
             x2_titleStartBgm();
@@ -459,6 +461,13 @@ void x2_titleRunScene(void) {
         }
         x2_xglCameraMove(camera);
         x2_XenoActorDoit();
+        /* PORT: keep and apply the picture camera before XenoActorDisp so model culling
+         * matches the camera pxyFlush draws with, and notify on camera cuts. */
+        x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+        if (shot_cut || x2_xglStudioStepCut(0)) {
+            x2_frame_camera_cut();
+        }
+        x2_xglStudioStepShow(x2_StepShown);
         x2_XenoActorDisp();
         titleTable.frame = titleTable.frame + 1;
         if (titleTable.frame < titleTable.frame_end) {
@@ -816,7 +825,7 @@ extern const char x2_titleDisc2Path[];
 static void titleDrawRun(void) {
     x2_StepDrawRun = 1;
     x2_StepShown = x2_StepReached;
-    x2_xglStudioStepShow(x2_StepReached);
+    x2_xglStudioStepShow(x2_StepShown);
     x2_pxyFrameSettingsAgain();
     x2_XenoActorDrawAgainBegin();
     x2_XenoActorDisp();
@@ -1042,7 +1051,7 @@ static unsigned int titleRun(void) {
          * pictures of the rest of the logic frame, and the cameras of this picture. */
         x2_pxyFrameSettingsKeep();
         x2_xglStudioStepKeep(x2_xglStepLogicFrame());
-        x2_xglStudioStepShow(x2_StepReached);
+        x2_xglStudioStepShow(x2_StepShown);
         x2_xglSleepFrame();
     }
     switch (titleState.selected_group) {

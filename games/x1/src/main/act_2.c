@@ -669,7 +669,8 @@ static float ACT_poseMoment(float frame, float from, float speed, float reached,
  * logic frames can produce the pose of their own moment: the same motion, further along. */
 typedef struct ActorPoseRecord {
     unsigned char valid;
-    unsigned char posed; /* a pose of a later moment replaced the update's since */
+    unsigned char posed;         /* a pose of a later moment replaced the update's since */
+    unsigned char wokenFromClip; /* child woken from parent clip on a sub-frame; keep posing until next logic frame */
     short inUseId;
     unsigned int slotFlags;
     unsigned int animFlags;
@@ -743,6 +744,7 @@ void x1_ACT_stepLogicFrame(void) {
         }
         sPoseRecords[index].valid = 0;
         sPoseRecords[index].posed = 0;
+        sPoseRecords[index].wokenFromClip = 0;
     }
 }
 
@@ -756,6 +758,7 @@ void x1_ACT_clearPoseState(Actor *actor) {
     index = (int)(actor - sActors);
     sPoseRecords[index].valid = 0;
     sPoseRecords[index].posed = 0;
+    sPoseRecords[index].wokenFromClip = 0;
     sPoseRecords[index].serial = 0;
     sPoseRecords[index].inUseId = 0;
     sHairRecords[index].serial = 0;
@@ -769,6 +772,7 @@ void x1_ACT_clearAllPoseStates(void) {
     for (index = 0; index < ACTOR_COUNT; index++) {
         sPoseRecords[index].valid = 0;
         sPoseRecords[index].posed = 0;
+        sPoseRecords[index].wokenFromClip = 0;
         sPoseRecords[index].serial = 0;
         sPoseRecords[index].inUseId = 0;
         sHairRecords[index].serial = 0;
@@ -929,7 +933,8 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
  * Poses a child whose parent is unclipped at the shown moment. When the parent was clipped on
  * the logic frame, the child was flagged 0x1000 without running ACT_updateMotionSub and has no
  * valid pose record; produce its pose at its current slot frame so its attachment updates and
- * 0x1000 clears cleanly.
+ * 0x1000 clears cleanly, and remember wokenFromClip so subsequent sub-frames of the same logic
+ * frame keep updating the child's attachment to the moving parent.
  */
 static void ACT_poseChild(Actor *child, float reached) {
     ActorPoseRecord *record;
@@ -942,7 +947,8 @@ static void ACT_poseChild(Actor *child, float reached) {
         ACT_poseMotionSub(child, reached);
         return;
     }
-    if ((child->flags & 0x1000) == 0 || 0x408 == (child->flags & 0x408)) {
+    if (((child->flags & 0x1000) == 0 && !(record->wokenFromClip && record->inUseId == child->inUseId)) ||
+        0x408 == (child->flags & 0x408)) {
         return;
     }
     if (child->jointMatrices == 0 ||
@@ -952,10 +958,27 @@ static void ACT_poseChild(Actor *child, float reached) {
     }
     {
         const unsigned int hadDirtyMatrix = child->flags & 0x2000u;
+        const float since = x1_StepSince;
+        const int tick = x1_Step.tick;
 
+        if (record->inUseId != child->inUseId) {
+            record->valid = 0;
+            record->posed = 0;
+            record->serial = 0;
+            record->inUseId = child->inUseId;
+        }
+        if (!record->posed) {
+            record->rootTranslation = child->rootTranslation;
+            record->posed = 1;
+        }
+        record->wokenFromClip = 1;
+        x1_StepSince = 0.0f;
+        x1_Step.tick = 0;
         x1_EXM_hairSolve(0);
         ACT_producePose(child, child->animation.slot.flags, child->animation.slot.flags,
                         child->animation.slot.frame, 0);
+        x1_StepSince = since;
+        x1_Step.tick = tick;
         if (x1_StepUndrawn && !hadDirtyMatrix) {
             child->flags &= ~0x2000u;
         }
@@ -1310,8 +1333,12 @@ void x1_ACT_stepMotionActor(Actor *root, float reached) {
 
 /* Poses again the actors that x1_FieldStepShow moved after their motion update (field_step.c). */
 void x1_ACT_stepMotionMoved(void) {
+    const float since = x1_StepSince;
+    const int tick = x1_Step.tick;
     int index;
 
+    x1_StepSince = 0.0f;
+    x1_Step.tick = 0;
     for (index = 0; index < ACTOR_COUNT; index++) {
         Actor *moved = &sActors[index];
         float reached;
@@ -1320,6 +1347,8 @@ void x1_ACT_stepMotionMoved(void) {
             x1_ACT_stepMotionActor(moved->parent != 0 ? moved->parent : moved, reached);
         }
     }
+    x1_StepSince = since;
+    x1_Step.tick = tick;
 }
 
 /*
@@ -1461,6 +1490,7 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         }
         record->animData = animation->animData;
         record->posed = 0;
+        record->wokenFromClip = 0;
         record->valid = 1;
     }
     if ((slotFlags & 0x10000) != 0) {

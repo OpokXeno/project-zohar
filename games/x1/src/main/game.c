@@ -2152,6 +2152,7 @@ void x1_Game(void) {
             }
             x1_xglTaskExecute(x1_GameLoopState.scheduler);
             x1_FieldStepShow();
+            x1_xglStudioFlushActiveCamera();
             x1_ACT_stepMotionMoved();
             FieldMapPartsShow();
             /* What the logic frame printed shows on the frames up to the next one too. */

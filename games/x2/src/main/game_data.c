@@ -751,7 +751,13 @@ void x2_Game(void) {
                 x2_pxyProfileEnd("DispMapObject");
                 x2_uwamonoPlayerUpdate();
                 x2_cameraUpdateFrame();
+                /* PORT: keep and apply the picture camera before x2_mapObjectsDraw so field map
+                 * and animated sub-object culling matches the camera pxyFlush draws with, then
+                 * restore the logic camera for effects, menus, and actor updates below. */
+                x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+                x2_xglStudioStepShow(x2_StepShown);
                 x2_mapObjectsDraw();
+                x2_xglStudioStepRestore();
             }
             if (!(x2_gameWork.control & 1)) {
                 if (!(x2_gameWork.control & 0x200)) {

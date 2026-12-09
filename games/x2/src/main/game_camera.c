@@ -2355,7 +2355,11 @@ void x2_uwamonoPlayerStepShow(float r) {
     if (UWAMONO_IS_FOOT(actor)) {
         for (i = 0; i < 2; i++) {
             if (x2_uwamonoPartIndices[i] != -1) {
-                x2_XenoActorStepPlace(x2_uwamonoRecords[x2_uwamonoPartIndices[i]].body.actor, &position, &rotation);
+                struct XenoActor *part = x2_uwamonoRecords[x2_uwamonoPartIndices[i]].body.actor;
+
+                if (part != 0 && part->parent == 0) {
+                    x2_XenoActorStepPlace(part, &position, &rotation);
+                }
             }
         }
     }

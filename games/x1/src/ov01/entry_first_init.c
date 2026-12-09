@@ -165,6 +165,8 @@ extern PadPrefix x1_PadData;
 
 extern void x1_MBattleExec(void);
 extern void x1_MBattleShow(float reached);
+extern void x1_MCamShow(float reached);
+extern void x1_xglStudioFlushActiveCamera(void);
 /* The effects' logic of one logic frame, their placing at the part of it that a frame reaches,
  * and the values of the logic frame given back before the next logic frame (sef.c). */
 extern void x1_sefExecEffectLogic(void);
@@ -200,8 +202,14 @@ static int battleEffectsShow = 1;
 /* A piece of a frame that starts no logic frame: the units go on along their steps and the poses
  * follow them. The logic and its counters wait for the next logic frame. */
 static void battlePiece(void) {
+    const float reached = x1_StepPhase + x1_Step.dt;
+
     x1_FieldStepPiece();
-    x1_ACT_stepMotion(x1_StepPhase + x1_Step.dt);
+    if (battleDispMode == 1) {
+        x1_MCamShow(reached);
+        x1_xglStudioFlushActiveCamera();
+    }
+    x1_ACT_stepMotion(reached);
 }
 
 /*
@@ -327,6 +335,10 @@ void x1_battleProc(void) {
                 const float since = x1_StepSince;
                 const int tick = x1_Step.tick;
 
+                if (battleDispMode == 1) {
+                    x1_MCamShow(x1_Step.dt);
+                    x1_xglStudioFlushActiveCamera();
+                }
                 x1_StepSince = 0.0f;
                 x1_Step.tick = 0;
                 x1_ACT_stepMotion(x1_Step.dt);
@@ -1094,7 +1106,6 @@ void x1_cfSnap(void) {
     x1_vramCopyObjCreate(dispIdx, x1_grBBIdxGet());
 }
 
-extern void x1_xglStudioFlushActiveCamera(void);
 extern void x1_mapDisp(int mapNo);
 extern void x1_ACT_draw(void);
 extern void x1_GameDrawShadow(void);

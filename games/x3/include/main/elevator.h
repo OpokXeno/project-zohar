@@ -29,8 +29,9 @@ void x3_elevatorSetBox(s32 elevatorIndex, ElevatorBoxBits *flagBits);
 void x3_elevatorTableReset(void);
 
 /* PORT: the elevators' positions between two logic frames (main/elevator.c). x3_elevatorStepShow puts the interpolated
- * position into each moving elevator's actor and output row before XenoActorDisp; x3_elevatorStepRestore gives back
- * the logic frame's values after the render step. */
+ * position into each moving elevator's output row and registers its actor's per-picture place via
+ * x3_XenoActorStepPlace before XenoActorDisp; x3_elevatorStepRestore gives back the logic frame's output rows after
+ * the render step. */
 void x3_elevatorStepShow(float r);
 void x3_elevatorStepRestore(void);
 void x3_elevatorStepAudit(unsigned long long logic, float reached);
