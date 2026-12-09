@@ -112,6 +112,8 @@ zr_views::State *zr_frame_views(ZrContext *c);
 void zr_frame_scene_item(ZrFrame *f, int32_t record, int family);
 /* A scene view begun in the frame, kept while the views want it. */
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view);
+/* The drawing space size of the frame's current target, and whether an auxiliary target is open. */
+void zr_frame_space_size(const ZrFrame *f, int *space_width, int *space_height, bool *aux_open);
 /* Defined in zr_scene.cpp: the item records of a frame, in draw order. */
 void zr_scene_frame_records(ZrFrame *f, std::vector<ZrSceneItemRecord> &out);
 /* Defined in zr_scene.cpp: counts a 2D draw that writes the game target's depth after a scene

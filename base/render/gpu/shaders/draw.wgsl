@@ -9,7 +9,7 @@ struct Draw {
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
     light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none); the share of the surface's reflection strip in w (reflect_of)
     second_modes: vec4u,  // the second layer's texture function, texture alpha flag, alpha test and alpha reference
-    second_flags: vec4u,  // the second layer: textured in x, fog in y, premultiply in z (1 by alpha, 2 by FIX; bit 4: whole levels rounded down), 1 in w when its alpha replaces the first layer's
+    second_flags: vec4u,  // the second layer: textured in x, fog in y, z: premultiply in bits 0..1 (1 by alpha, 2 by FIX), bit 2 whole levels rounded down, bits 3..4 blend mode (0 add, 1 normal, 2 fixed); 1 in w when its alpha replaces the first layer's
     second_fix: vec4f,    // the second layer's FIX / 128 in x, and the bias of its point sampling as target_size.w and space.zw give the first's
     second_fog: vec4f,    // the second layer's fog color
     levels: vec4f,        // a texture with smaller levels (ZrGpuTextureLevels): k, scale, the highest level (negative: the nearest level; 0: level 0 alone, or the card's level when w is negative), the factor on q; for the card's level (w -1): the bias in x and the card's level where the levels start in y
@@ -64,7 +64,7 @@ struct VertexIn {
 }
 
 struct VertexOut {
-    @builtin(position) position: vec4f,
+    @invariant @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
     @location(1) @interpolate(linear) color: vec4f,
     @location(2) @interpolate(linear) fog: f32,
@@ -103,7 +103,7 @@ struct SurfaceIn {
 // normal are interpolated with the perspective, the color before light in screen space as the
 // color, the identity not at all.
 struct VertexOutputs {
-    @builtin(position) position: vec4f,
+    @invariant @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
     @location(1) @interpolate(linear) color: vec4f,
     @location(2) @interpolate(linear) fog: f32,
@@ -118,28 +118,31 @@ struct VertexOutputs {
     @location(11) @interpolate(linear) q: f32,
 }
 
-fn place(in: VertexIn) -> VertexOut {
-    var out: VertexOut;
-    if (in.position.w == 0.0) {
+fn place_position(position: vec4f) -> vec4f {
+    if (position.w == 0.0) {
         // Direct homogeneous clip-space coordinates for a vertex straddling w = 0 (zero dead-zone).
-        out.position = vec4f(
-            in.position.x * draw.space.x / draw.target_size.x * 2.0,
-            -(in.position.y * draw.space.y / draw.target_size.y * 2.0),
-            in.position.z / 16777216.0,
+        return vec4f(
+            position.x * draw.space.x / draw.target_size.x * 2.0,
+            -(position.y * draw.space.y / draw.target_size.y * 2.0),
+            position.z / 16777216.0,
             0.0,
         );
-    } else {
-        // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
-        // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
-        // original's did, and a larger target samples between them.
-        let px = in.position.x * draw.space.x + draw.target_size.z;
-        let py = in.position.y * draw.space.y + draw.target_size.z;
-        let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
-        // Dividing by a power of two keeps every 24-bit depth value exact.
-        let depth = in.position.z / 16777216.0;
-        let w = 1.0 / in.position.w;
-        out.position = vec4f(ndc * w, depth * w, w);
     }
+    // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
+    // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
+    // original's did, and a larger target samples between them.
+    let px = position.x * draw.space.x + draw.target_size.z;
+    let py = position.y * draw.space.y + draw.target_size.z;
+    let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
+    // Dividing by a power of two keeps every 24-bit depth value exact.
+    let depth = position.z / 16777216.0;
+    let w = 1.0 / position.w;
+    return vec4f(ndc * w, depth * w, w);
+}
+
+fn place(in: VertexIn) -> VertexOut {
+    var out: VertexOut;
+    out.position = place_position(in.position);
     out.uv = in.uv;
     out.color = in.color;
     out.fog = in.fog;
@@ -148,6 +151,11 @@ fn place(in: VertexIn) -> VertexOut {
     out.fog2 = 0.0;
     out.q = in.position.w;
     return out;
+}
+
+@vertex
+fn vs_depth(@location(0) position: vec4f) -> @invariant @builtin(position) vec4f {
+    return place_position(position);
 }
 
 @vertex
@@ -616,10 +624,11 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     return with_second(first, in, stage.texel2, shade2);
 }
 
-// The second layer over the first layer's color: the first as the target stores it, plus the second
-// layer's color times its factor as the blend takes it, clamped, which is what a second draw adding
-// to the pixel the first draw wrote gives. Both are taken in whole levels by the card's rule, and
-// the result is a whole level, which the target stores as it is.
+// The second layer over the first layer's color: the first as the target stores it, combined with
+// the second layer's color by its blend mode (0: additive Cd + Cs * C, 1: normal (Cs - Cd) * As + Cd,
+// 2: fixed (Cs - Cd) * FIX + Cd), clamped, which is what a second draw over the pixel the first
+// draw wrote gives. Both are taken in whole levels by the card's rule, and the result is a whole
+// level, which the target stores as it is.
 fn with_second(first: vec4f, in: VertexOut, texel: vec4f, shade: vec3f) -> vec4f {
     let stored = stored_level(first);
     let whole = (draw.second_flags.z & 4u) != 0u;
@@ -629,11 +638,24 @@ fn with_second(first: vec4f, in: VertexOut, texel: vec4f, shade: vec3f) -> vec4f
     if (!layer.passes) {
         return stored / 255.0;
     }
-    let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole);
-    let source = stored_level(vec4f(rgb * shade / 255.0, min(layer.alpha / 128.0, 1.0)));
-    let added = min(stored.rgb + source.rgb, vec3f(255.0));
-    let alpha = select(stored.a, source.a, draw.second_flags.w != 0u);
-    return vec4f(added, alpha) / 255.0;
+    let blend_mode = (draw.second_flags.z >> 3u) & 3u;
+    let src_a = min(layer.alpha / 128.0, 1.0);
+    if (blend_mode == 0u) {
+        let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole);
+        let source = stored_level(vec4f(rgb * shade / 255.0, src_a));
+        let added = min(stored.rgb + source.rgb, vec3f(255.0));
+        let alpha = select(stored.a, source.a, draw.second_flags.w != 0u);
+        return vec4f(added, alpha) / 255.0;
+    }
+    let dst = stored.rgb / 255.0;
+    let src = clamp(layer.rgb * shade / 255.0, vec3f(0.0), vec3f(1.0));
+    var factor = draw.second_fix.x;
+    if (blend_mode == 1u) {
+        factor = select(src_a, layer.alpha_whole / 128.0, layer.alpha_whole > 128.0);
+    }
+    let blended = stored_level(vec4f(mix(dst, src, factor), src_a));
+    let alpha = select(stored.a, blended.a, draw.second_flags.w != 0u);
+    return vec4f(blended.rgb, alpha) / 255.0;
 }
 
 // The view distance of a stored depth (0 to 1 as D / 2^24): k / (D - c), 0 for none, matching

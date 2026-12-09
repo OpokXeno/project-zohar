@@ -431,7 +431,7 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
  * vertices gives the second strip's vertices to zr_frame_scene_indexed (second); a draw of the
  * card's output finds them where the card writes them. Null ends the layer. */
 bool zr_frame_scene_second(ZrFrame *f, const ZrState *second, uint32_t lighting, int alpha_low = 0,
-                           int alpha_high = 255);
+                           int alpha_high = 255, int first_low = 0, int first_high = 255);
 /* Whether the draws of a state can blend with a factor above 1.0 (an alpha or FIX above 128 as C of
  * a blend that is not an addition or a subtraction) when every vertex alpha byte lies in alpha_low to
  * alpha_high: the device then draws the pixels above 1.0 in pairs of draws in the order of the

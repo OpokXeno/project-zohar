@@ -717,6 +717,9 @@ typedef struct ZrSceneStats {
     /* What the caller's own view rule found outside every view of its camera, as it reported with
      * zr_scene_note_culled: whole models, and single blocks of models it drew. */
     uint32_t models_culled_by_caller, blocks_culled_by_caller;
+    /* Items dropped inside zr_scene_draw because their conservative bounding volume lies outside
+     * the view's frustum (also counted in items_skipped). */
+    uint32_t items_culled;
     /* 2D draws into the game target that write depth after the frame's first scene draw there.
      * Depth read after such a draw is not the scene's alone. */
     uint32_t depth_writes_after_scene;

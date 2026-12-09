@@ -445,6 +445,16 @@ struct ZrContext {
      * replaces before anything reads the slot (find_dead_captures). */
     std::vector<uint8_t> dead_captures;
     std::vector<int8_t> open_pages;
+    /* Automatic Z-Prepass scratch: 1 for each draw already rasterised in its pass's depth prepass,
+     * the sorted draw indices per epoch, and the epochs planned for the open pass. */
+    struct ZPrepassEpoch {
+        size_t start;
+        size_t order_first;
+        size_t order_count;
+    };
+    std::vector<uint8_t> zprepass_draw;
+    std::vector<uint32_t> zprepass_order;
+    std::vector<ZPrepassEpoch> zprepass_epochs;
 
     void execute(ZrFrame *frame);
     /* The frame's shadow passes, and what its lit draws read of them. */
@@ -1000,6 +1010,15 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         if (second) {
             const ZrGpuDrawParams &s = f->second_variant.params;
             variant.desc.second = 1;
+            if (f->state.blend == ZR_BLEND_NORMAL) {
+                /* Proven opaque (alpha == 128): keep blend_enable = 1 so occlusion_point is
+                 * unchanged, while writing One * src + Zero * dst so second-layer alpha cannot
+                 * modulate the color. */
+                variant.desc.blend_a = ZR_SEL_CS;
+                variant.desc.blend_b = ZR_SEL_ZERO;
+                variant.desc.blend_c = ZR_SEL_ONE;
+                variant.desc.blend_d = ZR_SEL_ZERO;
+            }
             /* The mask the second strip writes, on the pixels the first wrote. */
             if (variant.desc.mask_write == ZR_MASK_WRITE_KEEP)
                 variant.desc.mask_write = f->second_variant.desc.mask_write;
@@ -1015,6 +1034,9 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             variant.params.second.premultiply = s.premultiply;
             variant.params.second.integer_color = s.integer_color;
             variant.params.second.write_alpha = (f->second_variant.desc.color_mask & ZR_COLOR_MASK_ALPHA) ? 1 : 0;
+            variant.params.second.blend = f->second_state.blend == ZR_BLEND_NORMAL  ? ZR_SECOND_BLEND_NORMAL
+                                          : f->second_state.blend == ZR_BLEND_FIXED ? ZR_SECOND_BLEND_FIXED
+                                                                                    : ZR_SECOND_BLEND_ADD;
             variant.params.second.lighting = f->second_lighting;
         }
         const ZrTextureRef texture2 = second ? f->second_state.texture : ZrTextureRef{};
@@ -1932,36 +1954,6 @@ void ZrContext::execute(ZrFrame *frame) {
             need |= output_set & (1 << ZR_GPU_OUTPUT_BASE_COLOR);
         return need;
     };
-    int pass_outputs = 0, outputs_clear = 0;
-    if (output_set > 0)
-        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point);
-    auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
-        pass_outputs = 0;
-        if (pass_color != target || output_set <= 0) {
-            zr_gpu_pass_begin(gpu, pass_color, pass_depth, pass_clear);
-            return;
-        }
-        ZrGpuClear c = pass_clear ? *pass_clear : ZrGpuClear{};
-        if (c.clear_outputs)
-            outputs_clear |= output_set;
-        const int need = needed_outputs(opening);
-        const uint8_t plan = opening < output_passes.size() ? output_passes[opening] : kPassWrites;
-        const int clear_now = outputs_clear & need;
-        if (need != 0 && ((plan & kPassWrites) || (clear_now != 0 && (plan & kPassLast)))) {
-            ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
-            for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
-                if (need & (1 << k))
-                    pass_outs[k] = outputs[k];
-            c.clear_outputs = clear_now != 0;
-            if (clear_now != 0)
-                outputs_clear &= ~need;
-            pass_outputs = need;
-            zr_gpu_pass_begin_outputs(gpu, pass_color, pass_outs, pass_depth, &c);
-        } else {
-            c.clear_outputs = false;
-            zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
-        }
-    };
     bool aux_failed = false; /* inside an auxiliary target that could not be created */
     uint32_t base = frame->vertices.empty()
                         ? 0
@@ -1987,6 +1979,272 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuBuffer *card_surface = zr_vstage::surface_buffer(vstage);
     /* The second strips' vertices follow the frame's main card vertices. */
     const int64_t card_main_vertices = frame->vstage ? frame->vstage->vertices : 0;
+
+    zprepass_draw.clear();
+    zprepass_order.clear();
+    zprepass_epochs.clear();
+    size_t zprepass_next = 0;
+    int pass_deferred_outputs = 0;
+    if (!kept)
+        zprepass_draw.assign(frame->commands.size(), 0);
+    auto resolve_draw_texture = [&](const Cmd &cmd) -> ZrGpuTexture * {
+        if (cmd.texture.kind == ZR_TEXTURE_IMAGE && cmd.texture.image)
+            return cmd.texture.image->texture;
+        if (cmd.texture.kind == ZR_TEXTURE_CAPTURE && cmd.texture.slot < ZR_CAPTURE_SLOTS)
+            return capture_any(cmd.texture.slot);
+        if (cmd.texture.kind == ZR_TEXTURE_AUX && aux_current >= 0)
+            return aux[static_cast<size_t>(aux_current)].color;
+        return nullptr;
+    };
+    auto is_active_draw = [&](const Cmd &cmd) -> bool {
+        if (cmd.type != CmdType::Draw || cmd.count == 0)
+            return false;
+        if (cmd.texture.kind != ZR_TEXTURE_NONE) {
+            ZrGpuTexture *t = resolve_draw_texture(cmd);
+            if (!t || t == target)
+                return false;
+        }
+        if (cmd.desc.lighting && (cmd.params.lighting == 0 || cmd.params.lighting > frame->lighting.size()))
+            return false;
+        return true;
+    };
+    auto emit_zprepass_epoch = [&](const ZPrepassEpoch &epoch, const ZrGpuClear &zclear) {
+        zr_gpu_pass_begin(gpu, nullptr, pass_depth, &zclear);
+        ZrGpuPipeline *zp_pipelines[3] = {};
+        const size_t order_end = epoch.order_first + epoch.order_count;
+        for (size_t k = epoch.order_first; k < order_end; k++) {
+            const Cmd &cmd = frame->commands[zprepass_order[k]];
+            const uint8_t topo = cmd.desc.topology % 3;
+            if (!zp_pipelines[topo]) {
+                ZrGpuPipelineDesc zdesc = {};
+                zdesc.depth_test = ZR_DEPTH_GEQUAL;
+                zdesc.depth_write = 1;
+                zdesc.topology = topo;
+                zdesc.has_depth = 1;
+                zdesc.depth_only = 1;
+                zp_pipelines[topo] = zr_gpu_pipeline_get(gpu, &zdesc);
+            }
+            ZrGpuDrawParams zparams = {};
+            zparams.scissor_enable = cmd.params.scissor_enable;
+            zparams.scissor_x = cmd.params.scissor_x;
+            zparams.scissor_y = cmd.params.scissor_y;
+            zparams.scissor_w = cmd.params.scissor_w;
+            zparams.scissor_h = cmd.params.scissor_h;
+            if (cmd.card)
+                zr_gpu_draw_indexed_from(gpu, zp_pipelines[topo], nullptr, 0, card_vertices, card_indices, cmd.first,
+                                         cmd.count,
+                                         cmd.card_second ? static_cast<int32_t>(card_main_vertices + cmd.card_delta)
+                                                         : 0,
+                                         &zparams);
+            else if (cmd.indexed)
+                zr_gpu_draw_indexed(gpu, zp_pipelines[topo], nullptr, 0, index_base + cmd.first, cmd.count, &zparams);
+            else
+                zr_gpu_draw(gpu, zp_pipelines[topo], nullptr, 0, base + cmd.first, cmd.count, &zparams);
+        }
+        zr_gpu_pass_end(gpu);
+    };
+    /* Plans depth-only Z-Prepass epochs for strictly opaque scene draws within the pass starting
+     * at `opening` on the game target. Preamble draws such as Ep2/Ep3's fullscreen clear quad
+     * (depth_test=ALWAYS, depth_write=1, mask_write=CLEAR) run before the first epoch, so they
+     * neither inhibit Z-Prepass nor pollute the epoch's alpha/mask channel tracking. */
+    auto plan_pass_zprepass = [&](size_t opening, bool pass_has_outputs, bool can_defer_mrt) {
+        static constexpr size_t kZPrepassMinDraws = 8;
+        static constexpr size_t kZPrepassMinDrawsSplitMrt = 24;
+        zprepass_epochs.clear();
+        zprepass_order.clear();
+        zprepass_next = 0;
+        if (kept || pass_color != target || pass_depth != depth)
+            return;
+        if (scene_point != SIZE_MAX && opening > scene_point)
+            return;
+        const size_t cmd_count = frame->commands.size();
+        size_t pass_end = opening;
+        for (; pass_end < cmd_count; pass_end++) {
+            const Cmd &cmd = frame->commands[pass_end];
+            if (cmd.type == CmdType::Clear || cmd.type == CmdType::Glow || cmd.type == CmdType::Downsample ||
+                cmd.type == CmdType::AuxBegin || cmd.type == CmdType::PageBegin)
+                break;
+            if (cmd.type == CmdType::Capture && (pass_end >= dead_captures.size() || !dead_captures[pass_end]))
+                break;
+            if (pass_end == scene_point) {
+                pass_end++;
+                break;
+            }
+        }
+        auto is_eligible_opaque = [&](const Cmd &cmd) -> bool {
+            return cmd.scene && cmd.layer == ZR_LAYER_SCENE && cmd.desc.has_depth && cmd.desc.depth_write &&
+                   !cmd.desc.blend_enable && cmd.desc.depth_test == ZR_DEPTH_GEQUAL &&
+                   cmd.params.alpha_test == ZR_ATEST_ALWAYS && !cmd.params.alpha_test_invert &&
+                   cmd.desc.mask_test == ZR_MASK_TEST_OFF && cmd.desc.view == ZR_GPU_VIEW_NONE &&
+                   (cmd.desc.color_mask & ZR_COLOR_MASK_RGB) != 0 && (!pass_has_outputs || cmd.surface_outputs);
+        };
+        bool seen_surface_writer = false;
+        size_t i = opening;
+        while (i < pass_end) {
+            const Cmd &start_cmd = frame->commands[i];
+            if (!is_active_draw(start_cmd) || !is_eligible_opaque(start_cmd)) {
+                if (start_cmd.type == CmdType::Draw && writes_outputs(start_cmd) &&
+                    (start_cmd.card || start_cmd.surface))
+                    seen_surface_writer = true;
+                i++;
+                continue;
+            }
+            const size_t epoch_start = i;
+            const size_t order_first = zprepass_order.size();
+            const bool cheap_start =
+                epoch_start == opening || !pass_has_outputs ||
+                (can_defer_mrt && !seen_surface_writer && zprepass_epochs.empty());
+            const size_t min_draws = cheap_start ? kZPrepassMinDraws : kZPrepassMinDrawsSplitMrt;
+            bool epoch_wrote_alpha = false;
+            bool epoch_wrote_mask = false;
+            size_t j = epoch_start;
+            for (; j < pass_end; j++) {
+                const Cmd &cmd = frame->commands[j];
+                if (!is_active_draw(cmd))
+                    continue;
+                const bool writes_alpha = (cmd.desc.color_mask & ZR_COLOR_MASK_ALPHA) != 0;
+                const bool writes_mask = cmd.desc.mask_write != ZR_MASK_WRITE_KEEP;
+                if (cmd.desc.has_depth && cmd.desc.depth_write) {
+                    /* Every depth-writing draw in the epoch must use GEQUAL without blending or
+                     * stencil gating, and must overwrite every channel that earlier draws in the
+                     * epoch may have written (RGB, plus Alpha/Stencil if already written in this
+                     * epoch, plus surface MRTs when extra outputs are attached). */
+                    const bool covers_channels = (cmd.desc.color_mask & ZR_COLOR_MASK_RGB) != 0 &&
+                                                 (!epoch_wrote_alpha || writes_alpha) &&
+                                                 (!epoch_wrote_mask || writes_mask);
+                    const bool safe_opaque_or_cutout =
+                        !cmd.desc.blend_enable && cmd.desc.depth_test == ZR_DEPTH_GEQUAL &&
+                        cmd.desc.mask_test == ZR_MASK_TEST_OFF && covers_channels &&
+                        (!pass_has_outputs || !cmd.scene || cmd.surface_outputs);
+                    if (!safe_opaque_or_cutout)
+                        break;
+                    if (is_eligible_opaque(cmd))
+                        zprepass_order.push_back(static_cast<uint32_t>(j));
+                }
+                if (writes_alpha)
+                    epoch_wrote_alpha = true;
+                if (writes_mask)
+                    epoch_wrote_mask = true;
+                if (writes_outputs(cmd) && (cmd.card || cmd.surface))
+                    seen_surface_writer = true;
+            }
+            const size_t count = zprepass_order.size() - order_first;
+            if (count >= min_draws) {
+                for (size_t k = order_first; k < order_first + count; k++)
+                    zprepass_draw[zprepass_order[k]] = 1;
+                /* Depth max (GEQUAL) is commutative and associative: sort prepass draws to minimise
+                 * pipeline/buffer/scissor switches and maximise contiguous draw merging in push_draw. */
+                std::sort(zprepass_order.begin() + static_cast<std::ptrdiff_t>(order_first),
+                          zprepass_order.begin() + static_cast<std::ptrdiff_t>(order_first + count),
+                          [&](uint32_t a_idx, uint32_t b_idx) {
+                              const Cmd &a = frame->commands[a_idx];
+                              const Cmd &b = frame->commands[b_idx];
+                              if (a.desc.topology != b.desc.topology)
+                                  return a.desc.topology < b.desc.topology;
+                              if (a.params.scissor_enable != b.params.scissor_enable)
+                                  return a.params.scissor_enable < b.params.scissor_enable;
+                              if (a.params.scissor_enable) {
+                                  if (a.params.scissor_x != b.params.scissor_x)
+                                      return a.params.scissor_x < b.params.scissor_x;
+                                  if (a.params.scissor_y != b.params.scissor_y)
+                                      return a.params.scissor_y < b.params.scissor_y;
+                                  if (a.params.scissor_w != b.params.scissor_w)
+                                      return a.params.scissor_w < b.params.scissor_w;
+                                  if (a.params.scissor_h != b.params.scissor_h)
+                                      return a.params.scissor_h < b.params.scissor_h;
+                              }
+                              const int src_a = a.card ? 0 : (a.indexed ? 1 : 2);
+                              const int src_b = b.card ? 0 : (b.indexed ? 1 : 2);
+                              if (src_a != src_b)
+                                  return src_a < src_b;
+                              if (a.card) {
+                                  const int64_t bv_a = a.card_second ? card_main_vertices + a.card_delta : 0;
+                                  const int64_t bv_b = b.card_second ? card_main_vertices + b.card_delta : 0;
+                                  if (bv_a != bv_b)
+                                      return bv_a < bv_b;
+                              }
+                              return a.first < b.first;
+                          });
+                zprepass_epochs.push_back({epoch_start, order_first, count});
+            } else {
+                zprepass_order.resize(order_first);
+            }
+            i = j > epoch_start ? j : j + 1;
+        }
+    };
+
+    int pass_outputs = 0, outputs_clear = 0;
+    if (output_set > 0)
+        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point);
+    auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
+        pass_outputs = 0;
+        pass_deferred_outputs = 0;
+        ZrGpuClear c = pass_clear ? *pass_clear : ZrGpuClear{};
+        if (pass_color != target || output_set <= 0) {
+            plan_pass_zprepass(opening, false, false);
+            if (zprepass_next < zprepass_epochs.size() && zprepass_epochs[zprepass_next].start == opening) {
+                ZrGpuClear zclear = {};
+                zclear.clear_depth = c.clear_depth;
+                zclear.clear_mask = c.clear_mask;
+                zclear.z = c.z;
+                zclear.mask = c.mask;
+                emit_zprepass_epoch(zprepass_epochs[zprepass_next++], zclear);
+                c.clear_depth = false;
+                c.clear_mask = false;
+            }
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
+            return;
+        }
+        if (c.clear_outputs)
+            outputs_clear |= output_set;
+        const int need = needed_outputs(opening);
+        const uint8_t plan = opening < output_passes.size() ? output_passes[opening] : kPassWrites;
+        const int clear_now = outputs_clear & need;
+        const bool attach_outputs = need != 0 && ((plan & kPassWrites) || (clear_now != 0 && (plan & kPassLast)));
+        plan_pass_zprepass(opening, attach_outputs, attach_outputs && clear_now == need);
+        if (zprepass_next < zprepass_epochs.size() && zprepass_epochs[zprepass_next].start == opening) {
+            ZrGpuClear zclear = {};
+            zclear.clear_depth = c.clear_depth;
+            zclear.clear_mask = c.clear_mask;
+            zclear.z = c.z;
+            zclear.mask = c.mask;
+            emit_zprepass_epoch(zprepass_epochs[zprepass_next++], zclear);
+            c.clear_depth = false;
+            c.clear_mask = false;
+        }
+        /* When the first Z-Prepass epoch starts after a 2D-only preamble (e.g. Ep2/Ep3's
+         * fullscreen clear quad) and all extra outputs are pending clear, defer attaching and
+         * clearing the extra outputs until the post-prepass color+MRT pass so the preamble does
+         * not store and reload 6 full-resolution MRTs. */
+        bool defer_mrt = false;
+        if (attach_outputs && clear_now == need && zprepass_next < zprepass_epochs.size() &&
+            zprepass_epochs[zprepass_next].start > opening) {
+            defer_mrt = true;
+            for (size_t k = opening; k < zprepass_epochs[zprepass_next].start; k++) {
+                const Cmd &cmd = frame->commands[k];
+                if (cmd.type == CmdType::Draw && writes_outputs(cmd) && (cmd.card || cmd.surface)) {
+                    defer_mrt = false;
+                    break;
+                }
+            }
+        }
+        if (attach_outputs && !defer_mrt) {
+            ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+            for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+                if (need & (1 << k))
+                    pass_outs[k] = outputs[k];
+            c.clear_outputs = clear_now != 0;
+            if (clear_now != 0)
+                outputs_clear &= ~need;
+            pass_outputs = need;
+            zr_gpu_pass_begin_outputs(gpu, pass_color, pass_outs, pass_depth, &c);
+        } else {
+            if (defer_mrt)
+                pass_deferred_outputs = need;
+            c.clear_outputs = false;
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
+        }
+    };
     if (kept) {
         kept->vertices = frame->vertices;
         kept->indices = frame->indices;
@@ -2008,6 +2266,35 @@ void ZrContext::execute(ZrFrame *frame) {
     clear.clear_outputs = true;
     pass_begin(&clear, 0);
     for (size_t command = 0; command < frame->commands.size(); command++) {
+        if (zprepass_next < zprepass_epochs.size() && zprepass_epochs[zprepass_next].start == command) {
+            /* Mid-pass Z-Prepass epoch (e.g. immediately after Ep2/Ep3's fullscreen clear quad
+             * or a depth-only/skybox preamble). End the current color pass, run the depth-only
+             * prepass loading existing depth, then reopen the color+MRT pass. */
+            zr_gpu_pass_end(gpu);
+            ZrGpuClear zload = {};
+            emit_zprepass_epoch(zprepass_epochs[zprepass_next++], zload);
+            ZrGpuClear reload = {};
+            if (pass_deferred_outputs != 0) {
+                const int need = pass_deferred_outputs;
+                pass_deferred_outputs = 0;
+                ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+                for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+                    if (need & (1 << k))
+                        pass_outs[k] = outputs[k];
+                reload.clear_outputs = true;
+                outputs_clear &= ~need;
+                pass_outputs = need;
+                zr_gpu_pass_begin_outputs(gpu, pass_color, pass_outs, pass_depth, &reload);
+            } else if (pass_outputs != 0) {
+                ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+                for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+                    if (pass_outputs & (1 << k))
+                        pass_outs[k] = outputs[k];
+                zr_gpu_pass_begin_outputs(gpu, pass_color, pass_outs, pass_depth, &reload);
+            } else {
+                zr_gpu_pass_begin(gpu, pass_color, pass_depth, &reload);
+            }
+        }
         const Cmd &cmd = frame->commands[command];
         switch (cmd.type) {
         case CmdType::Clear: {
@@ -2039,13 +2326,7 @@ void ZrContext::execute(ZrFrame *frame) {
         case CmdType::Draw: {
             if (aux_failed)
                 break;
-            ZrGpuTexture *texture = nullptr;
-            if (cmd.texture.kind == ZR_TEXTURE_IMAGE && cmd.texture.image)
-                texture = cmd.texture.image->texture;
-            else if (cmd.texture.kind == ZR_TEXTURE_CAPTURE && cmd.texture.slot < ZR_CAPTURE_SLOTS)
-                texture = capture_any(cmd.texture.slot);
-            else if (cmd.texture.kind == ZR_TEXTURE_AUX && aux_current >= 0)
-                texture = aux[static_cast<size_t>(aux_current)].color;
+            ZrGpuTexture *texture = resolve_draw_texture(cmd);
             if (cmd.texture.kind != ZR_TEXTURE_NONE && !texture)
                 break; /* an image that never received pixels draws nothing */
             if (texture && texture == pass_color)
@@ -2092,6 +2373,10 @@ void ZrContext::execute(ZrFrame *frame) {
                 desc.blend_a == ZR_SEL_CS && desc.blend_b == ZR_SEL_CD && desc.blend_d == ZR_SEL_CD &&
                 (desc.color_mask & ZR_COLOR_MASK_RGB))
                 desc.occlude = 1;
+            if (command < zprepass_draw.size() && zprepass_draw[command]) {
+                desc.depth_test = ZR_DEPTH_EQUAL;
+                desc.depth_write = 0;
+            }
             if (!last_known || !same_bytes(last_desc, desc)) {
                 last_pipeline = zr_gpu_pipeline_get(gpu, &desc);
                 last_desc = desc;
@@ -2750,6 +3035,13 @@ zr_views::State *zr_frame_views(ZrContext *c) {
 void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
     f->scene_item = record;
     f->scene_family = static_cast<int8_t>(family);
+}
+
+void zr_frame_space_size(const ZrFrame *f, int *space_width, int *space_height, bool *aux_open) {
+    int tw = 0, th = 0;
+    pass_sizes(f, &tw, &th, space_width, space_height);
+    if (aux_open)
+        *aux_open = f->aux_open;
 }
 
 void zr_frame_scene_lighting_number(ZrFrame *f, uint32_t number) {
@@ -3916,31 +4208,82 @@ void zr_frame_scene_state(ZrFrame *f, const ZrState *state) {
 
 namespace {
 
+/* Whether a ZR_BLEND_NORMAL first strip has pixel alpha identically 128 (factor 1.0) on every
+ * pixel, so its blend (Cs - Cd) * 1.0 + Cd is identically Cs (opaque). */
+bool first_normal_is_opaque(const ZrState &state, int vertex_low, int vertex_high) {
+    if (state.blend != ZR_BLEND_NORMAL || vertex_low > vertex_high)
+        return false;
+    double low = vertex_low, high = vertex_high;
+    if (state.texture.kind != ZR_TEXTURE_NONE && state.texture_alpha) {
+        if (state.texture.kind != ZR_TEXTURE_IMAGE || !state.texture.image)
+            return false;
+        const uint32_t range = state.texture.image->alpha_range.load(std::memory_order_relaxed);
+        const double texel_low = range & 0xFF, texel_high = (range >> 8) & 0xFF;
+        if (texel_low > texel_high)
+            return false;
+        switch (state.texture_function) {
+        case ZR_TFX_MODULATE:
+            low = texel_low * low / 128.0;
+            high = std::min(texel_high * high / 128.0, 255.0);
+            break;
+        case ZR_TFX_HIGHLIGHT:
+            low = std::min(texel_low + low, 255.0);
+            high = std::min(texel_high + high, 255.0);
+            break;
+        default:
+            low = texel_low;
+            high = texel_high;
+            break;
+        }
+    }
+    return low >= 128.0 && high <= 128.0;
+}
+
 /* Whether a second draw of the state second over the triangles of a draw of first, right after it,
  * gives what one draw of first with second as its second layer gives (ZrGpuPipelineDesc.second).
- * The first draw writes every pixel it covers with its color and depth, opaque and without an alpha
- * test, and the second adds to the pixels the first wrote: it passes the depth test exactly where
- * the first wrote (greater or equal at the same depth), writes no depth, tests the mask as the first
- * did on a mask the first left as it was, has a texture of its own that is an image or none, and has one draw that
- * reaches pixels (zr_frame_scene_second), whose mask write the layered draw takes. Only where triangles of the same
- * draw meet at the same depth do the two differ: the second draw then adds once for each of them. */
-bool second_fits(const ZrState &first, const ZrState &second) {
-    const bool first_opaque = first.blend == ZR_BLEND_NONE && first.depth_write &&
-                              (first.depth_test == ZR_DEPTH_GEQUAL || first.depth_test == ZR_DEPTH_GREATER) &&
-                              first.alpha_test == ZR_ATEST_ALWAYS && first.mask_write != ZR_MASK_FROM_ALPHA &&
-                              (first.color_mask & ZR_WRITE_RGB);
-    const bool second_adds = (second.blend == ZR_BLEND_FIXED_ADD || second.blend == ZR_BLEND_ADD) &&
-                             !second.depth_write && second.depth_test == ZR_DEPTH_GEQUAL &&
-                             (second.alpha_test == ZR_ATEST_ALWAYS || second.alpha_fail == ZR_AFAIL_KEEP) &&
-                             second.alpha_test != ZR_ATEST_NEVER && (second.color_mask & ZR_WRITE_RGB) &&
-                             (second.texture.kind == ZR_TEXTURE_NONE || second.texture.kind == ZR_TEXTURE_IMAGE);
+ * Two forms fit:
+ *   1. Opaque first (ZR_BLEND_NONE, or ZR_BLEND_NORMAL proven alpha == 128), writing depth
+ *      (without alpha test, or alpha test with ZR_AFAIL_KEEP), and a second strip that blends
+ *      over it (additive, normal or fixed) with GEQUAL depth and no depth write.
+ *   2. Additive first without depth write or alpha test (ZR_BLEND_ADD / ZR_BLEND_FIXED_ADD) and an
+ *      additive second strip with the same depth test and no depth write: addition over the target
+ *      is associative and commutative, so min(min(Cd + S1, 1) + S2, 1) == min(Cd + min(S1 + S2, 1), 1).
+ * In both forms the second tests the mask as the first did on a mask the first left as it was, has
+ * a texture of its own that is an image or none, and has one draw that reaches pixels
+ * (zr_frame_scene_second), whose mask write the layered draw takes. */
+bool second_fits(const ZrState &first, const ZrState &second, int first_low, int first_high) {
     const bool same_mask = second.mask_test == first.mask_test && first.mask_write == ZR_MASK_KEEP;
     const bool same_scissor =
         second.scissor_enable == first.scissor_enable &&
         (!first.scissor_enable || std::memcmp(second.scissor, first.scissor, sizeof(first.scissor)) == 0);
     const bool no_luma = (first.luma_weights[0] | first.luma_weights[1] | first.luma_weights[2] |
                           second.luma_weights[0] | second.luma_weights[1] | second.luma_weights[2]) == 0;
-    return first_opaque && second_adds && same_mask && same_scissor && no_luma && second.anchor == first.anchor;
+    const bool second_common = !second.depth_write &&
+                               (second.alpha_test == ZR_ATEST_ALWAYS || second.alpha_fail == ZR_AFAIL_KEEP) &&
+                               second.alpha_test != ZR_ATEST_NEVER && (second.color_mask & ZR_WRITE_RGB) &&
+                               (second.texture.kind == ZR_TEXTURE_NONE || second.texture.kind == ZR_TEXTURE_IMAGE);
+    if (!same_mask || !same_scissor || !no_luma || !second_common || second.anchor != first.anchor ||
+        first.mask_write == ZR_MASK_FROM_ALPHA || !(first.color_mask & ZR_WRITE_RGB))
+        return false;
+    const bool opaque_blend =
+        first.blend == ZR_BLEND_NONE ||
+        ((!(second.color_mask & ZR_WRITE_A) || (first.color_mask & ZR_WRITE_A)) &&
+         first_normal_is_opaque(first, first_low, first_high));
+    const bool first_opaque = opaque_blend && first.depth_write &&
+                              (first.depth_test == ZR_DEPTH_GEQUAL || first.depth_test == ZR_DEPTH_GREATER) &&
+                              (first.alpha_test == ZR_ATEST_ALWAYS ||
+                               (first.alpha_test != ZR_ATEST_NEVER && first.alpha_fail == ZR_AFAIL_KEEP));
+    const bool second_blends = (second.blend == ZR_BLEND_FIXED_ADD || second.blend == ZR_BLEND_ADD ||
+                                second.blend == ZR_BLEND_NORMAL || second.blend == ZR_BLEND_FIXED) &&
+                               second.depth_test == ZR_DEPTH_GEQUAL;
+    if (first_opaque && second_blends)
+        return true;
+    const bool first_add = (first.blend == ZR_BLEND_ADD || first.blend == ZR_BLEND_FIXED_ADD) && !first.depth_write &&
+                           first.alpha_test == ZR_ATEST_ALWAYS;
+    const bool second_add = (second.blend == ZR_BLEND_FIXED_ADD || second.blend == ZR_BLEND_ADD) &&
+                            second.depth_test == first.depth_test &&
+                            (!(second.color_mask & ZR_WRITE_A) || (first.color_mask & ZR_WRITE_A));
+    return first_add && second_add;
 }
 
 } // namespace
@@ -3975,16 +4318,33 @@ bool zr_frame_blend_above_one(const ZrFrame *f, const ZrState *state, int alpha_
     return high > 128.25;
 }
 
-bool zr_frame_scene_second(ZrFrame *f, const ZrState *second, uint32_t lighting, int alpha_low, int alpha_high) {
+bool zr_frame_scene_second(ZrFrame *f, const ZrState *second, uint32_t lighting, int alpha_low, int alpha_high,
+                           int first_low, int first_high) {
     f->second_on = false;
     if (!second)
         return false;
+    /* A second strip that writes no color, no depth, and no mask changes nothing: report it handled
+     * without turning on the second-layer shader path so the caller skips the no-op draw and can
+     * continue batching the first strip (e.g. depth-only prepasses). */
+    if (f->views_level != zr_views::kFrame && f->keep_command < 0 && second->color_mask == 0 && !second->depth_write &&
+        second->mask_write == ZR_MASK_KEEP)
+        return true;
     /* While the debug views keep the frame, which name every draw, or draws are kept for later
      * frames, the second layer is a draw of its own. The record of a lit second layer needs a lit
      * first layer. */
     if (!f->context->second_layers || f->views_level == zr_views::kFrame || f->keep_command >= 0 || !f->given_valid ||
-        !second_fits(f->given_state, *second) || (lighting && !f->scene_lighting))
+        !second_fits(f->given_state, *second, first_low, first_high) || (lighting && !f->scene_lighting))
         return false;
+    /* If the first strip is alpha-tested and draws nothing for this run, leave the second strip as
+     * a draw of its own so it is not dropped with the first. */
+    if (f->given_state.alpha_test != ZR_ATEST_ALWAYS) {
+        if (f->variants_topology != ZR_TOPOLOGY_TRIANGLES) {
+            expand_state(f->state, ZR_TOPOLOGY_TRIANGLES, f->variants);
+            f->variants_topology = ZR_TOPOLOGY_TRIANGLES;
+        }
+        if (f->variants.size() != 1 || draws_nothing(f->state, f->variants[0], first_low, first_high))
+            return false;
+    }
     /* The second strip's draws that can reach a pixel: one, whose mask write (a mask taken from the
      * alpha, which the alpha range decides for every pixel) the layered draw takes. The draws of the
      * state of the run before are known already. */

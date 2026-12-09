@@ -93,7 +93,7 @@ enum { ZR_SEL_CS = 0, ZR_SEL_CD = 1, ZR_SEL_ZERO = 2 }; /* A, B and D */
  * draws of their own, as the console's equation gives them (docs/base/render-device.md). */
 enum { ZR_SEL_AS = 0, ZR_SEL_AD = 1, ZR_SEL_FIX = 2, ZR_SEL_ONE = 3 };
 enum { ZR_PREMULTIPLY_NONE = 0, ZR_PREMULTIPLY_ALPHA = 1, ZR_PREMULTIPLY_FIX = 2 };
-enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3 };
+enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3, ZR_DEPTH_EQUAL = 4 };
 /* The mask bit: the top alpha bit of the original frame buffer, kept in the stencil buffer. */
 enum { ZR_MASK_TEST_OFF = 0, ZR_MASK_TEST_SET = 1, ZR_MASK_TEST_CLEAR = 2 };
 enum { ZR_MASK_WRITE_KEEP = 0, ZR_MASK_WRITE_SET = 1, ZR_MASK_WRITE_CLEAR = 2 };
@@ -141,6 +141,9 @@ typedef struct ZrGpuPipelineDesc {
      * multiplies the pixel's color before the blend by its factor at the pixel's depth, for
      * translucent scene draws after the occlusion passes. Not for the debug views. */
     uint8_t occlude;
+    /* 1: vertex-only depth prepass pipeline with no fragment stage and no color targets, for a
+     * pass opened with color = null and a depth_mask attachment. */
+    uint8_t depth_only;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -219,6 +222,12 @@ enum {
     ZR_ATEST_NOTEQUAL = 7
 };
 enum { ZR_SAMPLER_LINEAR = 1 << 0, ZR_SAMPLER_CLAMP_U = 1 << 1, ZR_SAMPLER_CLAMP_V = 1 << 2 };
+/* Second-layer blend mode (ZrGpuDrawParams.second.blend). */
+enum {
+    ZR_SECOND_BLEND_ADD = 0,    /* Cd + Cs * C (C from premultiply: alpha or FIX) */
+    ZR_SECOND_BLEND_NORMAL = 1, /* (Cs - Cd) * As + Cd */
+    ZR_SECOND_BLEND_FIXED = 2   /* (Cs - Cd) * FIX + Cd */
+};
 
 /* The level of detail of a texture with smaller levels (zr_gpu_texture_create_levels), chosen as the
  * original's rasteriser chose it: from the pixel's perspective term q, interpolated across the
@@ -290,12 +299,14 @@ typedef struct ZrGpuDrawParams {
     /* For a pipeline with ZrGpuPipelineDesc.lighting: n names the record n - 1 of those given with
      * zr_gpu_lighting since the last flush or present. */
     uint32_t lighting;
-    /* For a pipeline with ZrGpuPipelineDesc.second: the second layer, an addition over the first
-     * layer's color as the target stores it, Cd + Cs * C with C the alpha or FIX
-     * (ZR_PREMULTIPLY_ALPHA or _FIX) and the result clamped, which is what a second draw with the
-     * blend Cs * C + Cd and no depth write gives on the pixels the first draw wrote. The layer has
-     * its own texture (an image or none), fog color and lighting record. A pixel whose layer fails
-     * its alpha test keeps the first layer's color. */
+    /* For a pipeline with ZrGpuPipelineDesc.second: the second layer, blended over the first
+     * layer's color as the target stores it:
+     *   ZR_SECOND_BLEND_ADD:    Cd + Cs * C with C the alpha or FIX (ZR_PREMULTIPLY_ALPHA or _FIX)
+     *   ZR_SECOND_BLEND_NORMAL: (Cs - Cd) * As + Cd
+     *   ZR_SECOND_BLEND_FIXED:  (Cs - Cd) * FIX + Cd
+     * clamped, which is what a second draw with no depth write gives on the pixels the first draw
+     * wrote. The layer has its own texture (an image or none), fog color and lighting record. A
+     * pixel whose layer fails its alpha test keeps the first layer's color. */
     struct {
         ZrGpuTexture *texture; /* the layer's texture, an image (null for none) */
         int sampler;           /* ZR_SAMPLER_ bits of the layer's texture */
@@ -307,6 +318,7 @@ typedef struct ZrGpuDrawParams {
         uint8_t premultiply;
         uint8_t integer_color;
         uint8_t write_alpha; /* 1: the layer's alpha replaces the first layer's */
+        uint8_t blend;       /* ZR_SECOND_BLEND_ */
         uint32_t lighting;   /* the layer's lighting record as ZrGpuDrawParams.lighting names one, or 0 */
     } second;
     /* The level of detail of the texture where it has smaller levels. Zero: level 0. */
@@ -579,6 +591,8 @@ void zr_gpu_vertex_surface(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuSur
  * name increasing vertices. Copied like the vertices. */
 void zr_gpu_second_vertices(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuVertex *second, uint32_t count);
 
+/* Opens a render pass. color may be null when depth_mask is given for a depth-only pass
+ * (drawn with ZrGpuPipelineDesc.depth_only pipelines). */
 void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
 /* A pass with extra outputs: outputs[k] the texture of the output kind k (of the target's size and
  * the kind's format, made with ZR_GPU_USAGE_TARGET) or null when the pass has none of that kind. */
