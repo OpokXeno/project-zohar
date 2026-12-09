@@ -116,6 +116,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(settings_widget_for(display.hdr), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_STR(settings_group_for(display.hdr), "display");
     ZTEST_CHECK_STR(settings_section_for(display.hdr), "picture");
+    ZTEST_CHECK_EQ(settings_widget_for(display.hdr_paper_white), SETTINGS_WIDGET_SLIDER_FLOAT);
     ZTEST_CHECK_STR(settings_group_for(display.hdr_paper_white), "display");
     ZTEST_CHECK_STR(settings_section_for(display.hdr_paper_white), "picture");
     ZTEST_CHECK(zsettings_dependent(display.hdr_paper_white));

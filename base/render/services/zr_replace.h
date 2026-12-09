@@ -57,9 +57,9 @@ void destroy(State *s);
 void set_files(State *s, ZfsSystem *files);
 /* Where every picture given to find is written once, in the folder of its twin's path, null to stop. */
 void set_dump(State *s, const char *folder);
-/* Whether find has anything to do: replacements to look up or a dump to write. */
+/* Whether find has anything to do: replacements to look up or a dump to write. Safe from any thread. */
 bool active(const State *s);
-/* Whether any mount above the game's packs holds a PBR companion PNG (_n, _r, _m, _orm, _h). */
+/* Whether any mount above the game's packs holds a PBR companion PNG (_n, _r, _m, _orm, _h). Safe from any thread. */
 bool has_pbr_maps(const State *s);
 /* Packs optional linear RGBA8 companion maps into one linear RGBA8 texture:
  * R = roughness (from roughness's R, or orm's G when roughness is null),

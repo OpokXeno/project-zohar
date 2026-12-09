@@ -1402,6 +1402,43 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
     return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
 }
 
+// ---- program glow_light_safe
+// Read-modify-write version of glow_light for RGBA16F targets (both Classic and HDR): reads the
+// current picture from light_picture and composites glow light with safe screen (dst + src *
+// max(1 - max(dst, 0), 0)) so [0, 1] matches Classic SCREEN identically while dst > 1.0 (e.g.
+// right after glow_apply ADD) never subtracts or over-brightens.
+@group(0) @binding(2) var light_combined: texture_2d<f32>;
+@group(0) @binding(3) var light_base: texture_2d<f32>;
+@group(0) @binding(4) var light_picture: texture_2d<f32>;
+
+@fragment
+fn glow_light_safe(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(in.position.xy);
+    let own = textureLoad(light_picture, p, 0);
+    let uv = in.position.xy / u.p[1].xy;
+    if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
+        return own;
+    }
+    let light = textureSampleLevel(light_combined, linear_clamp, uv, 0.0).rgb;
+    if (all(light <= vec3f(0.0))) {
+        return own;
+    }
+    let base = textureLoad(light_base, p, 0);
+    if (base.a < 0.25) {
+        return own;
+    }
+    var rgb = light * base.rgb * (1.5 * u.p[0].x);
+    if (all(rgb <= vec3f(0.0))) {
+        return own;
+    }
+    if (u.p[0].y > 0.5) {
+        rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
+    }
+    let contrib = clamp(rgb, vec3f(0.0), vec3f(1.0));
+    let atten = max(vec3f(1.0) - max(own.rgb, vec3f(0.0)), vec3f(0.0));
+    return vec4f(own.rgb + contrib * atten, own.a);
+}
+
 // ---- program area_resolve
 // The picture of supersampling brought down by the area filter (area.wgsl): each pixel the mean of
 // the source pixels under it. p[0].xy: source pixels for one pixel along each side; p[0].zw: the
@@ -1437,9 +1474,11 @@ fn area_resolve(in: ImageOut) -> @location(0) vec4f {
 @group(0) @binding(2) var smaa_color: texture_2d<f32>;
 
 fn smaa_luma(p: vec2i, last: vec2i) -> f32 {
-    var c = max(textureLoad(smaa_color, clamp(p, vec2i(0), last), 0).rgb, vec3f(0.0));
+    let raw = textureLoad(smaa_color, clamp(p, vec2i(0), last), 0).rgb;
+    var c = select(vec3f(0.0), min(raw, vec3f(65504.0)), raw > vec3f(0.0));
     if (u.p[2].x > 0.5) {
-        c = c / (vec3f(1.0) + c);
+        let excess = max(c - vec3f(1.0), vec3f(0.0));
+        c = select(c, vec3f(1.0) + excess / (vec3f(1.0) + excess), c > vec3f(1.0));
     }
     return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
@@ -1926,9 +1965,16 @@ fn copy_format(in: ImageOut) -> @location(0) vec4f {
 
 // ---- program tonemap
 // Maps the HDR RGBA16F target (extended sRGB working space, values >= 0, highlights > 1) into
-// display sRGB [0, 1] using AgX (mode 1) or ACES (mode 2), preserving alpha.
-// p[0].x: tone mapping mode (1 = AgX, 2 = ACES), p[0].y: dither (1 on).
+// display sRGB [0, 1] (SDR) or extended sRGB preserving HDR headroom up to hdr_peak (HDR scRGB
+// displays) using AgX (mode 1) or ACES (mode 2), preserving alpha.
+// p[0].x: tone mapping mode (1 = AgX, 2 = ACES), p[0].y: unused (dither lives in present.wgsl),
+// p[0].z: hdr_peak ratio (<= 1.01: SDR [0, 1]; > 1.01: display peak / paper white in linear light).
 @group(0) @binding(2) var tonemap_source: texture_2d<f32>;
+
+fn linear_to_srgb_ext(c: vec3f) -> vec3f {
+    let x = max(c, vec3f(0.0));
+    return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - vec3f(0.055), x * 12.92, x <= vec3f(0.0031308));
+}
 
 fn agx_default_contrast_approx(x: vec3f) -> vec3f {
     let x2 = x * x;
@@ -1960,6 +2006,37 @@ fn tonemap_agx(color: vec3f) -> vec3f {
     return clamp(pow(clamp(val, vec3f(0.0), vec3f(1.0)), vec3f(2.2)) * 1.06, vec3f(0.0), vec3f(1.0));
 }
 
+fn tonemap_agx_hdr(color: vec3f, peak: f32) -> vec3f {
+    const agx_mat = mat3x3f(
+        vec3f(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
+        vec3f(0.0784335999999992, 0.878468636469772, 0.0784336),
+        vec3f(0.0792237451477643, 0.0791661274605434, 0.879142973793104),
+    );
+    const agx_mat_inv = mat3x3f(
+        vec3f(1.19687900512017, -0.0528968517574562, -0.0529716355144438),
+        vec3f(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
+        vec3f(-0.0990297440797205, -0.0989611768448433, 1.15107367264116),
+    );
+    const min_ev: f32 = -12.47393;
+    const max_ev: f32 = 4.026069;
+    // C1-continuous rational highlight shoulder anchored at mid-grey (0.18 linear * 0.80 = 0.144):
+    // shadows and midtones stay identical to SDR AgX while highlights roll smoothly up to peak
+    // inside AgX inset/outset space for natural chromatic desaturation.
+    const pivot: f32 = 0.144;
+    const y0: f32 = 0.18910;
+    const slope: f32 = 1.12447;
+    let inset = agx_mat * (max(color, vec3f(0.0)) * 0.80);
+    let t = (clamp(log2(max(inset, vec3f(1e-10))), vec3f(min_ev), vec3f(max_ev)) - min_ev) / (max_ev - min_ev);
+    let enc_sdr = clamp(agx_default_contrast_approx(t), vec3f(0.0), vec3f(1.0));
+    let head = max(peak - y0, 1e-4);
+    let h = max(inset - vec3f(pivot), vec3f(0.0));
+    let hdr_lin = vec3f(y0) + head * (slope * h) / (slope * h + vec3f(head));
+    let enc_hdr = pow(max(hdr_lin / 1.06, vec3f(0.0)), vec3f(1.0 / 2.2));
+    let enc = select(enc_sdr, enc_hdr, inset > vec3f(pivot));
+    let out_enc = max(agx_mat_inv * enc, vec3f(0.0));
+    return clamp(pow(out_enc, vec3f(2.2)) * 1.06, vec3f(0.0), vec3f(peak));
+}
+
 fn tonemap_aces(color: vec3f) -> vec3f {
     // ACES AP1 primaries + Narkowicz filmic curve calibrated so mid-grey (~0.18 linear) and shadows
     // match classic brightness while giving punchy filmic contrast on bright lights and explosions.
@@ -1978,21 +2055,57 @@ fn tonemap_aces(color: vec3f) -> vec3f {
     return clamp(aces_output * mapped, vec3f(0.0), vec3f(1.0));
 }
 
+fn tonemap_aces_hdr(color: vec3f, peak: f32) -> vec3f {
+    const aces_input = mat3x3f(
+        vec3f(0.59719, 0.07600, 0.02840),
+        vec3f(0.35458, 0.90834, 0.13383),
+        vec3f(0.04823, 0.01566, 0.83777),
+    );
+    const aces_output = mat3x3f(
+        vec3f(1.60475, -0.10208, -0.00327),
+        vec3f(-0.53108, 1.10813, -0.07276),
+        vec3f(-0.07367, -0.00605, 1.07602),
+    );
+    // C1-continuous rational highlight shoulder anchored at mid-grey (0.18 linear * 0.65 = 0.117):
+    // matches SDR ACES on shadows/midtones and rolls highlights smoothly up to peak in AP1 space.
+    const pivot: f32 = 0.117;
+    const y0: f32 = 0.19975;
+    const slope: f32 = 1.96414;
+    let v = max(aces_input * (max(color, vec3f(0.0)) * 0.65), vec3f(0.0));
+    let sdr = (v * (2.51 * v + 0.12)) / (v * (2.43 * v + 0.59) + 0.14);
+    let head = max(peak - y0, 1e-4);
+    let h = max(v - vec3f(pivot), vec3f(0.0));
+    let hdr = vec3f(y0) + head * (slope * h) / (slope * h + vec3f(head));
+    let mapped = select(sdr, hdr, v > vec3f(pivot));
+    return clamp(aces_output * mapped, vec3f(0.0), vec3f(peak));
+}
+
 @fragment
 fn tonemap(in: ImageOut) -> @location(0) vec4f {
     let p = vec2i(floor(in.position.xy));
     let last = vec2i(textureDimensions(tonemap_source)) - vec2i(1);
     let own = textureLoad(tonemap_source, clamp(p, vec2i(0), last), 0);
-    let linear_in = srgb_to_linear(max(own.rgb, vec3f(0.0)));
-    var mapped = linear_in;
-    if (u.p[0].x > 1.5) {
-        mapped = tonemap_aces(linear_in);
-    } else if (u.p[0].x > 0.5) {
-        mapped = tonemap_agx(linear_in);
+    let safe_rgb = select(vec3f(0.0), min(own.rgb, vec3f(65504.0)), own.rgb > vec3f(0.0));
+    let linear_in = min(srgb_to_linear(safe_rgb), vec3f(65504.0));
+    let hdr_peak = u.p[0].z;
+    var srgb_out: vec3f;
+    if (hdr_peak > 1.01) {
+        var mapped = min(linear_in, vec3f(hdr_peak));
+        if (u.p[0].x > 1.5) {
+            mapped = tonemap_aces_hdr(linear_in, hdr_peak);
+        } else if (u.p[0].x > 0.5) {
+            mapped = tonemap_agx_hdr(linear_in, hdr_peak);
+        }
+        srgb_out = linear_to_srgb_ext(mapped);
+    } else {
+        var mapped = linear_in;
+        if (u.p[0].x > 1.5) {
+            mapped = tonemap_aces(linear_in);
+        } else if (u.p[0].x > 0.5) {
+            mapped = tonemap_agx(linear_in);
+        }
+        srgb_out = linear_to_srgb(mapped);
     }
-    var srgb_out = linear_to_srgb(mapped);
-    if (u.p[0].y > 0.5) {
-        srgb_out = clamp(srgb_out + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0), vec3f(0.0), vec3f(1.0));
-    }
-    return vec4f(srgb_out, clamp(own.a, 0.0, 1.0));
+    let out_a = select(0.0, clamp(own.a, 0.0, 1.0), own.a > 0.0);
+    return vec4f(srgb_out, out_a);
 }

@@ -77,6 +77,40 @@ fn source_point(uv: vec2f) -> vec2f {
     return a + 0.5 + select(vec2f(0.0), p - i0, b > a);
 }
 
+// Extended-range linear area mean for scRGB HDR downscaling: averages texels in linear light via
+// extended_srgb_to_linear without clamping above 1.0, returning linear RGB directly.
+fn area_mean_hdr(t: texture_2d<f32>, lo: vec2f, hi: vec2f, first_black: f32) -> vec3f {
+    let last = vec2i(textureDimensions(t)) - vec2i(1);
+    let i0 = vec2i(floor(lo));
+    let n = min(vec2i(ceil(hi)) - i0, vec2i(AREA_MAX_SPAN));
+    var sum = vec3f(0.0);
+    var total = 0.0;
+    for (var y = 0; y < n.y; y++) {
+        let py = i0.y + y;
+        let wy = min(hi.y, f32(py + 1)) - max(lo.y, f32(py));
+        if (wy <= 0.0) {
+            continue;
+        }
+        var row = vec3f(0.0);
+        var row_weight = 0.0;
+        for (var x = 0; x < n.x; x++) {
+            let px = i0.x + x;
+            let wx = min(hi.x, f32(px + 1)) - max(lo.x, f32(px));
+            if (wx <= 0.0) {
+                continue;
+            }
+            let c = textureLoad(t, clamp(vec2i(px, py), vec2i(0), last), 0);
+            row += extended_srgb_to_linear(max(c.rgb, vec3f(0.0))) * wx;
+            row_weight += wx;
+        }
+        if (f32(py) < first_black) {
+            sum += row * wy;
+        }
+        total += row_weight * wy;
+    }
+    return sum / max(total, 1e-9);
+}
+
 // The picture where it is larger than its place in the window on a side: along that side each
 // window pixel takes the area mean of the game target's pixels under it (area.wgsl), along a side
 // where it is enlarged the filter's own sampling, as a box one source pixel wide about the filter's
@@ -93,6 +127,9 @@ fn area_blit(uv: vec2f, rows: f32) -> vec3f {
     let reduced = ratio > vec2f(1.0);
     let lo = select(point_lo, centre - ratio * 0.5, reduced) + vec2f(0.0, rows);
     let hi = select(point_hi, centre + ratio * 0.5, reduced) + vec2f(0.0, rows);
+    if (blit.hdr.x > 1.5) {
+        return area_mean_hdr(tex, lo, hi, size.y);
+    }
     if (blit.dest.w > 0.5) {
         return area_mean_linear(tex, samp, lo, hi, size.y).rgb;
     }
@@ -125,6 +162,9 @@ fn fs_blit(in: BlitOut) -> @location(0) vec4f {
                 copy = copy + area_blit(in.uv, blend_rows(piece, pieces));
             }
             reduced = mix(reduced, copy / f32(pieces), blit.blend.y);
+        }
+        if (blit.hdr.x > 1.5) {
+            return vec4f(reduced * blit.hdr.y, 1.0);
         }
         return vec4f(encode_present(reduced, in.position.xy), 1.0);
     }

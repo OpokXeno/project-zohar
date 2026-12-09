@@ -63,9 +63,11 @@ struct State {
     bool tried = false;
     ZrGpuImageCompute *cs_light = nullptr, *cs_reduce = nullptr, *cs_gather = nullptr, *cs_resolve = nullptr;
     ZrGpuImageProgram *light = nullptr, *reduce = nullptr, *gather = nullptr, *resolve = nullptr;
-    /* Indexed by [format == RGBA16F][hdr (0 = SCREEN, 1 = ADD)]. */
-    bool apply_tried[2][2] = {};
-    ZrGpuImageProgram *apply[2][2] = {};
+    /* Indexed by format == RGBA16F (0 = RGBA8 hardware SCREEN, 1 = RGBA16F safe-screen REPLACE). */
+    bool apply_tried[2] = {};
+    ZrGpuImageProgram *apply[2] = {};
+    /* Copy of the target for safe-screen compositing on RGBA16F targets. */
+    ZrGpuTexture *apply_copy = nullptr;
     /* The three levels of the light, the light gathered and its history (two, in turn). */
     ZrGpuTexture *level[4] = {}, *gathered = nullptr, *history[2] = {};
     int history_now = 0;
@@ -178,6 +180,7 @@ void release(ZrGpuDevice *gpu, State *s) {
     free_texture(gpu, s->gathered);
     free_texture(gpu, s->history[0]);
     free_texture(gpu, s->history[1]);
+    free_texture(gpu, s->apply_copy);
     s->history_valid = false;
     release_scenery(gpu, s);
 }
@@ -191,8 +194,7 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     for (ZrGpuImageProgram *p : {s->light, s->reduce, s->gather, s->resolve})
         zr_gpu_image_program_destroy(gpu, p);
     for (int f = 0; f < 2; f++)
-        for (int h = 0; h < 2; h++)
-            zr_gpu_image_program_destroy(gpu, s->apply[f][h]);
+        zr_gpu_image_program_destroy(gpu, s->apply[f]);
     delete s;
 }
 
@@ -225,21 +227,23 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     }
     const int target_fmt = zr_gpu_texture_format(in.target);
     const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
-    const int hdr_idx = in.hdr ? 1 : 0;
-    if (!s->apply_tried[fmt_idx][hdr_idx]) {
-        s->apply_tried[fmt_idx][hdr_idx] = true;
+    const bool use_safe_screen = fmt_idx == 1;
+    if (!s->apply_tried[fmt_idx]) {
+        s->apply_tried[fmt_idx] = true;
         const int U = ZR_GPU_IMAGE_UNFILTERED, D = ZR_GPU_IMAGE_DEPTH;
-        const std::string source = program_source("bounce_apply");
-        const int kinds[5] = {U, D, U, U, U};
-        const int blend = in.hdr ? ZR_GPU_IMAGE_ADD : ZR_GPU_IMAGE_SCREEN;
-        s->apply[fmt_idx][hdr_idx] =
+        const char *entry = use_safe_screen ? "bounce_apply_safe" : "bounce_apply";
+        const std::string source = program_source(entry);
+        const int kinds[6] = {U, D, U, U, U, U};
+        const int count = use_safe_screen ? 6 : 5;
+        const int blend = use_safe_screen ? ZR_GPU_IMAGE_REPLACE : ZR_GPU_IMAGE_SCREEN;
+        s->apply[fmt_idx] =
             source.empty() ? nullptr
-                           : zr_gpu_image_program_create(gpu, source.c_str(), "bounce_apply", target_fmt, blend, kinds,
-                                                         5, ZR_GPU_TIMED_BOUNCE);
-        if (!s->apply[fmt_idx][hdr_idx])
-            zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the picture cannot be made", "bounce_apply");
+                           : zr_gpu_image_program_create(gpu, source.c_str(), entry, target_fmt, blend, kinds, count,
+                                                         ZR_GPU_TIMED_BOUNCE);
+        if (!s->apply[fmt_idx])
+            zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the picture cannot be made", entry);
     }
-    ZrGpuImageProgram *apply_prog = s->apply[fmt_idx][hdr_idx];
+    ZrGpuImageProgram *apply_prog = s->apply[fmt_idx];
     const bool use_compute = s->cs_light && s->cs_reduce;
     const bool use_gather_compute = s->cs_gather && s->cs_resolve;
     if ((!use_compute && (!s->light || !s->reduce)) || (!use_gather_compute && (!s->gather || !s->resolve)) ||
@@ -464,6 +468,18 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     }
     a[6] = scenery ? std::clamp(in.scenery, 0.0f, 2.0f) : 0.0f;
     a[7] = 4.0f * cell;
+    if (use_safe_screen) {
+        const int copy_usage =
+            ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE;
+        ZrGpuTexture *copy = sized(gpu, s->apply_copy, in.width, in.height, copy_usage);
+        if (!copy)
+            return false;
+        zr_gpu_copy(gpu, in.target, copy);
+        ZrGpuTexture *apply_inputs[6] = {now, in.depth, in.base, s->level[0], scenery_now, copy};
+        return zr_gpu_image_pass(gpu, apply_prog, in.target, apply_inputs, a, sizeof(a));
+    }
+    if (s->apply_copy)
+        free_texture(gpu, s->apply_copy);
     ZrGpuTexture *apply_inputs[5] = {now, in.depth, in.base, s->level[0], scenery_now};
     return zr_gpu_image_pass(gpu, apply_prog, in.target, apply_inputs, a, sizeof(a));
 }

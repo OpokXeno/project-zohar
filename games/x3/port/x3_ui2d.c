@@ -1,6 +1,7 @@
 /* The 2D drawing of the menus and windows on the render services (x3_ui2d.h). */
 #include "x3_ui2d.h"
 
+#include "x3_balloon.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
 #include "x3_page.h"
@@ -123,7 +124,7 @@ uint32_t x3_ui2d_current_color(void) {
     return ui.color;
 }
 
-/* Makes the page of the state the target. 0 when the draws are left out. */
+/* Makes the page of the state the target. Returns the page (>= 0) on success, or -1 when the draws are left out. */
 static int ui_target(void) {
     int page = X3_PAGE_FRAME;
 
@@ -131,7 +132,7 @@ static int ui_target(void) {
         ui.page_known = 0;
     }
     if (x3_frame_current() == 0) {
-        return 0;
+        return -1;
     }
     if (ui.page_known) {
         page = x3_pageOfBase(ui.page);
@@ -142,10 +143,10 @@ static int ui_target(void) {
                 reported = 1;
                 zlog_write(ui_log(), ZLOG_WARN, "a 2D draw goes into page %u, which the port does not keep", ui.page);
             }
-            return 0;
+            return -1;
         }
     }
-    return x3_pageTarget(page);
+    return x3_pageTarget(page) ? page : -1;
 }
 
 /* The texture of the state: an uploaded picture at its place, or else a page of the picture read through its capture.
@@ -266,10 +267,16 @@ static void ui_draw(ZrState *state, int kind, int flags, const X3DrawVertex *ver
 }
 
 /* The state of a draw: the target made current, the anchor of the element. 0 when nothing is drawn. */
-static int ui_begin(ZrState *state) {
+static int ui_begin(ZrState *state, int *out_page) {
+    int page;
+
     ui_init();
-    if (!ui_target()) {
+    page = ui_target();
+    if (page < 0) {
         return 0;
+    }
+    if (out_page != 0) {
+        *out_page = page;
     }
     *state = ui.state;
     state->anchor = (uint8_t)x3_frame_anchor();
@@ -285,23 +292,37 @@ static int ui_begin(ZrState *state) {
 
 void x3_ui2d_draw(int kind, int flags, const X3DrawVertex *vertices, int count) {
     ZrState state;
+    int page = X3_PAGE_FRAME;
     int width = 0;
     int height = 0;
+    int interface_layer;
 
-    if (count <= 0 || !ui_begin(&state)) {
+    if (count <= 0 || !ui_begin(&state, &page)) {
         return;
     }
     if ((flags & X3_UI2D_TEXTURED) && !ui_texture(&state, &width, &height)) {
         return;
     }
+    /* Menu, HUD and dialogue primitives into the main game target belong to the interface layer so
+     * post-processing (tone mapping, DOF, motion blur, volumetric light) runs before them. Leave
+     * offscreen pages, the balloon aux work target and unblended/untextured fullscreen clears
+     * (x3_fontQueueSpriteReset / x3_fontQueueSpriteBlack) in the caller's layer. */
+    interface_layer =
+        page == X3_PAGE_FRAME && !x3_balloonWorkIsOpen() && (flags & (X3_UI2D_BLEND | X3_UI2D_TEXTURED)) != 0;
+    if (interface_layer) {
+        x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    }
     ui_draw(&state, kind, flags, vertices, count, width, height);
+    if (interface_layer) {
+        x3_frame_layer_end();
+    }
 }
 
 void x3_ui2d_draw_image(ZrImage *image, int width, int height, int kind, int flags, const X3DrawVertex *vertices,
                         int count) {
     ZrState state;
 
-    if (count <= 0 || image == 0 || !ui_begin(&state)) {
+    if (count <= 0 || image == 0 || !ui_begin(&state, 0)) {
         return;
     }
     state.texture.kind = ZR_TEXTURE_IMAGE;

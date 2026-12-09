@@ -93,8 +93,9 @@ struct AntialiasInputs {
 /* Records the passes of the anti-aliasing of the scene drawn so far (SMAA or TAA) into the target.
  * False when they could not run. */
 bool antialias(ZrGpuDevice *gpu, State *state, const AntialiasInputs &in);
-/* Frees what the anti-aliasing keeps (its textures and history) once it is off. */
-void release_antialias(ZrGpuDevice *gpu, State *state);
+/* Frees what the anti-aliasing keeps (its textures and history) once it is off. When keep_copy is
+ * true, retains the full-res copy texture so tonemap can continue reusing it without reallocating. */
+void release_antialias(ZrGpuDevice *gpu, State *state, bool keep_copy = false);
 /* The offset of TAA's scene for a picture, in pixels of the target from -0.5 to 0.5: the points of
  * the Halton sequence of bases 2 and 3, one of positions in turn (2, 4 or 8). */
 void taa_jitter(uint64_t picture, int positions, float out[2]);
@@ -127,11 +128,16 @@ bool occlusion_result(State *state, ZrGpuTexture **factor, ZrGpuTexture **distan
                       float *c = nullptr, float *d = nullptr);
 void release_glow(ZrGpuDevice *gpu, State *state);
 
-/* Tone mapping of the HDR game target into display sRGB [0, 1] (ZR_TONE_MAPPING_AGX / _ACES). */
+/* Tone mapping of the HDR game target into display sRGB [0, 1] or extended sRGB for HDR displays
+ * (ZR_TONE_MAPPING_AGX / _ACES). */
 struct TonemapInputs {
     ZrGpuTexture *target = nullptr;
     int mode = ZR_TONE_MAPPING_CLASSIC;
     bool dither = false;
+    /* When true and hdr_peak_ratio > 1.01, preserves HDR highlight headroom up to hdr_peak_ratio
+     * (display max luminance / paper white) and encodes with extended sRGB instead of clamping to [0, 1]. */
+    bool hdr_display = false;
+    float hdr_peak_ratio = 1.0f;
     /* Optional pointer to the caller's target slot: when non-null (and equal to target), tonemap
      * writes directly into an internal target-compatible texture and swaps it into *target_swap,
      * avoiding a full-frame copy. */

@@ -451,7 +451,8 @@ enum {
 enum {
     ZR_HDR_OFF = 0,  /* 8-bit SDR swapchain */
     ZR_HDR_AUTO = 1, /* HDR / wide-color swapchain when the window's display has HDR enabled */
-    ZR_HDR_ON = 2    /* HDR / wide-color swapchain whenever the surface offers one */
+    ZR_HDR_ON = 2,   /* HDR / wide-color swapchain whenever the surface offers one */
+    ZR_HDR_COUNT = 3
 };
 /* Present modes of the graphics library. */
 enum {

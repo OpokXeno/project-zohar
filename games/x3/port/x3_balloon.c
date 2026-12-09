@@ -128,7 +128,9 @@ void x3_balloonPasteSprite(const float *uv, const float *rect, int alpha) {
     vertices[1].rgba = 0x80808080u;
     vertices[1].u = (int32_t)(uv[2] * 16.0f);
     vertices[1].v = (int32_t)(uv[3] * 16.0f);
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
     x3_draw_primitives(&state, X3_DRAW_SPRITES, vertices, 2, WORK_WIDTH, WORK_HEIGHT);
+    x3_frame_layer_end();
 }
 
 void x3_balloonPasteFlash(const float *uv, const float *rect, float grow, unsigned alpha, unsigned red, unsigned green,
@@ -164,8 +166,10 @@ void x3_balloonPasteFlash(const float *uv, const float *rect, float grow, unsign
     corners[1].t = uv[3] / WORK_HEIGHT;
     corners[1].q = 1.0f;
     corners[1].fog = 0;
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
     zr_2d_set_state(frame, &state);
     zr_2d_sprite(frame, corners);
+    x3_frame_layer_end();
 }
 
 int x3_balloonTextBegin(void) {

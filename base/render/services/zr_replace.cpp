@@ -7,6 +7,7 @@
 #include "zohar/zmod.h"
 #include "zohar/zr.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -62,6 +63,8 @@ struct State {
     bool has_m = false;         /* a mount holds a *_m.png metallic map */
     bool has_orm = false;       /* a mount holds a *_orm.png packed ORM map */
     bool has_h = false;         /* a mount holds a *_h.png height map */
+    std::atomic<bool> is_active{false};
+    std::atomic<bool> has_pbr{false};
     std::filesystem::path dump; /* the dump's folder, empty for none */
     std::unordered_set<std::string> dumped;
     /* The replacements in use by name, the names that have none (whole picture or individual
@@ -95,6 +98,8 @@ void set_files(State *s, ZfsSystem *files) {
     s->has_m = has_m;
     s->has_orm = has_orm;
     s->has_h = has_h;
+    s->has_pbr.store(has_n || has_r || has_m || has_orm || has_h, std::memory_order_release);
+    s->is_active.store(lookups || !s->dump.empty(), std::memory_order_release);
     s->found.clear();
     s->none.clear();
     s->base_none.clear();
@@ -106,18 +111,19 @@ void set_dump(State *s, const char *folder) {
     std::lock_guard<std::mutex> lock(s->mutex);
     s->dump.clear();
     s->dumped.clear();
-    if (!folder || !*folder)
-        return;
-    s->dump = folder;
-    zlog_write(log_channel(), ZLOG_INFO, "the images of the twins are dumped to %s", folder);
+    if (folder && *folder) {
+        s->dump = folder;
+        zlog_write(log_channel(), ZLOG_INFO, "the images of the twins are dumped to %s", folder);
+    }
+    s->is_active.store(s->lookups || !s->dump.empty(), std::memory_order_release);
 }
 
 bool active(const State *s) {
-    return s && (s->lookups || !s->dump.empty());
+    return s && s->is_active.load(std::memory_order_acquire);
 }
 
 bool has_pbr_maps(const State *s) {
-    return s && (s->has_n || s->has_r || s->has_m || s->has_orm || s->has_h);
+    return s && s->has_pbr.load(std::memory_order_acquire);
 }
 
 namespace {
@@ -156,7 +162,7 @@ std::shared_ptr<Picture> load(ZfsSystem *files, const std::string &name, int wid
     return picture;
 }
 
-/* A linear companion PBR data PNG named name (8-bit 1-, 3-, or 4-channel, expanded to RGBA8 with
+/* A linear companion PBR data PNG named name (8-bit 1- to 4-channel, expanded to RGBA8 with
  * alpha preserved verbatim — no PS2 0..128 alpha remapping), or null when no mount holds one or
  * it is refused (with a log line). */
 std::shared_ptr<Picture> load_data_png(ZfsSystem *files, const std::string &name, int width, int height) {
@@ -176,8 +182,8 @@ std::shared_ptr<Picture> load_data_png(ZfsSystem *files, const std::string &name
         std::snprintf(text, sizeof(text), "it is not a PNG picture");
     else if (stbi_is_16_bit_from_memory(png, length))
         std::snprintf(text, sizeof(text), "it has 16 bits per channel, not 8");
-    else if (channels != 1 && channels != 3 && channels != 4)
-        std::snprintf(text, sizeof(text), "it has %d channels, expected 1, 3 or 4", channels);
+    else if (channels < 1 || channels > 4)
+        std::snprintf(text, sizeof(text), "it has %d channels, expected 1 to 4", channels);
     else if (w <= 0 || h <= 0 || w % width != 0 || h % height != 0 || w / width != h / height)
         std::snprintf(text, sizeof(text), "it is %d x %d, not %d x %d times one whole factor on both sides", w, h,
                       width, height);

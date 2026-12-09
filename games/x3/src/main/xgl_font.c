@@ -2540,6 +2540,8 @@ void x3_xglFontFlush(void) {
     unsigned char *text;
 
     *xglFontState.queue_cursor = 0;
+    /* Everything the font queue draws is interface: text, windows and menus. */
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
     memset(cursor, 0, sizeof(*cursor));
     cursor->depth = -1;
     cursor->blue = FONT_COLOR_INITIAL;
@@ -2568,6 +2570,7 @@ void x3_xglFontFlush(void) {
     }
     x3_frame_anchor_apply(x3_frame_anchor());
     x3_ui2d_blend(0, 1, 0, 1, 0);
+    x3_frame_layer_end();
     x3_xglFontBufferReset();
 }
 

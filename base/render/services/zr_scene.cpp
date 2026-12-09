@@ -302,6 +302,7 @@ struct ZrTextureSet {
     ZfsSystem *fs = nullptr;
     uint8_t source_key[16] = {};
     uint32_t made = 0; /* images made */
+    uint64_t last_use_frame = 0; /* submitted frame when bytes were last opened or read */
     uint8_t key[16] = {};
     uint64_t serial = 0;
     std::vector<Image> images;
@@ -3952,16 +3953,30 @@ struct PreparedRun {
 };
 
 /* Texture sets whose uncompressed twin bytes are currently held in RAM and backed by a file system.
- * Released at the end of a view once the frame's lazy image creations and mipmap generations ran,
- * so non-scenery or partially-drawn texture sets do not pin tens of megabytes of twin RGBA pixels. */
+ * Released immediately once every image is made, or after an idle window without new image
+ * realizations on partially-made sets, so lazy camera pans do not repeatedly re-decompress twins
+ * while long-idle sets do not pin tens of megabytes of twin RGBA pixels. */
+constexpr uint64_t kResidentSetIdleFrames = 90;
 std::mutex resident_sets_mutex;
 std::unordered_set<ZrTextureSet *> resident_sets;
+
+uint64_t resident_set_frame(const ZrTextureSet *set) {
+    return set && set->context ? zr_context_submitted(set->context) : 0;
+}
 
 void note_resident_set(ZrTextureSet *set) {
     if (!set || !set->fs || !set->bytes.data)
         return;
     std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    set->last_use_frame = resident_set_frame(set);
     resident_sets.insert(set);
+}
+
+void touch_resident_set(ZrTextureSet *set) {
+    if (!set || !set->fs || !set->bytes.data)
+        return;
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    set->last_use_frame = resident_set_frame(set);
 }
 
 void drop_resident_set(ZrTextureSet *set) {
@@ -4000,6 +4015,8 @@ void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
         if (!open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
             return;
         note_resident_set(set);
+    } else {
+        touch_resident_set(set);
     }
     std::vector<uint8_t> pixels(zr_texture_levels_bytes(width, height, levels));
     zr_texture_levels_generate(set->bytes.data + image.offset, width, height, alpha_reference, pixels.data());
@@ -6009,6 +6026,8 @@ ZrImage *zr_texture_set_image(ZrTextureSet *set, uint32_t index) {
             if (!set->fs || !open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
                 return nullptr;
             note_resident_set(set);
+        } else {
+            touch_resident_set(set);
         }
         image.image = image.levels > 0 ? zr_image_create_levels(set->context, static_cast<int>(image.width),
                                                                  static_cast<int>(image.height),
@@ -6247,13 +6266,18 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count) {
 
 void zr_scene_end_view(ZrFrame *f) {
     scene_of(f)->view_open = false;
-    /* Release uncompressed twin bytes of texture sets that already created images in this context;
-     * any image or mipmap requested on a later frame re-opens its twin from fs on demand. */
+    /* Release uncompressed twin bytes of texture sets once all images are materialized, or after
+     * an idle window without new image realizations on partially-made sets; any image or mipmap
+     * requested on a later frame re-opens its twin from fs on demand. */
     ZrContext *ctx = zr_frame_context(f);
+    const uint64_t frame = ctx ? zr_context_submitted(ctx) : 0;
     std::lock_guard<std::mutex> lock(resident_sets_mutex);
     for (auto it = resident_sets.begin(); it != resident_sets.end();) {
         ZrTextureSet *set = *it;
-        if (set->context == ctx && set->made > 0) {
+        const bool all_made = set->made >= set->images.size();
+        const bool idle_partial = set->made > 0 && frame >= set->last_use_frame &&
+                                  (frame - set->last_use_frame) >= kResidentSetIdleFrames;
+        if (set->context == ctx && (all_made || idle_partial)) {
             set->bytes.release();
             it = resident_sets.erase(it);
         } else {
@@ -7528,8 +7552,15 @@ int zr_scene_shadows(ZrContext *c) {
 }
 
 void zr_scene_set_shadow_size(ZrContext *c, int size) {
-    if (c)
-        zr_context_shadow_size(c).store(std::clamp(size, 512, 4096));
+    if (!c)
+        return;
+    const int clamped = std::clamp(size, 512, 4096);
+    int pot = 512;
+    while (pot < 4096 && pot * 2 <= clamped)
+        pot *= 2;
+    if (pot < 4096 && clamped - pot > pot * 2 - clamped)
+        pot *= 2;
+    zr_context_shadow_size(c).store(pot);
 }
 
 void zr_scene_set_shadow_strength(ZrContext *c, float strength) {

@@ -510,8 +510,8 @@ static void pbr_companion_maps() {
             orm_rgb[i * 3 + 2] = 20;
         }
         write_png_channels(folder / base_rel / "00_orm.png", kWidth, kHeight, 3, orm_rgb);
-        /* Invalid companion for _r (2-channel gray+alpha) and _h (wrong aspect ratio: 2x width, 3x height):
-         * both must be refused cleanly without blocking _n or _orm. */
+        /* 2-channel Grayscale+Alpha _r.png is accepted and overrides _orm roughness; wrong aspect ratio
+         * _h.png (2x width, 3x height) must be refused cleanly without blocking _n, _r, or _orm. */
         write_png_channels(folder / base_rel / "00_r.png", kWidth, kHeight, 2, std::vector<uint8_t>(n1 * 2, 77));
         write_png_channels(folder / base_rel / "00_h.png", kWidth * 2, kHeight * 3, 1,
                            std::vector<uint8_t>(static_cast<size_t>(kWidth * 2) * static_cast<size_t>(kHeight * 3), 80));
@@ -529,7 +529,7 @@ static void pbr_companion_maps() {
             ZTEST_CHECK_EQ(pic->normal->width, kWidth);
             ZTEST_CHECK_EQ(pic->normal->height, kHeight);
             ZTEST_CHECK(pic->pbr_rmh != nullptr);
-            ZTEST_CHECK_EQ(pic->pbr_rmh->rgba[0], 120);
+            ZTEST_CHECK_EQ(pic->pbr_rmh->rgba[0], 77);
             ZTEST_CHECK_EQ(pic->pbr_rmh->rgba[1], 20);
             /* Invalid _h.png was refused, so HAS_HEIGHT bit is clear. */
             ZTEST_CHECK_EQ(pic->pbr_rmh->rgba[3],

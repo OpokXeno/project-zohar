@@ -32,6 +32,37 @@ fn source_weight_of(kind: f32, all: bool) -> f32 {
     return source_weight(kind);
 }
 
+// Safe screen composite for RGBA16F targets (both Classic and HDR): matches hardware SCREEN
+// (dst + src * (1 - dst)) identically on [0, 1] and clamps the attenuation factor to >= 0 so
+// HDR highlights (dst > 1) never subtract or turn negative.
+fn safe_screen(dst: vec3f, src: vec3f) -> vec3f {
+    return dst + src * max(vec3f(1.0) - max(dst, vec3f(0.0)), vec3f(0.0));
+}
+
+// The light of a texture whose texels stand for b x b pixels, brought to a pixel at distance z: the
+// texels around it at its own distance, bilinear. Lane w: the weights' sum (0: none).
+fn quarter_light(t: texture_2d<f32>, position: vec2f, z: f32, b: f32) -> vec4f {
+    let size = vec2i(textureDimensions(t)) - vec2i(1);
+    let h = (position - 0.5 * b) / b;
+    let corner = vec2i(floor(h));
+    let f = h - floor(h);
+    let inv_sigma = 1.44269504 / (0.03 * z);
+    var sum = vec3f(0.0);
+    var weights = 0.0;
+    for (var i = 0; i < 4; i = i + 1) {
+        let o = vec2i(i & 1, i >> 1);
+        let s = textureLoad(t, clamp(corner + o, vec2i(0), size), 0);
+        if (s.w <= 0.0) {
+            continue;
+        }
+        let bilinear = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
+        let w = (bilinear + 1e-3) * exp2(-abs(s.w - z) * inv_sigma);
+        sum = sum + s.rgb * w;
+        weights = weights + w;
+    }
+    return vec4f(sum / max(weights, 1e-6), weights);
+}
+
 // ---- program bounce_level
 // The first level, both halves in one pass. The left half: of each 4 x 4 pixels, the mean of the picture's colour and of the
 // distance of those whose light is painted (the base color output's class 0.3 to 0.5), each weighed by
@@ -455,30 +486,6 @@ fn bounce_resolve(in: ImageOut) -> @location(0) vec4f {
 @group(0) @binding(5) var apply_level: texture_2d<f32>;
 @group(0) @binding(6) var resolved_scenery: texture_2d<f32>;
 
-// The light of a texture whose texels stand for b x b pixels, brought to a pixel at distance z: the
-// texels around it at its own distance, bilinear. Lane w: the weights' sum (0: none).
-fn quarter_light(t: texture_2d<f32>, position: vec2f, z: f32, b: f32) -> vec4f {
-    let size = vec2i(textureDimensions(t)) - vec2i(1);
-    let h = (position - 0.5 * b) / b;
-    let corner = vec2i(floor(h));
-    let f = h - floor(h);
-    let inv_sigma = 1.44269504 / (0.03 * z);
-    var sum = vec3f(0.0);
-    var weights = 0.0;
-    for (var i = 0; i < 4; i = i + 1) {
-        let o = vec2i(i & 1, i >> 1);
-        let s = textureLoad(t, clamp(corner + o, vec2i(0), size), 0);
-        if (s.w <= 0.0) {
-            continue;
-        }
-        let bilinear = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
-        let w = (bilinear + 1e-3) * exp2(-abs(s.w - z) * inv_sigma);
-        sum = sum + s.rgb * w;
-        weights = weights + w;
-    }
-    return vec4f(sum / max(weights, 1e-6), weights);
-}
-
 // The light on a painted pixel (video.bounce_light_scenery): a tint that moves its colour toward the
 // colour its neighbours have beyond their grey, in proportion to its precomputed gain (brightness
 // held back where its own colour is already saturated, stored in lane w of apply_level's right
@@ -562,6 +569,81 @@ fn bounce_apply(in: ImageOut) -> @location(0) vec4f {
         rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
     }
     return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
+}
+
+// ---- program bounce_apply_safe
+// Read-modify-write version of bounce_apply for RGBA16F targets (both Classic and HDR): reads the
+// current picture from apply_picture and composites bounce light with safe_screen so [0, 1] matches
+// Classic SCREEN identically (no HDR ADD over-brightening) while dst > 1.0 never subtracts.
+@group(0) @binding(2) var resolved_light: texture_2d<f32>;
+@group(0) @binding(3) var apply_depth: texture_2d<f32>;
+@group(0) @binding(4) var apply_base: texture_2d<f32>;
+@group(0) @binding(5) var apply_level: texture_2d<f32>;
+@group(0) @binding(6) var resolved_scenery: texture_2d<f32>;
+@group(0) @binding(7) var apply_picture: texture_2d<f32>;
+
+@fragment
+fn bounce_apply_safe(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(in.position.xy);
+    let own = textureLoad(apply_picture, p, 0);
+    let lvl_dim = vec2i(textureDimensions(apply_level));
+    let half = lvl_dim.x / 2;
+    let max_q = vec2i(max(half - 1, 0), max(lvl_dim.y - 1, 0));
+    if (u.p[1].y > 1.5 && u.p[1].y < 3.5) {
+        let q = clamp(vec2i(floor((vec2f(p) + 0.25) / u.p[1].w)), vec2i(0), max_q);
+        let light = textureLoad(apply_level, q, 0);
+        let shape = textureLoad(apply_level, q + vec2i(half, 0), 0);
+        let dbg = select(light.rgb / max(shape.x, 1e-4), vec3f(shape.x), u.p[1].y > 2.5);
+        return vec4f(safe_screen(own.rgb, clamp(dbg, vec3f(0.0), vec3f(1.0))), own.a);
+    }
+    let base = textureLoad(apply_base, p, 0);
+    if (base.a < 0.75) {
+        if (u.p[1].z > 0.0 && base.a > 0.3) {
+            let q = clamp(vec2i(floor((vec2f(p) + 0.25) / u.p[1].w)), vec2i(0), max_q);
+            let gain = textureLoad(apply_level, q + vec2i(half, 0), 0).w;
+            if (gain > 0.0) {
+                let zs = view_distance(textureLoad(apply_depth, p, 0).r, u.p[0].x, u.p[0].y);
+                let kept = clamp((base.a - 0.3) / 0.2, 0.0, 1.0);
+                if (zs > 0.0 && kept > 0.0) {
+                    let gathered = quarter_light(resolved_scenery, in.position.xy, zs, u.p[1].w);
+                    if (gathered.w > 1e-5) {
+                        let light = min(gathered.rgb, vec3f(1.0));
+                        let grey = dot(light, vec3f(0.299, 0.587, 0.114));
+                        let chroma = max(light - vec3f(grey), vec3f(0.0));
+                        let rgb = clamp(chroma * (gain * u.p[1].z * kept), vec3f(0.0), vec3f(1.0));
+                        if (any(rgb > vec3f(0.0))) {
+                            return vec4f(safe_screen(own.rgb, rgb), own.a);
+                        }
+                    }
+                }
+            }
+        }
+        return own;
+    }
+    if (u.p[1].y > 3.5) {
+        return vec4f(safe_screen(own.rgb, vec3f(1.0)), own.a);
+    }
+    let z = view_distance(textureLoad(apply_depth, p, 0).r, u.p[0].x, u.p[0].y);
+    if (z <= 0.0) {
+        return own;
+    }
+    let gathered = quarter_light(resolved_light, in.position.xy, z, u.p[1].w);
+    if (gathered.w <= 1e-5) {
+        return own;
+    }
+    let light = min(gathered.rgb, vec3f(1.0));
+    if (u.p[1].y > 0.5) {
+        return vec4f(safe_screen(own.rgb, light), own.a);
+    }
+    let grey = dot(light, vec3f(0.299, 0.587, 0.114));
+    let tint = u.p[0].w * light + 4.0 * max(light - vec3f(grey), vec3f(0.0));
+    let kept = clamp((base.a - 0.8) / 0.2, 0.0, 1.0);
+    var rgb = tint * base.rgb * (u.p[0].z * kept);
+    if (u.p[1].x > 0.5) {
+        rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
+    }
+    let contrib = clamp(rgb, vec3f(0.0), vec3f(1.0));
+    return vec4f(safe_screen(own.rgb, contrib), own.a);
 }
 
 // ---- program cs_bounce_level

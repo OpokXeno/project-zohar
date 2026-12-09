@@ -99,16 +99,18 @@ void free_texture(ZrGpuDevice *gpu, ZrGpuTexture *&t) {
 } // namespace
 
 struct State {
-    /* The programs (made once, kept while the context lives), the half-size reflections and (only
-     * for debug views) the copy of the picture that the replace apply pass reads. */
+    /* The programs (made once, kept while the context lives), the half-size reflections and (for
+     * RGBA16F safe-screen compositing or debug views) the copy of the picture that the replace apply
+     * pass reads. */
     bool tried = false;
-    bool apply_tried[2][2] = {};
-    bool debug_tried[2] = {};
+    /* Indexed by [format == RGBA16F][bilateral_ao (0 = single-tap, 1 = 2x2 bilateral)]. */
+    bool replace_tried[2][2] = {};
+    /* Indexed by [bilateral_ao] for RGBA8 zero-copy hardware ZR_GPU_IMAGE_SCREEN passes. */
+    bool screen_tried[2] = {};
     ZrGpuImageCompute *cs_env = nullptr;
     ZrGpuImageProgram *trace = nullptr, *filter = nullptr;
-    ZrGpuImageProgram *apply[2] = {}, *apply_shadowed[2] = {};
-    /* Indexed by [format == RGBA16F][hdr (0 = SCREEN, 1 = ADD)]. */
-    ZrGpuImageProgram *apply_screen[2][2] = {}, *apply_shadowed_screen[2][2] = {};
+    ZrGpuImageProgram *apply[2][2] = {}, *apply_shadowed[2][2] = {};
+    ZrGpuImageProgram *apply_screen[2] = {}, *apply_shadowed_screen[2] = {};
     ZrGpuTexture *traced = nullptr, *filtered = nullptr, *before = nullptr;
     ZrGpuTexture *env_probe = nullptr, *white = nullptr;
 };
@@ -116,14 +118,31 @@ struct State {
 std::string program_source(const char *name) {
     const std::string all = zr_gpu_shader_reflect;
     const std::string marker = "// ---- program ";
-    const size_t first = all.find(marker);
+    const std::string shared_marker = "// ---- shared ";
+    auto next_section = [&](size_t from) {
+        const size_t a = all.find(marker, from);
+        const size_t b = all.find(shared_marker, from);
+        return std::min(a, b);
+    };
+    const size_t first = next_section(0);
     const size_t at = all.find(marker + name + "\n");
     if (first == std::string::npos || at == std::string::npos)
         return std::string();
-    size_t end = all.find(marker, at + marker.size());
+    size_t end = next_section(at + marker.size());
     if (end == std::string::npos)
         end = all.size();
-    return all.substr(0, first) + all.substr(at, end - at);
+    std::string out = all.substr(0, first);
+    if (std::strstr(name, "shadowed") != nullptr) {
+        const size_t shared = all.find(shared_marker + "reflect_shadow\n");
+        if (shared != std::string::npos) {
+            size_t shared_end = next_section(shared + shared_marker.size());
+            if (shared_end == std::string::npos)
+                shared_end = all.size();
+            out += all.substr(shared, shared_end - shared);
+        }
+    }
+    out += all.substr(at, end - at);
+    return out;
 }
 
 State *create() {
@@ -148,12 +167,14 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     zr_gpu_image_program_destroy(gpu, s->trace);
     zr_gpu_image_program_destroy(gpu, s->filter);
     for (int f = 0; f < 2; f++) {
-        zr_gpu_image_program_destroy(gpu, s->apply[f]);
-        zr_gpu_image_program_destroy(gpu, s->apply_shadowed[f]);
-        for (int h = 0; h < 2; h++) {
-            zr_gpu_image_program_destroy(gpu, s->apply_screen[f][h]);
-            zr_gpu_image_program_destroy(gpu, s->apply_shadowed_screen[f][h]);
+        for (int ao = 0; ao < 2; ao++) {
+            zr_gpu_image_program_destroy(gpu, s->apply[f][ao]);
+            zr_gpu_image_program_destroy(gpu, s->apply_shadowed[f][ao]);
         }
+    }
+    for (int ao = 0; ao < 2; ao++) {
+        zr_gpu_image_program_destroy(gpu, s->apply_screen[ao]);
+        zr_gpu_image_program_destroy(gpu, s->apply_shadowed_screen[ao]);
     }
     delete s;
 }
@@ -216,7 +237,11 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     const bool debug = debug_view > 0.5f;
     const int target_fmt = zr_gpu_texture_format(in.target);
     const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
-    const int hdr_idx = in.hdr ? 1 : 0;
+    const bool occ_bilateral = in.occlusion != nullptr && in.occlusion_distance != nullptr;
+    const int ao_idx = occ_bilateral ? 1 : 0;
+    /* RGBA16F targets (both HDR and Classic) use read-modify-write safe-screen via a target copy so
+     * [0, 1] matches Classic SCREEN identically without HDR ADD over-brightening or dst > 1 subtraction. */
+    const bool use_replace = debug || fmt_idx == 1;
     if (!s->tried) {
         s->tried = true;
         s->cs_env = make_compute(gpu, "cs_reflect_env",
@@ -224,35 +249,64 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         s->trace = make_program(gpu, "reflect_trace", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
                                 {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT,
                                  ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
-        s->filter = make_program(gpu, "reflect_filter", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
-                                 {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED});
+        s->filter = make_program(gpu, "reflect_filter_normal", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
+                                 {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED,
+                                  ZR_GPU_IMAGE_UNFILTERED});
     }
-    if (!debug && !s->apply_tried[fmt_idx][hdr_idx]) {
-        s->apply_tried[fmt_idx][hdr_idx] = true;
-        const int blend = in.hdr ? ZR_GPU_IMAGE_ADD : ZR_GPU_IMAGE_SCREEN;
-        s->apply_screen[fmt_idx][hdr_idx] =
-            make_program(gpu, "reflect_apply_screen", target_fmt, blend,
-                         {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
-        if (zr_gpu_shadows_supported(gpu))
-            s->apply_shadowed_screen[fmt_idx][hdr_idx] =
-                make_program(gpu, "reflect_apply_shadowed_screen", target_fmt, blend,
+    if (use_replace && !s->replace_tried[fmt_idx][ao_idx]) {
+        s->replace_tried[fmt_idx][ao_idx] = true;
+        if (occ_bilateral) {
+            s->apply[fmt_idx][1] =
+                make_program(gpu, "reflect_apply_ao", target_fmt, ZR_GPU_IMAGE_REPLACE,
                              {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED,
-                              ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT},
-                             true);
-    }
-    if (debug && !s->debug_tried[fmt_idx]) {
-        s->debug_tried[fmt_idx] = true;
-        s->apply[fmt_idx] = make_program(gpu, "reflect_apply", target_fmt, ZR_GPU_IMAGE_REPLACE,
-                                         {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED,
-                                          ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
-        if (zr_gpu_shadows_supported(gpu))
-            s->apply_shadowed[fmt_idx] =
-                make_program(gpu, "reflect_apply_shadowed", target_fmt, ZR_GPU_IMAGE_REPLACE,
+                              ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED});
+            if (zr_gpu_shadows_supported(gpu))
+                s->apply_shadowed[fmt_idx][1] = make_program(
+                    gpu, "reflect_apply_shadowed_ao", target_fmt, ZR_GPU_IMAGE_REPLACE,
+                    {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                     ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
+                    true);
+        } else {
+            s->apply[fmt_idx][0] =
+                make_program(gpu, "reflect_apply", target_fmt, ZR_GPU_IMAGE_REPLACE,
                              {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED,
-                              ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT},
-                             true);
+                              ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
+            if (zr_gpu_shadows_supported(gpu))
+                s->apply_shadowed[fmt_idx][0] = make_program(
+                    gpu, "reflect_apply_shadowed", target_fmt, ZR_GPU_IMAGE_REPLACE,
+                    {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                     ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT},
+                    true);
+        }
     }
-    if (!s->trace || !s->filter || (debug ? !s->apply[fmt_idx] : !s->apply_screen[fmt_idx][hdr_idx]))
+    if (!use_replace && !s->screen_tried[ao_idx]) {
+        s->screen_tried[ao_idx] = true;
+        if (occ_bilateral) {
+            s->apply_screen[1] =
+                make_program(gpu, "reflect_apply_screen_ao", target_fmt, ZR_GPU_IMAGE_SCREEN,
+                             {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED,
+                              ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED});
+            if (zr_gpu_shadows_supported(gpu))
+                s->apply_shadowed_screen[1] = make_program(
+                    gpu, "reflect_apply_shadowed_screen_ao", target_fmt, ZR_GPU_IMAGE_SCREEN,
+                    {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                     ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
+                    true);
+        } else {
+            s->apply_screen[0] =
+                make_program(gpu, "reflect_apply_screen", target_fmt, ZR_GPU_IMAGE_SCREEN,
+                             {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED,
+                              ZR_GPU_IMAGE_FLOAT});
+            if (zr_gpu_shadows_supported(gpu))
+                s->apply_shadowed_screen[0] = make_program(
+                    gpu, "reflect_apply_shadowed_screen", target_fmt, ZR_GPU_IMAGE_SCREEN,
+                    {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                     ZR_GPU_IMAGE_FLOAT},
+                    true);
+        }
+    }
+    ZrGpuImageProgram *base_apply = use_replace ? s->apply[fmt_idx][ao_idx] : s->apply_screen[ao_idx];
+    if (!s->trace || !s->filter || !base_apply)
         return false;
     if (!s->white) {
         s->white = zr_gpu_texture_try_create(gpu, 1, 1, ZR_GPU_FORMAT_RGBA8,
@@ -277,10 +331,12 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     ZrGpuTexture *filtered = sized(gpu, s->filtered, hw, hh, ZR_GPU_FORMAT_RGBA16F,
                                    ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
     ZrGpuTexture *before = nullptr;
-    if (debug)
+    if (use_replace)
         before = sized(gpu, s->before, in.width, in.height, target_fmt,
                        ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE);
-    if (!traced || !filtered || (debug && !before))
+    else if (s->before)
+        free_texture(gpu, s->before);
+    if (!traced || !filtered || (use_replace && !before))
         return false;
     /* The region of the view in pixels of the target: its visible window within the target and its
      * scissor. */
@@ -300,12 +356,12 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     region[3] = std::min(region[3], static_cast<float>(in.height));
     if (!(region[2] > region[0] && region[3] > region[1]))
         return false;
-    if (debug)
+    if (use_replace)
         zr_gpu_copy(gpu, in.target, before);
 
     float to_world[12] = {};
     const bool has_to_world = camera_to_world(view.camera, to_world);
-    ZrGpuTexture *picture_src = debug ? before : in.target;
+    ZrGpuTexture *picture_src = use_replace ? before : in.target;
     bool env_active = false;
     if (s->cs_env && env_probe && has_to_world) {
         float e[32] = {};
@@ -353,13 +409,25 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                               static_cast<int>(std::floor(region[1] * inv_step)),
                               static_cast<int>(std::ceil((region[2] - region[0]) * inv_step)) + 1,
                               static_cast<int>(std::ceil((region[3] - region[1]) * inv_step)) + 1};
+    const int min_qx = std::clamp(half_rect[0], 0, hw - 1);
+    const int min_qy = std::clamp(half_rect[1], 0, hh - 1);
+    const int max_qx = std::clamp(half_rect[0] + half_rect[2] - 1, min_qx, hw - 1);
+    const int max_qy = std::clamp(half_rect[1] + half_rect[3] - 1, min_qy, hh - 1);
     ZrGpuTexture *trace_inputs[5] = {in.depth, in.reflect, picture_src, in.normal, env_active ? env_probe : s->white};
     zr_gpu_image_pass_rect(gpu, s->trace, traced, trace_inputs, t, sizeof(t), half_rect);
-    float f[8] = {mapping.k, mapping.c, static_cast<float>(step)};
-    ZrGpuTexture *filter_inputs[3] = {traced, in.depth, in.reflect};
+    float f[8] = {mapping.k,
+                  mapping.c,
+                  static_cast<float>(step),
+                  0.0f,
+                  static_cast<float>(min_qx),
+                  static_cast<float>(min_qy),
+                  static_cast<float>(max_qx + 1),
+                  static_cast<float>(max_qy + 1)};
+    ZrGpuTexture *filter_inputs[4] = {traced, in.depth, in.reflect, in.normal};
     zr_gpu_image_pass_rect(gpu, s->filter, filtered, filter_inputs, f, sizeof(f), half_rect);
 
-    ZrGpuImageProgram *shadowed_program = debug ? s->apply_shadowed[fmt_idx] : s->apply_shadowed_screen[fmt_idx][hdr_idx];
+    ZrGpuImageProgram *shadowed_program =
+        use_replace ? s->apply_shadowed[fmt_idx][ao_idx] : s->apply_shadowed_screen[ao_idx];
     const bool shadowed = shadowed_program && in.shadow && in.shadow->cascades > 0 &&
                           in.shadow->receive.darkness > 0.0f && has_to_world;
     float a[32] = {};
@@ -367,7 +435,7 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     a[1] = mapping.c;
     a[2] = std::clamp(in.strength, 0.0f, 2.0f);
     a[3] = static_cast<float>(step);
-    a[4] = debug ? debug_view : (in.hdr ? 1.0f : 0.0f);
+    a[4] = debug ? debug_view : 0.0f;
     a[5] = in.dither ? 1.0f : 0.0f;
     a[6] = shadowed ? 1.0f : 0.0f;
     a[7] = shadowed ? in.shadow->receive.darkness : 0.0f;
@@ -377,25 +445,50 @@ bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     a[11] = projection.pixel[1];
     if (shadowed)
         std::memcpy(&a[12], to_world, sizeof(to_world));
+    a[24] = static_cast<float>(min_qx);
+    a[25] = static_cast<float>(min_qy);
+    a[26] = static_cast<float>(max_qx + 1);
+    a[27] = static_cast<float>(max_qy + 1);
+    a[28] = in.hdr ? 1.0f : 0.0f;
+    a[29] = occ_bilateral ? 1.0f : 0.0f;
+    a[30] = in.occlusion_d > 1 ? static_cast<float>(in.occlusion_d) : 0.0f;
     const int rect[4] = {static_cast<int>(std::floor(region[0])), static_cast<int>(std::floor(region[1])),
                          static_cast<int>(std::ceil(region[2] - region[0])) + 1,
                          static_cast<int>(std::ceil(region[3] - region[1])) + 1};
     ZrGpuTexture *occ_tex = in.occlusion ? in.occlusion : s->white;
-    if (debug) {
+    if (use_replace) {
         if (shadowed) {
+            if (occ_bilateral) {
+                ZrGpuTexture *apply_inputs[7] = {filtered,  in.depth,     in.reflect,           before,
+                                                 in.normal, in.occlusion, in.occlusion_distance};
+                return zr_gpu_image_pass_rect(gpu, shadowed_program, in.target, apply_inputs, a, sizeof(a), rect);
+            }
             ZrGpuTexture *apply_inputs[6] = {filtered, in.depth, in.reflect, before, in.normal, occ_tex};
-            return zr_gpu_image_pass_rect(gpu, s->apply_shadowed[fmt_idx], in.target, apply_inputs, a, sizeof(a), rect);
+            return zr_gpu_image_pass_rect(gpu, shadowed_program, in.target, apply_inputs, a, sizeof(a), rect);
+        }
+        if (occ_bilateral) {
+            ZrGpuTexture *apply_inputs[6] = {filtered, in.depth, in.reflect, before, in.occlusion,
+                                             in.occlusion_distance};
+            return zr_gpu_image_pass_rect(gpu, base_apply, in.target, apply_inputs, a, sizeof(a), rect);
         }
         ZrGpuTexture *apply_inputs[5] = {filtered, in.depth, in.reflect, before, occ_tex};
-        return zr_gpu_image_pass_rect(gpu, s->apply[fmt_idx], in.target, apply_inputs, a, sizeof(a), rect);
+        return zr_gpu_image_pass_rect(gpu, base_apply, in.target, apply_inputs, a, sizeof(a), rect);
     }
     if (shadowed) {
+        if (occ_bilateral) {
+            ZrGpuTexture *apply_inputs[6] = {filtered, in.depth, in.reflect, in.normal, in.occlusion,
+                                             in.occlusion_distance};
+            return zr_gpu_image_pass_rect(gpu, shadowed_program, in.target, apply_inputs, a, sizeof(a), rect);
+        }
         ZrGpuTexture *apply_inputs[5] = {filtered, in.depth, in.reflect, in.normal, occ_tex};
-        return zr_gpu_image_pass_rect(gpu, s->apply_shadowed_screen[fmt_idx][hdr_idx], in.target, apply_inputs, a,
-                                      sizeof(a), rect);
+        return zr_gpu_image_pass_rect(gpu, shadowed_program, in.target, apply_inputs, a, sizeof(a), rect);
+    }
+    if (occ_bilateral) {
+        ZrGpuTexture *apply_inputs[5] = {filtered, in.depth, in.reflect, in.occlusion, in.occlusion_distance};
+        return zr_gpu_image_pass_rect(gpu, base_apply, in.target, apply_inputs, a, sizeof(a), rect);
     }
     ZrGpuTexture *apply_inputs[4] = {filtered, in.depth, in.reflect, occ_tex};
-    return zr_gpu_image_pass_rect(gpu, s->apply_screen[fmt_idx][hdr_idx], in.target, apply_inputs, a, sizeof(a), rect);
+    return zr_gpu_image_pass_rect(gpu, base_apply, in.target, apply_inputs, a, sizeof(a), rect);
 }
 
 } // namespace zr_reflect

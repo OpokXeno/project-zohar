@@ -525,18 +525,19 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *                     and aces unclamp HDR highlights and map the 3D scene, effects and glow before
  *                     the interface layer
  *   materials         material shading model (ZR_MATERIALS_): classic (0, default) keeps the
- *                     original Phong lighting (while still applying mod companion maps when present);
- *                     pbr enables GGX specular, physical roughness/metallic derivation, character
- *                     skin subsurface scattering, subtle close-up micro-detail, and roughness-aware
- *                     SSR
+ *                     original Phong lighting (mod normal/height maps apply with per-pixel
+ *                     lighting and roughness maps with reflections; full PBR metallic/roughness
+ *                     shading requires pbr); pbr enables GGX specular, physical
+ *                     roughness/metallic derivation, character skin subsurface scattering,
+ *                     subtle close-up micro-detail, and roughness-aware SSR
  *   volumetric_light  volumetric light shafts and atmospheric haze (ZR_VOLUMETRIC_), off by default
  *   dof               physical HDR depth-of-field bokeh (ZR_DOF_), off by default
  *   lens_flare        anamorphic HDR lens flare streaks and ghosts (0 off, 1 on), off by default
  *   motion_blur       per-object depth-aware motion blur (ZR_MOTION_BLUR_), off by default
- * The occlusion asks for the motion and base color outputs, the glow and depth of field for the
- * base color output, the bounce for the base color and normal outputs, the motion blur for the
- * motion output and the contact shadows for the id output while they are on
- * (zr_context_outputs_ask). From the game thread; from the next frame begun. */
+ * The occlusion, glow and depth of field ask for the base color output, the bounce for the base
+ * color and normal outputs, TAA and motion blur for the motion output, and the contact shadows
+ * for the id output while they are on (zr_context_outputs_ask). From the game thread; from the
+ * next frame begun. */
 enum {
     ZR_TONE_MAPPING_CLASSIC = 0,
     ZR_TONE_MAPPING_AGX = 1,

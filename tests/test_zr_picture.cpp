@@ -754,6 +754,92 @@ void test_tone_mapping_gpu() {
     zr_picture::destroy(dev, state);
 }
 
+/* Verifies HDR display headroom in zr_picture::tonemap(): with hdr_display = true and
+ * hdr_peak_ratio = 4.0, HDR highlights (> 2.0) preserve extended sRGB values > 1.0 for both AgX
+ * and ACES, while SDR (hdr_display = false) clamps cleanly to <= 1.0. */
+void test_tonemap_hdr_headroom() {
+    const int w = 8, h = 1;
+    const float samples[8][4] = {
+        {-0.5f, -1.0f, -0.25f, 0.5f},
+        {0.0f, 0.0f, 0.0f, 1.0f},
+        {0.5f, 0.5f, 0.5f, 1.0f},
+        {1.0f, 1.0f, 1.0f, 1.0f},
+        {2.5f, 2.5f, 2.5f, 1.0f},
+        {4.0f, 4.0f, 4.0f, 1.0f},
+        {10.0f, 10.0f, 10.0f, 1.0f},
+        {3.0f, 0.5f, 0.1f, 0.75f},
+    };
+    uint16_t packed[8 * 4];
+    for (int i = 0; i < 8; i++)
+        for (int c = 0; c < 4; c++)
+            packed[i * 4 + c] = float_to_half_bits(samples[i][c]);
+
+    const int usage =
+        ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+    zr_picture::State *state = zr_picture::create();
+    const uint64_t errors_before = zr_gpu_error_count(dev);
+
+    for (int mode : {ZR_TONE_MAPPING_AGX, ZR_TONE_MAPPING_ACES}) {
+        ZrGpuTexture *target = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA16F, usage);
+        ZTEST_CHECK(target != nullptr);
+        if (!target)
+            continue;
+
+        /* SDR pass: highlights clamp to <= 1.0. */
+        zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, packed);
+        zr_picture::TonemapInputs sdr_in;
+        sdr_in.target = target;
+        sdr_in.mode = mode;
+        sdr_in.hdr_display = false;
+        sdr_in.hdr_peak_ratio = 1.0f;
+        ZTEST_CHECK(zr_picture::tonemap(dev, state, sdr_in));
+        uint16_t sdr_raw[8 * 4] = {};
+        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, sdr_raw), Z_OK);
+        float sdr_out[8][4] = {};
+        for (int i = 0; i < 8; i++) {
+            for (int c = 0; c < 4; c++) {
+                sdr_out[i][c] = half_bits_to_float(sdr_raw[i * 4 + c]);
+                ZTEST_CHECK(std::isfinite(sdr_out[i][c]));
+                ZTEST_CHECK(sdr_out[i][c] >= 0.0f && sdr_out[i][c] <= 1.0f);
+            }
+        }
+
+        /* HDR display pass (4x peak headroom): highlights (> 2.0) preserve values > 1.0. */
+        zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, packed);
+        zr_picture::TonemapInputs hdr_in;
+        hdr_in.target = target;
+        hdr_in.mode = mode;
+        hdr_in.hdr_display = true;
+        hdr_in.hdr_peak_ratio = 4.0f;
+        ZTEST_CHECK(zr_picture::tonemap(dev, state, hdr_in));
+        uint16_t hdr_raw[8 * 4] = {};
+        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, hdr_raw), Z_OK);
+        float hdr_out[8][4] = {};
+        for (int i = 0; i < 8; i++) {
+            for (int c = 0; c < 4; c++) {
+                hdr_out[i][c] = half_bits_to_float(hdr_raw[i * 4 + c]);
+                ZTEST_CHECK(std::isfinite(hdr_out[i][c]));
+                ZTEST_CHECK(hdr_out[i][c] >= 0.0f);
+            }
+        }
+        std::printf("tonemap hdr mode %d: 0.5=%.3f 1.0=%.3f 2.5=%.3f 4.0=%.3f 10.0=%.3f (sdr 4.0=%.3f)\n", mode,
+                    hdr_out[2][0], hdr_out[3][0], hdr_out[4][0], hdr_out[5][0], hdr_out[6][0], sdr_out[5][0]);
+        /* Negative clamps to 0, black stays black, alpha preserved. */
+        ZTEST_CHECK(hdr_out[0][0] <= 0.002f && std::fabs(hdr_out[0][3] - 0.5f) < 0.01f);
+        ZTEST_CHECK(hdr_out[1][0] <= 0.002f);
+        /* Highlights > 2.0 exceed 1.0 (HDR headroom) and stay strictly above SDR output. */
+        ZTEST_CHECK(hdr_out[4][0] > 1.05f && hdr_out[4][0] > sdr_out[4][0] + 0.1f);
+        ZTEST_CHECK(hdr_out[5][0] > hdr_out[4][0] && hdr_out[5][0] > 1.2f);
+        ZTEST_CHECK(hdr_out[6][0] >= hdr_out[5][0] && hdr_out[6][0] <= 2.0f);
+        /* Chromatic highlight preserves channel ordering and alpha. */
+        ZTEST_CHECK(hdr_out[7][0] > hdr_out[7][1] && hdr_out[7][1] > hdr_out[7][2]);
+        ZTEST_CHECK(std::fabs(hdr_out[7][3] - 0.75f) < 0.01f);
+        zr_gpu_texture_destroy(dev, target);
+    }
+    ZTEST_CHECK_EQ(zr_gpu_error_count(dev), errors_before);
+    zr_picture::destroy(dev, state);
+}
+
 void test_tone_mapping_frame() {
     ZrContextDesc cdesc = {};
     ZrContext *ctx = zr_context_create(&cdesc);
@@ -772,6 +858,50 @@ void test_tone_mapping_frame() {
     std::vector<uint8_t> pixels(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
     auto pixel_at = [&](int x, int y) { return &pixels[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4]; };
 
+    /* Pure 2D / FMV frame (no zr_frame_note_view -> picture_view_valid == false) intentionally
+     * bypasses HDR tone mapping even when ZR_TONE_MAPPING_AGX is enabled. */
+    {
+        ZrPictureOptions agx_opt = {};
+        agx_opt.tone_mapping = ZR_TONE_MAPPING_AGX;
+        zr_context_set_picture_options(ctx, &agx_opt);
+
+        ZrFrame *f2d = zr_frame_begin(ctx);
+        zr_clear(f2d, true, true, 0xff000000u);
+        ZrState opaque = {};
+        zr_state_default(&opaque);
+        zr_2d_set_state(f2d, &opaque);
+        draw_quad(f2d, 0, 0, 128, 128, 128, 128, 128, 128);
+        draw_quad(f2d, 128, 0, 256, 128, 180, 90, 45, 128);
+        zr_frame_submit(f2d);
+        ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
+        const uint8_t *g2d = pixel_at(64, 64);
+        const uint8_t *c2d = pixel_at(192, 64);
+        std::printf("tonemap 2D bypass (agx): grey=(%d,%d,%d) color=(%d,%d,%d)\n", g2d[0], g2d[1], g2d[2], c2d[0],
+                    c2d[1], c2d[2]);
+        ZTEST_CHECK(std::abs(static_cast<int>(g2d[0]) - 128) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(c2d[0]) - 180) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(c2d[1]) - 90) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(c2d[2]) - 45) <= 1);
+    }
+
+    /* Valid 3D scene view enables HDR tone mapping for scene/effects while keeping UI untouched. */
+    ZrViewParams view = {};
+    view.camera.flags = ZR_VIEW_CAMERA_VALID;
+    view.camera.guard = 1.0f;
+    view.camera.tan_half_fov = 0.5f;
+    view.camera.aspect = 4.0f / 3.0f;
+    view.camera.view[0] = view.camera.view[5] = view.camera.view[10] = view.camera.view[15] = 1.0f;
+    view.clip_matrix[0] = view.clip_matrix[5] = 1.0f;
+    view.clip_matrix[10] = -1.0f;
+    view.clip_matrix[11] = -1.0f;
+    view.clip_matrix[14] = -2.0f;
+    view.screen_scale[0] = 256.0f;
+    view.screen_scale[1] = -224.0f;
+    view.screen_scale[2] = -8388608.0f;
+    view.screen_offset[0] = 256.0f;
+    view.screen_offset[1] = 224.0f;
+    view.screen_offset[2] = 8388608.0f;
+
     for (int mode : {ZR_TONE_MAPPING_CLASSIC, ZR_TONE_MAPPING_AGX, ZR_TONE_MAPPING_ACES}) {
         ZrPictureOptions opt = {};
         opt.tone_mapping = mode;
@@ -779,6 +909,7 @@ void test_tone_mapping_frame() {
 
         ZrFrame *f = zr_frame_begin(ctx);
         zr_clear(f, true, true, 0xff000000u);
+        zr_frame_note_view(f, &view);
 
         /* Scene layer: SDR grey, SDR white, and HDR 3x stacked additive white. */
         ZrState opaque = {};
@@ -1029,35 +1160,120 @@ void test_pbr_materials_gpu() {
     ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
 }
 
-/* Verifies video.materials = pbr through ZrContext + ZrPictureOptions with 0 GPU errors. */
+/* Verifies video.materials = pbr, zr_context_set_hdr/hdr_active, live toggling between classic and
+ * PBR materials, and disabling TAA while AgX tonemap remains active (release_antialias(keep_copy))
+ * through ZrContext with 0 GPU errors. */
 void test_pbr_materials_frame() {
+    ZTEST_CHECK(!zr_context_hdr_active(nullptr));
+
     ZrContextDesc cdesc = {};
     ZrContext *ctx = zr_context_create(&cdesc);
     ZTEST_CHECK(ctx != nullptr);
     if (!ctx)
         return;
 
+    ZrViewParams view = {};
+    view.camera.flags = ZR_VIEW_CAMERA_VALID;
+    view.camera.guard = 1.0f;
+    view.camera.tan_half_fov = 0.5f;
+    view.camera.aspect = 4.0f / 3.0f;
+    view.camera.view[0] = view.camera.view[5] = view.camera.view[10] = view.camera.view[15] = 1.0f;
+    view.clip_matrix[0] = view.clip_matrix[5] = 1.0f;
+    view.clip_matrix[10] = -1.0f;
+    view.clip_matrix[11] = -1.0f;
+    view.clip_matrix[14] = -2.0f;
+    view.screen_scale[0] = 256.0f;
+    view.screen_scale[1] = -224.0f;
+    view.screen_scale[2] = -8388608.0f;
+    view.screen_offset[0] = 256.0f;
+    view.screen_offset[1] = 224.0f;
+    view.screen_offset[2] = 8388608.0f;
+
+    auto submit_scene_frame = [&]() {
+        ZrFrame *f = zr_frame_begin(ctx);
+        zr_clear(f, true, true, 0xff101820u);
+        zr_frame_note_view(f, &view);
+        zr_frame_scene_surface_outputs(f, true);
+        ZrState opaque = {};
+        zr_state_default(&opaque);
+        opaque.depth_test = ZR_DEPTH_GEQUAL;
+        opaque.depth_write = 1;
+        opaque.color_mask = ZR_WRITE_RGB | ZR_WRITE_A;
+        zr_frame_scene_state(f, &opaque);
+        const uint32_t z = static_cast<uint32_t>(std::lround(16777216.0 / 8.0));
+        Zr2dVertex v[4] = {{0, 0, z, 0x80a0b0c0u, 0, 0, 1.0f, 255},
+                           {ZR_GAME_WIDTH * 16, 0, z, 0x80a0b0c0u, 1, 0, 1.0f, 255},
+                           {0, ZR_GAME_HEIGHT * 16, z, 0x80a0b0c0u, 0, 1, 1.0f, 255},
+                           {ZR_GAME_WIDTH * 16, ZR_GAME_HEIGHT * 16, z, 0x80a0b0c0u, 1, 1, 1.0f, 255}};
+        ZrGpuSurface s[4] = {};
+        for (ZrGpuSurface &sv : s) {
+            sv.normal[2] = 32767;
+            sv.normal[3] = ZR_GPU_NORMAL_VERTEX;
+            sv.base_color[0] = 160;
+            sv.base_color[1] = 176;
+            sv.base_color[2] = 192;
+            sv.base_color[3] = 255;
+        }
+        const uint32_t idx[6] = {0, 1, 2, 2, 1, 3};
+        zr_frame_scene_indexed(f, v, 4, idx, 6, nullptr, s);
+        zr_frame_scene_surface_outputs(f, false);
+        zr_frame_submit(f);
+    };
+
+    /* 1. Exercise zr_context_set_hdr() and zr_context_hdr_active() across OFF / AUTO / ON with
+     *    display_hdr = false and true (headless context has no HDR window surface, 0 GPU errors). */
+    for (int mode : {ZR_HDR_OFF, ZR_HDR_AUTO, ZR_HDR_ON}) {
+        for (bool display_hdr : {false, true}) {
+            zr_context_set_hdr(ctx, mode, display_hdr, 240.0f);
+            submit_scene_frame();
+            int rw = 0, rh = 0;
+            ZTEST_CHECK_EQ(zr_context_read_window(ctx, &rw, &rh, nullptr), Z_ERROR_UNSUPPORTED);
+            ZTEST_CHECK(!zr_context_hdr_active(ctx));
+            ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
+        }
+    }
+    zr_context_set_hdr(ctx, ZR_HDR_OFF, false, 200.0f);
+
+    /* 2. Live toggle ZR_MATERIALS_CLASSIC -> ZR_MATERIALS_PBR -> ZR_MATERIALS_CLASSIC and
+     *    ZR_TONE_MAPPING_AGX + ZR_ANTIALIASING_TAA -> ZR_ANTIALIASING_OFF (exercises
+     *    release_antialias(keep_copy = true) while AgX tonemap keeps reusing the copy texture). */
+    std::vector<uint8_t> pixels(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
     ZrPictureOptions opt = {};
+    opt.materials = ZR_MATERIALS_CLASSIC;
+    opt.tone_mapping = ZR_TONE_MAPPING_AGX;
+    opt.antialiasing = ZR_ANTIALIASING_TAA;
+    opt.antialiasing_level = ZR_ANTIALIASING_4X;
+    zr_context_set_picture_options(ctx, &opt);
+    submit_scene_frame();
+    submit_scene_frame(); /* 2nd TAA frame populates and resolves history + copy */
+    ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
+    ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
+
     opt.materials = ZR_MATERIALS_PBR;
     opt.reflections = 1;
     opt.reflection_strength = 0.5f;
     zr_context_set_picture_options(ctx, &opt);
-
     ZrPictureOptions readback = {};
     zr_context_picture_options(ctx, &readback);
     ZTEST_CHECK_EQ(readback.materials, ZR_MATERIALS_PBR);
+    submit_scene_frame();
+    ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
 
-    ZrFrame *f = zr_frame_begin(ctx);
-    zr_clear(f, true, true, 0xff101820u);
-    ZrState opaque = {};
-    zr_state_default(&opaque);
-    zr_2d_set_state(f, &opaque);
-    Zr2dVertex corners[2] = {{0, 0, 0, 0x80a0b0c0u, 0, 0, 1.0f, 255},
-                             {ZR_GAME_WIDTH * 16, ZR_GAME_HEIGHT * 16, 0, 0x80a0b0c0u, 1, 1, 1.0f, 255}};
-    zr_2d_sprite(f, corners);
-    zr_frame_submit(f);
+    /* Turn TAA off while keeping AgX tonemap active -> release_antialias(keep_copy = true). */
+    opt.antialiasing = ZR_ANTIALIASING_OFF;
+    zr_context_set_picture_options(ctx, &opt);
+    submit_scene_frame();
+    ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
+    ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
 
-    std::vector<uint8_t> pixels(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+    /* Toggle materials back to CLASSIC (and tonemap back to CLASSIC). */
+    opt.materials = ZR_MATERIALS_CLASSIC;
+    opt.reflections = 0;
+    opt.tone_mapping = ZR_TONE_MAPPING_CLASSIC;
+    zr_context_set_picture_options(ctx, &opt);
+    zr_context_picture_options(ctx, &readback);
+    ZTEST_CHECK_EQ(readback.materials, ZR_MATERIALS_CLASSIC);
+    submit_scene_frame();
     ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
     ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
     zr_context_destroy(ctx);
@@ -1078,6 +1294,7 @@ int main() {
     test_occlusion_translucent();
     test_glow_profile();
     test_tone_mapping_gpu();
+    test_tonemap_hdr_headroom();
     test_pbr_materials_gpu();
     zr_gpu_destroy(dev);
     test_occlusion_translucent_frame();

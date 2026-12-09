@@ -220,10 +220,10 @@ fn contact_trace(in: ImageOut) -> @location(0) vec4f {
         let s = f * f;
         let x = p + light * (length_world * s);
         let at_x = view_pixel(x, centre, pixel);
-        if (at_x.x < u.p[4].x || at_x.y < u.p[4].y || at_x.x > u.p[4].z || at_x.y > u.p[4].w) {
+        if (at_x.x < u.p[4].x || at_x.y < u.p[4].y || at_x.x >= u.p[4].z || at_x.y >= u.p[4].w) {
             break;
         }
-        let pixel_x = vec2i(floor(at_x));
+        let pixel_x = clamp(vec2i(floor(at_x)), vec2i(0), size - vec2i(1));
         if (all(pixel_x == at)) {
             continue;
         }
@@ -335,10 +335,10 @@ fn contact_trace_packed(in: ImageOut) -> @location(0) vec4f {
         let s = f * f;
         let x = p + light * (length_world * s);
         let at_x = view_pixel(x, centre, pixel);
-        if (at_x.x < u.p[4].x || at_x.y < u.p[4].y || at_x.x > u.p[4].z || at_x.y > u.p[4].w) {
+        if (at_x.x < u.p[4].x || at_x.y < u.p[4].y || at_x.x >= u.p[4].z || at_x.y >= u.p[4].w) {
             break;
         }
-        let pixel_x = vec2i(floor(at_x));
+        let pixel_x = clamp(vec2i(floor(at_x)), vec2i(0), size - vec2i(1));
         if (all(pixel_x == at)) {
             continue;
         }

@@ -826,18 +826,27 @@ fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     let alpha_aa = (draw.flags.z >> 1u) & 3u;
     if (alpha_aa != 0u) {
         let fw = fwidth(layer.alpha);
+        let threshold = select(max(f32(draw.modes.w) - 0.5, 0.0), f32(draw.modes.w) + 0.5, draw.modes.z == 6u);
         if (fw > 1e-4) {
-            let threshold = select(max(f32(draw.modes.w) - 0.5, 0.0), f32(draw.modes.w) + 0.5, draw.modes.z == 6u);
-            let lo = select(threshold, max(threshold - 0.5 * fw, 0.0), alpha_aa == 1u);
-            let hi = select(threshold + fw, threshold + 0.5 * fw, alpha_aa == 1u);
-            let cov = smoothstep(lo, hi, layer.alpha);
             if (alpha_aa == 2u) {
-                layer.passes = layer.passes && cov > 0.01;
-            } else {
-                layer.passes = cov > 0.0;
+                if (threshold < 120.0) {
+                    let hi = min(threshold + fw, 128.0);
+                    if (hi > threshold + 1e-4) {
+                        let cov = smoothstep(threshold, hi, layer.alpha);
+                        layer.alpha = layer.alpha * mix(0.35, 1.0, cov);
+                        layer.alpha_whole = floor(layer.alpha + 0.5);
+                    }
+                }
+            } else if (threshold < 127.0) {
+                let lo = max(threshold - 0.5 * fw, 0.0);
+                let hi = min(threshold + 0.5 * fw, 128.0);
+                if (hi > lo + 1e-4) {
+                    let cov = smoothstep(lo, hi, layer.alpha);
+                    layer.passes = cov > 0.0;
+                    layer.alpha = layer.alpha * cov;
+                    layer.alpha_whole = floor(layer.alpha + 0.5);
+                }
             }
-            layer.alpha = layer.alpha * cov;
-            layer.alpha_whole = floor(layer.alpha + 0.5);
         }
     }
     if (DISCARDS && layer.passes == ((draw.flags.z & 1u) != 0u)) {

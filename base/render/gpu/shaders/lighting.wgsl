@@ -257,16 +257,20 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 }
             }
             if (blocker_count <= 0.0) {
-                return 0.0;
+                if (search_radius <= 2.5) {
+                    return 0.0;
+                }
+                eff_spacing = texel.w * SHADOW_PCSS_MIN_PENUMBRA;
+            } else {
+                let avg_blocker = blocker_sum / blocker_count;
+                // Physical blocker-to-receiver separation in resolution-normalized shadow texels:
+                // texel.z = texel_world / cascade_depth, so (depth - avg_blocker) / texel.z cancels
+                // cascade_depth and yields exact separation in shadow texels (invariant to near_side).
+                let dz_texels = max(depth - avg_blocker, 0.0) / max(texel.z, 1e-6);
+                let penumbra = clamp(dz_texels * (2048.0 / size) * SHADOW_PCSS_LIGHT_SIZE,
+                                     SHADOW_PCSS_MIN_PENUMBRA, SHADOW_PCSS_MAX_PENUMBRA);
+                eff_spacing = texel.w * penumbra;
             }
-            let avg_blocker = blocker_sum / blocker_count;
-            // Physical blocker-to-receiver separation in resolution-normalized shadow texels:
-            // texel.z = texel_world / cascade_depth, so (depth - avg_blocker) / texel.z cancels
-            // cascade_depth and yields exact separation in shadow texels (invariant to near_side).
-            let dz_texels = max(depth - avg_blocker, 0.0) / max(texel.z, 1e-6);
-            let penumbra = clamp(dz_texels * (2048.0 / size) * SHADOW_PCSS_LIGHT_SIZE,
-                                 SHADOW_PCSS_MIN_PENUMBRA, SHADOW_PCSS_MAX_PENUMBRA);
-            eff_spacing = texel.w * penumbra;
         }
         var cover = 0.0;
         if (!tiles.y) {
@@ -560,6 +564,7 @@ fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
 // ---- Physically-Based Material Shading (video.materials = pbr) ----
 
 const PBR_PI: f32 = 3.14159265;
+const PBR_SSS_RIM_TINT: vec3f = vec3f(0.08, 0.028, 0.012);
 
 fn ggx_d(ndoth: f32, alpha: f32) -> f32 {
     let a2 = alpha * alpha;
@@ -646,7 +651,9 @@ struct PbrMaterial {
 // squarings, program, reflection strip share) and overrides with companion _r/_m maps when present.
 fn pbr_derive_material(i: u32, albedo: vec3f, base_a: f32, rmh: vec4f, rmh_flags: u32) -> PbrMaterial {
     let program = lighting[i].modes.x;
-    let s = lighting[i].specular.rgb;
+    let flags = lighting[i].modes.y;
+    let s = select(lighting[i].specular.rgb, lighting[i].specular_color.rgb,
+                   program == LIGHT_PROGRAM_HIGHLIGHT_STRIP && (flags & LIGHT_FRONT) != 0u);
     let reflect_share = f32(draw.light.w & 255u) / 255.0;
     var rough = select(0.85, 0.78, base_a > 0.5);
     var metal = 0.0;
@@ -702,15 +709,28 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
     let program = lighting[i].modes.x;
     let flags = lighting[i].modes.y;
     let hdr = (draw.flags.w & 8u) != 0u;
+    let has_n = dot(n, n) > 1e-12;
+    if (!has_n) {
+        if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
+            return LitPbrResult(vec3f(0.0), vec3f(0.0));
+        }
+        var amb_ref = lighting[i].ambient.rgb;
+        if ((flags & LIGHT_SIX_SPLIT) != 0u) {
+            amb_ref = 0.5 * lighting[i].ambient.rgb + 0.5 * lighting[i].ambient_lower.rgb;
+        }
+        return LitPbrResult(amb_ref * c, vec3f(0.0));
+    }
     let t = lighting[i].camera.xyz - p;
     let t_sq = dot(t, t);
     let v = select(n, t * inverseSqrt(t_sq), t_sq > 1e-12);
-    let ndotv = max(dot(n, v), 0.001);
+    let ndotv = clamp(dot(n, v), 0.001, 1.0);
     let dielec_f0 = mix(0.04, 0.028, mat.skin);
     let f0 = mix(vec3f(dielec_f0), max(albedo, vec3f(0.04)), mat.metallic);
 
     // Specular tint preserves artistic highlight coloring on dielectrics while metals tint via F0.
-    let s = lighting[i].specular.rgb;
+    let front = (flags & LIGHT_FRONT) != 0u;
+    let s = select(lighting[i].specular.rgb, lighting[i].specular_color.rgb,
+                   program == LIGHT_PROGRAM_HIGHLIGHT_STRIP && front);
     let spec_peak = max(max(s.r, s.g), s.b);
     let spec_tint = select(vec3f(1.0), mix(clamp(s / max(spec_peak, 1e-4), vec3f(0.0), vec3f(1.0)), vec3f(1.0), mat.metallic),
                            spec_peak > 1e-3);
@@ -718,7 +738,7 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
                            program == LIGHT_PROGRAM_HIGHLIGHT_STRIP;
     var spec_gain = 0.0;
     if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
-        spec_gain = max(spec_peak, 0.5) * 1.15;
+        spec_gain = select(0.0, max(spec_peak, 0.5) * 1.15, spec_peak > 1e-3);
     } else if (has_spec_program) {
         spec_gain = mix(0.55, 1.05, clamp(spec_peak, 0.0, 1.0));
     } else if (program != LIGHT_PROGRAM_TWO_STRIPS) {
@@ -755,16 +775,20 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
     var sss_rim = vec3f(0.0);
     for (var k = 0u; k < 3u; k = k + 1u) {
         let l_dir = lighting[i].direction[k].xyz;
-        let l_col = lighting[i].color[k].rgb;
-        let ndotl_raw = dot(n, l_dir);
-        dir_sum = dir_sum + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
-        if (spec_gain > 0.0 && ndotl_raw > 0.0) {
-            spec_accum = spec_accum + ggx_spec_light(n, v, l_dir, ndotv, mat.roughness, f0) *
-                                      l_col * spec_tint * spec_gain;
-        }
-        if (mat.skin > 0.0) {
-            let back = pow(clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0), 3.0) * pow(1.0 - ndotv, 2.0);
-            sss_rim = sss_rim + l_col * back * vec3f(0.08, 0.028, 0.012) * mat.skin;
+        if (dot(l_dir, l_dir) > 1e-8) {
+            let l_col = lighting[i].color[k].rgb;
+            let ndotl_raw = dot(n, l_dir);
+            dir_sum = dir_sum + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
+            if (spec_gain > 0.0 && ndotl_raw > 0.0) {
+                spec_accum = spec_accum + ggx_spec_light(n, v, l_dir, ndotv, mat.roughness, f0) *
+                                          l_col * spec_tint * spec_gain;
+            }
+            if (mat.skin > 0.0) {
+                let b = clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0);
+                let rim = 1.0 - ndotv;
+                let back = (b * b * b) * (rim * rim);
+                sss_rim = sss_rim + l_col * back * PBR_SSS_RIM_TINT * mat.skin;
+            }
         }
     }
 
@@ -779,16 +803,20 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
         var upper_dir = vec3f(0.0);
         for (var k = 0u; k < 3u; k = k + 1u) {
             let l_dir = lighting[i].direction_more[k].xyz;
-            let l_col = lighting[i].color_more[k].rgb;
-            let ndotl_raw = dot(n, l_dir);
-            upper_dir = upper_dir + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
-            if (spec_gain > 0.0 && ndotl_raw > 0.0) {
-                spec_accum = spec_accum + ggx_spec_light(n, v, l_dir, ndotv, mat.roughness, f0) *
-                                          l_col * spec_tint * spec_gain;
-            }
-            if (mat.skin > 0.0) {
-                let back = pow(clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0), 3.0) * pow(1.0 - ndotv, 2.0);
-                sss_rim = sss_rim + l_col * back * vec3f(0.28, 0.10, 0.05) * mat.skin;
+            if (dot(l_dir, l_dir) > 1e-8) {
+                let l_col = lighting[i].color_more[k].rgb;
+                let ndotl_raw = dot(n, l_dir);
+                upper_dir = upper_dir + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
+                if (spec_gain > 0.0 && ndotl_raw > 0.0) {
+                    spec_accum = spec_accum + ggx_spec_light(n, v, l_dir, ndotv, mat.roughness, f0) *
+                                              l_col * spec_tint * spec_gain;
+                }
+                if (mat.skin > 0.0) {
+                    let b = clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0);
+                    let rim = 1.0 - ndotv;
+                    let back = (b * b * b) * (rim * rim);
+                    sss_rim = sss_rim + l_col * back * PBR_SSS_RIM_TINT * mat.skin;
+                }
             }
         }
         let h = (dot(n, lighting[i].split_axis.xyz) + 1.0) * 0.5;
@@ -798,17 +826,20 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
         diffuse = dir_sum * kd_direct + lighting[i].ambient.rgb;
     }
 
+    if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
+        var strip_spec = spec_accum * 255.0;
+        if (!hdr) {
+            strip_spec = min(strip_spec, vec3f(255.0));
+        }
+        return LitPbrResult(strip_spec, vec3f(0.0));
+    }
+
     // Grazing Fresnel ambient sheen for smooth metals and plastics (subdued on rough cloth/skin).
     let fresnel_env = fresnel_schlick(ndotv, f0) * amb_ref * (1.0 - mat.roughness) *
                       mix(0.08, 0.45, mat.metallic);
     var spec_rgb = (spec_accum + fresnel_env + sss_rim) * 255.0;
     if (!hdr) {
         spec_rgb = min(spec_rgb, vec3f(255.0));
-    }
-
-    if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
-        let strip_scale = select(1.0, 1.0, (flags & LIGHT_FRONT) != 0u);
-        return LitPbrResult(spec_rgb * strip_scale, vec3f(0.0));
     }
 
     let diff_rgb = points_diff * kd_direct + diffuse * c;
@@ -823,6 +854,8 @@ struct LitSurface {
     roughness: f32,
     metallic: f32,
     skin: f32,
+    rmh: vec4f,
+    rmh_flags: u32,
 }
 
 // Prepares POM-adjusted UV, diffuse texel, normal-mapped/micro-detailed world normal, and PBR
@@ -836,7 +869,8 @@ fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: 
     let has_geo = dot(geo_n, geo_n) > 1e-12;
     let frame_n = select(surface_world_normal(in, facing), geo_n, has_geo);
     if (!has_rmh && !has_norm && !pbr) {
-        return LitSurface(in.uv, texel_of(in.uv, in.position.w), frame_n, geo_n, 0.0, 0.0, 0.0);
+        return LitSurface(in.uv, texel_of(in.uv, in.position.w), frame_n, geo_n, 0.0, 0.0, 0.0,
+                          vec4f(1.0, 0.0, 1.0, 0.0), 0u);
     }
     var uv = in.uv;
     var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), frame_n);
@@ -881,7 +915,11 @@ fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: 
     var metal = 0.0;
     var skin = 0.0;
     if (pbr) {
-        let mat = pbr_derive_material(idx, albedo, in.base.a, rmh, rmh_flags);
+        var mat_idx = idx;
+        if (SECOND_LAYER && draw.light.z != 0u && lighting[idx].modes.x == LIGHT_PROGRAM_TWO_STRIPS) {
+            mat_idx = draw.light.z - 1u;
+        }
+        let mat = pbr_derive_material(mat_idx, albedo, in.base.a, rmh, rmh_flags);
         rough = mat.roughness;
         metal = mat.metallic;
         skin = mat.skin;
@@ -890,7 +928,7 @@ fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: 
     }
     let micro = select(0.0, mix(0.055, 0.012, skin), pbr && !has_norm);
     let n = perturb_world_normal(frame_n, tbn, uv, duv_dx, duv_dy, micro);
-    return LitSurface(uv, texel, n, geo_n, rough, metal, skin);
+    return LitSurface(uv, texel, n, geo_n, rough, metal, skin, rmh, rmh_flags);
 }
 
 // Finished color of a lit fragment with pre-prepared surface data, optional post-occlusion AO, and
@@ -939,7 +977,8 @@ fn lit_color_surf_occ(in: VertexOutputs, surf: LitSurface, plane: vec3f, occ: ve
         if (lit_second) {
             let idx2 = draw.light.z - 1u;
             if (pbr) {
-                let res2 = lit_pbr(idx2, shade_n, in.world, c, albedo, mat);
+                let mat2 = pbr_derive_material(idx2, albedo, in.base.a, surf.rmh, surf.rmh_flags);
+                let res2 = lit_pbr(idx2, shade_n, in.world, c, albedo, mat2);
                 let v2 = res2.diffuse + res2.spec * spec_extra;
                 let rgb2 = select(clamp(v2, vec3f(0.0), vec3f(255.0)), max(v2, vec3f(0.0)), hdr);
                 color2 = vec4f(rgb2 / 255.0, in.color2.a);

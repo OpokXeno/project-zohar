@@ -20,6 +20,7 @@
 #include <windows.h>
 #else
 #include <sys/mman.h>
+#include <unistd.h>
 #endif
 
 #if defined(__has_feature)
@@ -148,7 +149,35 @@ void free_index_remove(uint32_t offset, uint32_t size) {
     }
 }
 
+#if defined(NDEBUG) && !defined(ZMEM_ASAN)
+size_t os_page_size() {
+    static const size_t page = []() -> size_t {
+        size_t sz = 4096;
+#ifdef _WIN32
+        SYSTEM_INFO si;
+        GetSystemInfo(&si);
+        if (si.dwPageSize > 0)
+            sz = static_cast<size_t>(si.dwPageSize);
+#else
+        const long r = sysconf(_SC_PAGESIZE);
+        if (r > 0)
+            sz = static_cast<size_t>(r);
+#endif
+        if (sz < 4096)
+            sz = 4096;
+        if ((sz & (sz - 1)) != 0)
+            return 0;
+        return sz;
+    }();
+    return page;
+}
+#endif
+
 void add_free(uint32_t offset, uint32_t size) {
+#if defined(NDEBUG) && !defined(ZMEM_ASAN)
+    const uint32_t orig_offset = offset;
+    const uint32_t orig_size = size;
+#endif
     /* Merge with free neighbours. */
     auto next = g.blocks.find(offset + size);
     if (next != g.blocks.end() && !next->second.used && !next->second.held) {
@@ -169,18 +198,30 @@ void add_free(uint32_t offset, uint32_t size) {
     g.blocks[offset] = {size, false, 0, nullptr, nullptr};
     g.free_by_size.emplace(size, offset);
 #if defined(NDEBUG) && !defined(ZMEM_ASAN)
-    /* Return large freed page ranges to the OS without altering the VA mapping or block offsets. */
-    if (g.base && g.committed > 0) {
-        const size_t kPage = 4096;
+    /* Return newly freed full OS pages in large free runs to the OS without altering the VA
+     * mapping, block offsets, or live allocations sharing boundary pages, and without re-advising
+     * neighbour pages that were already free. */
+    if (g.base && g.committed > 0 && orig_size > 0) {
+        const size_t kPage = os_page_size();
         const size_t kMinAdvise = 64u << 10;
-        const size_t start = (static_cast<size_t>(offset) + kPage - 1) & ~(kPage - 1);
-        const size_t end = std::min<size_t>(static_cast<size_t>(offset) + size, g.committed) & ~(kPage - 1);
-        if (end > start && end - start >= kMinAdvise) {
+        if (kPage != 0) {
+            const size_t merged_start = (static_cast<size_t>(offset) + kPage - 1) & ~(kPage - 1);
+            const size_t merged_end =
+                std::min<size_t>(static_cast<size_t>(offset) + size, g.committed) & ~(kPage - 1);
+            if (merged_end > merged_start && merged_end - merged_start >= kMinAdvise) {
+                const size_t orig_page_floor = static_cast<size_t>(orig_offset) & ~(kPage - 1);
+                const size_t orig_page_ceil =
+                    (static_cast<size_t>(orig_offset) + orig_size + kPage - 1) & ~(kPage - 1);
+                const size_t advise_start = std::max(merged_start, orig_page_floor);
+                const size_t advise_end = std::min(merged_end, orig_page_ceil);
+                if (advise_end > advise_start) {
 #ifdef _WIN32
-            VirtualAlloc(g.base + start, end - start, MEM_RESET, PAGE_READWRITE);
+                    VirtualAlloc(g.base + advise_start, advise_end - advise_start, MEM_RESET, PAGE_READWRITE);
 #else
-            madvise(g.base + start, end - start, MADV_DONTNEED);
+                    madvise(g.base + advise_start, advise_end - advise_start, MADV_DONTNEED);
 #endif
+                }
+            }
         }
     }
 #endif

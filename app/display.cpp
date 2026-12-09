@@ -40,6 +40,7 @@ const char *const kInterfaceWidths[] = {"16:9", "picture"};
 const char *const kFilters[] = {"nearest", "linear", "sharp"};
 const char *const kLineBlends[] = {"game", "off", "on"};
 const char *const kHdrModes[] = {"off", "auto", "on"};
+static_assert(sizeof(kHdrModes) / sizeof(kHdrModes[0]) == ZR_HDR_COUNT, "one name per mode");
 const char *const kToneMappingModes[] = {"classic", "agx", "aces"};
 static_assert(sizeof(kToneMappingModes) / sizeof(kToneMappingModes[0]) == ZR_TONE_MAPPING_COUNT, "one name per mode");
 const char *const kMaterialModes[] = {"classic", "pbr"};
@@ -126,9 +127,9 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.line_blend";
     o->line_blend = zcfg_register_enum(r, "video.line_blend", ZR_LINE_BLEND_OFF, kLineBlends, 3, &now);
     now.description_key = "settings.video.hdr";
-    o->hdr = zcfg_register_enum(r, "video.hdr", ZR_HDR_OFF, kHdrModes, 3, &now);
+    o->hdr = zcfg_register_enum(r, "video.hdr", ZR_HDR_OFF, kHdrModes, ZR_HDR_COUNT, &now);
     now.description_key = "settings.video.hdr_paper_white";
-    o->hdr_paper_white = zcfg_register_float(r, "video.hdr_paper_white", 200.0f, 80.0f, 500.0f, &now);
+    o->hdr_paper_white = zcfg_register_float(r, "video.hdr_paper_white", 200.0f, 80.0f, 480.0f, &now);
     now.description_key = "settings.video.pause_unfocused";
     o->pause_unfocused = zcfg_register_bool(r, "video.pause_unfocused", true, &now);
     now.description_key = "settings.video.vertex_stage";
@@ -569,8 +570,14 @@ void apply_hdr(void *user) {
     float sdr_white_nits = 80.0f, max_nits = 80.0f;
     const bool display_hdr = d->window ? zp_window_hdr_enabled(d->window, &sdr_white_nits, &max_nits) : false;
     zr_context_set_hdr(d->render, mode, display_hdr, paper_white);
-    zlog_write(d->log, ZLOG_INFO, "hdr %s (display hdr %s, paper white %.0f nits)",
-               kHdrModes[std::clamp(mode, 0, 2)], display_hdr ? "on" : "off", static_cast<double>(paper_white));
+    if (display_hdr)
+        zlog_write(d->log, ZLOG_INFO,
+                   "hdr %s (display hdr on, sdr white %.0f nits, max %.0f nits, paper white %.0f nits)",
+                   kHdrModes[std::clamp(mode, 0, ZR_HDR_COUNT - 1)], static_cast<double>(sdr_white_nits),
+                   static_cast<double>(max_nits), static_cast<double>(paper_white));
+    else
+        zlog_write(d->log, ZLOG_INFO, "hdr %s (display hdr off, paper white %.0f nits)",
+                   kHdrModes[std::clamp(mode, 0, ZR_HDR_COUNT - 1)], static_cast<double>(paper_white));
 }
 
 void apply_resolution(void *user) {
@@ -620,7 +627,7 @@ void apply_display_change(void *user) {
         apply_frame_rate(d);
         apply_picture(d);
     }
-    if (d->options.hdr && zcfg_get_int(d->options.hdr) == ZR_HDR_AUTO)
+    if (d->options.hdr && zcfg_get_int(d->options.hdr) != ZR_HDR_OFF)
         apply_hdr(d);
 }
 

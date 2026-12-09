@@ -378,9 +378,9 @@ bool zp_window_hdr_enabled(const ZpWindow *w, float *sdr_white_nits, float *max_
                 hdr = SDL_GetBooleanProperty(dprops, SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false);
         }
     }
-    if (sdr_level <= 0.0f)
+    if (!std::isfinite(sdr_level) || sdr_level <= 0.0f)
         sdr_level = 1.0f;
-    if (headroom < 1.0f)
+    if (!std::isfinite(headroom) || headroom < 1.0f)
         headroom = 1.0f;
     const float white_nits = sdr_level * 80.0f;
     if (sdr_white_nits)

@@ -778,7 +778,8 @@ WGPUBindGroup texture_pair_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler, Z
     WGPUBindGroup group = make_texture_group(d, t, sampler, second, second_sampler);
     d->pair_groups.emplace(key, group);
     t->pairs++;
-    second->pairs++;
+    if (second != t)
+        second->pairs++;
     return group;
 }
 
@@ -1238,14 +1239,69 @@ std::string soft_particle_tail(int group) {
            "@group(" + g + ") @binding(1) var soft_depth: texture_2d<f32>;\n\n"
            "@fragment\n"
            "fn fs_main_soft(in: VertexOut) -> @location(0) vec4f {\n"
-           "    var color = draw_color(in);\n"
            "    let fade = soft_particle_fade(soft_depth, soft_params, in.position.xy, in.position.z);\n"
-           "    if ((draw.flags.w & 3u) != 0u) {\n"
-           "        color = vec4f(color.rgb * fade, color.a);\n"
-           "    } else if ((draw.light.y & 8u) == 0u) {\n"
-           "        color = vec4f(color.rgb, color.a * fade);\n"
+           "    if ((draw.light.y & 3u) != 0u && (draw.flags.w & 3u) == 0u) {\n"
+           "        let texel = texel_of(in.uv, in.position.w);\n"
+           "        var texel2 = vec4f(0.0);\n"
+           "        if (SECOND_LAYER && draw.second_flags.x != 0u) {\n"
+           "            var uv2 = in.uv2;\n"
+           "            if (draw.second_fix.y != 0.0 || draw.second_fix.z != 0.0 || draw.second_fix.w != 0.0) {\n"
+           "                uv2 = uv2 + (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));\n"
+           "            }\n"
+           "            texel2 = textureSample(tex2, samp2, uv2);\n"
+           "        }\n"
+           "        let cf = in.color.rgb * 255.0;\n"
+           "        let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);\n"
+           "        let whole = (draw.flags.w & 4u) != 0u;\n"
+           "        let hdr = (draw.flags.w & 8u) != 0u;\n"
+           "        var ct = texel.rgb * 255.0;\n"
+           "        let luma_packed = draw.flags.w >> 8u;\n"
+           "        if (luma_packed != 0u && draw.flags.x != 0u) {\n"
+           "            let w = vec3f(f32(luma_packed & 255u), f32((luma_packed >> 8u) & 255u), f32((luma_packed >> 16u) & 255u));\n"
+           "            if (whole) {\n"
+           "                let terms = floor(floor(ct + 0.5) * w / 128.0);\n"
+           "                ct = vec3f(min(terms.r + terms.g + terms.b, 255.0));\n"
+           "            } else {\n"
+           "                ct = vec3f(min(dot(ct, w) / 128.0, 255.0));\n"
+           "            }\n"
+           "        }\n"
+           "        var layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,\n"
+           "                                draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole, hdr);\n"
+           "        let alpha_aa = (draw.flags.z >> 1u) & 3u;\n"
+           "        if (alpha_aa != 0u) {\n"
+           "            let fw = fwidth(layer.alpha);\n"
+           "            if (fw > 1e-4) {\n"
+           "                let threshold = select(max(f32(draw.modes.w) - 0.5, 0.0), f32(draw.modes.w) + 0.5, draw.modes.z == 6u);\n"
+           "                let lo = select(threshold, max(threshold - 0.5 * fw, 0.0), alpha_aa == 1u);\n"
+           "                let hi = select(threshold + fw, threshold + 0.5 * fw, alpha_aa == 1u);\n"
+           "                let cov = smoothstep(lo, hi, layer.alpha);\n"
+           "                if (alpha_aa == 2u) {\n"
+           "                    layer.passes = layer.passes && cov > 0.01;\n"
+           "                } else {\n"
+           "                    layer.passes = cov > 0.0;\n"
+           "                }\n"
+           "                layer.alpha = layer.alpha * cov;\n"
+           "            }\n"
+           "        }\n"
+           "        if (DISCARDS && layer.passes == ((draw.flags.z & 1u) != 0u)) {\n"
+           "            discard;\n"
+           "        }\n"
+           "        let faded_alpha = layer.alpha * fade;\n"
+           "        let part = draw.light.y;\n"
+           "        let factor = select(faded_alpha / 128.0, draw.fog_color.a, (part & 4u) != 0u);\n"
+           "        if (DISCARDS && (factor > 1.0) != ((part & 3u) == 2u)) {\n"
+           "            discard;\n"
+           "        }\n"
+           "        return finish_shaded(in, LayeredStage(layer.rgb, faded_alpha, faded_alpha, texel2), vec3f(1.0), vec3f(1.0));\n"
+           "    } else {\n"
+           "        var color = draw_color(in);\n"
+           "        if ((draw.flags.w & 3u) != 0u) {\n"
+           "            color = vec4f(color.rgb * fade, color.a);\n"
+           "        } else if ((draw.light.y & 8u) == 0u) {\n"
+           "            color = vec4f(color.rgb, color.a * fade);\n"
+           "        }\n"
+           "        return color;\n"
            "    }\n"
-           "    return color;\n"
            "}\n";
 }
 
@@ -2157,6 +2213,11 @@ void collect_timing(ZrGpuDevice *d) {
 void write_changed(ZrGpuDevice *d, Stream &s, uint64_t offset, const uint8_t *data, uint64_t bytes) {
     const uint64_t kBlock = 16 * 1024;
     const uint64_t known = s.shadow.size(); /* bytes of the buffer whose content is known */
+    if (offset > known) {
+        /* Leaving an unshadowed gap [known, offset) out of shadow so we never assume it is zero. */
+        write_buffer(d->queue, s.buffer, offset, data, bytes);
+        return;
+    }
     if (offset + bytes > known)
         s.shadow.resize(offset + bytes);
     uint8_t *shadow = s.shadow.data();
@@ -3826,13 +3887,16 @@ void zr_gpu_set_hdr(ZrGpuDevice *d, int mode, bool display_hdr, float paper_whit
         return;
     if (mode < ZR_HDR_OFF || mode > ZR_HDR_ON)
         mode = ZR_HDR_OFF;
-    paper_white = std::clamp(paper_white, 80.0f, 500.0f);
+    paper_white = std::isfinite(paper_white) ? std::clamp(paper_white, 80.0f, 500.0f) : 200.0f;
     const bool old_want = d->hdr_mode == ZR_HDR_ON || (d->hdr_mode == ZR_HDR_AUTO && d->hdr_display);
     const bool new_want = mode == ZR_HDR_ON || (mode == ZR_HDR_AUTO && display_hdr);
+    const bool display_changed = d->hdr_display != display_hdr;
     d->hdr_mode = mode;
     d->hdr_display = display_hdr;
     d->hdr_paper_white = paper_white;
-    if (old_want != new_want && d->surface)
+    if ((old_want != new_want ||
+         (new_want && (display_changed || d->surface_format != WGPUTextureFormat_RGBA16Float))) &&
+        d->surface && d->surface_configured)
         configure_surface(d);
 }
 
@@ -4625,6 +4689,12 @@ ZrGpuPipeline *zero_clamp_pipeline(ZrGpuDevice *d, ZrGpuPipeline *p) {
         if (desc.depth_write && desc.depth_test == ZR_DEPTH_GREATER)
             desc.depth_test = ZR_DEPTH_EQUAL;
         desc.depth_write = 0;
+        const int mask_test = desc.mask_test % 3;
+        const int mask_write = desc.mask_write % 3;
+        if (mask_test == ZR_MASK_TEST_SET && mask_write == ZR_MASK_WRITE_CLEAR)
+            desc.mask_test = ZR_MASK_TEST_CLEAR;
+        else if (mask_test == ZR_MASK_TEST_CLEAR && mask_write == ZR_MASK_WRITE_SET)
+            desc.mask_test = ZR_MASK_TEST_SET;
         desc.mask_write = ZR_MASK_WRITE_KEEP;
         desc.output_write = 0;
         desc.lighting = 0;
@@ -5601,7 +5671,24 @@ ZrGpuImageCompute *zr_gpu_image_compute_create(ZrGpuDevice *d, const char *sourc
             pipeline = wgpuDeviceCreateComputePipeline(d->device, &pd);
         }
     }
-    const bool passed = scope_passed(d);
+    struct Scope {
+        int result = 0;
+        std::string message;
+    } scope;
+    WGPUPopErrorScopeCallbackInfo callback = WGPU_POP_ERROR_SCOPE_CALLBACK_INFO_INIT;
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.callback = [](WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, void *user,
+                           void *) {
+        Scope *s = static_cast<Scope *>(user);
+        s->result = status == WGPUPopErrorScopeStatus_Success && type == WGPUErrorType_NoError ? 1 : -1;
+        if (message.data)
+            s->message.assign(message.data, message.length == WGPU_STRLEN ? std::strlen(message.data) : message.length);
+    };
+    callback.userdata1 = &scope;
+    wgpuDevicePopErrorScope(d->device, callback);
+    for (int tries = 0; scope.result == 0 && tries < 1000; tries++)
+        wgpuDevicePoll(d->device, true, nullptr);
+    const bool passed = scope.result == 1;
     if (module)
         wgpuShaderModuleRelease(module);
     if (pipeline_layout)
@@ -5611,7 +5698,10 @@ ZrGpuImageCompute *zr_gpu_image_compute_create(ZrGpuDevice *d, const char *sourc
             wgpuComputePipelineRelease(pipeline);
         if (layout)
             wgpuBindGroupLayoutRelease(layout);
-        zlog_write(log_channel(), ZLOG_WARN, "the image compute pass %s cannot be made on this device", entry);
+        d->errors.fetch_add(1);
+        if (!scope.message.empty())
+            zlog_write(log_channel(), ZLOG_ERROR, "%s: %s", entry, scope.message.c_str());
+        zlog_write(log_channel(), ZLOG_ERROR, "the image compute pass %s cannot be made on this device", entry);
         return nullptr;
     }
     if (!d->image_uniforms)
