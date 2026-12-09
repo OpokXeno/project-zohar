@@ -99,8 +99,9 @@ fn hg_phase(cos_theta: f32, g: f32) -> f32 {
 }
 
 // Physical thin-lens Circle of Confusion in half-res pixels (far background only, >= 0).
-// Controlled characters, mechas, near-camera geometry, and everything within +55% behind focus
-// stay 100% razor sharp; blur ramps gently starting only in the far background.
+// Controlled characters, mechas, near-camera geometry, nearby speakers, and everything within
+// max(f_dist * 2.2, f_dist + 3.0, 4.5) stay 100% razor sharp; blur ramps gently only in the
+// distant background so close-up cutscenes never blur nearby subjects or walls right behind them.
 fn signed_coc(z: f32, focus_dist: f32, max_coc: f32, aperture_scale: f32, strength: f32) -> f32 {
     if (strength <= 1e-4 || focus_dist <= 1e-3) {
         return 0.0;
@@ -111,14 +112,11 @@ fn signed_coc(z: f32, focus_dist: f32, max_coc: f32, aperture_scale: f32, streng
         return max_coc * 0.55 * sky_fade * strength;
     }
     let f_dist = max(focus_dist, 0.20);
-    if (z < f_dist) {
+    let sharp_end = max(max(f_dist * 2.2, f_dist + 3.0), 4.5);
+    if (z <= sharp_end) {
         return 0.0;
     }
-    let rel = (z - f_dist) / max(f_dist, 0.5);
-    if (rel <= 0.55) {
-        return 0.0;
-    }
-    let excess = (z - f_dist * 1.55) / max(z, 0.5);
+    let excess = (z - sharp_end) / max(z, 1.0);
     return clamp(excess * aperture_scale * strength, 0.0, max_coc);
 }
 
@@ -491,7 +489,7 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
     let z_in = view_distance(textureLoad(depth_full, at_in, 0).r, u.p[0].x, u.p[0].y);
     let bat_in = clamp(vec2i(vec2f(at_in) * base_scale), vec2i(0), base_dims - vec2i(1));
     let ba_in = textureLoad(base_full, bat_in, 0).a;
-    let ok_in = z_in > 0.35 && z_in < 500.0;
+    let ok_in = z_in > 0.75 && z_in < 500.0;
     sh_in_z[idx] = select(0.0, z_in, ok_in);
     sh_in_char[idx] = select(0.0, 1.0, ok_in && ba_in > 0.75);
 
@@ -500,7 +498,7 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
     let z_out = view_distance(textureLoad(depth_full, at_out, 0).r, u.p[0].x, u.p[0].y);
     let bat_out = clamp(vec2i(vec2f(at_out) * base_scale), vec2i(0), base_dims - vec2i(1));
     let ba_out = textureLoad(base_full, bat_out, 0).a;
-    let ok_out = z_out > 0.35 && z_out < 500.0;
+    let ok_out = z_out > 0.75 && z_out < 500.0;
     sh_out_z[idx] = select(0.0, z_out, ok_out);
     sh_out_char[idx] = select(0.0, 1.0, ok_out && ba_out > 0.75);
     workgroupBarrier();
@@ -512,6 +510,7 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
         // Zone 1: Nearest valid character/mecha cluster inside center/lower-center AF grid,
         // strongly preferred over peripheral actors so focus always locks onto the player.
         var in_cluster_z = 1e6;
+        var in_cluster_cnt = 0.0;
         var in_cluster_found = false;
         var in_single_z = 1e6;
         for (var i = 0u; i < 64u; i = i + 1u) {
@@ -536,6 +535,7 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
             let mean_z = zsum / max(cnt, 1.0);
             if (cnt >= 2.0 && mean_z < in_cluster_z) {
                 in_cluster_z = mean_z;
+                in_cluster_cnt = cnt;
                 in_cluster_found = true;
             }
         }
@@ -578,7 +578,8 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
         if (in_cluster_found) {
             best_z = in_cluster_z;
             has_focus = true;
-            if (out_cluster_found && out_cluster_cnt >= 4.0 && out_cluster_z < in_cluster_z * 0.70) {
+            if (in_cluster_cnt < 3.0 && out_cluster_found && out_cluster_cnt >= 4.0 &&
+                out_cluster_z < in_cluster_z * 0.70) {
                 best_z = out_cluster_z;
             }
         } else if (out_cluster_found) {
