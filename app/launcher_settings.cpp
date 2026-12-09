@@ -15,7 +15,7 @@ namespace {
  * this often, when the launcher draws at all. */
 const uint64_t kReadAgainNs = 500000000ull;
 /* The widths of a value and of a binding, in rem (ui/launcher.rcss). */
-const float kValueWidth = 17.0f, kValueWidthInGame = 15.0f, kBindWidth = 13.0f, kItemWidth = 34.0f,
+const float kValueWidth = 18.6f, kValueWidthInGame = 16.6f, kBindWidth = 13.0f, kItemWidth = 34.0f,
             kPathWidth = 13.0f, kFontWidth = 9.8f, kPathLessInGame = 2.0f;
 
 /* What the screen asks in a dialog besides the conflict of a binding. */

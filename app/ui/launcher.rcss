@@ -525,7 +525,8 @@ body {
   color: #eef9fc;
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
-.value-text { display: block; width: 17rem; height: 2.43rem; text-align: center; white-space: nowrap; }
+/* 17rem in the demo: a long value may also use the room of the arrows' padding beside it */
+.value-text { display: block; width: 18.6rem; margin: 0 -0.8rem; height: 2.43rem; text-align: center; white-space: nowrap; }
 .item-text { display: block; height: 2.43rem; white-space: nowrap; }   /* not in the demo: a save's date */
 /* a file or folder, not in the demo: "Select" or the path in a box, and a word that clears it */
 /* as wide as a value with its two arrows, so that the boxes stand in the same column */
@@ -728,7 +729,7 @@ body {
 .in-game .row .row-name { font-size: 1.5rem; letter-spacing: var(--ls-row-small); }   /* 0.02em */
 .in-game .arrow { line-height: 2.16rem; }
 .in-game .value, .in-game .row .value { margin-left: 2rem; font-size: 1.6rem; }
-.in-game .value-text { width: 15rem; height: 2.16rem; }
+.in-game .value-text { width: 16.6rem; height: 2.16rem; }
 .in-game .edge-above { decorator: zohar-edge-above-flat(); }
 .in-game .edge-below { decorator: zohar-edge-below-flat(); }
 
