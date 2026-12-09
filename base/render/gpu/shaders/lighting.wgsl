@@ -589,6 +589,9 @@ fn fresnel_schlick(cos_theta: f32, f0: vec3f) -> vec3f {
 }
 
 // Cook-Torrance GGX specular BRDF * NdotL for one unit light direction L.
+// Preserves the exact GGX lobe shape and Fresnel tint while stabilizing peak energy at low
+// roughness so Dirac point/directional lights (on unit PS2 scales) do not blow smooth metals out
+// to solid white and erase underlying surface textures.
 fn ggx_spec_light(n: vec3f, v: vec3f, l: vec3f, ndotv: f32, roughness: f32, f0: vec3f) -> vec3f {
     let ndotl = max(dot(n, l), 0.0);
     if (ndotl <= 0.0) {
@@ -602,8 +605,11 @@ fn ggx_spec_light(n: vec3f, v: vec3f, l: vec3f, ndotv: f32, roughness: f32, f0: 
     let h = h_raw * inverseSqrt(h_sq);
     let ndoth = max(dot(n, h), 0.0);
     let vdoth = max(dot(v, h), 0.0);
-    let alpha = max(roughness * roughness, 0.008);
-    let d = ggx_d(ndoth, alpha);
+    let alpha = max(roughness * roughness, 0.015);
+    let d_raw = ggx_d(ndoth, alpha);
+    let d_peak = 1.0 / max(PBR_PI * alpha * alpha, 1e-5);
+    let d_cap = mix(1.0, 5.5, 1.0 - clamp(roughness, 0.0, 1.0));
+    let d = d_raw * (d_cap / max(d_peak, d_cap));
     let g = ggx_g_smith(ndotv, ndotl, roughness);
     let f = fresnel_schlick(vdoth, f0);
     return (d * g / max(4.0 * ndotv * ndotl, 1e-4)) * f * ndotl;
@@ -664,8 +670,8 @@ fn pbr_derive_material(i: u32, albedo: vec3f, base_a: f32, rmh: vec4f, rmh_flags
         let spec_peak = max(max(s.r, s.g), s.b);
         rough = mix(min(rough + 0.18, 0.90), rough, clamp(spec_peak, 0.0, 1.0));
         if (program == LIGHT_PROGRAM_REFLECTION) {
-            rough = min(rough, mix(0.45, 0.15, max(reflect_share, 0.4)));
-            metal = clamp(0.35 + 0.50 * reflect_share, 0.35, 0.85);
+            rough = min(rough, mix(0.62, 0.34, reflect_share));
+            metal = clamp(0.35 + 0.45 * reflect_share, 0.35, 0.80);
         } else {
             let gloss = clamp((0.55 - rough) / 0.40, 0.0, 1.0);
             let spec_factor = smoothstep(0.35, 1.15, spec_peak);
@@ -739,6 +745,8 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
     var spec_gain = 0.0;
     if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
         spec_gain = select(0.0, max(spec_peak, 0.5) * 1.15, spec_peak > 1e-3);
+    } else if (program == LIGHT_PROGRAM_REFLECTION) {
+        spec_gain = mix(0.45, 0.90, clamp(spec_peak, 0.0, 1.0));
     } else if (has_spec_program) {
         spec_gain = mix(0.55, 1.05, clamp(spec_peak, 0.0, 1.0));
     } else if (program != LIGHT_PROGRAM_TWO_STRIPS) {
@@ -792,9 +800,9 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
         }
     }
 
-    // Energy conservation on metals: shift direct energy from diffuse toward specular while
-    // retaining ambient hemisphere bounce so metals never turn black without a cubemap.
-    let kd_direct = 1.0 - 0.65 * mat.metallic;
+    // Energy conservation on metals: shift a small portion of direct energy from diffuse toward
+    // specular while retaining the original's exposure without an IBL cubemap.
+    let kd_direct = 1.0 - 0.12 * mat.metallic;
     let mat_col = lighting[i].material.rgb;
     var diffuse = dir_sum * mat_col * kd_direct + lighting[i].ambient.rgb;
     var amb_ref = lighting[i].ambient.rgb;
