@@ -211,6 +211,7 @@ struct ArtJob {
     std::atomic<bool> stop{false};
     std::vector<std::vector<bool>> tried; /* by game and picture: drawn once since the start, done or not */
     bool compressed = false;              /* the pictures drawn before were given compressed copies */
+    const char *waiting = nullptr;        /* why the drawing waits, logged once when it changes */
     std::vector<std::string> pictures; /* by game: the picture to show, "" for none */
     std::vector<int> shown;            /* and its recipe */
     std::vector<std::vector<HomeArt>> all; /* every drawn picture of each game, for the turn of pictures */
@@ -345,8 +346,14 @@ void art_poll(Launcher *l) {
         a.thread.join();
         read_data_state(l, true);
     }
-    const bool other =
-        l->session || l->play_requested || l->conversion.running.load() || l->automatic || zp_on_battery();
+    const bool battery = zp_on_battery();
+    const bool other = l->session || l->play_requested || l->conversion.running.load() || l->automatic || battery;
+    const char *waiting = battery ? "the computer is on its battery" : other ? "a game or a conversion runs" : nullptr;
+    if (waiting != a.waiting && !l->automatic) {
+        zlog_write(l->log, ZLOG_INFO, "artwork: background drawing %s%s", waiting ? "waits: " : "goes on",
+                   waiting ? waiting : "");
+        a.waiting = waiting;
+    }
     if (a.running.load()) {
         if (other)
             a.stop.store(true);
@@ -369,6 +376,7 @@ void art_poll(Launcher *l) {
             const int index = static_cast<int>(k);
             if (art_current(game, folder, index))
                 continue;
+            zlog_write(l->log, ZLOG_INFO, "artwork: drawing picture %d of %s in the background", index + 1, game->id);
             a.stop.store(false);
             a.running.store(true);
             a.thread = std::thread([l, game, folder, index]() {
