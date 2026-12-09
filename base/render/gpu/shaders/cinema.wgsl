@@ -111,12 +111,12 @@ fn signed_coc(z: f32, focus_dist: f32, max_coc: f32, aperture_scale: f32, streng
     }
     let f_dist = max(focus_dist, 0.20);
     let raw = (z - f_dist) / max(z, 0.20);
-    // Wide foreground deadzone (0.30) and gentle near-field CoC (0.28) keep a close-up character's
-    // nose, face and shoulders razor-sharp while allowing rich cinematic bokeh on distant backgrounds.
-    let dead = select(0.30, 0.08, raw >= 0.0);
+    // Wide foreground deadzone (0.32) and generous background deadzone (0.14) keep subjects and
+    // mid-ground crisp while giving only distant backgrounds a refined, subtle cinema bokeh.
+    let dead = select(0.32, 0.14, raw >= 0.0);
     let mag = max(abs(raw) - dead, 0.0) / (1.0 - dead);
     let s = select(-1.0, 1.0, raw >= 0.0);
-    let fg_scale = select(0.28, 1.0, raw >= 0.0);
+    let fg_scale = select(0.22, 1.0, raw >= 0.0);
     return clamp(s * mag * aperture_scale * fg_scale * strength, -max_coc, max_coc);
 }
 
@@ -597,8 +597,9 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
                 // ZR_DOF_ON: always active.
                 target_active = 1.0;
             } else {
-                // ZR_DOF_CUTSCENES: letterbox/narrow FOV hint OR close-up subject (< 8.0 units).
-                let close_up = 1.0 - smoothstep(6.2, 8.2, focus_dist);
+                // ZR_DOF_CUTSCENES: letterbox/narrow cutscene FOV hint OR true close-up (< 2.2 units);
+                // never activates on standard field (3.5..10m) or battle cameras.
+                let close_up = 1.0 - smoothstep(1.6, 2.3, focus_dist);
                 target_active = max(u.p[2].w, close_up);
             }
         }
@@ -854,7 +855,7 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
     var acc = vec3f(0.0);
     var w_sum = 0.0;
     let radius = select(10, 12, u.p[0].w > 0.5);
-    let decay = select(0.18, 0.14, u.p[0].w > 0.5);
+    let decay = select(0.24, 0.18, u.p[0].w > 0.5);
     for (var i = -12; i <= 12; i = i + 1) {
         if (abs(i) > radius) {
             continue;
@@ -881,12 +882,12 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
         if (all(g1_uv >= vec2f(0.0)) && all(g1_uv <= vec2f(1.0))) {
             let edge1 = 1.0 - smoothstep(0.32, 0.55, length(g1_uv - vec2f(0.5)));
             let g1 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g1_uv, 0.0).rgb);
-            ghosts = ghosts + g1 * vec3f(0.55, 0.85, 1.25) * (0.07 * edge1);
+            ghosts = ghosts + g1 * vec3f(0.55, 0.85, 1.25) * (0.035 * edge1);
         }
         if (all(g2_uv >= vec2f(0.0)) && all(g2_uv <= vec2f(1.0))) {
             let edge2 = 1.0 - smoothstep(0.30, 0.52, length(g2_uv - vec2f(0.5)));
             let g2 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g2_uv, 0.0).rgb);
-            ghosts = ghosts + g2 * vec3f(0.75, 0.62, 1.20) * (0.045 * edge2);
+            ghosts = ghosts + g2 * vec3f(0.75, 0.62, 1.20) * (0.02 * edge2);
         }
         streak = streak + ghosts;
     }

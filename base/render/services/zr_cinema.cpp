@@ -616,7 +616,7 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
             if (coc && bokeh && f0 && f1 && base_tex) {
                 const int prev_f = s->dof_focus_idx;
                 const int curr_f = prev_f ^ 1;
-                const bool narrow_fov = in.view.camera.tan_half_fov > 0.0f && in.view.camera.tan_half_fov < 0.36f;
+                const bool narrow_fov = in.view.camera.tan_half_fov > 0.0f && in.view.camera.tan_half_fov < 0.34f;
                 const float cutscene_hint = (letterbox || narrow_fov) ? 1.0f : 0.0f;
                 const bool dof_cut = history_cut || !s->dof_focus_valid;
 
@@ -639,10 +639,10 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 s->dof_focus_idx = curr_f;
                 s->dof_focus_valid = true;
 
-                /* Scale max bokeh radius proportionally with resolution (480p through 4K). */
+                /* Scale bokeh gently with resolution (480p through 4K) for subtle, cinematic depth. */
                 const float res_scale = std::clamp(static_cast<float>(h) / 720.0f, 0.75f, 3.0f);
-                const float max_coc = 9.0f * res_scale;
-                const float aperture = 11.5f * res_scale;
+                const float max_coc = 4.5f * res_scale;
+                const float aperture = 5.2f * res_scale;
 
                 /* Half-res CoC + foreground-safe HDR color preparation. */
                 float cp[64] = {};
@@ -694,13 +694,13 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
             ZrGpuTexture *fa = sized(gpu, s->flare_a, qw, qh, ZR_GPU_FORMAT_RGBA16F, kStorageUsage);
             ZrGpuTexture *fb = sized(gpu, s->flare_b, qw, qh, ZR_GPU_FORMAT_RGBA16F, kStorageUsage);
             if (fa && fb) {
-                /* Extract only true HDR highlight peaks (luma_lin > 1.06) so normal white walls/floors
-                 * never flare while intense neons, beams, thrusters and explosions produce clean streaks. */
+                /* Extract only intense HDR highlight hotspots (luma_lin > 1.35) so normal bright signs,
+                 * walls and floors never flare while blazing energy beams, thrusters and explosions glint subtly. */
                 float ep[64] = {};
                 ep[0] = static_cast<float>(qw);
                 ep[1] = static_cast<float>(qh);
-                ep[2] = 1.06f;
-                ep[3] = 5.0f;
+                ep[2] = 1.35f;
+                ep[3] = 3.0f;
                 ZrGpuTexture *e_tex[2] = {cur, fa};
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_extract, e_tex, ep, sizeof(ep), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
@@ -710,28 +710,28 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 float sp1[64] = {};
                 sp1[0] = static_cast<float>(qw);
                 sp1[1] = static_cast<float>(qh);
-                sp1[2] = 1.2f * f_scale;
+                sp1[2] = 1.1f * f_scale;
                 sp1[3] = 0.0f;
                 ZrGpuTexture *s1_tex[2] = {fa, fb};
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_streak, s1_tex, sp1, sizeof(sp1), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
 
-                /* Pass 2: wide gap-free horizontal stretch (25 taps overlapping pass 1) + 2 faint optical ghosts. */
+                /* Pass 2: wide gap-free horizontal stretch (25 taps overlapping pass 1) + 2 subtle ghosts. */
                 float sp2[64] = {};
                 sp2[0] = static_cast<float>(qw);
                 sp2[1] = static_cast<float>(qh);
-                sp2[2] = 4.5f * f_scale;
+                sp2[2] = 3.6f * f_scale;
                 sp2[3] = 1.0f;
                 ZrGpuTexture *s2_tex[2] = {fb, fa};
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_streak, s2_tex, sp2, sizeof(sp2), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
 
-                /* Full-res linear-light additive HDR composite (tasteful sci-fi streak intensity). */
+                /* Full-res linear-light additive HDR composite (subtle, non-blinding cinema glint). */
                 if (ZrGpuTexture *dst = next_dst()) {
                     float ap[64] = {};
                     ap[0] = static_cast<float>(w);
                     ap[1] = static_cast<float>(h);
-                    ap[2] = 0.20f;
+                    ap[2] = 0.09f;
                     ZrGpuTexture *a_tex[3] = {cur, fa, dst};
                     zr_gpu_image_compute_dispatch(gpu, s->cs_flare_apply, a_tex, ap, sizeof(ap), groups_of(w, 8),
                                                   groups_of(h, 8), 1);

@@ -622,16 +622,17 @@ fn skin_likelihood(albedo: vec3f, base_a: f32, metallic: f32) -> f32 {
     return rg * gb * not_crimson * not_yellow * not_dark * not_white * non_metal;
 }
 
-// Pre-integrated warm wrap diffuse across the shadow terminator for character skin SSS.
+// Pre-integrated energy-conserving warm wrap diffuse across the shadow terminator for character skin SSS.
 fn skin_diffuse_term(ndotl_raw: f32, skin: f32) -> vec3f {
     let lambert = max(ndotl_raw, 0.0);
     if (skin <= 0.0) {
         return vec3f(lambert);
     }
-    let wrap = vec3f(0.32, 0.14, 0.06);
-    let wrapped = max((vec3f(ndotl_raw) + wrap) / (vec3f(1.0) + wrap), vec3f(0.0));
-    let band = exp(-ndotl_raw * ndotl_raw * 7.5) * 0.12;
-    let sss = wrapped + vec3f(band, band * 0.32, band * 0.12);
+    let wrap = vec3f(0.18, 0.08, 0.03);
+    // Normalize wrap so lit faces stay at exact classic exposure while gently softening the terminator.
+    let wrapped = max((vec3f(ndotl_raw) + wrap) / ((vec3f(1.0) + wrap) * (vec3f(1.0) + wrap * 0.55)), vec3f(0.0));
+    let band = exp(-ndotl_raw * ndotl_raw * 9.0) * 0.045;
+    let sss = wrapped + vec3f(band, band * 0.30, band * 0.10);
     return mix(vec3f(lambert), sss, skin);
 }
 
@@ -721,8 +722,9 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
     } else if (has_spec_program) {
         spec_gain = mix(0.55, 1.05, clamp(spec_peak, 0.0, 1.0));
     } else if (program != LIGHT_PROGRAM_TWO_STRIPS) {
-        // Subtle dielectric/metallic GGX sheen on standard lit surfaces.
-        spec_gain = mix(0.38, 0.85, mat.metallic);
+        // Subtle dielectric/metallic GGX sheen on standard lit surfaces (subdued on matte cloth/skin
+        // so Ep1/Ep2/Ep3 characters keep exact classic brightness without looking glossy).
+        spec_gain = mix(0.10, 0.85, mat.metallic) * (1.0 - 0.55 * mat.skin);
     }
 
     // Point lights (diffuse + GGX specular).
@@ -762,7 +764,7 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
         }
         if (mat.skin > 0.0) {
             let back = pow(clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0), 3.0) * pow(1.0 - ndotv, 2.0);
-            sss_rim = sss_rim + l_col * back * vec3f(0.28, 0.10, 0.05) * mat.skin;
+            sss_rim = sss_rim + l_col * back * vec3f(0.08, 0.028, 0.012) * mat.skin;
         }
     }
 
@@ -798,7 +800,7 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
 
     // Grazing Fresnel ambient sheen for smooth metals and plastics (subdued on rough cloth/skin).
     let fresnel_env = fresnel_schlick(ndotv, f0) * amb_ref * (1.0 - mat.roughness) *
-                      mix(0.22, 0.55, mat.metallic);
+                      mix(0.08, 0.45, mat.metallic);
     var spec_rgb = (spec_accum + fresnel_env + sss_rim) * 255.0;
     if (!hdr) {
         spec_rgb = min(spec_rgb, vec3f(255.0));
