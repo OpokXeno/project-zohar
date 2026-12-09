@@ -1,5 +1,7 @@
 #include "launcher_art.h"
 
+#include "ui_art.h"
+
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 
@@ -241,6 +243,7 @@ void art_remove(const std::string &folder) {
     for (int i = 0; i < 16; i++) {
         fs::remove(to_path(art_picture_path(folder, i)), ec);
         fs::remove(to_path(note_path(folder, i)), ec);
+        fs::remove(to_path(folder) / file_name(i, "bc7"), ec);
     }
     fs::remove(to_path(folder) / "launcher-art-last.txt", ec);
     fs::remove_all(to_path(work_folder(folder)), ec);
@@ -280,6 +283,8 @@ ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const st
             outcome = ArtOutcome::Failed;
             if (error)
                 *error = "the picture could not be written";
+        } else if (!ui_art_compress(art_picture_path(folder, index))) {
+            zlog_write(log, ZLOG_WARN, "artwork: the compressed copy could not be written");
         }
     }
     fs::remove_all(to_path(work_folder(folder)), ec);

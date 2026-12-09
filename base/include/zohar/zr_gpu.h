@@ -33,7 +33,9 @@ enum {
     ZR_GPU_FORMAT_RG32UI = 4,  /* two 32-bit unsigned integers */
     ZR_GPU_FORMAT_RGB10A2 = 5, /* three 10-bit and one 2-bit unsigned normalised */
     ZR_GPU_FORMAT_RG8 = 6,     /* two 8-bit unsigned normalised */
-    ZR_GPU_FORMAT_R16UI = 7    /* one 16-bit unsigned integer */
+    ZR_GPU_FORMAT_R16UI = 7,   /* one 16-bit unsigned integer */
+    ZR_GPU_FORMAT_BC7 = 8,     /* RGBA in 4x4 blocks of 16 bytes (zr_gpu_has_bc7); sides multiples of 4 */
+    ZR_GPU_FORMAT_R8 = 9       /* one 8-bit unsigned normalised */
 };
 /* Bytes of one pixel of a format. */
 int zr_gpu_format_bytes(int format);
@@ -649,6 +651,10 @@ float zr_gpu_tie_bias(int target, int space);
 void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height, const void *pixels);
 /* Writes the whole of level level of a texture with levels, its size as zr_gpu_texture_create_levels says. */
 void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, const void *pixels);
+/* The device takes ZR_GPU_FORMAT_BC7 textures. */
+bool zr_gpu_has_bc7(ZrGpuDevice *d);
+/* Writes the whole of a ZR_GPU_FORMAT_BC7 texture: its blocks row by row, 16 bytes each. */
+void zr_gpu_texture_write_blocks(ZrGpuDevice *d, ZrGpuTexture *t, const void *blocks);
 /* Writes a part of a color texture of any format: the pixels zr_gpu_format_bytes each, row by row
  * without padding. */
 void zr_gpu_texture_write_packed(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height,

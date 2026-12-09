@@ -210,6 +210,7 @@ struct ArtJob {
     std::atomic<bool> running{false};
     std::atomic<bool> stop{false};
     std::vector<std::vector<bool>> tried; /* by game and picture: drawn once since the start, done or not */
+    bool compressed = false;              /* the pictures drawn before were given compressed copies */
     std::vector<std::string> pictures; /* by game: the picture to show, "" for none */
     std::vector<int> shown;            /* and its recipe */
     std::vector<uint64_t> stamps;      /* and when it was written */
@@ -371,6 +372,27 @@ void art_poll(Launcher *l) {
             });
             return;
         }
+    }
+    /* Pictures drawn by an older launcher get their compressed copies (ui_art_compress). */
+    if (!a.compressed) {
+        a.compressed = true;
+        std::vector<std::string> missing;
+        for (size_t i = 0; i < games.size(); i++)
+            for (int k = 0; k < art_count(games[i]); k++)
+                if (art_current(games[i], game_folder(games[i]), k) &&
+                    !ui_art_compressed(art_picture_path(game_folder(games[i]), k)))
+                    missing.push_back(art_picture_path(game_folder(games[i]), k));
+        if (missing.empty())
+            return;
+        a.stop.store(false);
+        a.running.store(true);
+        a.thread = std::thread([l, missing]() {
+            zp_thread_set_name("artwork");
+            for (const std::string &picture : missing)
+                if (!l->art.stop.load())
+                    ui_art_compress(picture);
+            l->art.running.store(false);
+        });
     }
 }
 

@@ -328,6 +328,7 @@ struct ZrGpuDevice {
     /* The debug views: triangles drawn as their edges, the draw programs of each view (made on
      * first use), and the passes that turn a depth buffer or the overdraw counts into a picture. */
     bool polygon_lines = false;
+    bool bc7 = false; /* textures compressed in blocks */
     WGPUShaderModule view_shaders[ZR_GPU_VIEW_KINDS] = {};
     WGPUShaderModule resolve_shader = nullptr;
     WGPUBindGroupLayout resolve_layouts[2] = {};
@@ -1268,6 +1269,8 @@ WGPUTextureFormat library_format(int format) {
     case ZR_GPU_FORMAT_RGB10A2: return WGPUTextureFormat_RGB10A2Unorm;
     case ZR_GPU_FORMAT_RG8: return WGPUTextureFormat_RG8Unorm;
     case ZR_GPU_FORMAT_R16UI: return WGPUTextureFormat_R16Uint;
+    case ZR_GPU_FORMAT_BC7: return WGPUTextureFormat_BC7RGBAUnorm;
+    case ZR_GPU_FORMAT_R8: return WGPUTextureFormat_R8Unorm;
     default: return kColorFormat;
     }
 }
@@ -3114,7 +3117,7 @@ static ZrGpuDevice *create_device(const ZpNativeHandle *native_window, int width
     d->immediates = !(immediates && immediates[0] == '0') && wgpuAdapterHasFeature(d->adapter, immediates_feature) &&
                     limits.maxImmediateSize != WGPU_LIMIT_U32_UNDEFINED &&
                     limits.maxImmediateSize >= sizeof(DrawUniform);
-    WGPUFeatureName features[3];
+    WGPUFeatureName features[4];
     size_t feature_count = 0;
     if (d->immediates)
         features[feature_count++] = immediates_feature;
@@ -3130,6 +3133,10 @@ static ZrGpuDevice *create_device(const ZpNativeHandle *native_window, int width
     const bool timestamps = wgpuAdapterHasFeature(d->adapter, WGPUFeatureName_TimestampQuery);
     if (timestamps)
         features[feature_count++] = WGPUFeatureName_TimestampQuery;
+    /* Compressed textures take a quarter of the memory of RGBA (the launcher's pictures). */
+    d->bc7 = wgpuAdapterHasFeature(d->adapter, WGPUFeatureName_TextureCompressionBC);
+    if (d->bc7)
+        features[feature_count++] = WGPUFeatureName_TextureCompressionBC;
     device_desc.requiredFeatureCount = feature_count;
     device_desc.requiredFeatures = features;
     read_compute_caps(limits, timestamps, d->compute);
@@ -3528,6 +3535,8 @@ int zr_gpu_format_bytes(int format) {
     case ZR_GPU_FORMAT_RG32UI: return 8;
     case ZR_GPU_FORMAT_RG8:
     case ZR_GPU_FORMAT_R16UI: return 2;
+    case ZR_GPU_FORMAT_BC7:
+    case ZR_GPU_FORMAT_R8: return 1;
     default: return 4;
     }
 }
@@ -3812,6 +3821,25 @@ void zr_gpu_texture_write_packed(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, 
     const uint64_t bytes = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * pixel_bytes;
     d->stats.texture_write_bytes += bytes;
     wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
+}
+
+bool zr_gpu_has_bc7(ZrGpuDevice *d) {
+    return d && d->bc7;
+}
+
+void zr_gpu_texture_write_blocks(ZrGpuDevice *d, ZrGpuTexture *t, const void *blocks) {
+    if (t->format != ZR_GPU_FORMAT_BC7)
+        return;
+    WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+    destination.texture = t->texture;
+    WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+    layout.bytesPerRow = static_cast<uint32_t>(t->width / 4 * 16);
+    layout.rowsPerImage = static_cast<uint32_t>(t->height / 4);
+    WGPUExtent3D size = {static_cast<uint32_t>(t->width), static_cast<uint32_t>(t->height), 1};
+    const uint64_t bytes = static_cast<uint64_t>(t->width) * static_cast<uint64_t>(t->height);
+    d->stats.texture_write_bytes += bytes;
+    t->alpha_high = 255;
+    wgpuQueueWriteTexture(d->queue, &destination, blocks, static_cast<size_t>(bytes), &layout, &size);
 }
 
 void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, const void *pixels) {

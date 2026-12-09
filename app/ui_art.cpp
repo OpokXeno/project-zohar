@@ -1,5 +1,8 @@
 #include "ui_art.h"
 
+#include "bc7.h"
+#include "zohar/zui.h"
+
 #include <RmlUi/Core.h>
 
 #ifdef _WIN32
@@ -20,7 +23,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <memory>
 #include <atomic>
 #include <mutex>
@@ -45,6 +51,7 @@ bool g_hold = false; /* the window's size changes: no picture is read */
  * go of every texture (zui_trim), and they are not read again from the file then. */
 struct Pixels {
     std::vector<unsigned char> rgba;
+    std::vector<uint8_t> blocks; /* or the picture compressed (ui_art_compress) */
     int w = 0, h = 0;
 };
 std::shared_ptr<Pixels> g_kept;
@@ -68,16 +75,20 @@ struct Decoded {
     int w = 0, h = 0;
 };
 
-Decoded decode(const std::string &path) {
-    Decoded d;
-    std::FILE *file = nullptr;
+std::FILE *open_file(const std::string &path, const char *mode) {
 #ifdef _WIN32
     std::wstring wide(path.size() + 1, L'\0');
+    std::wstring wide_mode(mode, mode + std::strlen(mode));
     const int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), static_cast<int>(wide.size()));
-    file = n > 0 ? _wfopen(wide.c_str(), L"rb") : nullptr;
+    return n > 0 ? _wfopen(wide.c_str(), wide_mode.c_str()) : nullptr;
 #else
-    file = std::fopen(path.c_str(), "rb");
+    return std::fopen(path.c_str(), mode);
 #endif
+}
+
+Decoded decode(const std::string &path) {
+    Decoded d;
+    std::FILE *file = open_file(path, "rb");
     if (!file)
         return d;
     int channels = 0;
@@ -86,12 +97,68 @@ Decoded decode(const std::string &path) {
     return d;
 }
 
+/* The compressed copy of a picture (ui_art_compress): launcher-art.png gets launcher-art.bc7, which
+ * starts with a header that names the size and time of the picture it was made from. */
+struct Bc7Header {
+    char magic[4];
+    uint32_t width, height;
+    uint32_t reserved;
+    uint64_t source_size;
+    int64_t source_time;
+};
+
+std::filesystem::path fs_path(const std::string &text) {
+    return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+
+std::string bc7_path(const std::string &png) {
+    const size_t dot = png.rfind('.');
+    return (dot == std::string::npos ? png : png.substr(0, dot)) + ".bc7";
+}
+
+bool source_stamp(const std::string &png, uint64_t &size, int64_t &time) {
+    std::error_code ec;
+    size = std::filesystem::file_size(fs_path(png), ec);
+    if (ec)
+        return false;
+    time = static_cast<int64_t>(std::filesystem::last_write_time(fs_path(png), ec).time_since_epoch().count());
+    return !ec;
+}
+
+/* Reads the compressed copy of the picture when it is there and made from the picture as it is. */
+bool read_bc7(const std::string &png, std::vector<uint8_t> &blocks, int &w, int &h) {
+    uint64_t size = 0;
+    int64_t time = 0;
+    if (!source_stamp(png, size, time))
+        return false;
+    std::FILE *file = open_file(bc7_path(png), "rb");
+    if (!file)
+        return false;
+    Bc7Header header = {};
+    bool ok = std::fread(&header, sizeof(header), 1, file) == 1 && std::memcmp(header.magic, "ZBC7", 4) == 0 &&
+              header.source_size == size && header.source_time == time && header.width % 4 == 0 &&
+              header.height % 4 == 0 && header.width > 0 && header.height > 0 && header.width <= 16384 &&
+              header.height <= 16384;
+    if (ok) {
+        blocks.resize(static_cast<size_t>(header.width) * header.height);
+        ok = std::fread(blocks.data(), 1, blocks.size(), file) == blocks.size();
+        w = static_cast<int>(header.width);
+        h = static_cast<int>(header.height);
+    }
+    std::fclose(file);
+    if (!ok)
+        blocks.clear();
+    return ok;
+}
+
 /* A picture read ahead on a thread of its own (ui_art_preload), taken by its first use. */
 struct Preload {
     std::mutex mutex;
     std::string path;
     std::thread thread;
     Decoded decoded; /* written by the thread, read once it is joined */
+    std::vector<uint8_t> blocks; /* or the compressed copy, when there is one */
+    int blocks_w = 0, blocks_h = 0;
     std::atomic<bool> done{false};
     ~Preload() {
         if (thread.joinable())
@@ -114,8 +181,28 @@ Decoded take_preloaded(const std::string &path) {
         p.thread.join();
     Decoded d = p.decoded;
     p.decoded = {};
+    p.blocks.clear();
+    p.blocks.shrink_to_fit();
     p.path.clear();
     return d;
+}
+
+/* The compressed copy read ahead, when there is one. */
+bool take_preloaded_bc7(const std::string &path, std::vector<uint8_t> &blocks, int &w, int &h) {
+    Preload &p = preload();
+    std::lock_guard<std::mutex> lock(p.mutex);
+    if (p.path != path)
+        return false;
+    if (p.thread.joinable())
+        p.thread.join();
+    if (p.blocks.empty())
+        return false;
+    blocks.swap(p.blocks);
+    w = p.blocks_w;
+    h = p.blocks_h;
+    p.blocks.clear();
+    p.path.clear();
+    return true;
 }
 
 bool read_picture(const std::string &path, const Crop &crop, std::vector<unsigned char> &out, int &w, int &h) {
@@ -206,8 +293,8 @@ class ArtDecorator : public Rml::Decorator {
         need.step = std::max(1, static_cast<int>(1.0f / scale));
         /* The whole picture, so that a window of another shape never needs another reading: while
          * its size changes, the texture there is only placed and scaled anew. */
-        need.w = width_;
-        need.h = height_;
+        need.w = width_ / need.step / 4 * 4 * need.step; /* whole blocks of 4 (ui_art_compress) */
+        need.h = height_ / need.step / 4 * 4 * need.step;
         const bool fits = texture_loaded_ && loaded_.holds(need);
         if (texture_loaded_ && !fits && g_hold) {
             /* While the window's size changes the texture there is drawn, scaled by the graphics card
@@ -223,6 +310,20 @@ class ArtDecorator : public Rml::Decorator {
                 std::shared_ptr<Pixels> p = weak.lock();
                 Pixels own;
                 Pixels &px = p ? *p : own;
+                /* At the picture's own size the compressed copy is used, when the graphics card takes it. */
+                if (px.rgba.empty() && px.blocks.empty() && need.step == 1 && need.x == 0 && need.y == 0 &&
+                    zui_takes_bc7()) {
+                    int bw = 0, bh = 0;
+                    if ((take_preloaded_bc7(path, px.blocks, bw, bh) || read_bc7(path, px.blocks, bw, bh)) &&
+                        (bw != need.w || bh != need.h))
+                        px.blocks.clear();
+                    px.w = need.w;
+                    px.h = need.h;
+                }
+                if (!px.blocks.empty()) {
+                    zui_next_texture_bc7(px.blocks.data(), px.w, px.h);
+                    return out.GenerateTexture({}, {px.w, px.h});
+                }
                 if (px.rgba.empty() && !read_picture(path, need, px.rgba, px.w, px.h))
                     return false;
                 return out.GenerateTexture({reinterpret_cast<const Rml::byte *>(px.rgba.data()), px.rgba.size()},
@@ -331,11 +432,14 @@ void ui_art_preload(const std::string &path) {
     if (p.decoded.pixels)
         stbi_image_free(p.decoded.pixels);
     p.decoded = {};
+    p.blocks.clear();
     p.path = path;
     p.done.store(false);
     p.thread = std::thread([path]() {
-        preload().decoded = decode(path);
-        preload().done.store(true);
+        Preload &q = preload();
+        if (!read_bc7(path, q.blocks, q.blocks_w, q.blocks_h))
+            q.decoded = decode(path);
+        q.done.store(true);
     });
 }
 
@@ -356,4 +460,45 @@ int ui_art_set(const std::string &path, float shift, float keep) {
     g_shift = shift;
     g_keep = keep;
     return ++g_number;
+}
+
+bool ui_art_compress(const std::string &path) {
+    std::vector<uint8_t> blocks;
+    int w = 0, h = 0;
+    if (read_bc7(path, blocks, w, h))
+        return true;
+    uint64_t size = 0;
+    int64_t time = 0;
+    if (!source_stamp(path, size, time))
+        return false;
+    Decoded d = decode(path);
+    if (!d.pixels)
+        return false;
+    bc7_encode_opaque(d.pixels, d.w, d.h, blocks);
+    Bc7Header header = {};
+    std::memcpy(header.magic, "ZBC7", 4);
+    header.width = static_cast<uint32_t>(d.w / 4 * 4);
+    header.height = static_cast<uint32_t>(d.h / 4 * 4);
+    header.source_size = size;
+    header.source_time = time;
+    stbi_image_free(d.pixels);
+    const std::string target = bc7_path(path), part = target + ".part";
+    std::FILE *file = open_file(part, "wb");
+    if (!file)
+        return false;
+    bool ok = std::fwrite(&header, sizeof(header), 1, file) == 1 &&
+              std::fwrite(blocks.data(), 1, blocks.size(), file) == blocks.size();
+    ok = std::fclose(file) == 0 && ok;
+    std::error_code ec;
+    if (ok)
+        std::filesystem::rename(fs_path(part), fs_path(target), ec);
+    if (!ok || ec)
+        std::filesystem::remove(fs_path(part), ec);
+    return ok && !ec;
+}
+
+bool ui_art_compressed(const std::string &path) {
+    std::vector<uint8_t> blocks;
+    int w = 0, h = 0;
+    return read_bc7(path, blocks, w, h);
 }

@@ -62,9 +62,14 @@ struct Geometry {
     int32_t base_vertex = 0;
 };
 
+/* zui_next_texture_bc7. */
+const void *g_next_blocks = nullptr;
+int g_next_width = 0, g_next_height = 0;
+ZrGpuDevice *g_gpu = nullptr;
+
 class Recorder : public Rml::RenderInterface {
   public:
-    explicit Recorder(ZrGpuDevice *gpu) : gpu_(gpu) {}
+    explicit Recorder(ZrGpuDevice *gpu) : gpu_(gpu) { g_gpu = gpu; }
     ~Recorder() override {
         for (const Dead &dead : dead_)
             zr_gpu_texture_destroy(gpu_, dead.texture);
@@ -164,6 +169,16 @@ class Recorder : public Rml::RenderInterface {
     }
 
     Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> source, Rml::Vector2i size) override {
+        if (g_next_blocks && g_next_width == size.x && g_next_height == size.y && zr_gpu_has_bc7(gpu_)) {
+            const void *blocks = g_next_blocks;
+            g_next_blocks = nullptr;
+            ZrGpuTexture *t = zr_gpu_texture_create(gpu_, size.x, size.y, ZR_GPU_FORMAT_BC7,
+                                                    ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+            if (t)
+                zr_gpu_texture_write_blocks(gpu_, t, blocks);
+            return reinterpret_cast<Rml::TextureHandle>(t);
+        }
+        g_next_blocks = nullptr;
         ZrGpuTexture *t = zr_gpu_texture_create(gpu_, std::max(size.x, 1), std::max(size.y, 1), ZR_GPU_FORMAT_RGBA8,
                                                 ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
         if (t && source.data())
@@ -557,4 +572,14 @@ const ZrGpuStyledList *zui_build(Zui *ui) {
 
 void *zui_rml_context(Zui *ui) {
     return ui ? ui->context : nullptr;
+}
+
+bool zui_takes_bc7(void) {
+    return zr_gpu_has_bc7(g_gpu);
+}
+
+void zui_next_texture_bc7(const void *blocks, int width, int height) {
+    g_next_blocks = blocks;
+    g_next_width = width;
+    g_next_height = height;
 }

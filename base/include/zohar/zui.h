@@ -42,6 +42,12 @@ const ZrGpuStyledList *zui_build(Zui *ui);
 void zui_trim(Zui *ui);
 /* The Rml::Context, for C++ code. */
 void *zui_rml_context(Zui *ui);
+/* The graphics device takes textures compressed in BC7 blocks (zr_gpu_has_bc7). */
+bool zui_takes_bc7(void);
+/* Makes the next texture RmlUi generates, which must be of width x height, from these BC7 blocks
+ * instead of the RGBA it is given: for a large picture that a callback texture makes. The blocks are
+ * read at that moment; width and height are multiples of 4. */
+void zui_next_texture_bc7(const void *blocks, int width, int height);
 
 ZOHAR_EXTERN_C_END
 

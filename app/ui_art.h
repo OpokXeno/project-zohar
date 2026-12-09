@@ -27,5 +27,11 @@ void ui_art_hold(bool hold);
 bool ui_art_ready();
 void ui_art_drop();
 int ui_art_set(const std::string &path, float shift, float keep);
+/* Writes the picture's compressed copy beside it (launcher-art.bc7 for launcher-art.png), which the
+ * decorator uses at the picture's own size when the graphics card takes BC7: a quarter of the memory,
+ * and read without decoding. Takes about a second: for a thread of its own. True when it is there. */
+bool ui_art_compress(const std::string &path);
+/* The compressed copy is there and made from the picture as it is. */
+bool ui_art_compressed(const std::string &path);
 
 #endif
