@@ -201,13 +201,13 @@ class ArtDecorator : public Rml::Decorator {
          * there: from where the fade starts, or from the picture's own edge, which then fades in. */
         const float xl = std::min(x0, std::max({x0 - anchor * scale, kFadeFrom * W, 0.0f}));
         const float edge_fade = std::max(1.0f, kEdgeFade * W);
-        /* Only the part that shows is read, at about the window's size. */
+        /* The picture is read at about the window's size. */
         Crop need;
         need.step = std::max(1, static_cast<int>(1.0f / scale));
-        need.x = std::max(0, static_cast<int>(anchor - (x0 - xl) / scale));
-        need.y = std::max(0, static_cast<int>(-y0 / scale));
-        need.w = std::min(width_ - need.x, static_cast<int>(std::ceil((x1 - xl) / scale)) + need.step);
-        need.h = std::min(height_ - need.y, static_cast<int>(std::ceil(H / scale)) + need.step);
+        /* The whole picture, so that a window of another shape never needs another reading: while
+         * its size changes, the texture there is only placed and scaled anew. */
+        need.w = width_;
+        need.h = height_;
         const bool fits = texture_loaded_ && loaded_.holds(need);
         if (texture_loaded_ && !fits && g_hold) {
             /* While the window's size changes the texture there is drawn, scaled by the graphics card
