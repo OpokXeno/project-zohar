@@ -467,26 +467,32 @@ fn shadow_floor_keep(owner: u32, height: f32) -> f32 {
 }
 
 // shadow_tiles_read of lighting.wgsl.
-fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = max(u32(size) / max(textureDimensions(shadow_tiles).x, 1u), 1u);
+fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec4<bool> {
+    let tiles_w = max(textureDimensions(shadow_tiles).x, 1u);
+    let shift = firstTrailingBit(u32(size)) - firstTrailingBit(tiles_w);
+    let tile = 1u << shift;
     let centre = uv * size - vec2f(0.5);
-    let reach = vec2f(1.5 * spacing);
     let last = vec2f(size - 1.0);
-    let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) / tile;
-    let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) / tile;
-    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) / tile;
-    if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
-        return vec3<bool>(false, true, false);
+    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) >> vec2u(shift);
+    let reach_s = 1.5 * spacing;
+    if (reach_s + 2.0 > f32(tile)) {
+        let reach = vec2f(reach_s);
+        let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) >> vec2u(shift);
+        let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) >> vec2u(shift);
+        if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
+            return vec4<bool>(false, true, false, true);
+        }
     }
     let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
-        return vec3<bool>(true, false, false);
+        return vec4<bool>(true, false, false, false);
     }
     let casters = textureLoad(shadow_tile_owners, middle, layer, 0).r;
     let own = owner != 0u && (casters == owner || casters == SHADOW_MIXED);
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
+    var need_floor = false;
     // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
     // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
     // scenery pixels above every caster's floor fade still take the fast hardware-compare and
@@ -501,6 +507,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
             } else if (keep_worst < 1.0) {
                 whole = false;
                 read = true;
+                need_floor = true;
             }
         }
     } else if (casters != 0u) {
@@ -510,9 +517,10 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
         } else if (keep < 1.0) {
             whole = false;
             read = true;
+            need_floor = true;
         }
     }
-    return vec3<bool>(lit, read, whole);
+    return vec4<bool>(lit, read, whole, need_floor);
 }
 
 // shadow_cover of lighting.wgsl: the share of the shadow map's shadow at the point p of a surface facing
@@ -581,9 +589,14 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
                 let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
-                for (var c = 0; c < 4; c = c + 1) {
-                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
-                        cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                if (!tiles.w) {
+                    let mask = select(vec4f(0.0), vec4f(1.0), cmp & (vec4<bool>(owner == 0u) | (words != vec4u(owner))));
+                    cover = cover + weight * dot(bilinear, mask);
+                } else {
+                    for (var c = 0; c < 4; c = c + 1) {
+                        if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                            cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                        }
                     }
                 }
             }

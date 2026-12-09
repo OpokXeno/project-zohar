@@ -83,6 +83,10 @@ struct AntialiasInputs {
      * blends directly from target into an internal target-compatible texture and swaps it into
      * *target_swap, avoiding a full-frame copy. */
     ZrGpuTexture **target_swap = nullptr;
+    /* Optional dead transient textures of matching size and format (RG8 for edges, RGBA8 for
+     * weights) that SMAA may reuse in place of allocating its own full-res scratch targets. */
+    ZrGpuTexture *edges_scratch = nullptr;
+    ZrGpuTexture *weights_scratch = nullptr;
 };
 /* Records the passes of the anti-aliasing of the scene drawn so far (SMAA or TAA) into the target.
  * False when they could not run. */

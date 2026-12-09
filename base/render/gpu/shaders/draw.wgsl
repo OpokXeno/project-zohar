@@ -266,15 +266,21 @@ fn card_level_used(c: f32) -> f32 {
 // The texel of a draw with the card's level at uv: level 0 exactly as without levels where the texture
 // is not drawn at less than half its size, else the card's sample with its blend between levels and
 // its anisotropy, its derivatives scaled so that its level is card_level_used.
+// Algebraically: r^2 = max(|dx*size|^2, |dy*size|^2), c = 0.5*log2(r^2);
+// c < s <=> r^2 < exp2(2*s), and exp2(min(c, 2*(c - s)) + b - c) == min(exp2(b), sqrt(r^2)*exp2(b - 2*s)).
 fn card_texel(uv: vec2f) -> vec4f {
     let dx = dpdx(uv);
     let dy = dpdy(uv);
-    let c = card_level(dx, dy);
-    let used = card_level_used(c);
-    if (used < 0.0) {
+    let size = vec2f(textureDimensions(tex, 0));
+    let sx = dx * size;
+    let sy = dy * size;
+    let r2 = max(dot(sx, sx), dot(sy, sy));
+    let thresh = exp2(2.0 * draw.levels.y);
+    if (r2 < thresh) {
         return textureSampleLevel(tex, samp, uv, 0.0);
     }
-    let scale = exp2(used - c);
+    let b_scale = exp2(draw.levels.x);
+    let scale = min(b_scale, sqrt(r2) * (b_scale / thresh));
     return textureSampleGrad(tex, samp, uv, dx * scale, dy * scale);
 }
 
@@ -295,8 +301,11 @@ fn texel_of(uv: vec2f, q: f32) -> vec4f {
     if (draw.flags.x == 0u) {
         return vec4f(1.0);
     }
-    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    return sample_texel(uv + bias, q);
+    var uvc = uv;
+    if (draw.target_size.w != 0.0 || draw.space.z != 0.0 || draw.space.w != 0.0) {
+        uvc = uv + (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
+    }
+    return sample_texel(uvc, q);
 }
 
 // The surface's color before light: the texture function of draw_color with the vertices' color
@@ -483,14 +492,56 @@ struct LayeredStage {
     texel2: vec4f,
 }
 
+// Early alpha-test and blend_part discard check using only the vertex alpha and pre-sampled
+// texel, so lit fragments discarded by alpha test skip per-pixel lighting completely.
+fn discard_check_early(in_alpha: f32, texel: vec4f) {
+    if (!DISCARDS) {
+        return;
+    }
+    let whole = (draw.flags.w & 4u) != 0u;
+    var af = in_alpha * 255.0;
+    var at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
+    if (whole) {
+        af = floor(af + 0.5);
+        at = floor(at + 0.5);
+    }
+    var alpha = af;
+    if (draw.flags.x != 0u && draw.modes.y != 0u) {
+        switch draw.modes.x {
+            case 0u: {
+                alpha = min(at * af / 128.0, 255.0);
+                if (whole) {
+                    alpha = floor(alpha);
+                }
+            }
+            case 1u: { alpha = at; }
+            case 2u: { alpha = min(at + af, 255.0); }
+            default: { alpha = at; }
+        }
+    }
+    let alpha_whole = floor(alpha + 0.5);
+    let passes = alpha_passes(draw.modes.z, alpha_whole, f32(draw.modes.w));
+    if (passes == (draw.flags.z != 0u)) {
+        discard;
+    }
+    let part = draw.light.y;
+    let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
+    if ((part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
+        discard;
+    }
+}
+
 // Runs the texture function, alpha test and blend_part factor discards, and premultiplies when
 // applicable using an already-sampled first-layer texel. Post-discard work (shadows,
 // occlusion_sample) runs only for pixels that survive this stage.
 fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     var texel2 = vec4f(0.0);
     if (SECOND_LAYER && draw.second_flags.x != 0u) {
-        let bias2 = (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));
-        texel2 = textureSample(tex2, samp2, in.uv2 + bias2);
+        var uv2 = in.uv2;
+        if (draw.second_fix.y != 0.0 || draw.second_fix.z != 0.0 || draw.second_fix.w != 0.0) {
+            uv2 = uv2 + (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));
+        }
+        texel2 = textureSample(tex2, samp2, uv2);
     }
     // Vertex color and texel alpha as 0..255 values.
     let cf = in.color.rgb * 255.0;
@@ -613,7 +664,7 @@ fn occlusion_sample(occ_factor: texture_2d<f32>, occ_distance: texture_2d<f32>, 
     let h = position / occ_params.z - 0.5;
     let base = vec2i(floor(h));
     let t = h - floor(h);
-    let sigma = max(0.02 * z, 0.02);
+    let inv_sigma_log2 = 1.44269504 / max(0.02 * z, 0.02);
     var sum = vec3f(0.0);
     var weights = 0.0;
     var nearest = vec3f(1.0);
@@ -630,7 +681,7 @@ fn occlusion_sample(occ_factor: texture_2d<f32>, occ_distance: texture_2d<f32>, 
         let f = textureLoad(occ_factor, c, 0).rgb;
         let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
         let gap = abs(d - z);
-        let w = (bilinear + 1e-3) * exp(-gap / sigma);
+        let w = (bilinear + 1e-3) * exp2(-gap * inv_sigma_log2);
         sum = sum + f * w;
         weights = weights + w;
         if (gap < nearest_gap) {

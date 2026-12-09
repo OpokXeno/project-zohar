@@ -14,6 +14,7 @@
 #endif
 #ifdef __linux__
 #include <dirent.h>
+#include <unistd.h>
 #endif
 
 #include <algorithm>
@@ -215,6 +216,8 @@ struct Stream {
     /* What the buffer holds from its start, as last written. A frame that draws what the frame
      * before drew writes only the parts that differ (stream_write). */
     std::vector<uint8_t> shadow;
+    uint64_t peak_used = 0;
+    uint32_t shrink_frames = 0;
 };
 
 /* The counters of the last present or flush, for the inspector on another thread. */
@@ -281,6 +284,7 @@ struct ZrGpuShadowMap {
     uint64_t touched_stride = 0;
     std::vector<WGPUBindGroup> touched_groups;
     int size = 0, layers = 0, tile_size = 8, tile_side = 0;
+    bool wide_owners = false; /* false: R8Uint (owners <= 255), true: R16Uint */
 };
 
 struct ZrGpuPipeline {
@@ -348,7 +352,7 @@ struct ZrGpuDevice {
         int input_count = 0;
         ZrGpuTexture *inputs[ZR_GPU_IMAGE_INPUTS] = {};
     };
-    static constexpr int kImageGroupCacheSize = 64;
+    static constexpr int kImageGroupCacheSize = 96;
     ImageGroupEntry image_groups[kImageGroupCacheSize] = {};
     int image_group_next = 0;
     WGPUShaderModule draw_shader = nullptr, present_shader = nullptr;
@@ -399,7 +403,7 @@ struct ZrGpuDevice {
     WGPUBindGroupLayout shadow_layout = nullptr;
     WGPUPipelineLayout shadow_pipeline_layout = nullptr;
     WGPUBindGroupLayout shadow_touched_layout = nullptr; /* the tiles a depth pass touches */
-    WGPURenderPipeline shadow_pipelines[2][2] = {}; /* [tile_size == 16][alpha_test] */
+    WGPURenderPipeline shadow_pipelines[2][2][2] = {}; /* [wide_owners][tile_size == 16][alpha_test] */
     WGPUShaderModule shadow_tiles_shader = nullptr;
     WGPUBindGroupLayout shadow_tiles_layouts[2] = {};
     WGPUPipelineLayout shadow_tiles_pipeline_layouts[2] = {};
@@ -977,7 +981,7 @@ std::string lighting_source(ZrGpuDevice *d) {
     return draw_source(d) + "\n" + lighting;
 }
 
-ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers);
+ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers, bool wide_owners = false);
 
 /* The group layout of the lighting records and the layout of the pipelines that take them: the
  * draw program's groups and the records' after them. The group holds the shadow map too: its
@@ -2237,7 +2241,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     /* The map whose touched tiles were cleared last, for its layers up to shadow_cleared_layer. */
     const ZrGpuShadowMap *shadow_cleared = nullptr;
     int shadow_cleared_layer = -1;
-    int shadow_tile_index = 0;
+    int shadow_tile_index = 0, shadow_wide_index = 0;
     WGPUComputePassEncoder img_compute = nullptr;
     int img_compute_timing = -1;
     auto end_img_compute = [&]() {
@@ -2506,6 +2510,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             shadow_cleared = cmd.shadow_map;
             shadow_cleared_layer = cmd.slot;
             shadow_tile_index = cmd.shadow_map->tile_size == 16 ? 1 : 0;
+            shadow_wide_index = cmd.shadow_map->wide_owners ? 1 : 0;
             WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
             depth.view = cmd.shadow_map->layer_views[static_cast<size_t>(cmd.slot)];
             depth.depthLoadOp = WGPULoadOp_Clear;
@@ -2542,7 +2547,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         case CmdType::ShadowDraw: {
             if (!d->shadow_group)
                 break;
-            WGPURenderPipeline pipeline = d->shadow_pipelines[shadow_tile_index][cmd.texture ? 1 : 0];
+            WGPURenderPipeline pipeline =
+                d->shadow_pipelines[shadow_wide_index][shadow_tile_index][cmd.texture ? 1 : 0];
             if (pipeline != bound_pipeline) {
                 wgpuRenderPassEncoderSetPipeline(pass, pipeline);
                 bound_pipeline = pipeline;
@@ -2639,7 +2645,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             break;
         }
         case CmdType::ImageCompute: {
-            if (!img_compute || img_compute_timing != cmd.timing) {
+            if (!img_compute || (d->timing_this_frame && img_compute_timing != cmd.timing)) {
                 end_img_compute();
                 WGPUComputePassDescriptor cp = WGPU_COMPUTE_PASS_DESCRIPTOR_INIT;
                 WGPUPassTimestampWrites times;
@@ -2687,8 +2693,22 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     end_img_compute();
     timing_resolve(d, encoder);
     d->commands.clear();
-    for (Stream *s : {&d->vertex_stream, &d->index_stream, &d->surface_stream, &d->second_stream})
+    for (Stream *s : {&d->vertex_stream, &d->index_stream, &d->surface_stream, &d->second_stream}) {
+        if (s->used > s->peak_used)
+            s->peak_used = s->used;
+        if (++s->shrink_frames >= 240) {
+            const uint64_t cap = s->shadow.capacity();
+            if (cap > (2ull << 20) && cap > s->peak_used * 4) {
+                std::vector<uint8_t> trimmed;
+                if (s->peak_used > 0)
+                    trimmed.reserve(s->peak_used * 2);
+                s->shadow.swap(trimmed);
+            }
+            s->peak_used = 0;
+            s->shrink_frames = 0;
+        }
         s->used = s->given = 0;
+    }
     d->uniforms.clear();
     d->uniform_index.clear();
     d->lighting.clear();
@@ -2895,7 +2915,7 @@ bool limit_vulkan_drivers() {
     DIR *dir = opendir("/sys/class/drm");
     if (!dir)
         return false;
-    bool nvidia = false, amd = false, intel = false, unknown = false, any = false;
+    bool nvidia_prop = false, nvidia_nouveau = false, amd = false, intel = false, unknown = false, any = false;
     while (const dirent *entry = readdir(dir)) {
         /* card0, card1...; the outputs of a card (card1-DP-1) and the render nodes are skipped. */
         if (std::strncmp(entry->d_name, "card", 4) != 0 || std::strchr(entry->d_name, '-'))
@@ -2909,9 +2929,24 @@ bool limit_vulkan_drivers() {
         if (f)
             std::fclose(f);
         any = true;
-        if (vendor == 0x10de)
-            nvidia = true;
-        else if (vendor == 0x1002)
+        if (vendor == 0x10de) {
+            char driver_path[300], link[300];
+            std::snprintf(driver_path, sizeof(driver_path), "/sys/class/drm/%s/device/driver", entry->d_name);
+            const ssize_t n = readlink(driver_path, link, sizeof(link) - 1);
+            if (n > 0) {
+                link[n] = '\0';
+                const char *slash = std::strrchr(link, '/');
+                const char *drv = slash ? slash + 1 : link;
+                if (std::strcmp(drv, "nvidia") == 0)
+                    nvidia_prop = true;
+                else if (std::strcmp(drv, "nouveau") == 0)
+                    nvidia_nouveau = true;
+                else
+                    nvidia_prop = nvidia_nouveau = true;
+            } else {
+                nvidia_prop = nvidia_nouveau = true;
+            }
+        } else if (vendor == 0x1002)
             amd = true;
         else if (vendor == 0x8086)
             intel = true;
@@ -2922,8 +2957,10 @@ bool limit_vulkan_drivers() {
     if (!any || unknown)
         return false;
     std::string select;
-    if (nvidia)
-        select += "*nvidia*,*nouveau*,";
+    if (nvidia_prop)
+        select += "*nvidia*,";
+    if (nvidia_nouveau)
+        select += "*nouveau*,";
     if (amd)
         select += "*radeon*,*amd*,";
     if (intel)
@@ -3331,10 +3368,12 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             if (buffer)
                 wgpuBufferRelease(buffer);
         }
-        for (int t = 0; t < 2; t++) {
-            for (WGPURenderPipeline pipeline : d->shadow_pipelines[t]) {
-                if (pipeline)
-                    wgpuRenderPipelineRelease(pipeline);
+        for (int w = 0; w < 2; w++) {
+            for (int t = 0; t < 2; t++) {
+                for (WGPURenderPipeline pipeline : d->shadow_pipelines[w][t]) {
+                    if (pipeline)
+                        wgpuRenderPipelineRelease(pipeline);
+                }
             }
         }
         if (d->shadow_pipeline_layout)
@@ -5850,7 +5889,7 @@ namespace {
 /* The texels of a tile of a shadow map's layer along a side (SHADOW_TILE of shadow_tiles.wgsl). */
 const int kShadowTile = 8;
 
-ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers) {
+ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers, bool wide_owners) {
     WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
     desc.dimension = WGPUTextureDimension_2D;
     desc.size = {static_cast<uint32_t>(size), static_cast<uint32_t>(size), static_cast<uint32_t>(layers)};
@@ -5865,12 +5904,13 @@ ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers) {
     map->texture = texture;
     map->size = size;
     map->layers = layers;
+    map->wide_owners = wide_owners;
     WGPUTextureViewDescriptor view = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     view.dimension = WGPUTextureViewDimension_2DArray;
     view.arrayLayerCount = static_cast<uint32_t>(layers);
     view.mipLevelCount = 1;
     map->array_view = wgpuTextureCreateView(texture, &view);
-    desc.format = WGPUTextureFormat_R16Uint;
+    desc.format = wide_owners ? WGPUTextureFormat_R16Uint : WGPUTextureFormat_R8Uint;
     map->owners = wgpuDeviceCreateTexture(d->device, &desc);
     if (!map->owners) {
         zr_gpu_shadow_map_destroy(d, map);
@@ -5916,7 +5956,7 @@ ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers) {
 
 /* The program, the group layout and the depth-pass pipelines (tile 8/16 x opaque/alpha). */
 bool make_shadow_pipelines(ZrGpuDevice *d) {
-    if (d->shadow_pipelines[0][0])
+    if (d->shadow_pipelines[0][0][0])
         return true;
     if (!d->shadow_shader)
         d->shadow_shader = make_shader(d, zr_gpu_shader_shadow, "shadow");
@@ -5976,24 +6016,27 @@ bool make_shadow_pipelines(ZrGpuDevice *d) {
         {"fs_shadow", "fs_shadow_alpha"},
         {"fs_shadow_16", "fs_shadow_alpha_16"},
     };
-    for (int t = 0; t < 2; t++) {
-        for (int k = 0; k < 2; k++) {
-            WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
-            fragment.module = d->shadow_shader;
-            fragment.entryPoint = sv(kShadowEntry[t][k]);
-            fragment.targetCount = 1;
-            fragment.targets = &owner;
-            WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-            pd.layout = d->shadow_pipeline_layout;
-            pd.vertex.module = d->shadow_shader;
-            pd.vertex.entryPoint = sv("vs_shadow");
-            pd.vertex.bufferCount = 1;
-            pd.vertex.buffers = &vertex_layout;
-            pd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
-            pd.primitive.cullMode = WGPUCullMode_None;
-            pd.depthStencil = &depth;
-            pd.fragment = &fragment;
-            d->shadow_pipelines[t][k] = wgpuDeviceCreateRenderPipeline(d->device, &pd);
+    for (int w = 0; w < 2; w++) {
+        owner.format = w ? WGPUTextureFormat_R16Uint : WGPUTextureFormat_R8Uint;
+        for (int t = 0; t < 2; t++) {
+            for (int k = 0; k < 2; k++) {
+                WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
+                fragment.module = d->shadow_shader;
+                fragment.entryPoint = sv(kShadowEntry[t][k]);
+                fragment.targetCount = 1;
+                fragment.targets = &owner;
+                WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+                pd.layout = d->shadow_pipeline_layout;
+                pd.vertex.module = d->shadow_shader;
+                pd.vertex.entryPoint = sv("vs_shadow");
+                pd.vertex.bufferCount = 1;
+                pd.vertex.buffers = &vertex_layout;
+                pd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+                pd.primitive.cullMode = WGPUCullMode_None;
+                pd.depthStencil = &depth;
+                pd.fragment = &fragment;
+                d->shadow_pipelines[w][t][k] = wgpuDeviceCreateRenderPipeline(d->device, &pd);
+            }
         }
     }
 
@@ -6059,8 +6102,10 @@ bool make_shadow_pipelines(ZrGpuDevice *d) {
             d->shadow_tiles_pipelines[k] = wgpuDeviceCreateComputePipeline(d->device, &cpd);
         }
     }
-    return d->shadow_pipelines[0][0] && d->shadow_pipelines[0][1] && d->shadow_pipelines[1][0] &&
-           d->shadow_pipelines[1][1] && d->shadow_tiles_pipelines[0] && d->shadow_tiles_pipelines[1];
+    return d->shadow_pipelines[0][0][0] && d->shadow_pipelines[0][0][1] && d->shadow_pipelines[0][1][0] &&
+           d->shadow_pipelines[0][1][1] && d->shadow_pipelines[1][0][0] && d->shadow_pipelines[1][0][1] &&
+           d->shadow_pipelines[1][1][0] && d->shadow_pipelines[1][1][1] && d->shadow_tiles_pipelines[0] &&
+           d->shadow_tiles_pipelines[1];
 }
 
 void put_bytes(std::vector<uint8_t> &out, const void *data, size_t bytes) {
@@ -6091,17 +6136,21 @@ bool zr_gpu_shadows_supported(ZrGpuDevice *d) {
     return true;
 }
 
-ZrGpuShadowMap *zr_gpu_shadow_map_create(ZrGpuDevice *d, int size, int layers) {
+ZrGpuShadowMap *zr_gpu_shadow_map_create_for(ZrGpuDevice *d, int size, int layers, bool wide_owners) {
     if (size <= 0 || layers <= 0 || layers > ZR_GPU_SHADOW_CASCADES ||
         static_cast<uint32_t>(size) > d->info.max_texture_size)
         return nullptr;
     wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_OutOfMemory);
-    ZrGpuShadowMap *map = shadow_map_make(d, size, layers);
+    ZrGpuShadowMap *map = shadow_map_make(d, size, layers, wide_owners);
     if (!scope_passed(d)) {
         zr_gpu_shadow_map_destroy(d, map);
         return nullptr;
     }
     return map;
+}
+
+ZrGpuShadowMap *zr_gpu_shadow_map_create(ZrGpuDevice *d, int size, int layers) {
+    return zr_gpu_shadow_map_create_for(d, size, layers, false);
 }
 
 void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map) {
@@ -6160,7 +6209,7 @@ void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map) {
 }
 
 uint64_t zr_gpu_shadow_map_bytes(const ZrGpuShadowMap *map) {
-    return map ? (static_cast<uint64_t>(map->size) * map->size * 6 +
+    return map ? (static_cast<uint64_t>(map->size) * map->size * (map->wide_owners ? 6 : 5) +
                   static_cast<uint64_t>(map->tile_side) * map->tile_side * 40 + map->touched_stride) *
                      map->layers
                : 0;

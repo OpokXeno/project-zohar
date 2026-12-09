@@ -86,26 +86,33 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
 // than depth of another object. Read from the tile of uv, which describes the texels of its tile and
 // of the tiles around it, when those texels, with one more on each side, lie there. When they do
 // not, x and z are false and y is true for an owner.
-fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = u32(size) / max(textureDimensions(shadow_tiles).x, 1u);
+// Returns vec4<bool>(lit, read, whole, need_floor_keep).
+fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec4<bool> {
+    let tiles_w = max(textureDimensions(shadow_tiles).x, 1u);
+    let shift = firstTrailingBit(u32(size)) - firstTrailingBit(tiles_w);
+    let tile = 1u << shift;
     let centre = uv * size - vec2f(0.5);
-    let reach = vec2f(1.5 * spacing);
     let last = vec2f(size - 1.0);
-    let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) / tile;
-    let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) / tile;
-    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) / tile;
-    if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
-        return vec3<bool>(false, true, false);
+    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) >> vec2u(shift);
+    let reach_s = 1.5 * spacing;
+    if (reach_s + 2.0 > f32(tile)) {
+        let reach = vec2f(reach_s);
+        let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) >> vec2u(shift);
+        let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) >> vec2u(shift);
+        if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
+            return vec4<bool>(false, true, false, true);
+        }
     }
     let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
-        return vec3<bool>(true, false, false);
+        return vec4<bool>(true, false, false, false);
     }
     let casters = textureLoad(shadow_tile_owners, middle, layer, 0).r;
     let own = owner != 0u && (casters == owner || casters == SHADOW_MIXED);
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
+    var need_floor = false;
     // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
     // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
     // scenery pixels above every caster's floor fade still take the fast hardware-compare and
@@ -120,6 +127,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
             } else if (keep_worst < 1.0) {
                 whole = false;
                 read = true;
+                need_floor = true;
             }
         }
     } else if (casters != 0u) {
@@ -129,9 +137,10 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
         } else if (keep < 1.0) {
             whole = false;
             read = true;
+            need_floor = true;
         }
     }
-    return vec3<bool>(lit, read, whole);
+    return vec4<bool>(lit, read, whole, need_floor);
 }
 
 fn shadow_floor_keep_ground(ground: f32, height: f32) -> f32 {
@@ -226,9 +235,14 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
                 let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
-                for (var c = 0; c < 4; c = c + 1) {
-                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
-                        cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                if (!tiles.w) {
+                    let mask = select(vec4f(0.0), vec4f(1.0), cmp & (vec4<bool>(owner == 0u) | (words != vec4u(owner))));
+                    cover = cover + weight * dot(bilinear, mask);
+                } else {
+                    for (var c = 0; c < 4; c = c + 1) {
+                        if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                            cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                        }
                     }
                 }
             }
@@ -323,13 +337,12 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let along = dot(n, t);
     let a = n * along;
     let m = (a * r + a * r) - t * r;
-    var power = vec3f(0.0);
-    for (var k = 0u; k < 3u; k = k + 1u) {
-        var q = max(dot(m, lighting[i].direction[k].xyz), 0.0);
-        for (var step = 0u; step < lighting[i].modes.w; step = step + 1u) {
-            q = q * q;
-        }
-        power[k] = q;
+    var power = vec3f(max(dot(m, lighting[i].direction[0].xyz), 0.0),
+                      max(dot(m, lighting[i].direction[1].xyz), 0.0),
+                      max(dot(m, lighting[i].direction[2].xyz), 0.0));
+    let spec_steps = lighting[i].modes.w;
+    for (var step = 0u; step < spec_steps; step = step + 1u) {
+        power = power * power;
     }
     let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
                 power.z * lighting[i].color[2].rgb;
@@ -379,13 +392,12 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
 
 // The vertex data of draw_color with the color of the pixel's light in place of the vertices', and
 // that of the second layer's light where the second layer has a record of its own.
-fn lit_vertex(in: VertexOutputs) -> VertexOut {
+fn lit_vertex_n(in: VertexOutputs, n: vec3f) -> VertexOut {
     var rgb = in.color.rgb * 255.0;
     let lit_first = lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE;
     let lit_second = SECOND_LAYER && draw.light.z != 0u;
     var color2 = in.color2;
     if (lit_first || lit_second) {
-        let n = lit_normal(in);
         let c = in.base.rgb * 255.0;
         if (lit_first) {
             rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
@@ -399,6 +411,10 @@ fn lit_vertex(in: VertexOutputs) -> VertexOut {
     return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2, in.q);
 }
 
+fn lit_vertex(in: VertexOutputs) -> VertexOut {
+    return lit_vertex_n(in, lit_normal(in));
+}
+
 struct LitShades {
     shade: vec3f,
     shade2: vec3f,
@@ -408,31 +424,32 @@ struct LitShades {
 // normal, or where the vertices have none at the plane of the triangle, which faces the camera:
 // 1 - c d, with c the shadow's cover and d the darkness, or with the key light's share s at that
 // normal 1 - c d s (LIGHT_SHADOW_SHARE).
-fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
-    let record = lighting[draw.light.x];
+fn lit_shades_n(in: VertexOutputs, plane: vec3f, lit_n: vec3f) -> LitShades {
+    let idx = draw.light.x;
+    let modes_y = lighting[idx].modes.y;
     // The second layer's record, when it has one: its light is shaded by the same shadow.
     var second_shadow = false;
     if (SECOND_LAYER && draw.light.z != 0u) {
         second_shadow = (lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW) != 0u;
     }
-    if (((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) || shadow.params.x <= 0.0 || shadow.params.y < 1.0) {
+    if (((modes_y & LIGHT_SHADOW) == 0u && !second_shadow) || shadow.params.x <= 0.0 || shadow.params.y < 1.0) {
         return LitShades(vec3f(1.0), vec3f(1.0));
     }
-    var n = lit_normal(in);
+    var n = lit_n;
     let square = dot(plane, plane);
     if (dot(n, n) == 0.0 && square > 0.0 && square < 3.0e38) {
         n = plane * inverseSqrt(square);
     }
-    let owner = select(lighting[max(draw.light.z, 1u) - 1u].shadow.x, record.shadow.x,
-                       (record.modes.y & LIGHT_SHADOW) != 0u);
+    let owner = select(lighting[max(draw.light.z, 1u) - 1u].shadow.x, lighting[idx].shadow.x,
+                       (modes_y & LIGHT_SHADOW) != 0u);
     let cover = shadow_cover(in.world, n, owner) * shadow.params.x;
     // Where no shadow covers the point, 1 - 0 s is 1 whatever the share (a number from 0 to 1): it is
     // not computed.
     var shade = vec3f(1.0);
-    if ((record.modes.y & LIGHT_SHADOW) != 0u) {
+    if ((modes_y & LIGHT_SHADOW) != 0u) {
         var share = vec3f(1.0);
-        if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u && cover != 0.0) {
-            share = key_share(draw.light.x, n);
+        if ((modes_y & LIGHT_SHADOW_SHARE) != 0u && cover != 0.0) {
+            share = key_share(idx, n);
         }
         shade = vec3f(1.0) - cover * share;
     }
@@ -447,12 +464,20 @@ fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
     return LitShades(shade, shade2);
 }
 
+fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
+    return lit_shades_n(in, plane, lit_normal(in));
+}
+
 // The finished color of a pixel with a lighting record, taking a pre-sampled first-layer texel and
 // pre-computed triangle plane so fs_outputs never samples tex or differentiates world twice.
 fn lit_color_pre(in: VertexOutputs, texel: vec4f, plane: vec3f) -> vec4f {
-    let v = lit_vertex(in);
+    if (DISCARDS && !SECOND_LAYER) {
+        discard_check_early(in.color.a, texel);
+    }
+    let n = lit_normal(in);
+    let v = lit_vertex_n(in, n);
     let stage = prepare_layered_texel(v, texel);
-    let shades = lit_shades(in, plane);
+    let shades = lit_shades_n(in, plane, n);
     return finish_shaded(v, stage, shades.shade, shades.shade2);
 }
 

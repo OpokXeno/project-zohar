@@ -168,6 +168,22 @@ void add_free(uint32_t offset, uint32_t size) {
     }
     g.blocks[offset] = {size, false, 0, nullptr, nullptr};
     g.free_by_size.emplace(size, offset);
+#if defined(NDEBUG) && !defined(ZMEM_ASAN)
+    /* Return large freed page ranges to the OS without altering the VA mapping or block offsets. */
+    if (g.base && g.committed > 0) {
+        const size_t kPage = 4096;
+        const size_t kMinAdvise = 64u << 10;
+        const size_t start = (static_cast<size_t>(offset) + kPage - 1) & ~(kPage - 1);
+        const size_t end = std::min<size_t>(static_cast<size_t>(offset) + size, g.committed) & ~(kPage - 1);
+        if (end > start && end - start >= kMinAdvise) {
+#ifdef _WIN32
+            VirtualAlloc(g.base + start, end - start, MEM_RESET, PAGE_READWRITE);
+#else
+            madvise(g.base + start, end - start, MADV_DONTNEED);
+#endif
+        }
+    }
+#endif
 }
 
 #ifdef ZMEM_ASAN

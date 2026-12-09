@@ -30,6 +30,7 @@
 #include "zohar/zrt.h"
 
 #include <algorithm>
+#include <unordered_set>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -3826,16 +3827,33 @@ struct PreparedRun {
     int range[4] = {0, 255, 0, 255};
 };
 
-/* Releases the bytes of a set opened from the file system once every image is made and, under
- * video.mipmaps "scenery", every image without levels of its own has its generated ones. */
+/* Texture sets whose uncompressed twin bytes are currently held in RAM and backed by a file system.
+ * Released at the end of a view once the frame's lazy image creations and mipmap generations ran,
+ * so non-scenery or partially-drawn texture sets do not pin tens of megabytes of twin RGBA pixels. */
+std::mutex resident_sets_mutex;
+std::unordered_set<ZrTextureSet *> resident_sets;
+
+void note_resident_set(ZrTextureSet *set) {
+    if (!set || !set->fs || !set->bytes.data)
+        return;
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    resident_sets.insert(set);
+}
+
+void drop_resident_set(ZrTextureSet *set) {
+    if (!set)
+        return;
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    resident_sets.erase(set);
+}
+
+/* Releases the bytes of a set opened from the file system once every image is made; give_levels()
+ * re-opens the twin on demand if scenery mipmaps are requested later. */
 void release_made_set(ZrTextureSet *set) {
     if (!set->fs || !set->bytes.data || set->made < set->images.size())
         return;
-    if (level_options(set->context).mipmaps.load() == ZR_MIPMAPS_SCENERY)
-        for (const ZrTextureSet::Image &image : set->images)
-            if (image.levels == 0 && !image.generated)
-                return;
     set->bytes.release();
+    drop_resident_set(set);
 }
 
 /* The image of a set with levels for video.mipmaps "scenery": the levels zr_texture_levels_generate
@@ -3854,8 +3872,11 @@ void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
     if (levels < 2)
         return;
     /* The bytes of a set released before video.mipmaps became "scenery" are read again. */
-    if (!set->bytes.data && !open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
-        return;
+    if (!set->bytes.data) {
+        if (!open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
+            return;
+        note_resident_set(set);
+    }
     std::vector<uint8_t> pixels(zr_texture_levels_bytes(width, height, levels));
     zr_texture_levels_generate(set->bytes.data + image.offset, width, height, alpha_reference, pixels.data());
     zr_image_update_levels(made, levels, pixels.data());
@@ -5634,7 +5655,10 @@ ZrTextureSet *zr_texture_set_open(ZrContext *c, ZfsSystem *fs, const uint8_t key
     }
     s->fs = fs;
     std::memcpy(s->source_key, key, sizeof(s->source_key));
-    return finish_texture_set(s);
+    ZrTextureSet *out = finish_texture_set(s);
+    if (out)
+        note_resident_set(out);
+    return out;
 }
 
 ZrTextureSet *zr_texture_set_open_path(ZrContext *c, ZfsSystem *fs, const char *game_path) {
@@ -5668,6 +5692,7 @@ ZrTextureSet *zr_texture_set_open_memory(ZrContext *c, const void *twin, size_t 
 void zr_texture_set_close(ZrTextureSet *set) {
     if (!set)
         return;
+    drop_resident_set(set);
     for (ZrTextureSet::Image &image : set->images)
         zr_image_destroy(image.image);
     set->bytes.release();
@@ -5687,6 +5712,11 @@ ZrImage *zr_texture_set_image(ZrTextureSet *set, uint32_t index) {
         return nullptr;
     ZrTextureSet::Image &image = set->images[index];
     if (!image.image && set->context) {
+        if (!set->bytes.data) {
+            if (!set->fs || !open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
+                return nullptr;
+            note_resident_set(set);
+        }
         image.image = image.levels > 0 ? zr_image_create_levels(set->context, static_cast<int>(image.width),
                                                                  static_cast<int>(image.height),
                                                                  static_cast<int>(image.levels) + 1)
@@ -5924,6 +5954,19 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count) {
 
 void zr_scene_end_view(ZrFrame *f) {
     scene_of(f)->view_open = false;
+    /* Release uncompressed twin bytes of texture sets that already created images in this context;
+     * any image or mipmap requested on a later frame re-opens its twin from fs on demand. */
+    ZrContext *ctx = zr_frame_context(f);
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    for (auto it = resident_sets.begin(); it != resident_sets.end();) {
+        ZrTextureSet *set = *it;
+        if (set->context == ctx && set->made > 0) {
+            set->bytes.release();
+            it = resident_sets.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void zr_scene_stats(ZrFrame *f, ZrSceneStats *out) {
@@ -7724,6 +7767,8 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
         record.owner = static_cast<uint32_t>(sp.owners.size());
     }
     if (record.owner != 0) {
+        if (record.owner > out.max_owner)
+            out.max_owner = record.owner;
         std::array<float, 6> &box = sp.owner_bounds[record.owner - 1];
         for (int i = 0; i < 3; i++) {
             box[i] = std::min(box[i], sphere[i] - r);

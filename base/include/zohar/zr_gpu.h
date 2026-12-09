@@ -643,7 +643,7 @@ bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p);
  * adds to it, multiplies it or screens over it, adding the color times one minus the target's
  * (ZR_GPU_IMAGE_). Each pass is timed as the kind given (ZR_GPU_TIMED_).
  * Null when the device cannot build the program, with a line in the log. */
-enum { ZR_GPU_IMAGE_INPUTS = 6, ZR_GPU_IMAGE_UNIFORM_BYTES = 256 };
+enum { ZR_GPU_IMAGE_INPUTS = 8, ZR_GPU_IMAGE_UNIFORM_BYTES = 256 };
 enum {
     ZR_GPU_IMAGE_FLOAT = 0,
     ZR_GPU_IMAGE_UNFILTERED = 1,
@@ -960,8 +960,10 @@ typedef struct ZrGpuShadowReceive {
 typedef struct ZrGpuShadowMap ZrGpuShadowMap;
 /* Whether the device can draw and read shadow maps: it tries the pipelines once. */
 bool zr_gpu_shadows_supported(ZrGpuDevice *d);
-/* A shadow map of size x size texels and layers cascades (32-bit depth), or null. */
+/* A shadow map of size x size texels and layers cascades (32-bit depth), or null.
+ * Uses 8-bit owner IDs by default (wide_owners = false); pass wide_owners = true when >255 casters exist. */
 ZrGpuShadowMap *zr_gpu_shadow_map_create(ZrGpuDevice *d, int size, int layers);
+ZrGpuShadowMap *zr_gpu_shadow_map_create_for(ZrGpuDevice *d, int size, int layers, bool wide_owners);
 void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map);
 /* The bytes the map takes in video memory. */
 uint64_t zr_gpu_shadow_map_bytes(const ZrGpuShadowMap *map);

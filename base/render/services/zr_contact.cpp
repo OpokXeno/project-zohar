@@ -214,7 +214,7 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     if (packed) {
         if (!s->packed_tried) {
             s->packed_tried = true;
-            s->trace_packed = make_program(gpu, "contact_trace_packed", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
+            s->trace_packed = make_program(gpu, "contact_trace_packed", ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE,
                                            {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT}, false);
             s->apply_packed = make_program(gpu, "contact_apply_packed", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
                                            {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT,
@@ -226,7 +226,7 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     } else {
         if (!s->tried) {
             s->tried = true;
-            s->trace = make_program(gpu, "contact_trace", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
+            s->trace = make_program(gpu, "contact_trace", ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE,
                                     {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT}, false);
             s->apply = make_program(gpu, "contact_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
                                     {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT,
@@ -245,7 +245,7 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         2, static_cast<int>(std::lround(2.0 * static_cast<double>(in.height) / static_cast<double>(base_h))));
     const int hw = (in.width + step - 1) / step, hh = (in.height + step - 1) / step;
     const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED;
-    ZrGpuTexture *traced = sized(gpu, s->traced, hw, hh, ZR_GPU_FORMAT_RGBA16F, usage);
+    ZrGpuTexture *traced = sized(gpu, s->traced, hw, hh, ZR_GPU_FORMAT_RG16F, usage);
     if (!traced)
         return false;
     ZrGpuTexture *table_texture = nullptr;
