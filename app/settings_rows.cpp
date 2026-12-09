@@ -159,7 +159,17 @@ const Described kDescribed[] = {{"video.field_rate", "launcher.options.about.fie
                                 {"video.mipmaps", "launcher.options.about.mipmaps"},
                                 {"video.dither", "launcher.options.about.dither"},
                                 {"game.x1.limit.battle_file_areas", "launcher.options.about.battle_file_areas"},
-                                {"debug.tester_tools", "launcher.options.about.tester_tools"}};
+                                {"debug.tester_tools", "launcher.options.about.tester_tools"},
+                                {"field.quick_heal", "launcher.options.about.quick_heal"},
+                                {"video.glow", "launcher.options.about.glow"},
+                                {"video.reflections", "launcher.options.about.reflections"},
+                                {"files.dump_textures", "launcher.options.about.dump_textures"},
+                                {"game.x1.debug.menus", "launcher.options.about.debug_menus"},
+                                {"game.x2.debug.menus", "launcher.options.about.debug_menus"},
+                                {"game.x3.debug.menus", "launcher.options.about.debug_menus"},
+                                {"game.x1.fix.card_attack_palette", "launcher.options.about.card_attack_palette"},
+                                {"game.x2.fix.field_fade_plane", "launcher.options.about.field_fade_plane"},
+                                {"game.x3.fix.field_fade_plane", "launcher.options.about.field_fade_plane"}};
 
 /* The smallest step of a setting with a fraction: it reads with two decimals. */
 const double kFraction = 0.01;
@@ -906,7 +916,7 @@ std::string settings_row_description(const SettingsRow &row) {
         return ui_text("input.round.help");
     if (row.program == "bug_note" && row.setting == SETTINGS_CONTROL_NONE)
         return ui_text("launcher.options.about.bug_note");
-    if (row.kind == SETTINGS_ROW_PATH)
+    if (row.kind == SETTINGS_ROW_PATH && *zcfg_get_string(row.option))
         return zcfg_get_string(row.option); /* the box may be too short for it */
     for (const Described &d : kDescribed)
         if (is(row.option, d.key))

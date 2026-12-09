@@ -235,6 +235,7 @@ int main(int argc, char **argv) {
     const SettingsRow dump = row_of(&s, "files.dump_textures");
     ZTEST_CHECK(dump.kind == SETTINGS_ROW_PATH && dump.link == SETTINGS_LINK_DUMP);
     ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "Select");
+    ZTEST_CHECK_STR(settings_row_description(dump).c_str(), ui_text("launcher.options.about.dump_textures"));
     zcfg_set_string(dump.option, "/some/where/pictures");
     ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "/some/where/pictures");
     ZTEST_CHECK_STR(settings_row_description(dump).c_str(), "/some/where/pictures");
@@ -355,7 +356,7 @@ int main(int argc, char **argv) {
     for (int c = 0; settings_rows_category(c); c++)
         for (const SettingsRow &row : settings_rows_list(&s, c))
             described += !settings_row_description(row).empty();
-    ZTEST_CHECK_EQ(described, 7); /* the eighth is an option of Episode I, which this test does not link */
+    ZTEST_CHECK_EQ(described, 11); /* the others are options of the games, which this test does not link */
 
     input_stop(s.input);
     zcfg_registry_destroy(r);
