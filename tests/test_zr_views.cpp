@@ -320,6 +320,10 @@ static void actions() {
     zr_views_get(ctx, &st);
     ZTEST_CHECK_EQ(st.hide, ZR_VIEW_HIDE_2D | (1u << (ZR_VIEW_HIDE_FAMILY_SHIFT + 6)));
     ZTEST_CHECK_EQ(run("render.option name=hide_2d on=0"), Z_OK);
+    ZTEST_CHECK_EQ(run("render.option name=hide_interface on=1"), Z_OK);
+    zr_views_get(ctx, &st);
+    ZTEST_CHECK_EQ(st.hide, ZR_VIEW_HIDE_INTERFACE | (1u << (ZR_VIEW_HIDE_FAMILY_SHIFT + 6)));
+    ZTEST_CHECK_EQ(run("render.option name=hide_interface on=0"), Z_OK);
     ZTEST_CHECK_EQ(run("render.option name=depth_linear on=0"), Z_OK);
     ZTEST_CHECK_EQ(run("render.step n=7"), Z_OK);
     ZTEST_CHECK_EQ(run("render.depth_range percent=20"), Z_OK);

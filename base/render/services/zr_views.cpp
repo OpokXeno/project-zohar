@@ -338,6 +338,8 @@ namespace {
 
 /* Whether a view leaves a draw out. */
 bool hidden(const Record &r, const ZrViewSettings &st) {
+    if ((st.hide & ZR_VIEW_HIDE_INTERFACE) && r.layer == ZR_LAYER_INTERFACE)
+        return true;
     switch (r.kind) {
     case ZR_DRAW_KIND_2D:
         if (st.hide & ZR_VIEW_HIDE_2D)

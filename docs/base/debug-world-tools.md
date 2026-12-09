@@ -142,7 +142,7 @@ The depth view maps depth to grey from the nearest depth drawn in the picture to
 | Action | Effect |
 | --- | --- |
 | `render.view name=` | One of the views above |
-| `render.option name= on=0|1` | `hide_2d`, `hide_scene`, `hide_effects`, `hide_fog`, `hide_family_N` (N from 1 to 7), `depth_linear` |
+| `render.option name= on=0|1` | `hide_2d`, `hide_scene`, `hide_effects`, `hide_fog`, `hide_interface`, `hide_family_N` (N from 1 to 7), `depth_linear` |
 | `render.step n=` | 0 for every draw, N for the first N draws |
 | `render.depth_range percent=` | The far end of the depth ramp, 1 to 100 percent |
 | `render.heat max=` | The overdraw count shown white |

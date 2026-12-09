@@ -1903,6 +1903,7 @@
 "views.hide.scene" = "3D scene"
 "views.hide.effects" = "Effects"
 "views.hide.fog" = "Fog"
+"views.hide.interface" = "Interface (text, message boxes, radar)"
 "views.hide.families" = "Scene draws by vertex program family"
 "views.family.0" = "family 0"
 "views.family.1" = "skinned"

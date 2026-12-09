@@ -51,16 +51,20 @@ std::string camera_shot_text(const CameraShot &shot) {
     std::snprintf(line, sizeof(line), "no_culling = %s\nno_filters = %s\nno_fog = %s\n", flag(ZDBG_FREECAM_NO_CULLING),
                   flag(ZDBG_FREECAM_NO_FILTERS), flag(ZDBG_FREECAM_NO_FOG));
     out += line;
+    out += std::string("hide_interface = ") + (shot.hide_interface ? "true" : "false") + "\n";
+    if (shot.hide_interface)
+        out += "interface_command = \"render.option name=hide_interface on=1\"\n";
     std::snprintf(line, sizeof(line), "freecam.set pos=%.4f,%.4f,%.4f yaw=%.4f pitch=%.4f fov=%.4f roll=%.4f", x, y, z,
                   degrees(p.yaw), degrees(p.pitch), degrees(p.fov), degrees(p.roll));
     return out + "command = " + quoted(line) + "\n\n";
 }
 
-int camera_shot_save(const ZGameModule *game, const ZdbgFreecamPose &pose,
+int camera_shot_save(const ZGameModule *game, const ZdbgFreecamPose &pose, bool hide_interface,
                      const std::function<bool(const std::string &path)> &write_picture, std::string *result) {
     CameraShot shot;
     shot.pose = pose;
     shot.switches = zdbg_freecam_switches();
+    shot.hide_interface = hide_interface;
     shot.frame = zrt_clock_frame_count();
     shot.state_frames = detectors_state_frames();
     char text[256] = "";

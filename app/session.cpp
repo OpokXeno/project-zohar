@@ -389,11 +389,15 @@ int save_camera_shot(void *user, const ZdbgFreecamPose *pose, char *result, size
     s->shot_frame = 0;
     std::string text = ui_text("freecam.shot.no_world");
     int status = Z_ERROR_NOT_FOUND;
+    ZrViewSettings views = {};
+    zr_views_get(s->render, &views);
     if (pose)
         status = camera_shot_save(
-            s->game, *pose,
+            s->game, *pose, (views.hide & ZR_VIEW_HIDE_INTERFACE) != 0,
             [s](const std::string &path) {
-                const Picture picture = read_game_picture(s->render);
+                /* What the window shows: the debug views' picture while one is on, so a switch such as
+                 * hide_interface is in the shot. */
+                const Picture picture = read_capture_picture(s->render);
                 return !picture.rgba.empty() && write_picture(path, picture, s->log);
             },
             &text);

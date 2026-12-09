@@ -68,6 +68,7 @@ enum {
     ZR_VIEW_HIDE_SCENE = 1u << 1,
     ZR_VIEW_HIDE_EFFECTS = 1u << 2,
     ZR_VIEW_HIDE_FOG = 1u << 3, /* draws keep their geometry but lose their fog */
+    ZR_VIEW_HIDE_INTERFACE = 1u << 4, /* the draws of the interface layer (ZR_LAYER_INTERFACE) */
     /* Scene draws of one vertex program family: bit ZR_VIEW_HIDE_FAMILY_SHIFT + family. */
     ZR_VIEW_HIDE_FAMILY_SHIFT = 8
 };
