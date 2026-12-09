@@ -3780,6 +3780,10 @@ WGPUTextureView zr_gpu_texture_view(ZrGpuTexture *t) {
     return t ? t->view : nullptr;
 }
 
+bool zr_gpu_texture_single(const ZrGpuTexture *t) {
+    return t && t->format == ZR_GPU_FORMAT_R8;
+}
+
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height) {
     if (width)
         *width = t->width;

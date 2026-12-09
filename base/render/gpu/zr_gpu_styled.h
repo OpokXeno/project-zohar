@@ -31,5 +31,7 @@ void zr_gpu_styled_trim(ZrGpuStyled *s);
 /* From zr_gpu.cpp: the graphics library's objects of a texture. */
 WGPUTexture zr_gpu_texture_object(ZrGpuTexture *t);
 WGPUTextureView zr_gpu_texture_view(ZrGpuTexture *t);
+/* The texture holds one channel (ZR_GPU_FORMAT_R8), drawn as white with that coverage. */
+bool zr_gpu_texture_single(const ZrGpuTexture *t);
 
 #endif

@@ -179,6 +179,23 @@ class Recorder : public Rml::RenderInterface {
             return reinterpret_cast<Rml::TextureHandle>(t);
         }
         g_next_blocks = nullptr;
+        /* White with coverage, as RmlUi draws letters: one channel, a quarter of the memory. */
+        const size_t texels = static_cast<size_t>(std::max(size.x, 0)) * static_cast<size_t>(std::max(size.y, 0));
+        bool single = source.data() && source.size() >= texels * 4 && texels > 0;
+        for (size_t i = 0; single && i < texels; i++) {
+            const Rml::byte *p = source.data() + i * 4;
+            single = p[0] == p[3] && p[1] == p[3] && p[2] == p[3];
+        }
+        if (single) {
+            std::vector<Rml::byte> coverage(texels);
+            for (size_t i = 0; i < texels; i++)
+                coverage[i] = source[i * 4 + 3];
+            ZrGpuTexture *t = zr_gpu_texture_create(gpu_, size.x, size.y, ZR_GPU_FORMAT_R8,
+                                                    ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+            if (t)
+                zr_gpu_texture_write_packed(gpu_, t, 0, 0, size.x, size.y, coverage.data());
+            return reinterpret_cast<Rml::TextureHandle>(t);
+        }
         ZrGpuTexture *t = zr_gpu_texture_create(gpu_, std::max(size.x, 1), std::max(size.y, 1), ZR_GPU_FORMAT_RGBA8,
                                                 ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
         if (t && source.data())

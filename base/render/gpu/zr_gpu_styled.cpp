@@ -101,7 +101,10 @@ fn vs_quad(@builtin(vertex_index) i: u32) -> VOut {
 
 @fragment fn fs_color(in: VOut) -> @location(0) vec4f { return in.color; }
 @fragment fn fs_none(in: VOut) -> @location(0) vec4f { return vec4f(0.0); }
-@fragment fn fs_texture(in: VOut) -> @location(0) vec4f { return in.color * textureSample(tex, samp, in.uv); }
+@fragment fn fs_texture(in: VOut) -> @location(0) vec4f {
+    let t = textureSample(tex, samp, in.uv);
+    return in.color * select(t, t.rrrr, u.gparams.w > 0.5);
+}
 @fragment fn fs_blit(in: VOut) -> @location(0) vec4f { return textureSample(tex, samp, in.uv); }
 
 // A color matrix and an opacity, in premultiplied colors.
@@ -829,6 +832,7 @@ void ZrGpuStyled::run(const ZrGpuStyledList &list, uint32_t first, uint32_t end)
                 draw_triangles(op, list, Prog::Gradient, nullptr, test, Blend::Premultiplied, stencil_value, u);
             } else {
                 WGPUBindGroup group = op.texture ? texture_group(zr_gpu_texture_view(op.texture)) : nullptr;
+                u.gparams[3] = zr_gpu_texture_single(op.texture) ? 1.0f : 0.0f; /* letters: one channel */
                 draw_triangles(op, list, op.texture ? Prog::Texture : Prog::Color, group, test,
                                   Blend::Premultiplied, stencil_value, u);
             }
