@@ -2,6 +2,7 @@
 #include "zohar/zr.h"
 
 #include "zr_bounce.h"
+#include "zr_cinema.h"
 #include "zr_contact.h"
 #include "zr_effects_internal.h"
 #include "zr_picture.h"
@@ -360,6 +361,8 @@ struct ZrContext {
     ZrGpuTexture *deferred_capture_target = nullptr;
     /* The state of the light the scenery throws on the lit surfaces (zr_bounce.h), render side. */
     zr_bounce::State *bounce_state = nullptr;
+    /* The state of optional cinematic HDR post-processing (zr_cinema.h), render side. */
+    zr_cinema::State *cinema_state = nullptr;
     /* The dither of presentation (video.dither), for the render side. */
     std::atomic<bool> present_dither{false};
     /* The offset of the scene's vertices of the frames begun from now on (zr_context_set_jitter). */
@@ -1862,6 +1865,13 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_picture::release_glow(gpu, picture_state);
     const bool tonemap_on = picture_options.tone_mapping != ZR_TONE_MAPPING_CLASSIC;
     const bool pbr_active = picture_options.materials == ZR_MATERIALS_PBR;
+    const bool cinema_on = picture_options.volumetric_light != ZR_VOLUMETRIC_OFF ||
+                           picture_options.dof != ZR_DOF_OFF || picture_options.lens_flare != 0 ||
+                           picture_options.motion_blur != ZR_MOTION_BLUR_OFF;
+    if (cinema_state && !cinema_on)
+        zr_cinema::release(gpu, cinema_state);
+    if (cinema_on && !cinema_state)
+        cinema_state = zr_cinema::create();
     if (picture_state && !antialias_at_point && !tonemap_on)
         zr_picture::release_antialias(gpu, picture_state);
     if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow || tonemap_on) &&
@@ -2004,10 +2014,11 @@ void ZrContext::execute(ZrFrame *frame) {
             if (frame->commands[i].type == CmdType::Glow)
                 last_glow = i + 1;
     }
-    /* When tone mapping (AgX / ACES) is active, map the HDR 3D scene, effects and glow before the
-     * first interface / post-layer draw (or after the last HDR draw/glow when a frame has no UI). */
-    size_t tonemap_before = SIZE_MAX;
-    if (tonemap_on) {
+    /* When tone mapping (AgX / ACES) or cinematic HDR effects are active, run them on the HDR 3D
+     * scene, effects and glow before the first interface / post-layer draw (or after the last HDR
+     * draw/glow when a frame has no UI). */
+    size_t post_before = SIZE_MAX;
+    if (tonemap_on || cinema_on) {
         bool in_aux_scan = false, in_page_scan = false, saw_hdr = false;
         size_t last_hdr = SIZE_MAX, first_ui = SIZE_MAX;
         for (size_t i = 0; i < frame->commands.size(); i++) {
@@ -2031,12 +2042,14 @@ void ZrContext::execute(ZrFrame *frame) {
             }
         }
         if (saw_hdr)
-            tonemap_before = first_ui != SIZE_MAX ? first_ui : (last_hdr + 1);
+            post_before = first_ui != SIZE_MAX ? first_ui : (last_hdr + 1);
     }
+    const size_t tonemap_before = tonemap_on ? post_before : SIZE_MAX;
     bool hdr_active = tonemap_before != SIZE_MAX;
+    bool cinema_pending = cinema_on && post_before != SIZE_MAX;
     const int external_set = frame->external_outputs & output_set;
     int scene_outputs = external_set;
-    if (occlusion_on || bounce_on || last_glow > 0)
+    if (occlusion_on || bounce_on || last_glow > 0 || (cinema_on && picture_options.dof != ZR_DOF_OFF))
         scene_outputs |= output_set & (1 << ZR_GPU_OUTPUT_BASE_COLOR);
     if (bounce_on || reflect_on)
         scene_outputs |= output_set & (1 << ZR_GPU_OUTPUT_NORMAL);
@@ -2044,7 +2057,8 @@ void ZrContext::execute(ZrFrame *frame) {
         scene_outputs |= output_set & (1 << ZR_GPU_OUTPUT_REFLECT);
     if (contact_on)
         scene_outputs |= output_set & ((1 << ZR_GPU_OUTPUT_CONTACT) | (1 << ZR_GPU_OUTPUT_ID));
-    if (picture_options.antialiasing == ZR_ANTIALIASING_TAA)
+    if (picture_options.antialiasing == ZR_ANTIALIASING_TAA ||
+        (cinema_on && picture_options.motion_blur != ZR_MOTION_BLUR_OFF))
         scene_outputs |= output_set & (1 << ZR_GPU_OUTPUT_MOTION);
     auto needed_outputs = [&](size_t opening) -> int {
         if (scene_point == SIZE_MAX || opening <= scene_point)
@@ -2166,7 +2180,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 break;
             if (cmd.type == CmdType::Capture && (pass_end >= dead_captures.size() || !dead_captures[pass_end]))
                 break;
-            if (pass_end == tonemap_before)
+            if (pass_end == post_before)
                 break;
             if (pass_end == scene_point) {
                 pass_end++;
@@ -2289,7 +2303,7 @@ void ZrContext::execute(ZrFrame *frame) {
     else
         zr_gpu_set_soft_depth(gpu, nullptr, 0.0f, 0.0f, 0.0f);
     if (output_set > 0)
-        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point, tonemap_before);
+        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point, post_before);
     auto reopen_pass = [&](bool depth_ro) {
         zr_gpu_pass_end(gpu);
         if (pass_outputs != 0) {
@@ -2398,6 +2412,35 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuPipelineDesc last_desc = {};
     bool last_known = false;
     ZrGpuPipeline *last_pipeline = nullptr;
+    auto run_cinema = [&]() {
+        if (!cinema_pending)
+            return;
+        cinema_pending = false;
+        if (!cinema_state)
+            cinema_state = zr_cinema::create();
+        zr_cinema::Inputs in;
+        in.target = target;
+        in.depth = depth;
+        in.motion = outputs[ZR_GPU_OUTPUT_MOTION];
+        in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
+        in.view = frame->picture_view;
+        in.view_valid = frame->picture_view_valid;
+        in.width = target_width;
+        in.height = target_height;
+        in.space_width = space_width;
+        in.shadow = frame->shadow;
+        in.shadow_active = !frame->lighting.empty() && shadow_map != nullptr && frame->shadow != nullptr &&
+                           frame->shadow->cascades > 0;
+        in.volumetric_light = picture_options.volumetric_light;
+        in.dof = picture_options.dof;
+        in.lens_flare = picture_options.lens_flare != 0;
+        in.motion_blur = picture_options.motion_blur;
+        in.dither = picture_options.dither != 0;
+        in.hdr = hdr_active;
+        in.picture_rate = picture_options.picture_rate;
+        in.frame = frames.load() + 1;
+        zr_cinema::apply(gpu, cinema_state, in);
+    };
     auto run_tonemap = [&]() {
         if (!hdr_active)
             return;
@@ -2416,12 +2459,17 @@ void ZrContext::execute(ZrFrame *frame) {
             zr_gpu_texture_set_space(target, space_width, ZR_GAME_HEIGHT);
         pass_color = target;
     };
+    auto run_post = [&]() {
+        zr_gpu_pass_end(gpu);
+        run_cinema();
+        run_tonemap();
+    };
     /* The frame's extra outputs start cleared: a pixel no draw of the frame writes has no motion. */
     clear.clear_outputs = true;
     pass_begin(&clear, 0);
     for (size_t command = 0; command < frame->commands.size(); command++) {
-        if (command == tonemap_before) {
-            run_tonemap();
+        if (command == post_before) {
+            run_post();
             pass_begin(nullptr, command);
         }
         if (zprepass_next < zprepass_epochs.size() && zprepass_epochs[zprepass_next].start == command) {
@@ -2901,8 +2949,8 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_gpu_pass_begin_outputs(gpu, target, pass_outs, depth, &c);
     }
     zr_gpu_pass_end(gpu);
-    if (tonemap_before == frame->commands.size())
-        run_tonemap();
+    if (post_before == frame->commands.size())
+        run_post();
     current_target = target_index;
     if (!held) {
         shown_target = target_index;
@@ -3140,6 +3188,8 @@ void zr_context_destroy(ZrContext *c) {
     c->contact_state = nullptr;
     zr_bounce::destroy(c->gpu, c->bounce_state);
     c->bounce_state = nullptr;
+    zr_cinema::destroy(c->gpu, c->cinema_state);
+    c->cinema_state = nullptr;
     for (ZrGpuTexture *t : c->targets)
         zr_gpu_texture_destroy(c->gpu, t);
     for (ZrGpuTexture *t : c->captures)
@@ -5051,10 +5101,11 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
     if (!c || !options)
         return;
     /* The outputs the options read: the base color, whose alpha tells the class of a surface (the
-     * occlusion) and whose color takes the light of the glowing parts. */
-    int wanted = options->occlusion || options->glow ? 1 << ZR_GPU_OUTPUT_BASE_COLOR : 0;
-    /* TAA follows the surfaces by the motion output. */
-    if (options->antialiasing == ZR_ANTIALIASING_TAA)
+     * occlusion and depth of field) and whose color takes the light of the glowing parts. */
+    int wanted =
+        (options->occlusion || options->glow || options->dof != ZR_DOF_OFF) ? 1 << ZR_GPU_OUTPUT_BASE_COLOR : 0;
+    /* TAA and per-object motion blur follow the surfaces by the motion output. */
+    if (options->antialiasing == ZR_ANTIALIASING_TAA || options->motion_blur != ZR_MOTION_BLUR_OFF)
         wanted |= 1 << ZR_GPU_OUTPUT_MOTION;
     /* The bounce light finds the lit surfaces and their colour by the base color and turns their light
      * by the normal. */

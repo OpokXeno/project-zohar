@@ -137,6 +137,24 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_section_for(display.materials), "effects");
     ZTEST_CHECK_STR(zcfg_enum_name(display.materials, zcfg_get_int(display.materials)), "classic");
     ZTEST_CHECK_STR(zcfg_enum_name(display.materials, ZR_MATERIALS_PBR), "pbr");
+    /* Cinematic HDR post-processing options: defaults, widgets, and graphics/effects placement. */
+    ZTEST_CHECK_EQ(settings_widget_for(display.volumetric_light), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_STR(settings_group_for(display.volumetric_light), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.volumetric_light), "effects");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.volumetric_light, zcfg_get_int(display.volumetric_light)), "off");
+    ZTEST_CHECK_EQ(settings_widget_for(display.dof), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_STR(settings_group_for(display.dof), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.dof), "effects");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.dof, zcfg_get_int(display.dof)), "off");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.dof, ZR_DOF_CUTSCENES), "cutscenes");
+    ZTEST_CHECK_EQ(settings_widget_for(display.lens_flare), SETTINGS_WIDGET_CHECKBOX);
+    ZTEST_CHECK_STR(settings_group_for(display.lens_flare), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.lens_flare), "effects");
+    ZTEST_CHECK(!zcfg_get_bool(display.lens_flare));
+    ZTEST_CHECK_EQ(settings_widget_for(display.motion_blur), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_STR(settings_group_for(display.motion_blur), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.motion_blur), "effects");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.motion_blur, zcfg_get_int(display.motion_blur)), "off");
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
     ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */

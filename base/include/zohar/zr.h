@@ -529,9 +529,14 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *                     pbr enables GGX specular, physical roughness/metallic derivation, character
  *                     skin subsurface scattering, subtle close-up micro-detail, and roughness-aware
  *                     SSR
- * The occlusion asks for the motion and base color outputs, the glow for the base color output, the
- * bounce for the base color and normal outputs and the contact shadows for the id output while they
- * are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
+ *   volumetric_light  volumetric light shafts and atmospheric haze (ZR_VOLUMETRIC_), off by default
+ *   dof               physical HDR depth-of-field bokeh (ZR_DOF_), off by default
+ *   lens_flare        anamorphic HDR lens flare streaks and ghosts (0 off, 1 on), off by default
+ *   motion_blur       per-object depth-aware motion blur (ZR_MOTION_BLUR_), off by default
+ * The occlusion asks for the motion and base color outputs, the glow and depth of field for the
+ * base color output, the bounce for the base color and normal outputs, the motion blur for the
+ * motion output and the contact shadows for the id output while they are on
+ * (zr_context_outputs_ask). From the game thread; from the next frame begun. */
 enum {
     ZR_TONE_MAPPING_CLASSIC = 0,
     ZR_TONE_MAPPING_AGX = 1,
@@ -543,6 +548,25 @@ enum {
     ZR_MATERIALS_CLASSIC = 0,
     ZR_MATERIALS_PBR = 1,
     ZR_MATERIALS_COUNT = 2
+};
+
+enum {
+    ZR_VOLUMETRIC_OFF = 0,
+    ZR_VOLUMETRIC_LOW = 1,
+    ZR_VOLUMETRIC_HIGH = 2,
+    ZR_VOLUMETRIC_COUNT = 3
+};
+enum {
+    ZR_DOF_OFF = 0,
+    ZR_DOF_CUTSCENES = 1,
+    ZR_DOF_ON = 2,
+    ZR_DOF_COUNT = 3
+};
+enum {
+    ZR_MOTION_BLUR_OFF = 0,
+    ZR_MOTION_BLUR_LOW = 1,
+    ZR_MOTION_BLUR_HIGH = 2,
+    ZR_MOTION_BLUR_COUNT = 3
 };
 
 typedef struct ZrPictureOptions {
@@ -561,6 +585,10 @@ typedef struct ZrPictureOptions {
     int bounce_scenery;
     int tone_mapping;
     int materials;
+    int volumetric_light;
+    int dof;
+    int lens_flare;
+    int motion_blur;
 } ZrPictureOptions;
 
 /* The kinds of anti-aliasing (video.antialiasing).

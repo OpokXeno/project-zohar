@@ -175,6 +175,14 @@ target_include_directories(test_zr_picture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 add_test(NAME test_zr_picture COMMAND test_zr_picture)
 set_tests_properties(test_zr_picture PROPERTIES LABELS gpu)
 
+# Optional cinematic HDR post-processing (zr_cinema.h): volumetric light, DoF bokeh, lens flare and motion blur.
+add_executable(test_zr_cinema test_zr_cinema.cpp)
+target_link_libraries(test_zr_cinema PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_cinema PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                  ${PROJECT_SOURCE_DIR}/base/render/services)
+add_test(NAME test_zr_cinema COMMAND test_zr_cinema)
+set_tests_properties(test_zr_cinema PROPERTIES LABELS gpu)
+
 # The screen-space reflections (zr_reflect.h): their geometry, and on a graphics device the rays and the
 # last pass over a scene made in the test.
 add_executable(test_zr_reflect test_zr_reflect.cpp)
