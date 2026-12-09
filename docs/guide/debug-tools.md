@@ -177,7 +177,8 @@ The *free camera* is a view of the game's world from any place, flown with the m
 | Shift, Ctrl held | Five times faster, a fifth of the speed |
 | Mouse wheel | Base speed, by half at each step (0.1 to 1000 units per second, 15 at the start), shown on the picture for a moment |
 | Alt with the wheel, or [ and ] | Field of view |
-| Comma, period held | Lean the camera left, right (Shift and Ctrl change the speed) |
+| Arrow keys held | Turn left and right, tilt up and down, 30 degrees a second (Shift five times faster, Ctrl a fifth of it) |
+| Comma, period held | Lean the camera left, right, at the same speeds |
 | / | Level the camera |
 | Alt with the left mouse button | Orbit around the point in front of the camera, or around the last picked point |
 | Home | Back to the game camera |

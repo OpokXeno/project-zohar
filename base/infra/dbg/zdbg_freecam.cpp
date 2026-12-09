@@ -39,6 +39,10 @@ enum : int {
     kKeySlash = 56,
     kKeyF10 = 67,
     kKeyHome = 74,
+    kKeyRight = 79,
+    kKeyLeft = 80,
+    kKeyDown = 81,
+    kKeyUp = 82,
     kKeyLeftCtrl = 224,
     kKeyLeftShift = 225,
     kKeyLeftAlt = 226,
@@ -70,8 +74,8 @@ const float kFovStep = 2.5f * kDegree; /* per wheel notch with Alt, and per [ or
 const float kPitchLimit = 89.0f * kDegree;
 const float kMouseTurn = 0.0022f; /* radians per pixel of motion */
 const float kPadTurn = 2.4f;      /* radians per second with a stick pushed fully */
-/* Radians per second that a held roll key turns the view about its axis. */
-const float kRollTurn = 30.0f * kDegree;
+/* Radians per second that a held arrow key turns or tilts the view, and a roll key leans it. */
+const float kKeyTurn = 30.0f * kDegree;
 const float kPadDeadZone = 0.15f;
 /* Movement reaches the speed of the keys held with this time constant, and stops with it: short
  * enough to feel direct, long enough that a tap does not jerk the view. Looking is not eased. */
@@ -302,6 +306,10 @@ bool camera_key(int code) {
     case kKeyQ:
     case kKeyE:
     case kKeySpace:
+    case kKeyRight:
+    case kKeyLeft:
+    case kKeyDown:
+    case kKeyUp:
     case kKeyComma:
     case kKeyPeriod:
     case kKeySlash:
@@ -518,6 +526,37 @@ bool has_save() {
     return s.save != nullptr;
 }
 
+bool game_pose_now(ZdbgFreecamPose *out) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    ZdbgFreecamPose pose;
+    if (!s.has_game || !s.game.game_pose || !s.game.game_pose(s.game.user, &pose))
+        return false;
+    *out = pose;
+    return true;
+}
+
+/* A slider in degrees for an angle in radians, and a button that resets it. Ctrl and a click on the slider take a
+ * typed number, which the limits hold too. True with the new angle in out when the reader changed it. */
+bool angle_row(int id, const char *label_key, const char *tip_key, float now, float reset, float lo, float hi,
+               float *out) {
+    float degrees = now / kDegree;
+    bool set = false;
+    zdbg_push_id(id);
+    if (zdbg_slider_float(text(label_key), &degrees, lo / kDegree, hi / kDegree, "%.2f°")) {
+        *out = clampf(degrees * kDegree, lo, hi);
+        set = true;
+    }
+    zdbg_tooltip(text(tip_key));
+    zdbg_same_line();
+    if (zdbg_button(text("freecam.button.reset"))) {
+        *out = reset;
+        set = true;
+    }
+    zdbg_pop_id();
+    return set;
+}
+
 void draw_panel(void *) {
     const bool on = zdbg_freecam_active();
     const char *refusal = zdbg_freecam_refusal();
@@ -564,15 +603,20 @@ void draw_panel(void *) {
                 zdbg_value_row(text("freecam.speed"), value, ZDBG_STATE_PLAIN);
                 zdbg_end_table();
             }
-            float fov = pose.fov / kDegree;
-            if (zdbg_slider_float(text("freecam.fov"), &fov, kMinFov / kDegree, kMaxFov / kDegree, "%.1f°"))
-                zdbg_freecam_set_fov(fov * kDegree);
-            float roll = std::remainder(pose.roll, 2.0f * kPi) / kDegree;
-            if (zdbg_slider_float(text("freecam.roll"), &roll, -180.0f, 180.0f, "%.1f°"))
-                zdbg_freecam_set_roll(roll * kDegree);
-            zdbg_tooltip(text("freecam.tip.roll"));
-            if (zdbg_button(text("freecam.button.level")))
-                zdbg_freecam_set_roll(0.0f);
+            /* Reset gives the turn, the tilt and the field of view of the game camera, and no roll. */
+            ZdbgFreecamPose reset = pose;
+            game_pose_now(&reset);
+            reset.roll = 0.0f;
+            const float yaw = std::remainder(pose.yaw, 2.0f * kPi);
+            const float roll = std::remainder(pose.roll, 2.0f * kPi);
+            bool set = angle_row(0, "freecam.yaw", "freecam.tip.yaw", yaw, reset.yaw, -kPi, kPi, &pose.yaw);
+            set = angle_row(1, "freecam.pitch", "freecam.tip.pitch", pose.pitch, reset.pitch, -kPitchLimit, kPitchLimit,
+                            &pose.pitch) ||
+                  set;
+            set = angle_row(2, "freecam.roll", "freecam.tip.roll", roll, reset.roll, -kPi, kPi, &pose.roll) || set;
+            set = angle_row(3, "freecam.fov", "freecam.tip.fov", pose.fov, reset.fov, kMinFov, kMaxFov, &pose.fov) || set;
+            if (set)
+                zdbg_freecam_set_pose(&pose);
         } else {
             zdbg_text_wrapped("%s", text("freecam.no_world"));
         }
@@ -733,12 +777,6 @@ void zdbg_freecam_set_fov(float radians) {
     State &s = g();
     std::lock_guard<std::recursive_mutex> lock(s.mutex);
     set_fov_locked(s, radians);
-}
-
-void zdbg_freecam_set_roll(float radians) {
-    State &s = g();
-    std::lock_guard<std::recursive_mutex> lock(s.mutex);
-    set_roll_locked(s, radians);
 }
 
 void zdbg_freecam_set_pad(bool on) {
@@ -903,20 +941,21 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
     ask[0] = (key(s, kKeyD) ? 1.0f : 0.0f) - (key(s, kKeyA) ? 1.0f : 0.0f);
     ask[1] = (key(s, kKeyE) || key(s, kKeySpace) ? 1.0f : 0.0f) - (key(s, kKeyQ) ? 1.0f : 0.0f);
     ask[2] = (key(s, kKeyW) ? 1.0f : 0.0f) - (key(s, kKeyS) ? 1.0f : 0.0f);
-    float look_yaw = 0.0f, look_pitch = 0.0f;
+    const float turn = kKeyTurn * dt * (shift(s) ? kFastFactor : 1.0f) * (ctrl(s) ? kSlowFactor : 1.0f);
+    float look_yaw = ((key(s, kKeyLeft) ? 1.0f : 0.0f) - (key(s, kKeyRight) ? 1.0f : 0.0f)) * turn;
+    float look_pitch = ((key(s, kKeyUp) ? 1.0f : 0.0f) - (key(s, kKeyDown) ? 1.0f : 0.0f)) * turn;
     if (s.pad) {
         ask[0] += axis_value(s, kAxisLeftX);
         ask[2] -= axis_value(s, kAxisLeftY);
         ask[1] += std::fmax(0.0f, axis_value(s, kAxisRightTrigger)) - std::fmax(0.0f, axis_value(s, kAxisLeftTrigger));
-        look_yaw = -axis_value(s, kAxisRightX) * kPadTurn * dt;
-        look_pitch = -axis_value(s, kAxisRightY) * kPadTurn * dt;
+        look_yaw -= axis_value(s, kAxisRightX) * kPadTurn * dt;
+        look_pitch -= axis_value(s, kAxisRightY) * kPadTurn * dt;
     }
     if (look_yaw != 0.0f || look_pitch != 0.0f)
         turn_view(s, look_yaw, look_pitch);
     const float roll = (key(s, kKeyComma) ? 1.0f : 0.0f) - (key(s, kKeyPeriod) ? 1.0f : 0.0f);
     if (roll != 0.0f && detach(s))
-        set_roll_locked(s, s.pose.roll + roll * kRollTurn * dt * (shift(s) ? kFastFactor : 1.0f) *
-                                             (ctrl(s) ? kSlowFactor : 1.0f));
+        set_roll_locked(s, s.pose.roll + roll * turn);
     float length = std::sqrt(ask[0] * ask[0] + ask[1] * ask[1] + ask[2] * ask[2]);
     if (length > 1.0f)
         for (float &a : ask)

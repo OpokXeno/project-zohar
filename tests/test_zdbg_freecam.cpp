@@ -278,6 +278,24 @@ int main() {
         ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 56)));
         feed(key(ZP_EVENT_KEY_UP, 56));
         ZTEST_CHECK(near(pose().roll, 0.0f));
+        /* The arrow keys turn and tilt, with Ctrl at a fifth of the speed. */
+        const ZdbgFreecamPose from = pose();
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 80))); /* Left */
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 82))); /* Up */
+        t = run(t, 0.5f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 80));
+        feed(key(ZP_EVENT_KEY_UP, 82));
+        ZTEST_CHECK(near(pose().yaw, from.yaw + 15.0f * kPi / 180.0f));
+        ZTEST_CHECK(near(pose().pitch, from.pitch + 15.0f * kPi / 180.0f));
+        feed(key(ZP_EVENT_KEY_DOWN, 224)); /* Ctrl */
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 79))); /* Right */
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 81))); /* Down */
+        t = run(t, 0.5f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 79));
+        feed(key(ZP_EVENT_KEY_UP, 81));
+        feed(key(ZP_EVENT_KEY_UP, 224));
+        ZTEST_CHECK(near(pose().yaw, from.yaw + 12.0f * kPi / 180.0f));
+        ZTEST_CHECK(near(pose().pitch, from.pitch + 12.0f * kPi / 180.0f));
     }
     /* The keys that the program uses for itself are not the camera's. */
     ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, ZDBG_FREECAM_TOGGLE_SCANCODE)));
