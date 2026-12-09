@@ -2,6 +2,7 @@
 #include "app.h"
 #include "audio_options.h"
 #include "autosave.h"
+#include "camera_shots.h"
 #include "debug_wiring.h"
 #include "disc_packs.h"
 #include "detector_wiring.h"
@@ -206,6 +207,16 @@ void show_notice(Session *s, const std::string &text) {
     else
         s->notices.emplace_back(text, until);
     refresh_notices(s);
+}
+
+/* The free camera's "Save camera shot". */
+int save_camera_shot(void *user, const ZdbgFreecamPose *pose, char *result, size_t size) {
+    Session *s = static_cast<Session *>(user);
+    std::string text;
+    const int status = camera_shot_save(s->game, *pose, &text);
+    std::snprintf(result, size, "%s", text.c_str());
+    show_notice(s, text);
+    return status;
 }
 
 /* The bug note: the overlay's page shows a text field while the note is open. */
@@ -1410,6 +1421,7 @@ int app_run_session(const AppArgs &args) {
         if (s.input)
             input_stop(s.input);
         zdbg_freecam_set_platform(nullptr, nullptr);
+        zdbg_freecam_set_save(nullptr, nullptr);
         if (s.render)
             zr_context_finish(s.render);
         if (s.menu) {
@@ -1450,6 +1462,7 @@ int app_run_session(const AppArgs &args) {
     zi_set_symbols_follow_devices(!args.no_input);
     /* The free camera's relative mouse, and the game's input for the sticks it gives back. */
     zdbg_freecam_set_platform(s.window, zi_handle_event);
+    zdbg_freecam_set_save(save_camera_shot, &s);
     /* The profiles and pad assignments, followed from now on. A replay replaces the devices
      * whatever they are. */
     InputRuntime *input = input_start(&input_options, s.log, game->id);
@@ -1568,6 +1581,7 @@ int app_run_session(const AppArgs &args) {
     g_quick_heal_priority = nullptr;
     g_quick_heal_notice = nullptr;
     heap_trim_stop(heap_trim);
+    zdbg_freecam_set_save(nullptr, nullptr);
     detectors_end();
     if (run.report_path)
         zreport_write(reason);

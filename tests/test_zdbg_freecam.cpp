@@ -434,6 +434,21 @@ int main() {
     ZTEST_CHECK(near(p.position[0], 4) && near(p.position[1], 5) && near(p.position[2], 6));
     ZTEST_CHECK(near(p.yaw, kPi / 2) && near(p.pitch, -10 * kPi / 180) && near(p.fov, 50 * kPi / 180));
     ZTEST_CHECK_EQ(zdbg_freecam_switches(), ZDBG_FREECAM_NO_CULLING);
+    /* K gives the pose to what keeps the shots. */
+    ZdbgFreecamPose kept = {};
+    zdbg_freecam_set_save(
+        [](void *user, const ZdbgFreecamPose *drawn, char *, size_t) {
+            *static_cast<ZdbgFreecamPose *>(user) = *drawn;
+            return static_cast<int>(Z_OK);
+        },
+        &kept);
+    ZpEvent press = {};
+    press.type = ZP_EVENT_KEY_DOWN;
+    press.a = 14;
+    ZTEST_CHECK(zdbg_freecam_event(&press, ZDBG_FREECAM_AFTER_OVERLAY));
+    zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    ZTEST_CHECK(near(kept.position[0], 4) && near(kept.yaw, kPi / 2) && near(kept.fov, 50 * kPi / 180));
+    zdbg_freecam_set_save(nullptr, nullptr);
     zdbg_action_submit("freecam.home", ZDBG_FROM_OVERLAY, error, sizeof(error));
     zdbg_action_submit("freecam.off", ZDBG_FROM_OVERLAY, error, sizeof(error));
     zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);

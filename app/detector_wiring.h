@@ -8,6 +8,8 @@
 
 #include "zohar/zgame.h"
 
+#include <cstdint>
+
 struct DetectorStart {
     const ZGameModule *game = nullptr;
     bool deterministic = false;           /* a --step run or a replay: no real-time judgement */
@@ -25,6 +27,8 @@ void detectors_held_turn();
 /* Around a pause of the main turn that is meant (the window lost the focus, or the system holds
  * it). why says which, for a hang's report: a text that stays valid. */
 void detectors_pause(bool paused, const char *why);
+/* Logic frames since the game's state text last changed, to within half a second. */
+uint64_t detectors_state_frames();
 /* At the end of the session, before what follows the game's run. */
 void detectors_end();
 

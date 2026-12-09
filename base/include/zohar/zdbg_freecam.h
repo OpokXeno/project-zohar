@@ -113,7 +113,7 @@ bool zdbg_freecam_game_keys(void);
  * it (ZDBG_FREECAM_AFTER_OVERLAY). True means the event was taken and goes no further: neither to
  * the overlay nor to the game's input. Releases (a key up, a mouse button up) always go on to the
  * game's input too, so that nothing it saw pressed stays pressed. While the camera is on it
- * takes W, A, S, D, Q, E, Shift, Ctrl, Alt, Home, P, [ and ], the right mouse button, the left
+ * takes W, A, S, D, Q, E, Shift, Ctrl, Alt, Home, P, K, [ and ], the right mouse button, the left
  * one with Alt, the wheel, and with the gamepad mode the sticks and triggers. */
 enum { ZDBG_FREECAM_BEFORE_OVERLAY = 0, ZDBG_FREECAM_AFTER_OVERLAY = 1 };
 bool zdbg_freecam_event(const ZpEvent *event, int phase);
@@ -128,6 +128,10 @@ void zdbg_freecam_release_input(void);
 /* The window for the relative mouse, and where events go that the game's input must see when
  * the camera takes or gives back the gamepad's sticks (the program gives zi_handle_event). */
 void zdbg_freecam_set_platform(ZpWindow *window, void (*game_input)(const ZpEvent *event));
+/* What keeps a shot: the action freecam.save, its button and the key K give it the pose drawn now. result
+ * gets one sentence. Null for none: the panel then has no button. */
+typedef int (*ZdbgFreecamSave)(void *user, const ZdbgFreecamPose *pose, char *result, size_t size);
+void zdbg_freecam_set_save(ZdbgFreecamSave save, void *user);
 /* Whether the mouse is held for looking or orbiting. */
 bool zdbg_freecam_mouse_held(void);
 

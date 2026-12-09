@@ -26,6 +26,7 @@ enum : int {
     kKeyA = 4,
     kKeyD = 7,
     kKeyE = 8,
+    kKeyK = 14,
     kKeyP = 19,
     kKeyQ = 20,
     kKeyS = 22,
@@ -80,6 +81,8 @@ struct State {
     bool has_game = false;
     ZpWindow *window = nullptr;
     void (*game_input)(const ZpEvent *) = nullptr;
+    ZdbgFreecamSave save = nullptr;
+    void *save_user = nullptr;
     /* The pose and its view. */
     bool attached = true;
     ZdbgFreecamPose pose = {};
@@ -287,6 +290,7 @@ bool camera_key(int code) {
     case kKeyQ:
     case kKeyE:
     case kKeySpace:
+    case kKeyK:
     case kKeyP:
     case kKeyHome:
     case kKeyLeftBracket:
@@ -381,6 +385,23 @@ int run_player(void *, const int *, const char *const *, char *result, size_t si
     return Z_OK;
 }
 
+int run_save(void *, const int *, const char *const *, char *result, size_t size) {
+    State &s = g();
+    ZdbgFreecamSave save;
+    void *user;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s.mutex);
+        save = s.save;
+        user = s.save_user;
+    }
+    ZdbgFreecamPose pose;
+    if (!save || !zdbg_freecam_current_pose(&pose)) {
+        std::snprintf(result, size, save ? "the game shows no world now" : "nothing keeps camera shots here");
+        return Z_ERROR_NOT_FOUND;
+    }
+    return save(user, &pose, result, size);
+}
+
 int run_set(void *, const int *values, const char *const *texts, char *result, size_t size) {
     if (!zdbg_freecam_active()) {
         char why[160] = "";
@@ -472,6 +493,12 @@ const char *text(const char *key) {
     return zstr_get(key);
 }
 
+bool has_save() {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    return s.save != nullptr;
+}
+
 void draw_panel(void *) {
     const bool on = zdbg_freecam_active();
     const char *refusal = zdbg_freecam_refusal();
@@ -497,6 +524,11 @@ void draw_panel(void *) {
         if (zdbg_button(text("freecam.button.player")))
             zdbg_action_request("freecam.player");
         zdbg_tooltip(text("freecam.tip.player"));
+        if (has_save()) {
+            if (zdbg_button(text("freecam.button.save")))
+                zdbg_action_request("freecam.save");
+            zdbg_tooltip(text("freecam.tip.save"));
+        }
         ZdbgFreecamPose pose;
         if (zdbg_freecam_current_pose(&pose)) {
             char value[96];
@@ -770,6 +802,8 @@ bool zdbg_freecam_event(const ZpEvent *event, int phase) {
                 zdbg_freecam_home();
             else if (event->a == kKeyP)
                 to_player_locked(s);
+            else if (event->a == kKeyK)
+                zdbg_action_request("freecam.save");
             else if (event->a == kKeyLeftBracket || event->a == kKeyRightBracket) {
                 ZdbgFreecamPose pose;
                 if (zdbg_freecam_current_pose(&pose))
@@ -899,6 +933,13 @@ void zdbg_freecam_set_platform(ZpWindow *window, void (*game_input)(const ZpEven
     s.game_input = game_input;
 }
 
+void zdbg_freecam_set_save(ZdbgFreecamSave save, void *user) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    s.save = save;
+    s.save_user = user;
+}
+
 bool zdbg_freecam_mouse_held(void) {
     State &s = g();
     std::lock_guard<std::recursive_mutex> lock(s.mutex);
@@ -944,6 +985,11 @@ void zdbg_freecam_register(bool with_panel) {
     action.label_key = "freecam.action.player";
     action.help_key = "freecam.action.player.help";
     action.run = run_player;
+    zdbg_add_action(&action);
+    action.id = "freecam.save";
+    action.label_key = "freecam.action.save";
+    action.help_key = "freecam.action.save.help";
+    action.run = run_save;
     zdbg_add_action(&action);
     action.unavailable = nullptr;
     static const ZdbgParam kSetParams[] = {
@@ -1000,6 +1046,8 @@ void zdbg_freecam_reset(void) {
     s.game = {};
     s.window = nullptr;
     s.game_input = nullptr;
+    s.save = nullptr;
+    s.save_user = nullptr;
     s.attached = true;
     s.pose = {};
     s.speed = kDefaultSpeed;

@@ -3,6 +3,7 @@
 
 #include "zohar/zdbg_detectors.h"
 #include "zohar/zlog.h"
+#include "zohar/zrt.h"
 #include "zohar/zrt_watchdog.h"
 
 #include <cstdio>
@@ -15,6 +16,7 @@ struct Wiring {
     SettingsAutosave *autosave = nullptr;
     uint64_t turns = 0;
     char state[128] = "";
+    uint64_t state_since = 0; /* the logic frame at which it was first read */
     bool started = false;
 };
 
@@ -35,7 +37,11 @@ void read_game_state(Wiring &w) {
                 *--bar = 0;
         }
     }
+    text[sizeof(w.state) - 1] = 0;
+    if (!std::strcmp(w.state, text))
+        return;
     std::snprintf(w.state, sizeof(w.state), "%s", text);
+    w.state_since = zrt_clock_frame_count();
 }
 
 void state_for_detectors(void *user, char *out, size_t size) {
@@ -58,6 +64,7 @@ void detectors_start(const DetectorStart &start) {
     w.game = start.game;
     w.turns = 0;
     w.state[0] = 0;
+    w.state_since = 0;
     ZdbgDetectorInputs inputs = {};
     inputs.state_text = state_for_detectors;
     inputs.settings_write = settings_for_detectors;
@@ -81,6 +88,10 @@ void detectors_turn() {
         read_game_state(w);
         zrt_watchdog_set_state(w.state);
     }
+}
+
+uint64_t detectors_state_frames() {
+    return zrt_clock_frame_count() - g_wiring.state_since;
 }
 
 void detectors_held_turn() {
