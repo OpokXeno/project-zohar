@@ -257,6 +257,22 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     /* In-focus character retains its distinct warm reddish hue without being washed out. */
     ZTEST_CHECK(center_fg[0] > center_fg[2]);
 
+    /* Standalone DoF pass must compile and execute (catches shader compilation regressions). */
+    zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
+    zr_cinema::Inputs dof_only;
+    dof_only.target = target;
+    dof_only.depth = depth;
+    dof_only.base = base;
+    dof_only.view = view;
+    dof_only.view_valid = true;
+    dof_only.width = w;
+    dof_only.height = h;
+    dof_only.space_width = ZR_GAME_WIDTH;
+    dof_only.dof = ZR_DOF_ON;
+    dof_only.frame = 3;
+    ZTEST_CHECK(zr_cinema::apply(dev, state, dof_only));
+    ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
+
     /* Also exercise the shadowed volumetric raymarch path (volumetric_shadowed via group 1 shadow map). */
     if (zr_gpu_shadows_supported(dev)) {
         ZrGpuShadowMap *smap = zr_gpu_shadow_map_create(dev, 64, 1);

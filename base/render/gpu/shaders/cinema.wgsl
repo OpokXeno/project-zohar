@@ -109,13 +109,14 @@ fn signed_coc(z: f32, focus_dist: f32, max_coc: f32, aperture_scale: f32, streng
         let sky_fade = 1.0 - smoothstep(14.0, 38.0, focus_dist);
         return max_coc * 0.72 * sky_fade * strength;
     }
-    let f_dist = max(focus_dist, 0.5);
-    let raw = (z - f_dist) / max(z, 0.25);
-    let dead = 0.08;
+    let f_dist = max(focus_dist, 0.20);
+    let raw = (z - f_dist) / max(z, 0.20);
+    // Wide foreground deadzone (0.30) and gentle near-field CoC (0.28) keep a close-up character's
+    // nose, face and shoulders razor-sharp while allowing rich cinematic bokeh on distant backgrounds.
+    let dead = select(0.30, 0.08, raw >= 0.0);
     let mag = max(abs(raw) - dead, 0.0) / (1.0 - dead);
     let s = select(-1.0, 1.0, raw >= 0.0);
-    // Gentler foreground CoC growth so close-up faces stay sharp from nose to shoulders.
-    let fg_scale = select(0.65, 1.0, raw >= 0.0);
+    let fg_scale = select(0.28, 1.0, raw >= 0.0);
     return clamp(s * mag * aperture_scale * fg_scale * strength, -max_coc, max_coc);
 }
 
@@ -455,9 +456,10 @@ fn cs_volumetric_apply(@builtin(global_invocation_id) gid: vec3u) {
 @group(0) @binding(4) var focus_prev: texture_2d<f32>;
 @group(0) @binding(5) var focus_out: texture_storage_2d<rgba16float, write>;
 
-var<workgroup> sh_sample_z: array<f32, 64>;
-var<workgroup> sh_sample_w: array<f32, 64>;
-var<workgroup> sh_sample_char: array<f32, 64>;
+var<workgroup> sh_in_z: array<f32, 64>;
+var<workgroup> sh_in_char: array<f32, 64>;
+var<workgroup> sh_out_z: array<f32, 64>;
+var<workgroup> sh_out_char: array<f32, 64>;
 
 @compute @workgroup_size(8, 8, 1)
 fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
@@ -467,71 +469,116 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
     let reg_max = u.p[1].zw;
     let reg_mid = (reg_min + reg_max) * 0.5;
     let reg_span = max(reg_max - reg_min, vec2f(1.0));
-
-    // Normalized [-1, 1] grid covering the cinematic rule-of-thirds frame (84% width x 60% height)
-    // so off-center close-up characters (left/right thirds) still lock crisp focus.
-    let g = (vec2f(f32(lid.x), f32(lid.y)) + 0.5) / 8.0 * 2.0 - 1.0;
-    let sample_pos = reg_mid + g * (reg_span * vec2f(0.42, 0.30));
-    let at = clamp(vec2i(sample_pos), vec2i(0), full_size - vec2i(1));
-    let z = view_distance(textureLoad(depth_full, at, 0).r, u.p[0].x, u.p[0].y);
-
-    // Base color texture may be 1x1 dummy (alpha 0) when unavailable; clamp coordinates safely.
     let base_dims = vec2i(textureDimensions(base_full));
-    let base_at = clamp(vec2i(vec2f(at) * vec2f(base_dims) / max(u.p[0].zw, vec2f(1.0))),
-                        vec2i(0), base_dims - vec2i(1));
-    let base_a = textureLoad(base_full, base_at, 0).a;
+    let base_scale = vec2f(base_dims) / max(u.p[0].zw, vec2f(1.0));
 
-    let valid = z > 0.35 && z < 500.0;
-    let is_char = valid && base_a > 0.75;
-    let g_char = g * vec2f(0.65, 0.95);
-    let w_center = exp(-dot(g, g) * 2.4);
-    let w_char = exp(-dot(g_char, g_char) * 0.85);
-    sh_sample_z[idx] = select(0.0, z, valid);
-    sh_sample_w[idx] = select(0.0, select(w_center, w_char, is_char), valid);
-    sh_sample_char[idx] = select(0.0, 1.0, is_char);
+    // Normalized [-1, 1] 8x8 coordinates sampled on TWO grids:
+    // 1. Tight center AF spot (28% W x 44% H, ~3.5% spacing) so even a narrow central character
+    //    (e.g. Shion in a wide hallway) never slips between columns.
+    // 2. Wide rule-of-thirds frame (88% W x 68% H) to catch off-center close-up speakers (e.g. Jr.).
+    let g = (vec2f(f32(lid.x), f32(lid.y)) + 0.5) / 8.0 * 2.0 - 1.0;
+
+    let pos_in = reg_mid + g * (reg_span * vec2f(0.14, 0.22));
+    let at_in = clamp(vec2i(pos_in), vec2i(0), full_size - vec2i(1));
+    let z_in = view_distance(textureLoad(depth_full, at_in, 0).r, u.p[0].x, u.p[0].y);
+    let bat_in = clamp(vec2i(vec2f(at_in) * base_scale), vec2i(0), base_dims - vec2i(1));
+    let ba_in = textureLoad(base_full, bat_in, 0).a;
+    let ok_in = z_in > 0.25 && z_in < 500.0;
+    sh_in_z[idx] = select(0.0, z_in, ok_in);
+    sh_in_char[idx] = select(0.0, 1.0, ok_in && ba_in > 0.75);
+
+    let pos_out = reg_mid + g * (reg_span * vec2f(0.47, 0.36));
+    let at_out = clamp(vec2i(pos_out), vec2i(0), full_size - vec2i(1));
+    let z_out = view_distance(textureLoad(depth_full, at_out, 0).r, u.p[0].x, u.p[0].y);
+    let bat_out = clamp(vec2i(vec2f(at_out) * base_scale), vec2i(0), base_dims - vec2i(1));
+    let ba_out = textureLoad(base_full, bat_out, 0).a;
+    let ok_out = z_out > 0.15 && z_out < 500.0;
+    sh_out_z[idx] = select(0.0, z_out, ok_out);
+    sh_out_char[idx] = select(0.0, 1.0, ok_out && ba_out > 0.75);
     workgroupBarrier();
 
     if (idx == 0u) {
         let prev = textureLoad(focus_prev, vec2i(0, 0), 0);
         let prev_valid = prev.w > 0.5 && u.p[2].x < 0.5;
 
-        // Dominant-cluster depth selection: pick the strongest cohesive depth cluster rather than
-        // averaging two subjects at different depths into empty mid-air.
-        var has_char = false;
-        for (var i = 0u; i < 64u; i = i + 1u) {
-            if (sh_sample_char[i] > 0.5) {
-                has_char = true;
-                break;
-            }
-        }
+        // Zone 1: Character cluster inside tight center AF spot (protagonists, central mechs).
         var best_score = 0.0;
         var best_z = 0.0;
         for (var i = 0u; i < 64u; i = i + 1u) {
-            let zi = sh_sample_z[i];
-            if (zi <= 0.0 || (has_char && sh_sample_char[i] < 0.5)) {
+            if (sh_in_char[i] < 0.5) {
                 continue;
             }
-            var c_score = 0.0;
-            var c_zsum = 0.0;
-            let tol = zi * 0.22 + 0.15;
+            let zi = sh_in_z[i];
+            let tol = zi * 0.20 + 0.20;
+            var cnt = 0.0;
+            var zsum = 0.0;
             for (var j = 0u; j < 64u; j = j + 1u) {
-                let zj = sh_sample_z[j];
-                if (zj <= 0.0 || (has_char && sh_sample_char[j] < 0.5)) {
+                if (sh_in_char[j] < 0.5) {
                     continue;
                 }
+                let zj = sh_in_z[j];
                 if (abs(zj - zi) <= tol) {
-                    let wj = sh_sample_w[j];
-                    c_score = c_score + wj;
-                    c_zsum = c_zsum + zj * wj;
+                    cnt = cnt + 1.0;
+                    zsum = zsum + zj;
                 }
             }
-            if (c_score > best_score) {
-                best_score = c_score;
-                best_z = c_zsum / max(c_score, 1e-5);
+            let mean_z = zsum / max(cnt, 1.0);
+            // Quadratic count preference prevents 1-pixel outliers from hijacking focus while
+            // favoring the closer foreground character; 2x center-spot bonus keeps central
+            // protagonists (e.g. Shion) locked in focus over peripheral actors.
+            let score = 2.0 * (cnt * cnt) / (mean_z + 4.0);
+            if (score > best_score) {
+                best_score = score;
+                best_z = mean_z;
             }
         }
 
-        let has_focus = best_score > 0.01 && best_z > 0.05;
+        // Zone 2: Compare against dominant character clusters in the wide rule-of-thirds frame so
+        // an off-center close-up speaker (e.g. Jr.) wins over a 1-2 pixel foreground edge in Zone 1.
+        for (var i = 0u; i < 64u; i = i + 1u) {
+            if (sh_out_char[i] < 0.5) {
+                continue;
+            }
+            let zi = sh_out_z[i];
+            let tol = zi * 0.22 + 0.20;
+            var cnt = 0.0;
+            var zsum = 0.0;
+            for (var j = 0u; j < 64u; j = j + 1u) {
+                if (sh_out_char[j] < 0.5) {
+                    continue;
+                }
+                let zj = sh_out_z[j];
+                if (abs(zj - zi) <= tol) {
+                    cnt = cnt + 1.0;
+                    zsum = zsum + zj;
+                }
+            }
+            let mean_z = zsum / max(cnt, 1.0);
+            let score = (cnt * cnt) / (mean_z + 1.5);
+            if (score > best_score) {
+                best_score = score;
+                best_z = mean_z;
+            }
+        }
+
+        // Zone 3: Center-spot scenery fallback when no character is present.
+        if (best_score <= 0.0) {
+            var cnt = 0.0;
+            var zsum = 0.0;
+            for (var i = 0u; i < 64u; i = i + 1u) {
+                let zi = sh_in_z[i];
+                if (zi > 0.0) {
+                    cnt = cnt + 1.0;
+                    zsum = zsum + zi;
+                }
+            }
+            if (cnt > 0.0) {
+                best_score = cnt;
+                best_z = zsum / cnt;
+            }
+        }
+
+        var has_focus = best_score > 0.0 && best_z > 0.1;
         let raw_focus = select(0.0, best_z, has_focus);
 
         let dt = clamp(u.p[2].y, 0.001, 0.25);
@@ -740,10 +787,12 @@ fn cs_dof_composite(@builtin(global_invocation_id) gid: vec3u) {
     let fg_alpha = clamp(bokeh.a, 0.0, 1.0);
 
     // Background blur strictly gated by full-res pixel CoC so sharp foreground characters stay crisp.
-    let bg_blend = smoothstep(0.45, 2.25, full_coc);
-    // Foreground blur activates for defocused foreground pixels or soft foreground scatter-over.
-    let fg_self = smoothstep(0.45, 2.25, -full_coc);
-    let blend = clamp(max(bg_blend, max(fg_self, fg_alpha * strength)), 0.0, 1.0);
+    let bg_blend = smoothstep(0.55, 2.5, full_coc);
+    // Foreground blur activates only for genuinely out-of-focus foreground pixels; never smears
+    // over a sharp in-focus character's silhouette.
+    let fg_self = smoothstep(0.65, 2.8, -full_coc);
+    let fg_over = select(0.0, fg_alpha * strength * 0.65, full_coc > 0.35);
+    let blend = clamp(max(bg_blend, max(fg_self, fg_over)), 0.0, 1.0);
 
     let out_rgb = sanitize_rgb(mix(own_rgb, bokeh_rgb, blend));
     textureStore(dst_color, p, vec4f(out_rgb, own_a));
@@ -820,11 +869,11 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
     var streak = acc / max(w_sum, 1e-5);
 
     if (u.p[0].w < 0.5) {
-        // First pass: apply crisp sci-fi anamorphic blue-cyan tint.
-        let tint = vec3f(0.45, 0.82, 1.45);
-        streak = mix(streak, streak * tint, 0.65);
+        // First pass: apply tasteful sci-fi anamorphic blue-cyan tint.
+        let tint = vec3f(0.55, 0.85, 1.32);
+        streak = mix(streak, streak * tint, 0.50);
     } else {
-        // Second pass: add 2 subtle optical ghost reflections mirrored across the lens center.
+        // Second pass: add 2 faint optical ghost reflections mirrored across the lens center.
         let from_center = vec2f(0.5) - uv;
         let g1_uv = vec2f(0.5) + from_center * 0.65;
         let g2_uv = vec2f(0.5) + from_center * 1.35;
@@ -832,12 +881,12 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
         if (all(g1_uv >= vec2f(0.0)) && all(g1_uv <= vec2f(1.0))) {
             let edge1 = 1.0 - smoothstep(0.32, 0.55, length(g1_uv - vec2f(0.5)));
             let g1 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g1_uv, 0.0).rgb);
-            ghosts = ghosts + g1 * vec3f(0.50, 0.88, 1.35) * (0.14 * edge1);
+            ghosts = ghosts + g1 * vec3f(0.55, 0.85, 1.25) * (0.07 * edge1);
         }
         if (all(g2_uv >= vec2f(0.0)) && all(g2_uv <= vec2f(1.0))) {
             let edge2 = 1.0 - smoothstep(0.30, 0.52, length(g2_uv - vec2f(0.5)));
             let g2 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g2_uv, 0.0).rgb);
-            ghosts = ghosts + g2 * vec3f(0.80, 0.60, 1.30) * (0.09 * edge2);
+            ghosts = ghosts + g2 * vec3f(0.75, 0.62, 1.20) * (0.045 * edge2);
         }
         streak = streak + ghosts;
     }

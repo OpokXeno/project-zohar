@@ -641,8 +641,8 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
 
                 /* Scale max bokeh radius proportionally with resolution (480p through 4K). */
                 const float res_scale = std::clamp(static_cast<float>(h) / 720.0f, 0.75f, 3.0f);
-                const float max_coc = 10.5f * res_scale;
-                const float aperture = 15.0f * res_scale;
+                const float max_coc = 9.0f * res_scale;
+                const float aperture = 11.5f * res_scale;
 
                 /* Half-res CoC + foreground-safe HDR color preparation. */
                 float cp[64] = {};
@@ -694,12 +694,13 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
             ZrGpuTexture *fa = sized(gpu, s->flare_a, qw, qh, ZR_GPU_FORMAT_RGBA16F, kStorageUsage);
             ZrGpuTexture *fb = sized(gpu, s->flare_b, qw, qh, ZR_GPU_FORMAT_RGBA16F, kStorageUsage);
             if (fa && fb) {
-                /* Extract bright linear HDR highlights (luma_lin > 0.86, i.e. > ~0.94 sRGB). */
+                /* Extract only true HDR highlight peaks (luma_lin > 1.06) so normal white walls/floors
+                 * never flare while intense neons, beams, thrusters and explosions produce clean streaks. */
                 float ep[64] = {};
                 ep[0] = static_cast<float>(qw);
                 ep[1] = static_cast<float>(qh);
-                ep[2] = 0.86f;
-                ep[3] = 8.0f;
+                ep[2] = 1.06f;
+                ep[3] = 5.0f;
                 ZrGpuTexture *e_tex[2] = {cur, fa};
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_extract, e_tex, ep, sizeof(ep), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
@@ -715,7 +716,7 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_streak, s1_tex, sp1, sizeof(sp1), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
 
-                /* Pass 2: wide gap-free horizontal stretch (25 taps overlapping pass 1) + 2 optical ghosts. */
+                /* Pass 2: wide gap-free horizontal stretch (25 taps overlapping pass 1) + 2 faint optical ghosts. */
                 float sp2[64] = {};
                 sp2[0] = static_cast<float>(qw);
                 sp2[1] = static_cast<float>(qh);
@@ -725,12 +726,12 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_streak, s2_tex, sp2, sizeof(sp2), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
 
-                /* Full-res linear-light additive HDR composite. */
+                /* Full-res linear-light additive HDR composite (tasteful sci-fi streak intensity). */
                 if (ZrGpuTexture *dst = next_dst()) {
                     float ap[64] = {};
                     ap[0] = static_cast<float>(w);
                     ap[1] = static_cast<float>(h);
-                    ap[2] = 0.42f;
+                    ap[2] = 0.20f;
                     ZrGpuTexture *a_tex[3] = {cur, fa, dst};
                     zr_gpu_image_compute_dispatch(gpu, s->cs_flare_apply, a_tex, ap, sizeof(ap), groups_of(w, 8),
                                                   groups_of(h, 8), 1);

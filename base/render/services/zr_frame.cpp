@@ -2769,7 +2769,8 @@ void ZrContext::execute(ZrFrame *frame) {
                         /* Reuse dead full-res RG8/RGBA8 extra outputs as SMAA's transient scratch. */
                         if (outputs[ZR_GPU_OUTPUT_REFLECT] && !(external_set & (1 << ZR_GPU_OUTPUT_REFLECT)))
                             in.edges_scratch = outputs[ZR_GPU_OUTPUT_REFLECT];
-                        if (last_glow == 0 && outputs[ZR_GPU_OUTPUT_BASE_COLOR] &&
+                        if (last_glow == 0 && !(cinema_on && picture_options.dof != ZR_DOF_OFF) &&
+                            outputs[ZR_GPU_OUTPUT_BASE_COLOR] &&
                             !(external_set & (1 << ZR_GPU_OUTPUT_BASE_COLOR)))
                             in.weights_scratch = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
                     }
