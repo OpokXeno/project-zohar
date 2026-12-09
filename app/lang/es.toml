@@ -26,6 +26,7 @@
 "launcher.convert.failed" = "La conversión ha fallado."
 "launcher.convert.rendering" = "Preparando los gráficos"
 "launcher.convert.artwork" = "Preparando la ilustración"
+"launcher.convert.artwork_count" = "Dibujando imágenes {1}/{2}"
 "launcher.mods.building" = "Preparando los mods"
 "launcher.mods.failed" = "No se han podido preparar los mods. El juego arranca sin ellos."
 "launcher.mods" = "Mods"

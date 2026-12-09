@@ -63,6 +63,7 @@ struct Conversion {
     std::thread thread;
     std::atomic<bool> running{false}, cancel{false};
     std::atomic<uint64_t> bytes_done{0}, bytes_total{0};
+    std::atomic<int> art_picture{0}, art_pictures{0}; /* the stage "art": the picture drawn, of how many */
     std::mutex mutex;
     std::string stage;
     const ZGameModule *game = nullptr; /* the game whose data it makes, null until the disc says it */
@@ -515,20 +516,35 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc, &match.identity);
         }
     }
-    /* With every disc's data there, the picture of the main screen is drawn (launcher_art.h). It is
-     * not needed to play: when it cannot be drawn the screen keeps its plain background. */
+    /* With every disc's data there, the pictures of the main screen are drawn (launcher_art.h), while
+     * the player waits anyway. They are not needed to play: when one cannot be drawn the screen keeps
+     * the others or its plain background. What a stop leaves is drawn in the background later. */
     if (ok && game && art_recipe(game) && !c.cancel.load()) {
         const std::string folder = game_folder(game);
-        if (game_data_state(game, folder).every_disc() && !art_current(game, folder)) {
+        std::vector<int> missing;
+        for (int k = 0; game_data_state(game, folder).every_disc() && k < art_count(game); k++)
+            if (!art_current(game, folder, k))
+                missing.push_back(k);
+        if (!missing.empty()) {
             {
                 std::lock_guard<std::mutex> lock(c.mutex);
                 c.stage = "art";
             }
+            const int count = static_cast<int>(missing.size());
+            c.art_pictures.store(count);
             c.bytes_total.store(1000);
             c.bytes_done.store(0);
-            std::string error;
-            art_draw(game, folder, app_pack_path(game), 0, false, [&c]() { return c.cancel.load(); },
-                     [&c](float part) { c.bytes_done.store(static_cast<uint64_t>(part * 1000.0f)); }, l->log, &error);
+            for (int n = 0; n < count && !c.cancel.load(); n++) {
+                c.art_picture.store(n + 1);
+                std::string error;
+                art_draw(game, folder, app_pack_path(game), missing[static_cast<size_t>(n)], false,
+                         [&c]() { return c.cancel.load(); },
+                         [&c, n, count](float part) {
+                             c.bytes_done.store(static_cast<uint64_t>((static_cast<float>(n) + part) * 1000.0f /
+                                                                      static_cast<float>(count)));
+                         },
+                         l->log, &error);
+            }
         }
     }
     std::lock_guard<std::mutex> lock(c.mutex);
@@ -1799,7 +1815,11 @@ HomeDialog conversion_dialog(Launcher *l) {
                    : ui_text("launcher.setup.checking");
     d.text = ui_text(c.checking ? "launcher.setup.data_checking_text" : "launcher.setup.converting_text");
     d.progress = setup_progress(c);
-    d.step = std::string(ui_text(setup_stage_key(stage))) + "  " + setup_percent(c);
+    d.step = (stage == "art" && c.art_pictures.load() > 1
+                  ? ui_format("launcher.convert.artwork_count",
+                              {std::to_string(c.art_picture.load()), std::to_string(c.art_pictures.load())})
+                  : std::string(ui_text(setup_stage_key(stage)))) +
+             "  " + setup_percent(c);
     if (game && game->disc_count > 1 && disc >= 0)
         d.step = disc_name(disc) + "  " + d.step;
     return d;

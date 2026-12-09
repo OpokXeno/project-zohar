@@ -3,9 +3,9 @@
  * episode: the scene (Episode I) or place (Episodes II and III), the frame, the free camera's
  * place and how the picture sits on the screen. No picture of a game is shipped.
  *
- * An episode has several pictures. A conversion draws the first; the others are drawn in the
- * background afterwards, one hidden run each, at the lowest priority, while the launcher has nothing
- * else to do and the computer is not on its battery. Each start shows another of those drawn.
+ * An episode has several pictures. A conversion draws them all; those a stop or a new recipe leaves
+ * are drawn in the background, one hidden run each, at the lowest priority, while the launcher has
+ * nothing else to do. Each start shows another of those drawn.
  *
  * To draw one, the program starts itself again, hidden: the game plays the recipe's scene from its
  * start without input, frame by frame, with the best graphics settings whatever the player chose,

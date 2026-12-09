@@ -43,32 +43,32 @@ const ArtRecipe kRecipes[] = {
      * a round room (8034), KOS-MOS in her pod (8047), a pilot's seat under screens (8048), three
      * mechs in a hangar (8049). */
     {"x2", "8051", 80, "pos=-7.5420,6.1433,4.0483 yaw=336.5857 pitch=-18.3522 fov=47.4481 roll=4.0286", 0.20f,
-     1.35f, false, false},
+     1.35f, true, false},
     {"x2", "8031", 2403, "pos=-0.0129,1.2841,2.0758 yaw=0.2807 pitch=12.2830 fov=45.2100 roll=0", 0.20f, 1.20f,
-     false, false},
+     true, false},
     {"x2", "8034", 805, "pos=1.8943,2.2782,18.8019 yaw=34.1610 pitch=-17.7075 fov=39.8385 roll=0", 0.20f, 1.45f,
-     false, false},
+     true, false},
     {"x2", "8047", 641, "pos=9.0931,1.0401,0.7257 yaw=-0.5673 pitch=-2.8791 fov=37.3385 roll=0", 0.20f, 1.20f,
-     false, false},
+     true, false},
     {"x2", "8048", 425, "pos=6.7096,-0.3329,-1.3872 yaw=106.5946 pitch=1.4664 fov=25.9195 roll=0", 0.20f, 1.15f,
-     false, false},
+     true, false},
     {"x2", "8049", 255, "pos=-32.9209,1.8677,-12.6723 yaw=-117.6675 pitch=12.6384 fov=47.7480 roll=11.6783",
-     0.20f, 1.45f, false, false},
+     0.20f, 1.45f, true, false},
     /* Episode III: the places of cut scenes (R), drawn without their bars. The first: a station above
      * the clouds (7085). Then KOS-MOS before a white mech (7055), a mech over a jungle (7036), a dark
      * mech under a flying figure (7405), a man with a sword (7435), a face before screens (7270). */
     {"x3", "7085", 230, "pos=-0.1727,1.4671,7.0654 yaw=1.4020 pitch=-18.6619 fov=61.9806 roll=-0.8519", 0.20f,
-     1.20f, false, true},
+     1.20f, true, true},
     {"x3", "7055", 1788, "pos=38.2677,-43.5637,-380.2609 yaw=-157.6574 pitch=15.5809 fov=37.8903 roll=5.0071",
-     0.20f, 1.50f, false, true},
+     0.20f, 1.50f, true, true},
     {"x3", "7036", 766, "pos=-0.3836,1.6087,16.0710 yaw=-14.2305 pitch=26.4624 fov=67.4344 roll=0.0748", 0.20f,
-     1.20f, false, true},
+     1.20f, true, true},
     {"x3", "7405", 473, "pos=42.9545,2.4483,-148.8668 yaw=-161.5939 pitch=20.3971 fov=24.6451 roll=0.0021", 0.20f,
-     1.45f, false, true},
+     1.45f, true, true},
     {"x3", "7435", 2344, "pos=4.2251,7.1596,-16.1215 yaw=-2.6053 pitch=2.6379 fov=51.3313 roll=-0.5837", 0.20f,
-     1.20f, false, true},
+     1.20f, true, true},
     {"x3", "7270", 964, "pos=-0.9261,1.4357,0.2758 yaw=77.5786 pitch=6.9939 fov=27.0229 roll=-1.0407", 0.20f,
-     1.15f, false, true},
+     1.15f, true, true},
 };
 
 /* The games whose event text the picture must not show: the subtitles of their cut scenes are off. */
