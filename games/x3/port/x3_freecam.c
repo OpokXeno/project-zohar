@@ -144,6 +144,10 @@ int x3_freecam_game_camera(CameraTravel *out) {
     return 1;
 }
 
+int x3_freecam_hide_bars(void) {
+    return (zdbg_freecam_switches() & ZDBG_FREECAM_NO_BARS) != 0;
+}
+
 unsigned x3_freecam_draw_switches(void) {
     return x3_freecam_replacing() ? zdbg_freecam_switches() : 0u;
 }

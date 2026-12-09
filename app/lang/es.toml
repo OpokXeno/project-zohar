@@ -2038,6 +2038,8 @@
 "freecam.action.no_filters.help" = "Omite los filtros de pantalla (estelas de la imagen anterior, filtros de los Gnosis y de sigilo) que se ven mal desde otro lugar. Activar: freecam.no_filters on=1."
 "freecam.action.no_fog" = "Sin niebla"
 "freecam.action.no_fog.help" = "Dibuja los modelos sin niebla. Activar: freecam.no_fog on=1."
+"freecam.action.no_bars" = "Ocultar las franjas de las escenas"
+"freecam.action.no_bars.help" = "Dibuja la imagen entera en las escenas que la reducen a una franja con barras negras arriba y abajo (Episodio III), con el encuadre de la cámara de la escena. Solo con la cámara libre activa. Activar: freecam.no_bars on=1."
 "freecam.action.game_keys" = "El teclado mueve al personaje (F10)"
 "freecam.action.game_keys.help" = "El teclado va al juego mientras la cámara libre sigue activada: mueve al personaje y deja la vista donde está. El ratón sigue mirando, orbitando y cambiando la velocidad. F10 alterna entre volar y caminar. Activar: freecam.game_keys on=1."
 "freecam.action.pad" = "Volar con el mando"

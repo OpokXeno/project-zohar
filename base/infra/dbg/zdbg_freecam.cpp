@@ -482,6 +482,8 @@ const SwitchAction kSwitchActions[] = {
     {"freecam.no_filters", "freecam.action.no_filters", "freecam.action.no_filters.help", "no screen filters",
      ZDBG_FREECAM_NO_FILTERS},
     {"freecam.no_fog", "freecam.action.no_fog", "freecam.action.no_fog.help", "no fog", ZDBG_FREECAM_NO_FOG},
+    {"freecam.no_bars", "freecam.action.no_bars", "freecam.action.no_bars.help", "no cut scene bars",
+     ZDBG_FREECAM_NO_BARS},
 };
 
 int run_switch(void *user, const int *values, const char *const *, char *result, size_t size) {

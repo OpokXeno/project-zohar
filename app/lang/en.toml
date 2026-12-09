@@ -2040,6 +2040,8 @@
 "freecam.action.no_filters.help" = "Leaves out the screen filters (trails of the picture before, Gnosis and stealth filters) that look wrong from another place. On: freecam.no_filters on=1."
 "freecam.action.no_fog" = "No fog"
 "freecam.action.no_fog.help" = "Draws the models without fog. On: freecam.no_fog on=1."
+"freecam.action.no_bars" = "Hide cut scene bars"
+"freecam.action.no_bars.help" = "Draws the whole picture in cut scenes that narrow it to a band with black bars above and below (Episode III), with the scene camera's framing kept. Only while the free camera is on. On: freecam.no_bars on=1."
 "freecam.action.game_keys" = "Keyboard moves the character (F10)"
 "freecam.action.game_keys.help" = "The keyboard goes to the game while the free camera stays on: walk the character and keep the view where it is. The mouse still looks, orbits and changes the speed. F10 switches between flying and walking. On: freecam.game_keys on=1."
 "freecam.action.pad" = "Fly with the gamepad"

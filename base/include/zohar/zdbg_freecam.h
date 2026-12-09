@@ -62,7 +62,8 @@ bool zdbg_freecam_view(ZdbgFreecamView *out);
 enum {
     ZDBG_FREECAM_NO_CULLING = 1u << 0, /* draw what the game left out for its own view */
     ZDBG_FREECAM_NO_FILTERS = 1u << 1, /* no screen filters (motion trails, blurs, captures) */
-    ZDBG_FREECAM_NO_FOG = 1u << 2      /* no fog */
+    ZDBG_FREECAM_NO_FOG = 1u << 2,     /* no fog */
+    ZDBG_FREECAM_NO_BARS = 1u << 3     /* no cut scene bars: the whole picture where a game narrows its window */
 };
 /* The switches in effect: 0 while the free camera is off. Any thread. */
 unsigned zdbg_freecam_switches(void);

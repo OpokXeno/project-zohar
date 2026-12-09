@@ -48,8 +48,9 @@ std::string camera_shot_text(const CameraShot &shot) {
                   degrees(p.pitch), degrees(p.roll), degrees(p.fov));
     out += line;
     const auto flag = [&shot](unsigned bit) { return shot.switches & bit ? "true" : "false"; };
-    std::snprintf(line, sizeof(line), "no_culling = %s\nno_filters = %s\nno_fog = %s\n", flag(ZDBG_FREECAM_NO_CULLING),
-                  flag(ZDBG_FREECAM_NO_FILTERS), flag(ZDBG_FREECAM_NO_FOG));
+    std::snprintf(line, sizeof(line), "no_culling = %s\nno_filters = %s\nno_fog = %s\nno_bars = %s\n",
+                  flag(ZDBG_FREECAM_NO_CULLING), flag(ZDBG_FREECAM_NO_FILTERS), flag(ZDBG_FREECAM_NO_FOG),
+                  flag(ZDBG_FREECAM_NO_BARS));
     out += line;
     std::snprintf(line, sizeof(line), "freecam.set pos=%.4f,%.4f,%.4f yaw=%.4f pitch=%.4f fov=%.4f roll=%.4f", x, y, z,
                   degrees(p.yaw), degrees(p.pitch), degrees(p.fov), degrees(p.roll));

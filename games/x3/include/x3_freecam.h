@@ -48,6 +48,9 @@ int x3_freecam_replacing(void);
 int x3_freecam_game_camera(struct CameraTravel *out);
 /* The controller's drawing switches while the drawing runs with the free camera's pose, 0 otherwise. */
 unsigned x3_freecam_draw_switches(void);
+/* True while the free camera is on with its switch "no cut scene bars": the camera update draws a window narrowed to
+ * a band over the whole picture, with the band's centre (xgl_camera.c). */
+int x3_freecam_hide_bars(void);
 /* True when the view rule keeps every model and part for camera: the free camera replaces it and its switch
  * "no culling" is on. */
 int x3_freecam_draws_all(const struct XglCamera *camera);
