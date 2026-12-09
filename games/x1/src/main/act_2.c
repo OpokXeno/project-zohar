@@ -600,6 +600,12 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
     x1_JNT_getRootTrans(&x1_actor->rootTranslation);
     if ((x1_actor->jointProducer.pending_output & 0x10) != 0) {
         x1_actor->flags |= 0x2000;
+    } else if (swapBuffers && (slotFlags & 0x10000) != 0) {
+        /* A buffer swap moved stale previousJointMatrices into jointMatrices, and joint
+         * production did not overwrite them (e.g. JNT_WORK_NO_PACK from an out-of-range motion
+         * index such as ST1862's Durandal pod door). Clear any stale dirty bit so ACT_modelDrawSub
+         * never uploads the old previous pose onto the model. */
+        x1_actor->flags &= ~0x2000u;
     }
     flags = animFlags;
     if ((flags & 0x10000000) != 0 && (x1_actor->jointProducer.pending_output & 0x40) != 0) {
@@ -812,6 +818,7 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
     {
         const JntHairIdSource *skeleton = move;
         const int joints = skeleton != 0 ? skeleton->channel_limit : 0;
+        const unsigned int hadDirtyMatrix = x1_actor->flags & 0x2000u;
 
         x1_EXM_hairShow(&sHairRecords[x1_actor - sActors].hair, record->cut ? 1.0f : reached);
         if (!record->cut && reached < 1.0f && record->continuing && joints > 0 && joints <= ACT_POSE_KEEP_JOINTS) {
@@ -823,6 +830,11 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
                                            record->reverseLimit, record->forwardLimit),
                             0);
             x1_FCV2_setBetween(0);
+        }
+        /* On the undrawn first piece of a 2-piece frame (!x1_Step.tick && x1_StepDrawTick), do not
+         * leak a newly-set 0x2000 matrix-dirty flag into the following logic-frame piece. */
+        if (!x1_Step.tick && x1_StepDrawTick && !hadDirtyMatrix) {
+            x1_actor->flags &= ~0x2000u;
         }
     }
     /* The whole part of a shape weight picks the pair of shapes that its fraction mixes
