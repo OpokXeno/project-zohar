@@ -337,18 +337,17 @@ bool read_data_state(Launcher *l, bool now) {
     return true;
 }
 
-/* Draws the missing pictures in the background, one at a time, while nothing else runs and the
- * computer is not on its battery; each is tried once a start. A game, a conversion, the deletion of
- * the data or the battery stop it; what is left is drawn at a later start. */
+/* Draws the missing pictures in the background, one at a time, while nothing else runs; each is tried
+ * once a start. A game, a conversion or the deletion of the data stop it; what is left is drawn at a
+ * later start. */
 void art_poll(Launcher *l) {
     ArtJob &a = l->art;
     if (a.thread.joinable() && !a.running.load()) {
         a.thread.join();
         read_data_state(l, true);
     }
-    const bool battery = zp_on_battery();
-    const bool other = l->session || l->play_requested || l->conversion.running.load() || l->automatic || battery;
-    const char *waiting = battery ? "the computer is on its battery" : other ? "a game or a conversion runs" : nullptr;
+    const bool other = l->session || l->play_requested || l->conversion.running.load() || l->automatic;
+    const char *waiting = other ? "a game or a conversion runs" : nullptr;
     if (waiting != a.waiting && !l->automatic) {
         zlog_write(l->log, ZLOG_INFO, "artwork: background drawing %s%s", waiting ? "waits: " : "goes on",
                    waiting ? waiting : "");
