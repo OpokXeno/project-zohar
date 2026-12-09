@@ -40,10 +40,10 @@ const char *const kLighter[] = {
     "video.anisotropy=8x",    "video.antialiasing=smaa", "audio.volume.master=0",
 };
 
-/* How long a run may take before it is given up. The best settings take about ten seconds on a
- * recent graphics card. */
+/* How long a run may take before it is given up. A run takes about five seconds on a recent
+ * graphics card. */
 const uint64_t kTimeLimitNs = 240ull * 1000000000ull;
-const double kExpectedSeconds = 30.0;
+const double kExpectedSeconds = 8.0;
 
 fs::path to_path(const std::string &text) {
     return fs::path(std::u8string(text.begin(), text.end()));
@@ -57,7 +57,7 @@ std::string from_path(const fs::path &path) {
 /* What the picture is drawn from: the recipe and the settings of the first try. A picture with
  * another note is drawn again. */
 std::string recipe_note(const ArtRecipe &r) {
-    std::string text = std::string("recipe 1 ") + r.game + " " + r.scene + " " + std::to_string(r.frame) + " " +
+    std::string text = std::string("recipe 2 ") + r.game + " " + r.scene + " " + std::to_string(r.frame) + " " +
                        r.camera;
     for (const char *setting : kBest)
         text += std::string(" ") + setting;
@@ -85,9 +85,23 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
                                         "--pack",       pack,           "--hidden",   "--step",
                                         "--no-input",   "--frames",     std::to_string(r.frame + 2),
                                         "--game-arg",   std::string("scene=") + r.scene};
-    for (size_t i = 0; i < setting_count; i++) {
+    /* The frames before the picture are played at the smallest size with nothing added: the game
+     * gets there in about a second instead of ten. The settings of the picture are set a few frames
+     * before it, so that what the picture keeps of earlier frames is drawn with them. The run is as
+     * reproducible as before; the picture differs from one drawn with them all along only by a
+     * step or two of brightness in a few pixels. */
+    const char *const kQuick[] = {"video.resolution=240p", "video.aspect=32:9", "audio.volume.master=0",
+                                  "settings.debug.tester_tools=true"};
+    for (const char *setting : kQuick) {
         strings.push_back("--set");
-        strings.push_back(settings[i]);
+        strings.push_back(setting);
+    }
+    for (size_t i = 0; i < setting_count; i++) {
+        const std::string setting = settings[i];
+        const size_t equals = setting.find('=');
+        strings.push_back("--debug-action");
+        strings.push_back("@" + std::to_string(r.frame - 6) + " settings.set option=" + setting.substr(0, equals) +
+                          " value=" + setting.substr(equals + 1));
     }
     /* The free camera is placed well before the frame: the picture then shows it everywhere. */
     strings.push_back("--debug-action");
