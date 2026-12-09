@@ -243,16 +243,7 @@ body {
   display: flex;
   align-items: center;
   gap: 1.4rem;
-}
-.brand-logo {
-  box-sizing: border-box;
-  width: 3.4rem;
-  height: 3.4rem;
-  border: 1px var(--mid);   /* placeholder marker only (RmlUi has no dashed borders) */
-  font-size: 1.1rem;
-  line-height: 3.4rem;
-  text-align: center;
-  color: var(--mid);
+  height: 3.4rem;   /* the height the logo will have: the name stays where it is until then */
 }
 .brand-name {
   font-family: Orbitron;
