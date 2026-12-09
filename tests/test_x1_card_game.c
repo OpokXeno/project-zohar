@@ -13,10 +13,13 @@
  *     effect\atac_a.bin from 0x13000 on are those of effect\atac_b.bin (the original overlap)
  * Exit code 77 means that the pack is not there, or that the card table stayed empty. */
 #include "main/nml_model_set.h"
+#include "main/step_loop.h"
 #include "main/xgl_cd.h"
 #include "ov10/card_deck_chk.h"
 #include "ov10/card_fread.h"
 #include "ov10/card_play_sound1.h"
+#define X1_CARD_SHOW_NATIVE
+#include "ov10/card_show.h"
 #include "ov10/cgp.h"
 #include "x1_card_files.h"
 #include "x1_files.h"
@@ -26,7 +29,9 @@
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 #include "zohar/zrt.h"
+#include "zohar/zstep.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,6 +71,9 @@ void x1_yNewRenderInit(void);
 /* The picture tutorial (ov10/card_tutorial.c). */
 void x1_CardTutorialInit(void);
 int x1_CardTutorialProc(CardGameWork *work);
+/* Model entry inspection helpers (main/nml_model_set.c). */
+int x1_nmlModelEntryCount(void);
+const LayoutStore *x1_nmlModelEntryLayout(int modelIndex);
 
 /* ---- The test ---- */
 static CardGameWork work;
@@ -169,6 +177,81 @@ static void check_board_files(void) {
     }
 }
 
+static void check_menu_step_interpolation(void) {
+    static const float menu_y[4] = {0.6787f, 0.33f, -0.0202f, -0.3692f};
+    static const int selections[3] = {0, 1, 0};
+    void *menu_model = x1_card_file("title\\menu1.lex");
+    const char *menu_texture = (const char *)x1_card_file("title\\menu.bin");
+    Matrix4 color;
+    Matrix4 dir;
+    int step;
+
+    CHECK(menu_model != 0 && menu_texture != 0);
+    if (menu_model == 0 || menu_texture == 0)
+        return;
+
+    memset(color, 0, sizeof(color));
+    color[0][3] = color[1][3] = color[2][3] = color[3][3] = 1.0f;
+    color[3][0] = color[3][1] = color[3][2] = 1.25f;
+    memset(dir, 0, sizeof(dir));
+
+    zstep_set_rates(30000, 120000);
+    x1_cardShowDiscard();
+
+    for (step = 0; step < 3; step++) {
+        int i;
+
+        x1_nmlModelFlushClear();
+        x1_StepDrawReached = 0.25f;
+        x1_cardShowPassBegin();
+        for (i = 0; i < 4; i++) {
+            Matrix4 place;
+
+            memset(place, 0, sizeof(place));
+            place[0][0] = place[1][1] = place[2][2] = place[3][3] = 1.0f;
+            place[3][1] = menu_y[i];
+            if (i == selections[step])
+                x1_cardShowLight(&color, &dir);
+            x1_cardShowPlace(&place);
+            x1_cardShowTexture(menu_texture);
+            x1_cardShowEntry(menu_model);
+        }
+        x1_cardShowPassEnd();
+
+        CHECK_INT(x1_nmlModelEntryCount(), 4);
+        for (i = 0; i < 4; i++) {
+            const LayoutStore *layout = x1_nmlModelEntryLayout(i);
+
+            CHECK(layout != 0);
+            if (layout != 0) {
+                CHECK(fabsf(layout->fields.place[3][1] - menu_y[i]) < 1.0e-5f);
+                CHECK_INT((layout->fields.render_status & NML_RENDER_LIGHT) != 0, i == selections[step]);
+            }
+        }
+
+        if (step > 0) {
+            x1_nmlModelFlushClear();
+            x1_StepDrawReached = 0.5f;
+            x1_cardShowReplay();
+            CHECK_INT(x1_nmlModelEntryCount(), 4);
+            for (i = 0; i < 4; i++) {
+                const LayoutStore *layout = x1_nmlModelEntryLayout(i);
+
+                CHECK(layout != 0);
+                if (layout != 0) {
+                    CHECK(fabsf(layout->fields.place[3][1] - menu_y[i]) < 1.0e-5f);
+                    CHECK_INT((layout->fields.render_status & NML_RENDER_LIGHT) != 0, i == selections[step]);
+                }
+            }
+        }
+    }
+
+    x1_nmlModelFlushClear();
+    x1_cardShowDiscard();
+    x1_StepDrawReached = 1.0f;
+    zstep_set_rates(30000, 30000);
+}
+
 int main(void) {
     ZfsSystem *files;
     int frame;
@@ -214,6 +297,7 @@ int main(void) {
     }
     CHECK(work.cardCount >= 148);
     CHECK(x1_card_file("card.dat") != 0);
+    check_menu_step_interpolation();
     check_tutorial();
 
     /* A match as CardMainProc's exhibition starts it, the computer playing side 1. */

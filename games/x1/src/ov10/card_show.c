@@ -195,10 +195,12 @@ static float showFadeLimit(void) {
     return (float)CARD_FADE_STEP / SHOW_FADE_LEVELS * SHOW_MARGIN;
 }
 
-/* The same model with the same texture, entered the same way: the same thing on the screen. */
+/* The same model with the same texture, entered the same way: the same thing on the screen.
+ * Light and transparency overrides toggle on and off for highlights and fades (such as menu
+ * option selection) without changing which object a draw represents. */
 static int showSame(const ShowDraw *a, const ShowDraw *b) {
     return a->model == b->model && a->card == b->card && a->texture == b->texture &&
-           ((a->flags ^ b->flags) & (SHOW_PLACE | SHOW_TEXTURE | SHOW_LIGHT | SHOW_TRANSPARENCY)) == 0;
+           a->anchor == b->anchor && ((a->flags ^ b->flags) & (SHOW_PLACE | SHOW_TEXTURE)) == 0;
 }
 
 /*
@@ -229,12 +231,15 @@ static void showMatch(ShowPass *now, ShowPass *before) {
         if (draw->before >= 0) {
             const ShowDraw *old = &before->draws[draw->before];
 
-            if ((draw->flags & SHOW_PLACE) && showPlaceSteps((float(*)[4])old->place, (float(*)[4])draw->place))
+            if ((old->flags & draw->flags & SHOW_PLACE) &&
+                showPlaceSteps((float(*)[4])old->place, (float(*)[4])draw->place))
                 draw->mix |= SHOW_MIX_PLACE;
-            if ((draw->flags & SHOW_LIGHT) && showLightSteps((float(*)[4])old->light[0], (float(*)[4])draw->light[0]) &&
+            if ((old->flags & draw->flags & SHOW_LIGHT) &&
+                showLightSteps((float(*)[4])old->light[0], (float(*)[4])draw->light[0]) &&
                 memcmp(old->light[1], draw->light[1], sizeof(Matrix4)) == 0)
                 draw->mix |= SHOW_MIX_LIGHT;
-            if ((draw->flags & SHOW_TRANSPARENCY) && fabsf(draw->transparency - old->transparency) <= showFadeLimit())
+            if ((old->flags & draw->flags & SHOW_TRANSPARENCY) &&
+                fabsf(draw->transparency - old->transparency) <= showFadeLimit())
                 draw->mix |= SHOW_MIX_TRANSPARENCY;
         }
     }
@@ -384,6 +389,7 @@ void x1_cardShowPassBegin(void) {
     }
     showNow ^= 1;
     pass = &showPasses[showNow];
+    memset(&showPending, 0, sizeof(showPending));
     pass->draw_count = 0;
     pass->print_count = 0;
     pass->text_used = 0;
