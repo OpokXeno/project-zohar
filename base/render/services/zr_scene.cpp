@@ -4670,7 +4670,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         pr.reflection_state = reflection_state;
         if (variant == ZR_VARIANT_SPECULAR_TWO_STRIPS || reflect || six_second)
             pr.second_state = second_strip_state(reflect || six_second, state, reflection_state, extra);
-        if (reflect || (six_second && in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT))
+        if (!(item.flags & ZR_ITEM_NO_SSR) && (reflect || (six_second && in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT)))
             pr.reflect_share =
                 static_cast<uint8_t>(reflection_share(pr.second_state, reflect ? in.reflection_color : 0));
         if (ranges) {

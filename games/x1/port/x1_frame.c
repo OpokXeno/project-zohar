@@ -46,6 +46,9 @@ static void begin(void) {
     if (session == 0 || session->render == 0)
         return;
     current = zr_frame_begin(session->render);
+    /* PORT: the screen-space reflections follow the reflection strips of Episode I's places and
+     * models (video.reflections). */
+    zr_frame_reflections(current);
     if (clear_color || clear_depth)
         zr_clear(current, clear_color, clear_depth, clear_rgba);
 }

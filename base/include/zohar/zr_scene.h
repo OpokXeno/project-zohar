@@ -60,8 +60,10 @@ enum {
     ZR_ITEM_MIRROR_Y = 1 << 4,       /* the mirror of a skinned model: with the face test of a skinned family,
                                         the y of every skinned vertex changes its sign */
     ZR_ITEM_FLAT_COLOR = 1 << 5,     /* every vertex takes flat_color as its color: no light, no vertex color */
-    ZR_ITEM_NO_CONTACT_CAST = 1 << 6 /* its surface casts no contact shadow (a character's), though it
-                                      * casts in the shadow maps and receives both */
+    ZR_ITEM_NO_CONTACT_CAST = 1 << 6, /* its surface casts no contact shadow (a character's), though it
+                                       * casts in the shadow maps and receives both */
+    ZR_ITEM_NO_SSR = 1 << 7           /* draws its reflection strip as original without feeding screen-space
+                                       * reflections (e.g. stylized anime eye catchlights) */
 };
 /* The arrays a block has, as the twin states them. */
 enum {

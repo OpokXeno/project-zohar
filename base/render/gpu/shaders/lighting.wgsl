@@ -858,7 +858,7 @@ struct LitSurface {
     rmh_flags: u32,
 }
 
-// Prepares POM-adjusted UV, diffuse texel, normal-mapped/micro-detailed world normal, and PBR
+// Prepares POM-adjusted UV, diffuse texel, normal-mapped world normal, and PBR
 // material parameters once per fragment for fs_lit, fs_lit_occlude, and lit fs_outputs.
 fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: vec2f, duv_dy: vec2f,
                        dz_dx: f32, dz_dy: f32, facing: vec3f) -> LitSurface {
@@ -873,8 +873,9 @@ fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: 
                           vec4f(1.0, 0.0, 1.0, 0.0), 0u);
     }
     var uv = in.uv;
+    let need_tbn = has_rmh || has_norm;
     var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), frame_n);
-    if (dot(frame_n, frame_n) > 1e-12) {
+    if (need_tbn && dot(frame_n, frame_n) > 1e-12) {
         tbn = cotangent_frame(frame_n, dpdx_w, dpdy_w, duv_dx, duv_dy);
     }
     var rmh = vec4f(1.0, 0.0, 1.0, 0.0);
@@ -926,8 +927,7 @@ fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: 
     } else if ((rmh_flags & PBR_RMH_HAS_ROUGHNESS) != 0u) {
         rough = clamp(rmh.r, 0.04, 1.0);
     }
-    let micro = select(0.0, mix(0.055, 0.012, skin), pbr && !has_norm);
-    let n = perturb_world_normal(frame_n, tbn, uv, duv_dx, duv_dy, micro);
+    let n = perturb_world_normal(frame_n, tbn, uv, duv_dx, duv_dy);
     return LitSurface(uv, texel, n, geo_n, rough, metal, skin, rmh, rmh_flags);
 }
 

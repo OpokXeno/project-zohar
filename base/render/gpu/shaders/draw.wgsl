@@ -357,11 +357,9 @@ fn pom_uv(uv: vec2f, view_dir: vec3f, tbn: mat3x3f, duv_dx: vec2f, duv_dy: vec2f
     return mix(prev_uv, cur_uv, w);
 }
 
-// Perturbs a unit world normal using either an authored tangent-space normal map (_n, OpenGL
-// convention: +R = +U, +G = -V up, +B = +N) or subtle distance-faded close-up procedural
-// micro-detail in PBR mode when no normal map is bound.
-fn perturb_world_normal(base_n: vec3f, tbn: mat3x3f, uv: vec2f, duv_dx: vec2f, duv_dy: vec2f,
-                        micro_strength: f32) -> vec3f {
+// Perturbs a unit world normal using an authored tangent-space normal map (_n, OpenGL
+// convention: +R = +U, +G = -V up, +B = +N) when one is bound.
+fn perturb_world_normal(base_n: vec3f, tbn: mat3x3f, uv: vec2f, duv_dx: vec2f, duv_dy: vec2f) -> vec3f {
     let base_sq = dot(base_n, base_n);
     if (!(base_sq > 1e-12)) {
         return base_n;
@@ -379,23 +377,6 @@ fn perturb_world_normal(base_n: vec3f, tbn: mat3x3f, uv: vec2f, duv_dx: vec2f, d
             }
         }
         return base_n;
-    }
-    if (micro_strength > 0.0 && draw.flags.x != 0u &&
-        dot(tbn[0], tbn[0]) > 1e-6 && dot(tbn[1], tbn[1]) > 1e-6) {
-        let uv_rate = max(length(duv_dx), length(duv_dy));
-        let close_fade = 1.0 - smoothstep(0.0025, 0.012, uv_rate);
-        if (close_fade > 1e-4) {
-            let f1 = uv * 190.0;
-            let f2 = uv * 410.0 + vec2f(1.7, 3.1);
-            let gx = cos(f1.x) * sin(f1.y) * 0.65 + cos(f2.x + f2.y) * 0.35;
-            let gy = sin(f1.x) * cos(f1.y) * 0.65 + sin(f2.x - f2.y) * 0.35;
-            let amp = micro_strength * close_fade;
-            let mapped = base_n + tbn[0] * (gx * amp) + tbn[1] * (gy * amp);
-            let m_sq = dot(mapped, mapped);
-            if (m_sq > 1e-12) {
-                return mapped * inverseSqrt(m_sq);
-            }
-        }
     }
     return base_n;
 }
@@ -546,8 +527,8 @@ fn reflect_of(in: VertexOutputs) -> vec2f {
 }
 
 // Prepared surface sample for unlit/scenery extra-outputs passes: runs POM (when HAS_HEIGHT is
-// set), samples diffuse and RMH maps, perturbs world normal (when _n or PBR micro-detail is
-// active), and derives SSR roughness.
+// set), samples diffuse and RMH maps, perturbs world normal (when _n is bound), and derives SSR
+// roughness.
 struct DrawSurface {
     uv: vec2f,
     texel: vec4f,
@@ -565,7 +546,7 @@ fn draw_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx:
         return DrawSurface(in.uv, texel_of(in.uv, in.position.w), base_n, 0.0);
     }
     var uv = in.uv;
-    let need_tbn = has_rmh || has_norm || pbr;
+    let need_tbn = has_rmh || has_norm;
     var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), base_n);
     if (need_tbn && dot(base_n, base_n) > 1e-12) {
         tbn = cotangent_frame(base_n, dpdx_w, dpdy_w, duv_dx, duv_dy);
@@ -587,8 +568,7 @@ fn draw_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx:
     } else {
         texel = texel_of(uv, in.position.w);
     }
-    let micro = select(0.0, 0.05, pbr && !has_norm);
-    let n = perturb_world_normal(base_n, tbn, uv, duv_dx, duv_dy, micro);
+    let n = perturb_world_normal(base_n, tbn, uv, duv_dx, duv_dy);
     var roughness = 0.0;
     if (pbr) {
         let share = f32(draw.light.w & 255u) / 255.0;

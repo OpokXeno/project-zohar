@@ -240,4 +240,5 @@ const ZGameModule x1_game_module = {
     x1_autosave_write,
     &x1_game_modding,
     &x1_save_transfer,
+    ZGAME_PICTURE_REFLECTIONS,
 };
