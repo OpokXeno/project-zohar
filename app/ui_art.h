@@ -1,9 +1,10 @@
 /* The RCSS decorator zohar-art: an episode's picture (launcher_art.h) behind the main screen, as the
- * design demo shows it. The picture fills the window's height with its left edge at a part of the
- * window's width, is dimmed to 80 %, and fades out toward the episode list (hidden at 16 % of the
- * width, whole from 50 %) and toward the bar at the bottom (hidden in the lowest 4rem, whole from
- * 30 % of the height). The fades are the colours of a mesh, so no extra pass is drawn. The picture
- * is read when first drawn, at the window's height or a whole fraction of it. */
+ * design demo shows it. The picture's middle 16:9 part fills the window's height with its left edge
+ * at a part of the window's width; its wider sides fill a wider window, and in one wider still it
+ * grows, cut at the top and bottom. It is dimmed to 80 % and fades out toward the episode list
+ * (hidden at 16 % of the width, whole from 50 %) and toward the bar at the bottom (hidden in the
+ * lowest 4rem, whole from 30 % of the height). The fades are the colours of a mesh, so no extra pass
+ * is drawn. Only the part that shows is read, at about the window's size. */
 #ifndef ZOHAR_APP_UI_ART_H
 #define ZOHAR_APP_UI_ART_H
 

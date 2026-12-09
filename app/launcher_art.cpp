@@ -25,16 +25,18 @@ const ArtRecipe kRecipes[] = {
 };
 
 /* The best picture the program draws, whatever the player chose: per-pixel light, real shadows,
- * the light effects and supersampling at 2560 x 1440. */
+ * the light effects and supersampling, 1440 pixels high and 32:9 wide. The game widens the view
+ * for a wider picture and keeps its height, so the middle 16:9 part is the shot as chosen, and the
+ * sides fill a wider window. */
 const char *const kBest[] = {
-    "video.resolution=1440p", "video.aspect=16:9",       "video.vertex_stage=precise", "video.lighting=pixel",
+    "video.resolution=1440p", "video.aspect=32:9",       "video.vertex_stage=precise", "video.lighting=pixel",
     "video.mipmaps=scenery",  "video.anisotropy=16x",    "video.shadows=dynamic",      "video.shadow_quality=high",
     "video.dither=true",      "video.occlusion=true",    "video.glow=true",            "video.bounce_light=true",
     "video.reflections=true", "video.antialiasing=ssaa", "video.antialiasing_level=4x", "audio.volume.master=0",
 };
 /* For a graphics card the best settings were too much for. */
 const char *const kLighter[] = {
-    "video.resolution=1440p", "video.aspect=16:9",       "video.vertex_stage=fast", "video.lighting=pixel",
+    "video.resolution=1440p", "video.aspect=32:9",       "video.vertex_stage=fast", "video.lighting=pixel",
     "video.anisotropy=8x",    "video.antialiasing=smaa", "audio.volume.master=0",
 };
 

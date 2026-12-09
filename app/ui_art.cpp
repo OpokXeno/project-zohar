@@ -40,9 +40,17 @@ float clamp01(float v) {
     return std::min(1.0f, std::max(0.0f, v));
 }
 
-/* Reads the picture at its height divided by a whole number, no less than the height wanted, with
- * its colours premultiplied as RmlUi takes them. */
-bool read_picture(const std::string &path, int wanted_height, std::vector<unsigned char> &out, int &w, int &h) {
+/* A part of the picture in its pixels, read at 1/step of its size. */
+struct Crop {
+    int x = 0, y = 0, w = 0, h = 0, step = 1;
+    bool holds(const Crop &c) const {
+        return step == c.step && c.x >= x && c.y >= y && c.x + c.w <= x + w && c.y + c.h <= y + h;
+    }
+};
+
+/* Reads the part of the picture, each step x step block one pixel, with its colours premultiplied as
+ * RmlUi takes them. */
+bool read_picture(const std::string &path, const Crop &crop, std::vector<unsigned char> &out, int &w, int &h) {
     std::FILE *file = nullptr;
 #ifdef _WIN32
     std::wstring wide(path.size() + 1, L'\0');
@@ -58,16 +66,22 @@ bool read_picture(const std::string &path, int wanted_height, std::vector<unsign
     std::fclose(file);
     if (!pixels)
         return false;
-    const int step = std::max(1, wanted_height > 0 ? sh / wanted_height : 1);
-    w = sw / step;
-    h = sh / step;
+    const int step = crop.step;
+    const int left = std::min(crop.x, sw), top = std::min(crop.y, sh);
+    w = std::min(crop.w, sw - left) / step;
+    h = std::min(crop.h, sh - top) / step;
+    if (w <= 0 || h <= 0) {
+        stbi_image_free(pixels);
+        return false;
+    }
     out.assign(static_cast<size_t>(w) * static_cast<size_t>(h) * 4, 0);
     const int area = step * step;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             unsigned sum[4] = {0, 0, 0, 0};
             for (int dy = 0; dy < step; dy++) {
-                const unsigned char *p = pixels + (static_cast<size_t>(y * step + dy) * sw + x * step) * 4;
+                const unsigned char *p =
+                    pixels + (static_cast<size_t>(top + y * step + dy) * sw + left + x * step) * 4;
                 for (int dx = 0; dx < step; dx++, p += 4)
                     for (int c = 0; c < 4; c++)
                         sum[c] += p[c];
@@ -110,31 +124,46 @@ class ArtDecorator : public Rml::Decorator {
         const Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
         if (!render || width_ <= 0 || height_ <= 0 || size.x <= 0 || size.y <= 0)
             return INVALID_DECORATORDATAHANDLE;
-        /* A texture of about the window's height: read again only when the height changes by much. */
-        const int wanted = static_cast<int>(size.y);
-        if (!texture_loaded_ || wanted < texture_height_ / 2 || wanted > texture_height_ * 3 / 2) {
-            texture_height_ = std::max(1, wanted);
+        /* The picture is drawn wider than 16:9 (launcher_art.h). Its middle 16:9 part fills the height
+         * with its left edge at shift of the width, as the design shows it; what is left of that part is
+         * not shown, what is right of it fills a wider window. A window wider still makes the picture
+         * grow until it reaches the right edge, cut evenly at the top and bottom. */
+        const float W = size.x, H = size.y;
+        const float sw = static_cast<float>(width_), sh = static_cast<float>(height_);
+        const float anchor = std::max(0.0f, (sw - sh * 16.0f / 9.0f) / 2.0f); /* in the picture's pixels */
+        const float x0 = shift_ * W;
+        const float scale = std::max(H / sh, (W - x0) / (sw - anchor)); /* window pixels per picture pixel */
+        const float y0 = (H - sh * scale) / 2.0f;
+        const float x1 = std::min(W, x0 + (sw - anchor) * scale);
+        if (x1 <= x0)
+            return INVALID_DECORATORDATAHANDLE;
+        /* Only the part that shows is read, at about the window's size. */
+        Crop need;
+        need.step = std::max(1, static_cast<int>(1.0f / scale));
+        need.x = static_cast<int>(anchor);
+        need.y = std::max(0, static_cast<int>(-y0 / scale));
+        need.w = std::min(width_ - need.x, static_cast<int>(std::ceil((x1 - x0) / scale)) + need.step);
+        need.h = std::min(height_ - need.y, static_cast<int>(std::ceil(H / scale)) + need.step);
+        if (!texture_loaded_ || !loaded_.holds(need)) {
+            loaded_ = need;
             const std::string path = path_;
-            const int height = texture_height_;
-            texture_ = render->MakeCallbackTexture([path, height](const Rml::CallbackTextureInterface &out) {
+            texture_ = render->MakeCallbackTexture([path, need](const Rml::CallbackTextureInterface &out) {
                 std::vector<unsigned char> pixels;
                 int w = 0, h = 0;
-                if (!read_picture(path, height, pixels, w, h))
+                if (!read_picture(path, need, pixels, w, h))
                     return false;
                 return out.GenerateTexture({reinterpret_cast<const Rml::byte *>(pixels.data()), pixels.size()},
                                            {w, h});
             });
             texture_loaded_ = true;
         }
+        /* The texture's corners in the picture's pixels. */
+        const float tu0 = static_cast<float>(loaded_.x), tv0 = static_cast<float>(loaded_.y);
+        const float tw = static_cast<float>(loaded_.w / loaded_.step * loaded_.step);
+        const float th = static_cast<float>(loaded_.h / loaded_.step * loaded_.step);
         Rml::ElementDocument *document = element->GetOwnerDocument();
         const float rem = document ? document->GetComputedValues().font_size() : 16.0f;
-        const float W = size.x, H = size.y;
         const float opacity = element->GetComputedValues().opacity();
-        /* The picture fills the height; its left edge is at shift of the width; it is cut at the right. */
-        const float picture_w = H * static_cast<float>(width_) / static_cast<float>(height_);
-        const float x0 = shift_ * W, x1 = std::min(W, x0 + picture_w);
-        if (x1 <= x0)
-            return INVALID_DECORATORDATAHANDLE;
         /* Columns and rows: even steps, and the points where the fades start and end, so that the
          * linear blend of the corners' colours follows the fades. */
         std::vector<float> xs, ys;
@@ -160,7 +189,7 @@ class ArtDecorator : public Rml::Decorator {
                 const float a = across * up * opacity;
                 Rml::Vertex v;
                 v.position = {x, y};
-                v.tex_coord = {(x - x0) / picture_w, y / H};
+                v.tex_coord = {(anchor + (x - x0) / scale - tu0) / tw, ((y - y0) / scale - tv0) / th};
                 const auto light = static_cast<Rml::byte>(std::lround(255.0f * a * kBrightness));
                 v.colour = Rml::ColourbPremultiplied(light, light, light, static_cast<Rml::byte>(std::lround(255.0f * a)));
                 mesh.vertices.push_back(v);
@@ -190,7 +219,7 @@ class ArtDecorator : public Rml::Decorator {
     int width_ = 0, height_ = 0;
     mutable Rml::CallbackTexture texture_;
     mutable bool texture_loaded_ = false;
-    mutable int texture_height_ = 0;
+    mutable Crop loaded_;
 };
 
 class ArtInstancer : public Rml::DecoratorInstancer {
