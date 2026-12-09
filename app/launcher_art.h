@@ -1,7 +1,7 @@
 /* The picture behind the launcher's main screen for an episode, drawn once on the player's own
  * computer from the player's own converted data. The program holds only a recipe for each
- * episode: the scene, the frame, the free camera's place and how the picture sits on the screen.
- * No picture of a game is shipped.
+ * episode: the scene (Episode I) or place (Episodes II and III), the frame, the free camera's
+ * place and how the picture sits on the screen. No picture of a game is shipped.
  *
  * An episode has several pictures. A conversion draws the first; the others are drawn in the
  * background afterwards, one hidden run each, at the lowest priority, while the launcher has nothing
@@ -30,6 +30,7 @@ struct ArtRecipe {
                          * a narrow window moves the picture left to keep it in view */
     bool quick;         /* the frames before the picture can be played small, with the settings switched at
                          * the end (some scenes do not take the switch) */
+    bool no_bars;       /* the free camera's switch "no cut scene bars" (Episode III's cut scenes) */
 };
 
 /* The game's recipes: how many, and one of them (the first is drawn at the conversion), or null. */

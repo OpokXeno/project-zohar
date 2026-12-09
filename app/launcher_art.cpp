@@ -28,17 +28,57 @@ namespace {
  * under a green ring and a hall of capsules (ev2490), a red ship with a gold cross (ev2620). */
 const ArtRecipe kRecipes[] = {
     {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f, 1.15f,
-     true},
+     true, false},
     {"x1", "ev1990", 354, "pos=0.0629,1.2584,0.0624 yaw=45.2348 pitch=-3.2733 fov=32.5 roll=0", 0.20f, 1.15f,
-     false},
+     false, false},
     {"x1", "ev2110", 520, "pos=0.5491,1.7504,-0.2186 yaw=133.3884 pitch=-21.8262 fov=31.2 roll=0", 0.20f, 1.45f,
-     false},
+     false, false},
     {"x1", "ev2490", 129, "pos=-4.78,-0.7856,-6.2667 yaw=-144.92 pitch=6.8724 fov=42.8 roll=4.48", 0.20f, 1.45f,
-     false},
+     false, false},
     {"x1", "ev2490", 210, "pos=-29.9346,6.2313,-0.2489 yaw=-90.0763 pitch=-1.1843 fov=60.2 roll=0", 0.20f, 1.15f,
-     false},
-    {"x1", "ev2620", 118, "pos=-10.59,-4.41,1.41 yaw=-36.5 pitch=6.5 fov=55 roll=12", 0.20f, 1.30f, false},
+     false, false},
+    {"x1", "ev2620", 118, "pos=-10.59,-4.41,1.41 yaw=-36.5 pitch=6.5 fov=55 roll=12", 0.20f, 1.30f, false, false},
+    /* Episode II: places whose cut scene starts when they are entered (scene= of x2_boot.h). The
+     * first: a ship before a ring in space (8051). Then a cathedral's altar (8031), a blue sphere in
+     * a round room (8034), KOS-MOS in her pod (8047), a pilot's seat under screens (8048), three
+     * mechs in a hangar (8049). */
+    {"x2", "8051", 80, "pos=-7.5420,6.1433,4.0483 yaw=336.5857 pitch=-18.3522 fov=47.4481 roll=4.0286", 0.20f,
+     1.35f, false, false},
+    {"x2", "8031", 2403, "pos=-0.0129,1.2841,2.0758 yaw=0.2807 pitch=12.2830 fov=45.2100 roll=0", 0.20f, 1.20f,
+     false, false},
+    {"x2", "8034", 805, "pos=1.8943,2.2782,18.8019 yaw=34.1610 pitch=-17.7075 fov=39.8385 roll=0", 0.20f, 1.45f,
+     false, false},
+    {"x2", "8047", 641, "pos=9.0931,1.0401,0.7257 yaw=-0.5673 pitch=-2.8791 fov=37.3385 roll=0", 0.20f, 1.20f,
+     false, false},
+    {"x2", "8048", 425, "pos=6.7096,-0.3329,-1.3872 yaw=106.5946 pitch=1.4664 fov=25.9195 roll=0", 0.20f, 1.15f,
+     false, false},
+    {"x2", "8049", 255, "pos=-32.9209,1.8677,-12.6723 yaw=-117.6675 pitch=12.6384 fov=47.7480 roll=11.6783",
+     0.20f, 1.45f, false, false},
+    /* Episode III: the places of cut scenes (R), drawn without their bars. The first: a station above
+     * the clouds (7085). Then KOS-MOS before a white mech (7055), a mech over a jungle (7036), a dark
+     * mech under a flying figure (7405), a man with a sword (7435), a face before screens (7270). */
+    {"x3", "7085", 230, "pos=-0.1727,1.4671,7.0654 yaw=1.4020 pitch=-18.6619 fov=61.9806 roll=-0.8519", 0.20f,
+     1.20f, false, true},
+    {"x3", "7055", 1788, "pos=38.2677,-43.5637,-380.2609 yaw=-157.6574 pitch=15.5809 fov=37.8903 roll=5.0071",
+     0.20f, 1.50f, false, true},
+    {"x3", "7036", 766, "pos=-0.3836,1.6087,16.0710 yaw=-14.2305 pitch=26.4624 fov=67.4344 roll=0.0748", 0.20f,
+     1.20f, false, true},
+    {"x3", "7405", 473, "pos=42.9545,2.4483,-148.8668 yaw=-161.5939 pitch=20.3971 fov=24.6451 roll=0.0021", 0.20f,
+     1.45f, false, true},
+    {"x3", "7435", 2344, "pos=4.2251,7.1596,-16.1215 yaw=-2.6053 pitch=2.6379 fov=51.3313 roll=-0.5837", 0.20f,
+     1.20f, false, true},
+    {"x3", "7270", 964, "pos=-0.9261,1.4357,0.2758 yaw=77.5786 pitch=6.9939 fov=27.0229 roll=-1.0407", 0.20f,
+     1.15f, false, true},
 };
+
+/* The games whose event text the picture must not show: the subtitles of their cut scenes are off. */
+const char *subtitles_off(const char *game) {
+    if (!std::strcmp(game, "x2"))
+        return "game.x2.system.subtitles=false";
+    if (!std::strcmp(game, "x3"))
+        return "game.x3.system.subtitles=false";
+    return nullptr;
+}
 
 /* The best picture the program draws, whatever the player chose: per-pixel light, real shadows,
  * the light effects and supersampling, 1440 pixels high and 32:9 wide. The game widens the view
@@ -77,6 +117,10 @@ std::string recipe_note(const ArtRecipe &r) {
                        r.camera;
     for (const char *setting : kBest)
         text += std::string(" ") + setting;
+    if (r.no_bars)
+        text += " no_bars";
+    if (const char *off = subtitles_off(r.game))
+        text += std::string(" ") + off;
     uint64_t hash = 1469598103934665603ull;
     for (const char c : text)
         hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ull;
@@ -117,6 +161,10 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
         strings.push_back("--set");
         strings.push_back(quick ? kQuick[i] : settings[i]);
     }
+    if (const char *off = subtitles_off(r.game)) {
+        strings.push_back("--set");
+        strings.push_back(off);
+    }
     for (size_t i = 0; quick && i < setting_count; i++) {
         const std::string setting = settings[i];
         const size_t equals = setting.find('=');
@@ -129,6 +177,10 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
     strings.push_back("@" + std::to_string(r.frame - 46) + " freecam.on");
     strings.push_back("--debug-action");
     strings.push_back("@" + std::to_string(r.frame - 45) + " freecam.set " + r.camera);
+    if (r.no_bars) {
+        strings.push_back("--debug-action");
+        strings.push_back("@" + std::to_string(r.frame - 44) + " freecam.no_bars on=1");
+    }
     strings.push_back("--capture");
     strings.push_back(picture);
     strings.push_back("--capture-frame");
