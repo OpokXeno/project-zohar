@@ -85,6 +85,7 @@ struct BlitUniform {
     float source_size[4];
     float dest[4];
     float blend[4];
+    float hdr[4];
 };
 
 enum class CmdType {
@@ -299,8 +300,11 @@ struct ZrGpuPipeline {
     bool second = false; /* the vertex stage reads a second-layer vertex per vertex (ZrGpuPipelineDesc.second) */
     bool depth_only = false; /* vertex-only depth prepass pipeline (ZrGpuPipelineDesc.depth_only) */
     bool discards = true; /* the fragment stage may discard pixels (DISCARDS of draw.wgsl) */
+    bool needs_zero_clamp = false; /* subtract blend on RGBA16F: clamp negative RGB to 0 via Max blend */
     /* The same pipeline without discards, for the draws whose pixels all pass (made on first use). */
     ZrGpuPipeline *kept_all = nullptr;
+    /* Clamp pass for subtract blends on RGBA16F targets (made on first use). */
+    ZrGpuPipeline *zero_clamp = nullptr;
     /* The draws of the pixels whose blend factor is above 1.0 (above_plan), made on first use. */
     AbovePlan above_plan;
     ZrGpuPipeline *above[2] = {};
@@ -308,6 +312,7 @@ struct ZrGpuPipeline {
         delete above[0];
         delete above[1];
         delete kept_all;
+        delete zero_clamp;
     }
 };
 
@@ -321,6 +326,10 @@ struct ZrGpuDevice {
     int surface_width = 0, surface_height = 0;
     int vsync = ZR_VSYNC_ON;
     int present_mode = -1; /* ZR_GPU_PRESENT_ in use */
+    int hdr_mode = ZR_HDR_OFF;
+    bool hdr_display = false;
+    float hdr_paper_white = 200.0f;
+    std::atomic<bool> hdr_active{false};
     bool surface_configured = false;
     ZrGpuInfo info = {};
     std::atomic<uint64_t> errors{0};
@@ -936,6 +945,7 @@ uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
     key = key * 2 + (!depth_only && desc.dither && desc.view == ZR_GPU_VIEW_NONE ? 1 : 0);
     key = key * 2 + (!depth_only && desc.occlude && desc.view == ZR_GPU_VIEW_NONE && !written ? 1 : 0);
     key = key * 2 + (depth_only ? 1 : 0);
+    key = key * 2 + (depth_only ? 0 : (desc.color_format ? 1 : 0));
     return key;
 }
 
@@ -957,7 +967,7 @@ uint64_t handle_key(const ZrGpuPipelineDesc &desc) {
 }
 
 uint64_t pipeline_handle_key(const ZrGpuPipelineDesc &desc, int part, bool discards) {
-    return (handle_key(desc) * 3 + static_cast<uint64_t>(part)) * 2 + (discards ? 0 : 1);
+    return (handle_key(desc) * 4 + static_cast<uint64_t>(part)) * 2 + (discards ? 0 : 1);
 }
 
 /* The draw program's source, with its parameter block as immediate data where the device takes
@@ -1360,7 +1370,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
 
     WGPUBlendState blend = {};
     WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
-    target.format = kColorFormat;
+    target.format = desc.color_format ? WGPUTextureFormat_RGBA16Float : kColorFormat;
     if (!p->depth_only && desc.blend_enable && above) {
         blend.color.operation = above->op;
         blend.color.srcFactor = above->src;
@@ -1380,6 +1390,10 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
         target.blend = &blend;
         p->uses_constant = desc.blend_c % 4 == ZR_SEL_FIX;
     }
+    if (!p->depth_only && desc.color_format != 0 && desc.blend_enable && (desc.color_mask & ZR_COLOR_MASK_RGB) != 0 &&
+        (blend.color.operation == WGPUBlendOperation_ReverseSubtract ||
+         blend.color.operation == WGPUBlendOperation_Subtract))
+        p->needs_zero_clamp = true;
     target.writeMask = WGPUColorWriteMask_None;
     if (desc.color_mask & ZR_COLOR_MASK_RGB)
         target.writeMask |= WGPUColorWriteMask_Red | WGPUColorWriteMask_Green | WGPUColorWriteMask_Blue;
@@ -1589,12 +1603,36 @@ void configure_surface(ZrGpuDevice *d) {
         return;
     WGPUSurfaceCapabilities caps = WGPU_SURFACE_CAPABILITIES_INIT;
     wgpuSurfaceGetCapabilities(d->surface, d->adapter, &caps);
-    /* The game target holds display-ready values, so a format without a transfer curve is wanted. */
+    /* The game target holds display-ready values, so a format without a transfer curve is wanted.
+     * When HDR / wide color is requested and offered by the surface, prefer RGBA16Float (extended
+     * linear scRGB HDR), then RGB10A2Unorm (10-bit precision), falling back to 8-bit SDR. */
+    const bool want_hdr = d->hdr_mode == ZR_HDR_ON || (d->hdr_mode == ZR_HDR_AUTO && d->hdr_display);
     WGPUTextureFormat format = caps.formatCount > 0 ? caps.formats[0] : WGPUTextureFormat_BGRA8Unorm;
-    for (size_t i = 0; i < caps.formatCount; i++) {
-        if (caps.formats[i] == WGPUTextureFormat_BGRA8Unorm || caps.formats[i] == WGPUTextureFormat_RGBA8Unorm) {
-            format = caps.formats[i];
-            break;
+    bool found = false;
+    if (want_hdr) {
+        for (size_t i = 0; i < caps.formatCount; i++) {
+            if (caps.formats[i] == WGPUTextureFormat_RGBA16Float) {
+                format = WGPUTextureFormat_RGBA16Float;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            for (size_t i = 0; i < caps.formatCount; i++) {
+                if (caps.formats[i] == WGPUTextureFormat_RGB10A2Unorm) {
+                    format = WGPUTextureFormat_RGB10A2Unorm;
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!found) {
+        for (size_t i = 0; i < caps.formatCount; i++) {
+            if (caps.formats[i] == WGPUTextureFormat_BGRA8Unorm || caps.formats[i] == WGPUTextureFormat_RGBA8Unorm) {
+                format = caps.formats[i];
+                break;
+            }
         }
     }
     int available[8];
@@ -1611,7 +1649,20 @@ void configure_surface(ZrGpuDevice *d) {
     d->present_mode = chosen;
     WGPUPresentMode mode = library_present_mode(chosen);
 
-    bool format_changed = format != d->surface_format;
+    const bool format_changed = format != d->surface_format;
+    if (format_changed) {
+        if (format == WGPUTextureFormat_RGBA16Float)
+            zlog_write(log_channel(), ZLOG_INFO, "surface format RGBA16Float (scRGB HDR, paper white %.0f nits)",
+                       static_cast<double>(d->hdr_paper_white));
+        else if (format == WGPUTextureFormat_RGB10A2Unorm)
+            zlog_write(log_channel(), ZLOG_INFO, "surface format RGB10A2Unorm (10-bit wide color)");
+        else if (want_hdr)
+            zlog_write(log_channel(), ZLOG_INFO,
+                       "HDR requested but surface offers no HDR or 10-bit format, using 8-bit SDR");
+        else if (d->surface_format == WGPUTextureFormat_RGBA16Float ||
+                 d->surface_format == WGPUTextureFormat_RGB10A2Unorm)
+            zlog_write(log_channel(), ZLOG_INFO, "surface format 8-bit SDR");
+    }
     d->surface_format = format;
     WGPUSurfaceConfiguration config = WGPU_SURFACE_CONFIGURATION_INIT;
     WGPUSurfaceConfigurationExtras extras = {};
@@ -1629,6 +1680,7 @@ void configure_surface(ZrGpuDevice *d) {
     config.presentMode = mode;
     wgpuSurfaceConfigure(d->surface, &config);
     d->surface_configured = true;
+    d->hdr_active.store(format == WGPUTextureFormat_RGBA16Float, std::memory_order_relaxed);
 
     if (format_changed || !d->blit_pipeline) {
         if (d->blit_pipeline)
@@ -3550,6 +3602,25 @@ int zr_gpu_present_mode(ZrGpuDevice *d) {
     return d->surface_configured ? d->present_mode : -1;
 }
 
+void zr_gpu_set_hdr(ZrGpuDevice *d, int mode, bool display_hdr, float paper_white) {
+    if (!d)
+        return;
+    if (mode < ZR_HDR_OFF || mode > ZR_HDR_ON)
+        mode = ZR_HDR_OFF;
+    paper_white = std::clamp(paper_white, 80.0f, 500.0f);
+    const bool old_want = d->hdr_mode == ZR_HDR_ON || (d->hdr_mode == ZR_HDR_AUTO && d->hdr_display);
+    const bool new_want = mode == ZR_HDR_ON || (mode == ZR_HDR_AUTO && display_hdr);
+    d->hdr_mode = mode;
+    d->hdr_display = display_hdr;
+    d->hdr_paper_white = paper_white;
+    if (old_want != new_want && d->surface)
+        configure_surface(d);
+}
+
+bool zr_gpu_hdr_active(const ZrGpuDevice *d) {
+    return d && d->hdr_active.load(std::memory_order_relaxed);
+}
+
 int zr_gpu_present_mode_choose(int vsync, const int *available, int count) {
     static const int kOff[] = {ZR_GPU_PRESENT_IMMEDIATE, ZR_GPU_PRESENT_MAILBOX};
     static const int kAdaptive[] = {ZR_GPU_PRESENT_FIFO_RELAXED};
@@ -3800,6 +3871,10 @@ void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height) {
         *height = t->height;
 }
 
+int zr_gpu_texture_format(const ZrGpuTexture *t) {
+    return t ? t->format : ZR_GPU_FORMAT_RGBA8;
+}
+
 void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height, const void *pixels) {
     WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
     destination.texture = t->texture;
@@ -3884,8 +3959,12 @@ float zr_gpu_texture_level(const ZrGpuTextureLevels *levels, float q) {
 ZrGpuPipeline *zr_gpu_pipeline_get(ZrGpuDevice *d, const ZrGpuPipelineDesc *desc) {
     /* A pipeline with a second layer is made for the device's rule of whole levels. */
     ZrGpuPipelineDesc keyed = *desc;
-    if (keyed.depth_only)
+    if (keyed.depth_only) {
         keyed.has_depth = 1;
+        keyed.color_format = 0;
+    } else {
+        keyed.color_format = keyed.color_format ? 1 : 0;
+    }
     if (keyed.second && !keyed.depth_only)
         keyed.second = static_cast<uint8_t>(1 + d->level_rule);
     uint64_t key = pipeline_key(keyed);
@@ -4234,6 +4313,28 @@ ZrGpuPipeline *above_pipeline(ZrGpuDevice *d, ZrGpuPipeline *p, int k) {
     return p->above[k];
 }
 
+/* Clamps negative RGB produced by Subtract / ReverseSubtract blends on RGBA16F targets to 0
+ * in-place via hardware WGPUBlendOperation_Max with source = (0, 0, 0). */
+ZrGpuPipeline *zero_clamp_pipeline(ZrGpuDevice *d, ZrGpuPipeline *p) {
+    if (!p->zero_clamp) {
+        ZrGpuPipelineDesc desc = p->desc;
+        desc.color_mask = ZR_COLOR_MASK_RGB;
+        if (desc.depth_write && desc.depth_test == ZR_DEPTH_GREATER)
+            desc.depth_test = ZR_DEPTH_EQUAL;
+        desc.depth_write = 0;
+        desc.mask_write = ZR_MASK_WRITE_KEEP;
+        desc.output_write = 0;
+        desc.lighting = 0;
+        desc.second = 0;
+        desc.dither = 0;
+        desc.occlude = 0;
+        const AboveDraw clamp_op = {WGPUBlendOperation_Max, WGPUBlendFactor_One, WGPUBlendFactor_One,
+                                    form_word(0, 0, 0, 0)};
+        p->zero_clamp = create_pipeline(d, desc, &clamp_op, 3, p->discards);
+    }
+    return p->zero_clamp;
+}
+
 /* The vertex of a draw from the streams at position i of its range, or null outside what the
  * streams hold. */
 const ZrGpuVertex *stream_vertex(const ZrGpuDevice *d, bool indexed, uint32_t first, uint32_t i) {
@@ -4462,8 +4563,8 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.flags[1] = params->fog_enable;
     u.flags[2] = params->alpha_test_invert;
     /* The premultiplication in bits 0 and 1, the integer arithmetic of the texture function in bit 2,
-     * and the RGB luminance weights in bits 8..31 (one byte each, 0 for none). */
-    u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u) |
+     * the HDR unclamped flag in bit 3, and the RGB luminance weights in bits 8..31 (one byte each, 0 for none). */
+    u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u) | (params->hdr ? 8u : 0u) |
                  (static_cast<uint32_t>(params->luma_weights[0]) << 8) |
                  (static_cast<uint32_t>(params->luma_weights[1]) << 16) |
                  (static_cast<uint32_t>(params->luma_weights[2]) << 24);
@@ -4575,6 +4676,20 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
         cmd.texture2 = params->second.texture;
         cmd.sampler2 = params->second.sampler;
     }
+    auto emit_draw = [&](const Cmd &c, const DrawUniform &cu, ZrGpuPipeline *base_p, uint32_t clamp_keep) {
+        push_draw(d, c);
+        if (base_p->needs_zero_clamp) {
+            Cmd cl = c;
+            cl.pipeline = zero_clamp_pipeline(d, base_p);
+            DrawUniform clu = cu;
+            clu.light[1] = clamp_keep | form_word(0, 0, 0, 0);
+            cl.uniform = uniform_of(d, clu);
+            cl.surface_buffer = nullptr;
+            cl.second_buffer = nullptr;
+            cl.texture2 = nullptr;
+            push_draw(d, cl);
+        }
+    };
     const AbovePlan &plan = p->above_plan;
     if (plan.count == 0) {
         /* A draw that keeps every pixel takes the pipeline without discards, whose depth test runs
@@ -4584,7 +4699,7 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
                 p->kept_all = create_pipeline(d, p->desc, nullptr, 0, false);
             cmd.pipeline = p->kept_all;
         }
-        push_draw(d, cmd);
+        emit_draw(cmd, u, cmd.pipeline, 0u);
         return;
     }
     /* The pixels whose blend factor is above 1.0 take the draws of the plan. With FIX that is
@@ -4598,7 +4713,7 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
                 p->kept_all = create_pipeline(d, p->desc, nullptr, 0, false);
             cmd.pipeline = p->kept_all;
         }
-        push_draw(d, cmd);
+        emit_draw(cmd, u, cmd.pipeline, 0u);
         return;
     }
     const int topology = p->desc.topology % 3;
@@ -4613,14 +4728,14 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
             DrawUniform low = u;
             low.light[1] = keep_low;
             part.uniform = uniform_of(d, low);
-            push_draw(d, part);
+            emit_draw(part, low, p, keep_low);
         }
         for (int k = 0; k < plan.count; k++) {
             DrawUniform high = u;
             high.light[1] = keep_high | factor_fix | plan.draws[k].form;
             part.pipeline = parts[k];
             part.uniform = uniform_of(d, high);
-            push_draw(d, part);
+            emit_draw(part, high, parts[k], keep_high | factor_fix);
         }
     };
     /* One draw of the plan gives every pixel its result where the state's own draw does not take
@@ -5010,13 +5125,21 @@ bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *
         area[2] = x1 - x0;
         area[3] = y1 - y0;
     }
+    auto image_view = [](ZrGpuTexture *t, int kind) -> WGPUTextureView {
+        if (!t)
+            return nullptr;
+        if (kind == ZR_GPU_IMAGE_DEPTH)
+            return t->depth_view;
+        if (kind == ZR_GPU_IMAGE_SRGB) {
+            if (WGPUTextureView sv_view = srgb_view_of(t))
+                return sv_view;
+            return t->format == ZR_GPU_FORMAT_RGBA16F ? t->view : nullptr;
+        }
+        return t->view;
+    };
     for (int i = 0; i < p->input_count; i++) {
         ZrGpuTexture *t = inputs ? inputs[i] : nullptr;
-        WGPUTextureView view = !t                                      ? nullptr
-                               : p->inputs[i] == ZR_GPU_IMAGE_DEPTH    ? t->depth_view
-                               : p->inputs[i] == ZR_GPU_IMAGE_SRGB     ? srgb_view_of(t)
-                                                                       : t->view;
-        if (!view)
+        if (!image_view(t, p->inputs[i]))
             return false;
     }
     end_open_pass(d);
@@ -5062,9 +5185,7 @@ bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *
         for (int i = 0; i < p->input_count; i++) {
             ZrGpuTexture *t = inputs[i];
             entries[2 + i].binding = static_cast<uint32_t>(2 + i);
-            entries[2 + i].textureView = p->inputs[i] == ZR_GPU_IMAGE_DEPTH  ? t->depth_view
-                                         : p->inputs[i] == ZR_GPU_IMAGE_SRGB ? srgb_view_of(t)
-                                                                             : t->view;
+            entries[2 + i].textureView = image_view(t, p->inputs[i]);
         }
         WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
         group_desc.layout = p->layout;
@@ -5096,7 +5217,8 @@ bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *
     Cmd cmd;
     cmd.type = CmdType::Image;
     cmd.color = target;
-    cmd.clear.clear_color = p->replaces;
+    cmd.clear.clear_color =
+        p->replaces && area[0] == 0 && area[1] == 0 && area[2] == target->width && area[3] == target->height;
     cmd.sx = area[0];
     cmd.sy = area[1];
     cmd.sw = area[2];
@@ -5220,13 +5342,21 @@ bool zr_gpu_image_compute_dispatch(ZrGpuDevice *d, ZrGpuImageCompute *p, ZrGpuTe
                                    const void *uniform, int bytes, uint32_t gx, uint32_t gy, uint32_t gz) {
     if (!d || !p || bytes < 0 || bytes > ZR_GPU_IMAGE_UNIFORM_BYTES || gx == 0 || gy == 0 || gz == 0)
         return false;
+    auto image_view = [](ZrGpuTexture *t, int kind) -> WGPUTextureView {
+        if (!t)
+            return nullptr;
+        if (kind == ZR_GPU_IMAGE_DEPTH)
+            return t->depth_view;
+        if (kind == ZR_GPU_IMAGE_SRGB) {
+            if (WGPUTextureView sv_view = srgb_view_of(t))
+                return sv_view;
+            return t->format == ZR_GPU_FORMAT_RGBA16F ? t->view : nullptr;
+        }
+        return t->view;
+    };
     for (int i = 0; i < p->input_count; i++) {
         ZrGpuTexture *t = textures ? textures[i] : nullptr;
-        WGPUTextureView view = !t                                      ? nullptr
-                               : p->inputs[i] == ZR_GPU_IMAGE_DEPTH    ? t->depth_view
-                               : p->inputs[i] == ZR_GPU_IMAGE_SRGB     ? srgb_view_of(t)
-                                                                       : t->view;
-        if (!view)
+        if (!image_view(t, p->inputs[i]))
             return false;
     }
     end_open_pass(d);
@@ -5272,9 +5402,7 @@ bool zr_gpu_image_compute_dispatch(ZrGpuDevice *d, ZrGpuImageCompute *p, ZrGpuTe
         for (int i = 0; i < p->input_count; i++) {
             ZrGpuTexture *t = textures[i];
             entries[2 + i].binding = static_cast<uint32_t>(2 + i);
-            entries[2 + i].textureView = p->inputs[i] == ZR_GPU_IMAGE_DEPTH  ? t->depth_view
-                                         : p->inputs[i] == ZR_GPU_IMAGE_SRGB ? srgb_view_of(t)
-                                                                             : t->view;
+            entries[2 + i].textureView = image_view(t, p->inputs[i]);
         }
         WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
         group_desc.layout = p->layout;
@@ -5405,9 +5533,49 @@ int zr_gpu_read_raw(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width,
 
 namespace {
 
+float half_to_float(uint16_t h) {
+    const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
+    const uint32_t exp = (h >> 10) & 0x1Fu;
+    const uint32_t mant = h & 0x3FFu;
+    uint32_t bits = 0;
+    if (exp == 0) {
+        if (mant != 0) {
+            uint32_t m = mant;
+            int e = -14;
+            while ((m & 0x400u) == 0) {
+                m <<= 1;
+                e--;
+            }
+            m &= 0x3FFu;
+            bits = sign | (static_cast<uint32_t>(e + 127) << 23) | (m << 13);
+        } else {
+            bits = sign;
+        }
+    } else if (exp == 31) {
+        bits = sign | 0x7F800000u | (mant << 13);
+    } else {
+        bits = sign | ((exp + 112u) << 23) | (mant << 13);
+    }
+    float out = 0.0f;
+    std::memcpy(&out, &bits, sizeof(out));
+    return out;
+}
+
+uint8_t linear_to_srgb_u8(float lin) {
+    if (!(lin > 0.0f))
+        return 0;
+    if (lin >= 1.0f)
+        return 255;
+    const float s = lin <= 0.0031308f ? lin * 12.92f : 1.055f * std::pow(lin, 1.0f / 2.4f) - 0.055f;
+    return static_cast<uint8_t>(std::lround(std::clamp(s, 0.0f, 1.0f) * 255.0f));
+}
+
 /* Records the pass that draws the game target and the overlay into a view of the window's size. */
 void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView view, ZrGpuTexture *game_target,
                     const ZrGpuPresentDesc *desc) {
+    const bool surface_hdr = d->surface_format == WGPUTextureFormat_RGBA16Float;
+    const bool surface_10bit = d->surface_format == WGPUTextureFormat_RGB10A2Unorm;
+    const float hdr_scale = d->hdr_paper_white / 80.0f;
     const ZrGpuUiList *ui = desc ? desc->ui : nullptr;
     if (ui && ui->command_count > 0) {
         grow_buffer(d, &d->ui_vertex_buffer, &d->ui_vertex_capacity, ui->vertex_count * sizeof(ZrGpuUiVertex),
@@ -5416,7 +5584,8 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
                     WGPUBufferUsage_Index);
         wgpuQueueWriteBuffer(d->queue, d->ui_vertex_buffer, 0, ui->vertices, ui->vertex_count * sizeof(ZrGpuUiVertex));
         wgpuQueueWriteBuffer(d->queue, d->ui_index_buffer, 0, ui->indices, ui->index_count * sizeof(uint32_t));
-        const float window[4] = {static_cast<float>(d->surface_width), static_cast<float>(d->surface_height), 0, 0};
+        const float window[4] = {static_cast<float>(d->surface_width), static_cast<float>(d->surface_height),
+                                 surface_hdr ? 1.0f : 0.0f, hdr_scale};
         wgpuQueueWriteBuffer(d->queue, d->ui_uniform_buffer, 0, window, sizeof(window));
     }
 
@@ -5459,6 +5628,8 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
         }
         if (desc && desc->dither > 0.0f)
             blit.blend[2] = std::min(desc->dither, 1.0f);
+        blit.hdr[0] = surface_hdr ? 2.0f : (surface_10bit ? 1.0f : 0.0f);
+        blit.hdr[1] = hdr_scale;
         wgpuQueueWriteBuffer(d->queue, d->blit_uniform_buffer, 0, &blit, sizeof(blit));
         wgpuRenderPassEncoderSetPipeline(pass, d->blit_pipeline);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, present_group ? present_group : texture_group(d, game_target, sampler),
@@ -5568,7 +5739,8 @@ int zr_gpu_present_read(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPr
     texture_desc.sampleCount = 1;
     WGPUTexture texture = wgpuDeviceCreateTexture(d->device, &texture_desc);
     WGPUTextureView view = wgpuTextureCreateView(texture, nullptr);
-    const uint32_t row_bytes = (static_cast<uint32_t>(w) * 4 + 255) & ~255u;
+    const uint32_t pixel_bytes = d->surface_format == WGPUTextureFormat_RGBA16Float ? 8u : 4u;
+    const uint32_t row_bytes = (static_cast<uint32_t>(w) * pixel_bytes + 255u) & ~255u;
     const uint64_t size = static_cast<uint64_t>(row_bytes) * static_cast<uint32_t>(h);
     WGPUBuffer staging = make_buffer(d, size, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
@@ -5596,15 +5768,49 @@ int zr_gpu_present_read(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPr
     if (mapped == 1) {
         const uint8_t *data = static_cast<const uint8_t *>(wgpuBufferGetConstMappedRange(staging, 0, size));
         if (data) {
-            const bool swap = d->surface_format == WGPUTextureFormat_BGRA8Unorm;
-            for (int row = 0; row < h; row++) {
-                const uint8_t *from = data + static_cast<size_t>(row) * row_bytes;
-                uint8_t *to = static_cast<uint8_t *>(rgba_out) + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
-                for (int x = 0; x < w; x++) {
-                    to[x * 4 + 0] = from[x * 4 + (swap ? 2 : 0)];
-                    to[x * 4 + 1] = from[x * 4 + 1];
-                    to[x * 4 + 2] = from[x * 4 + (swap ? 0 : 2)];
-                    to[x * 4 + 3] = from[x * 4 + 3];
+            if (d->surface_format == WGPUTextureFormat_RGBA16Float) {
+                const float inv_scale = d->hdr_paper_white > 0.0f ? (80.0f / d->hdr_paper_white) : 1.0f;
+                for (int row = 0; row < h; row++) {
+                    const uint8_t *from = data + static_cast<size_t>(row) * row_bytes;
+                    uint8_t *to =
+                        static_cast<uint8_t *>(rgba_out) + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
+                    for (int x = 0; x < w; x++) {
+                        uint16_t px[4];
+                        std::memcpy(px, from + static_cast<size_t>(x) * 8, sizeof(px));
+                        to[x * 4 + 0] = linear_to_srgb_u8(half_to_float(px[0]) * inv_scale);
+                        to[x * 4 + 1] = linear_to_srgb_u8(half_to_float(px[1]) * inv_scale);
+                        to[x * 4 + 2] = linear_to_srgb_u8(half_to_float(px[2]) * inv_scale);
+                        to[x * 4 + 3] = static_cast<uint8_t>(
+                            std::lround(std::clamp(half_to_float(px[3]), 0.0f, 1.0f) * 255.0f));
+                    }
+                }
+            } else if (d->surface_format == WGPUTextureFormat_RGB10A2Unorm) {
+                for (int row = 0; row < h; row++) {
+                    const uint8_t *from = data + static_cast<size_t>(row) * row_bytes;
+                    uint8_t *to =
+                        static_cast<uint8_t *>(rgba_out) + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
+                    for (int x = 0; x < w; x++) {
+                        uint32_t p = 0;
+                        std::memcpy(&p, from + static_cast<size_t>(x) * 4, sizeof(p));
+                        to[x * 4 + 0] = static_cast<uint8_t>(((p & 0x3FFu) * 255u + 511u) / 1023u);
+                        to[x * 4 + 1] = static_cast<uint8_t>((((p >> 10) & 0x3FFu) * 255u + 511u) / 1023u);
+                        to[x * 4 + 2] = static_cast<uint8_t>((((p >> 20) & 0x3FFu) * 255u + 511u) / 1023u);
+                        to[x * 4 + 3] = static_cast<uint8_t>(((p >> 30) & 0x3u) * 85u);
+                    }
+                }
+            } else {
+                const bool swap = d->surface_format == WGPUTextureFormat_BGRA8Unorm ||
+                                  d->surface_format == WGPUTextureFormat_BGRA8UnormSrgb;
+                for (int row = 0; row < h; row++) {
+                    const uint8_t *from = data + static_cast<size_t>(row) * row_bytes;
+                    uint8_t *to =
+                        static_cast<uint8_t *>(rgba_out) + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
+                    for (int x = 0; x < w; x++) {
+                        to[x * 4 + 0] = from[x * 4 + (swap ? 2 : 0)];
+                        to[x * 4 + 1] = from[x * 4 + 1];
+                        to[x * 4 + 2] = from[x * 4 + (swap ? 0 : 2)];
+                        to[x * 4 + 3] = from[x * 4 + 3];
+                    }
                 }
             }
             result = Z_OK;

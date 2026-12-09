@@ -304,6 +304,12 @@ void zr_context_destroy(ZrContext *c);
 ZrGpuDevice *zr_context_gpu(ZrContext *c);
 void zr_context_resize(ZrContext *c, int window_width, int window_height);
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options);
+/* Sets the HDR / wide-color presentation mode (ZR_HDR_), whether the window's display has HDR
+ * enabled, and the SDR paper-white reference luminance in nits (80..500). Applies at the next
+ * present. */
+void zr_context_set_hdr(ZrContext *c, int mode, bool display_hdr, float paper_white);
+/* True when the window's surface is configured for extended linear HDR output (RGBA16Float). */
+bool zr_context_hdr_active(const ZrContext *c);
 /* The rectangle of the window that the picture takes with the current options. */
 void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *height);
 /* The overlay drawn over the next presented frames, or null for none. The list is copied, and
@@ -514,9 +520,20 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *   bounce_radius     its reach in heights of a standing character (zr_picture::kCharacterHeight)
  *   bounce_scenery    with bounce, the places take a tint of the colours of the other surfaces near
  *                     them too (their neighbours' colour beyond grey), at the same strength
+ *   tone_mapping      tone mapping of the HDR game target (ZR_TONE_MAPPING_): classic (0, default)
+ *                     keeps the original's [0, 255] lighting and clamps without an extra pass; agx
+ *                     and aces unclamp HDR highlights and map the 3D scene, effects and glow before
+ *                     the interface layer
  * The occlusion asks for the motion and base color outputs, the glow for the base color output, the
  * bounce for the base color and normal outputs and the contact shadows for the id output while they
  * are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
+enum {
+    ZR_TONE_MAPPING_CLASSIC = 0,
+    ZR_TONE_MAPPING_AGX = 1,
+    ZR_TONE_MAPPING_ACES = 2,
+    ZR_TONE_MAPPING_COUNT = 3
+};
+
 typedef struct ZrPictureOptions {
     int dither;
     int occlusion;
@@ -531,6 +548,7 @@ typedef struct ZrPictureOptions {
     int bounce;
     float bounce_strength, bounce_radius;
     int bounce_scenery;
+    int tone_mapping;
 } ZrPictureOptions;
 
 /* The kinds of anti-aliasing (video.antialiasing).

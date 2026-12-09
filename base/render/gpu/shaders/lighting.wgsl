@@ -347,9 +347,11 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
                 power.z * lighting[i].color[2].rgb;
     let s = lighting[i].specular.rgb;
+    let hdr = (draw.flags.w & 8u) != 0u;
     if ((flags & (LIGHT_SIX_SPLIT | LIGHT_FIELD)) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
         // The highlight routine of the six-light program: ((H (c S)) + P) + min(L c + U c, 255).
-        return (shine * (c * s) + points) + min(diffuse * c, vec3f(255.0));
+        let base_lit = select(min(diffuse * c, vec3f(255.0)), diffuse * c, hdr);
+        return (shine * (c * s) + points) + base_lit;
     }
     let front = (flags & LIGHT_FRONT) != 0u;
     let add_rigid = (flags & LIGHT_ADD_RIGID) != 0u;
@@ -366,20 +368,23 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
         if (program == LIGHT_PROGRAM_TWO_STRIPS) {
             return points + diffuse * c;
         }
-        return (points + min(shine * s, vec3f(1.0)) * 128.0) + diffuse * c;
+        let spec_term = select(min(shine * s, vec3f(1.0)), shine * s, hdr);
+        return (points + spec_term * 128.0) + diffuse * c;
     }
     if (add_rigid && program == LIGHT_PROGRAM_HIGHLIGHT) {
-        return (points + shine * s * c) + min(diffuse, vec3f(1.0)) * c;
+        let diff_term = select(min(diffuse, vec3f(1.0)), diffuse, hdr);
+        return (points + shine * s * c) + diff_term * c;
     }
     if (add_rigid && program == LIGHT_PROGRAM_REFLECTION) {
         let lit = min(min(diffuse * c, vec3f(255.0)), vec3f(128.0));
-        return (points + min(shine * s, vec3f(1.0)) * 128.0) + lit;
+        let spec_term = select(min(shine * s, vec3f(1.0)), shine * s, hdr);
+        return (points + spec_term * 128.0) + lit;
     }
     if (program == LIGHT_PROGRAM_TWO_STRIPS) {
         return points + diffuse * c;
     }
     // The highlight and reflection programs of ENV, PLAIN and ADD_ENV.
-    let lit = min(diffuse * c, vec3f(255.0));
+    let lit = select(min(diffuse * c, vec3f(255.0)), diffuse * c, hdr);
     var shined = shine * s * c;
     if (program == LIGHT_PROGRAM_REFLECTION) {
         shined = shine * s * 128.0;
@@ -398,13 +403,16 @@ fn lit_vertex_n(in: VertexOutputs, n: vec3f) -> VertexOut {
     let lit_second = SECOND_LAYER && draw.light.z != 0u;
     var color2 = in.color2;
     if (lit_first || lit_second) {
+        let hdr = (draw.flags.w & 8u) != 0u;
         let c = in.base.rgb * 255.0;
         if (lit_first) {
-            rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
+            let v1 = lit_rgb(draw.light.x, n, in.world, c);
+            rgb = select(clamp(v1, vec3f(0.0), vec3f(255.0)), max(v1, vec3f(0.0)), hdr);
         }
         if (lit_second) {
-            color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0,
-                           in.color2.a);
+            let v2 = lit_rgb(draw.light.z - 1u, n, in.world, c);
+            let rgb2 = select(clamp(v2, vec3f(0.0), vec3f(255.0)), max(v2, vec3f(0.0)), hdr);
+            color2 = vec4f(rgb2 / 255.0, in.color2.a);
         }
     }
     let color = vec4f(rgb / 255.0, in.color.a);

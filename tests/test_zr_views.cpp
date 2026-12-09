@@ -11,6 +11,7 @@
 #include "zohar/zr_views.h"
 #include "ztest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -489,9 +490,14 @@ static void glow_in_views() {
     /* The game target has the bloom around the glowing square, which the frame drew nowhere else. */
     const uint8_t *halo = &game[static_cast<size_t>(208 * ZR_GAME_WIDTH + 322) * 4];
     ZTEST_CHECK(halo[0] > 0 && halo[1] > 0 && halo[2] > 0);
-    /* A draw limit past the frame's draws: the view draws the whole frame again. */
+    /* A draw limit past the frame's draws: the view draws the whole frame again. The game target
+     * is RGBA16F while the view replays into RGBA8, so continuous bloom values can differ by 1 LSB. */
     view(ZR_VIEW_NORMAL, 0, 1000);
-    ZTEST_CHECK(pixels == game);
+    ZTEST_CHECK_EQ(pixels.size(), game.size());
+    int max_diff = 0;
+    for (size_t i = 0; i < pixels.size(); i++)
+        max_diff = std::max(max_diff, std::abs(static_cast<int>(pixels[i]) - static_cast<int>(game[i])));
+    ZTEST_CHECK(max_diff <= 1);
     ZTEST_CHECK(near(120, 120, 40, 40, 255));
     view(ZR_VIEW_NORMAL, ZR_VIEW_HIDE_EFFECTS);
     ZTEST_CHECK(black(322, 208));

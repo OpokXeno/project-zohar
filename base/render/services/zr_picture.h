@@ -37,6 +37,7 @@ struct GlowInputs {
     ZrGpuTexture *target = nullptr, *page = nullptr, *base = nullptr;
     float light = 0, bloom = 0;
     bool dither = false;
+    bool hdr = false;
     /* Normalized window (x0, y0, x1, y1) of the picture that the glow reads and writes: outside it
      * (such as cutscene letterbox bars) the work page is ignored and no bloom or light is added. */
     float rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
@@ -87,6 +88,7 @@ struct AntialiasInputs {
      * weights) that SMAA may reuse in place of allocating its own full-res scratch targets. */
     ZrGpuTexture *edges_scratch = nullptr;
     ZrGpuTexture *weights_scratch = nullptr;
+    bool hdr = false;
 };
 /* Records the passes of the anti-aliasing of the scene drawn so far (SMAA or TAA) into the target.
  * False when they could not run. */
@@ -124,6 +126,27 @@ void release_occlusion(ZrGpuDevice *gpu, State *state);
 bool occlusion_result(State *state, ZrGpuTexture **factor, ZrGpuTexture **distance, float *k = nullptr,
                       float *c = nullptr, float *d = nullptr);
 void release_glow(ZrGpuDevice *gpu, State *state);
+
+/* Tone mapping of the HDR game target into display sRGB [0, 1] (ZR_TONE_MAPPING_AGX / _ACES). */
+struct TonemapInputs {
+    ZrGpuTexture *target = nullptr;
+    int mode = ZR_TONE_MAPPING_CLASSIC;
+    bool dither = false;
+    /* Optional pointer to the caller's target slot: when non-null (and equal to target), tonemap
+     * writes directly into an internal target-compatible texture and swaps it into *target_swap,
+     * avoiding a full-frame copy. */
+    ZrGpuTexture **target_swap = nullptr;
+};
+bool tonemap(ZrGpuDevice *gpu, State *state, const TonemapInputs &in);
+
+/* Copies from to to (optionally restricted to rect = {x, y, w, h}): uses zr_gpu_copy /
+ * zr_gpu_copy_rect when formats match, and a format-converting image pass otherwise. */
+bool copy_format(ZrGpuDevice *gpu, State *state, ZrGpuTexture *from, ZrGpuTexture *to, const int rect[4] = nullptr);
+
+/* Reads RGBA8 pixels from a color texture of any supported format (RGBA8 directly, or RGBA16F via
+ * a cached RGBA8 staging texture). */
+int read_rgba8(ZrGpuDevice *gpu, State *state, ZrGpuTexture *from, int x, int y, int width, int height,
+               void *rgba_out);
 
 /* The source of a program of picture.wgsl by its name: the part every program shares and the
  * program's own section. Empty for a name the file does not have. */

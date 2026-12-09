@@ -154,13 +154,13 @@ fn reflect_composite(color: vec4f, reflection: vec3f, share: f32, strength: f32,
 // clamped reflection times amount, with optional dither, blended by hardware ZR_GPU_IMAGE_SCREEN
 // (src * (1 - dst) + dst, preserving dst.a).
 fn reflect_screen(reflection: vec3f, share: f32, strength: f32, confidence: f32,
-                  shadow_keep: f32, dither: f32, pos: vec2f) -> vec4f {
+                  shadow_keep: f32, dither: f32, hdr: f32, pos: vec2f) -> vec4f {
     let amount = clamp(share * strength * confidence * shadow_keep, 0.0, 1.0);
-    var rgb = clamp(reflection * amount, vec3f(0.0), vec3f(1.0));
+    var rgb = select(clamp(reflection * amount, vec3f(0.0), vec3f(1.0)), max(reflection * amount, vec3f(0.0)), hdr > 0.5);
     if (dither > 0.5) {
         rgb = rgb + vec3f((gradient_noise(pos) - 0.5) / 255.0);
     }
-    return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
+    return vec4f(select(clamp(rgb, vec3f(0.0), vec3f(1.0)), max(rgb, vec3f(0.0)), hdr > 0.5), 0.0);
 }
 
 // ---- program reflect_trace
@@ -390,14 +390,14 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
         radius = max(radius, 10.0);
     }
     let tex = vec2f(textureDimensions(picture));
-    var color = textureSampleLevel(picture, linear_clamp, hit / tex, 0.0).rgb;
+    var color = max(textureSampleLevel(picture, linear_clamp, hit / tex, 0.0).rgb, vec3f(0.0));
     if (radius > 0.5) {
         let a = radius * 0.7071;
         color = color * 0.2;
-        color = color + 0.2 * textureSampleLevel(picture, linear_clamp, (hit + vec2f(a, a * 0.5)) / tex, 0.0).rgb;
-        color = color + 0.2 * textureSampleLevel(picture, linear_clamp, (hit + vec2f(-a * 0.5, a)) / tex, 0.0).rgb;
-        color = color + 0.2 * textureSampleLevel(picture, linear_clamp, (hit + vec2f(-a, -a * 0.5)) / tex, 0.0).rgb;
-        color = color + 0.2 * textureSampleLevel(picture, linear_clamp, (hit + vec2f(a * 0.5, -a)) / tex, 0.0).rgb;
+        color = color + 0.2 * max(textureSampleLevel(picture, linear_clamp, (hit + vec2f(a, a * 0.5)) / tex, 0.0).rgb, vec3f(0.0));
+        color = color + 0.2 * max(textureSampleLevel(picture, linear_clamp, (hit + vec2f(-a * 0.5, a)) / tex, 0.0).rgb, vec3f(0.0));
+        color = color + 0.2 * max(textureSampleLevel(picture, linear_clamp, (hit + vec2f(-a, -a * 0.5)) / tex, 0.0).rgb, vec3f(0.0));
+        color = color + 0.2 * max(textureSampleLevel(picture, linear_clamp, (hit + vec2f(a * 0.5, -a)) / tex, 0.0).rgb, vec3f(0.0));
     }
     // A surface mirrors more at a grazing angle (the term of Schlick's form of Fresnel's law, up to
     // twice the reflection): a floor seen far off shines more than the same floor seen from above.
@@ -748,7 +748,7 @@ fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
     if (upsampled.a <= 0.0) {
         discard;
     }
-    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, 1.0, u.p[1].y, in.position.xy);
+    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, 1.0, u.p[1].y, u.p[1].x, in.position.xy);
 }
 
 // ---- program reflect_apply_shadowed_screen
@@ -977,5 +977,5 @@ fn reflect_apply_shadowed_screen(in: ImageOut) -> @location(0) vec4f {
     if (shadow_keep <= 0.0) {
         discard;
     }
-    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep, u.p[1].y, in.position.xy);
+    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep, u.p[1].y, u.p[1].x, in.position.xy);
 }

@@ -39,6 +39,9 @@ const int kPictureAspectY[] = {3, 10, 9, 27, 9};
 const char *const kInterfaceWidths[] = {"16:9", "picture"};
 const char *const kFilters[] = {"nearest", "linear", "sharp"};
 const char *const kLineBlends[] = {"game", "off", "on"};
+const char *const kHdrModes[] = {"off", "auto", "on"};
+const char *const kToneMappingModes[] = {"classic", "agx", "aces"};
+static_assert(sizeof(kToneMappingModes) / sizeof(kToneMappingModes[0]) == ZR_TONE_MAPPING_COUNT, "one name per mode");
 const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
 const char *const kLightingModes[] = {"vertex", "pixel"};
 const char *const kAntialiasing[] = {"off", "ssaa", "smaa", "taa"};
@@ -114,6 +117,10 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     o->filter = zcfg_register_enum(r, "video.filter", ZR_PRESENT_NEAREST, kFilters, 3, &now);
     now.description_key = "settings.video.line_blend";
     o->line_blend = zcfg_register_enum(r, "video.line_blend", ZR_LINE_BLEND_OFF, kLineBlends, 3, &now);
+    now.description_key = "settings.video.hdr";
+    o->hdr = zcfg_register_enum(r, "video.hdr", ZR_HDR_OFF, kHdrModes, 3, &now);
+    now.description_key = "settings.video.hdr_paper_white";
+    o->hdr_paper_white = zcfg_register_float(r, "video.hdr_paper_white", 200.0f, 80.0f, 500.0f, &now);
     now.description_key = "settings.video.pause_unfocused";
     o->pause_unfocused = zcfg_register_bool(r, "video.pause_unfocused", true, &now);
     now.description_key = "settings.video.vertex_stage";
@@ -169,6 +176,9 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     o->reflections = zcfg_register_bool(r, "video.reflections", false, &now);
     now.description_key = "settings.video.reflection_strength";
     o->reflection_strength = zcfg_register_float(r, "video.reflection_strength", 0.3f, 0.0f, 2.0f, &now);
+    now.description_key = "settings.video.tone_mapping";
+    o->tone_mapping = zcfg_register_enum(r, "video.tone_mapping", ZR_TONE_MAPPING_CLASSIC, kToneMappingModes,
+                                         ZR_TONE_MAPPING_COUNT, &now);
     now.description_key = "settings.video.resolution";
     o->resolution = zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions,
                                        DISPLAY_RESOLUTION_COUNT, &now);
@@ -493,6 +503,7 @@ void apply_picture(void *user) {
     p.bounce_strength = o.bounce_light_strength ? zcfg_get_float(o.bounce_light_strength) : 1.0f;
     p.bounce_radius = o.bounce_light_radius ? zcfg_get_float(o.bounce_light_radius) : 3.0f;
     p.bounce_scenery = o.bounce_light_scenery && zcfg_get_bool(o.bounce_light_scenery) ? 1 : 0;
+    p.tone_mapping = o.tone_mapping ? zcfg_get_int(o.tone_mapping) : ZR_TONE_MAPPING_CLASSIC;
     /* The pictures per second: the numbered frame rates, or the display's refresh rate. */
     const int rate = o.frame_rate ? zcfg_get_int(o.frame_rate) : DISPLAY_FRAME_RATE_ORIGINAL;
     if (rate >= 0 && rate < static_cast<int>(sizeof(kFrameRateValues) / sizeof(kFrameRateValues[0]))) {
@@ -509,6 +520,22 @@ void apply_picture(void *user) {
                kAntialiasing[p.antialiasing], kAntialiasingLevels[p.antialiasing_level], p.bounce ? "on" : "off");
     if (p.reflections)
         zlog_write(d->log, ZLOG_INFO, "picture: reflections on, strength %.2f", p.reflection_strength);
+    if (p.tone_mapping != ZR_TONE_MAPPING_CLASSIC)
+        zlog_write(d->log, ZLOG_INFO, "picture: tone mapping %s",
+                   kToneMappingModes[std::clamp(p.tone_mapping, 0, ZR_TONE_MAPPING_COUNT - 1)]);
+}
+
+void apply_hdr(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped || !d->options.hdr)
+        return;
+    const int mode = d->step ? ZR_HDR_OFF : zcfg_get_int(d->options.hdr);
+    const float paper_white = d->options.hdr_paper_white ? zcfg_get_float(d->options.hdr_paper_white) : 200.0f;
+    float sdr_white_nits = 80.0f, max_nits = 80.0f;
+    const bool display_hdr = d->window ? zp_window_hdr_enabled(d->window, &sdr_white_nits, &max_nits) : false;
+    zr_context_set_hdr(d->render, mode, display_hdr, paper_white);
+    zlog_write(d->log, ZLOG_INFO, "hdr %s (display hdr %s, paper white %.0f nits)",
+               kHdrModes[std::clamp(mode, 0, 2)], display_hdr ? "on" : "off", static_cast<double>(paper_white));
 }
 
 void apply_resolution(void *user) {
@@ -558,6 +585,8 @@ void apply_display_change(void *user) {
         apply_frame_rate(d);
         apply_picture(d);
     }
+    if (d->options.hdr && zcfg_get_int(d->options.hdr) == ZR_HDR_AUTO)
+        apply_hdr(d);
 }
 
 } // namespace
@@ -612,16 +641,22 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
               o.bounce_light_strength, o.bounce_light_radius, o.bounce_light_scenery})
             if (option)
                 zcfg_on_change(option, apply_picture, d);
-        for (ZcfgOption *option : {o.reflections, o.reflection_strength})
+        for (ZcfgOption *option : {o.reflections, o.reflection_strength, o.tone_mapping})
             if (option)
                 zcfg_on_change(option, apply_picture, d);
         apply_picture(d);
+    }
+    if (o.hdr) {
+        zcfg_on_change(o.hdr, apply_hdr, d);
+        if (o.hdr_paper_white)
+            zcfg_on_change(o.hdr_paper_white, apply_hdr, d);
+        apply_hdr(d);
     }
     for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution}) {
         if (option)
             zcfg_on_change(option, apply_window, d);
     }
-    if (o.frame_rate) {
+    if (o.frame_rate || o.hdr) {
         for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution}) {
             if (option)
                 zcfg_on_change(option, apply_display_change, d);

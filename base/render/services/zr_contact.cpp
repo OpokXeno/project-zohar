@@ -102,8 +102,9 @@ std::vector<uint32_t> table_texels(const std::vector<Receiver> &table, int *heig
 struct State {
     bool tried = false;
     bool packed_tried = false;
-    ZrGpuImageProgram *trace = nullptr, *apply = nullptr;
-    ZrGpuImageProgram *trace_packed = nullptr, *apply_packed = nullptr;
+    bool apply_tried[2] = {}, apply_packed_tried[2] = {};
+    ZrGpuImageProgram *trace = nullptr, *apply[2] = {};
+    ZrGpuImageProgram *trace_packed = nullptr, *apply_packed[2] = {};
     ZrGpuTexture *traced = nullptr, *table = nullptr;
 };
 
@@ -190,7 +191,8 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     if (!s)
         return;
     release(gpu, s);
-    for (ZrGpuImageProgram *p : {s->trace, s->apply, s->trace_packed, s->apply_packed})
+    for (ZrGpuImageProgram *p :
+         {s->trace, s->apply[0], s->apply[1], s->trace_packed, s->apply_packed[0], s->apply_packed[1]})
         zr_gpu_image_program_destroy(gpu, p);
     delete s;
 }
@@ -211,29 +213,39 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         !zr_views_depth_mapping(view.clip_matrix, view.screen_scale[2], view.screen_offset[2], &mapping) ||
         !mapping.linear)
         return false;
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
     if (packed) {
         if (!s->packed_tried) {
             s->packed_tried = true;
             s->trace_packed = make_program(gpu, "contact_trace_packed", ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE,
                                            {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT}, false);
-            s->apply_packed = make_program(gpu, "contact_apply_packed", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
-                                           {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT,
-                                            ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
-                                           true);
         }
-        if (!s->trace_packed || !s->apply_packed)
+        if (!s->apply_packed_tried[fmt_idx]) {
+            s->apply_packed_tried[fmt_idx] = true;
+            s->apply_packed[fmt_idx] =
+                make_program(gpu, "contact_apply_packed", target_fmt, ZR_GPU_IMAGE_MULTIPLY,
+                             {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UNFILTERED,
+                              ZR_GPU_IMAGE_UNFILTERED},
+                             true);
+        }
+        if (!s->trace_packed || !s->apply_packed[fmt_idx])
             return false;
     } else {
         if (!s->tried) {
             s->tried = true;
             s->trace = make_program(gpu, "contact_trace", ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE,
                                     {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT}, false);
-            s->apply = make_program(gpu, "contact_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
-                                    {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT,
-                                     ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
-                                    true);
         }
-        if (!s->trace || !s->apply)
+        if (!s->apply_tried[fmt_idx]) {
+            s->apply_tried[fmt_idx] = true;
+            s->apply[fmt_idx] =
+                make_program(gpu, "contact_apply", target_fmt, ZR_GPU_IMAGE_MULTIPLY,
+                             {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UINT, ZR_GPU_IMAGE_UINT,
+                              ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED},
+                             true);
+        }
+        if (!s->trace || !s->apply[fmt_idx])
             return false;
     }
     float to_world[12];
@@ -377,11 +389,11 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     if (packed) {
         ZrGpuTexture *apply_inputs[5] = {traced, in.depth, in.contact_ids, occluded ? in.occlusion : traced,
                                          occluded ? in.occlusion_distance : traced};
-        return zr_gpu_image_pass(gpu, s->apply_packed, in.target, apply_inputs, a, sizeof(a));
+        return zr_gpu_image_pass(gpu, s->apply_packed[fmt_idx], in.target, apply_inputs, a, sizeof(a));
     }
     ZrGpuTexture *apply_inputs[6] = {traced, in.depth, in.ids, table_texture, occluded ? in.occlusion : traced,
                                      occluded ? in.occlusion_distance : traced};
-    return zr_gpu_image_pass(gpu, s->apply, in.target, apply_inputs, a, sizeof(a));
+    return zr_gpu_image_pass(gpu, s->apply[fmt_idx], in.target, apply_inputs, a, sizeof(a));
 }
 
 } // namespace zr_contact

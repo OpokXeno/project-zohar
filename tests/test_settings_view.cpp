@@ -112,6 +112,26 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, zcfg_get_int(display.anisotropy)), "off");
     ZTEST_CHECK_STR(zcfg_enum_name(display.mipmaps, 1), "scenery");
     ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, 4), "16x");
+    /* HDR and tone mapping: defaults, categories/sections, and enable rule for hdr_paper_white. */
+    ZTEST_CHECK_EQ(settings_widget_for(display.hdr), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_STR(settings_group_for(display.hdr), "display");
+    ZTEST_CHECK_STR(settings_section_for(display.hdr), "picture");
+    ZTEST_CHECK_STR(settings_group_for(display.hdr_paper_white), "display");
+    ZTEST_CHECK_STR(settings_section_for(display.hdr_paper_white), "picture");
+    ZTEST_CHECK(zsettings_dependent(display.hdr_paper_white));
+    ZTEST_CHECK(!settings_option_enabled(r, display.hdr_paper_white));
+    zcfg_set_int(display.hdr, ZR_HDR_AUTO);
+    ZTEST_CHECK(settings_option_enabled(r, display.hdr_paper_white));
+    zcfg_set_int(display.hdr, ZR_HDR_ON);
+    ZTEST_CHECK(settings_option_enabled(r, display.hdr_paper_white));
+    zcfg_reset(display.hdr);
+    ZTEST_CHECK(!settings_option_enabled(r, display.hdr_paper_white));
+    ZTEST_CHECK_EQ(settings_widget_for(display.tone_mapping), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_STR(settings_group_for(display.tone_mapping), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.tone_mapping), "effects");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, zcfg_get_int(display.tone_mapping)), "classic");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, ZR_TONE_MAPPING_AGX), "agx");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, ZR_TONE_MAPPING_ACES), "aces");
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
     ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */

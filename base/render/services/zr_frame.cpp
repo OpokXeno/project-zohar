@@ -399,6 +399,9 @@ struct ZrContext {
     std::mutex options_mutex;
     ZrPresentOptions present = {
         ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_ON, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0, 0, 0};
+    int hdr_mode = ZR_HDR_OFF;
+    bool hdr_display = false;
+    float hdr_paper_white = 200.0f;
     bool present_dirty = true;
     std::vector<ZrGpuUiVertex> overlay_vertices;
     std::vector<uint32_t> overlay_indices;
@@ -1296,6 +1299,7 @@ void scaled_copy(ZrGpuDevice *gpu, ZrGpuTexture *from, ZrGpuTexture *to, int fro
     ZrGpuPipelineDesc desc = {};
     desc.topology = ZR_TOPOLOGY_TRIANGLES;
     desc.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
+    desc.color_format = zr_gpu_texture_format(to) == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
     ZrGpuDrawParams p = {};
     p.tfx = ZR_TFX_DECAL;
     p.tcc = 1;
@@ -1328,13 +1332,15 @@ inline bool writes_outputs(const Cmd &cmd) {
  * end of an auxiliary target or page). A pass that has no draw writing the extra outputs opens
  * without them, so that it neither loads nor stores them. */
 void plan_output_passes(const std::vector<Cmd> &commands, const std::vector<uint8_t> &dead,
-                        std::vector<uint8_t> &plan, size_t occlusion_after) {
+                        std::vector<uint8_t> &plan, size_t occlusion_after, size_t tonemap_before) {
     plan.assign(commands.size() + 1, 0);
     bool in_aux = false, in_page = false;
     size_t open = 0, last = 0;
     for (size_t i = 0; i < commands.size(); i++) {
         const Cmd &cmd = commands[i];
         const bool on_target = !in_aux && !in_page;
+        if (i == tonemap_before && on_target)
+            open = last = i;
         switch (cmd.type) {
         case CmdType::Clear:
         case CmdType::Glow:
@@ -1553,11 +1559,11 @@ void ZrContext::set_target_size(int width, int height, int space) {
     ZrGpuTexture *made[2] = {nullptr, nullptr};
     bool targets_made = true;
     if (need0) {
-        made[0] = make(ZR_GPU_FORMAT_RGBA8, kTargetUsage);
+        made[0] = make(ZR_GPU_FORMAT_RGBA16F, kTargetUsage);
         targets_made = made[0] != nullptr;
     }
     if (targets_made && need1) {
-        made[1] = make(ZR_GPU_FORMAT_RGBA8, kTargetUsage);
+        made[1] = make(ZR_GPU_FORMAT_RGBA16F, kTargetUsage);
         targets_made = made[1] != nullptr;
     }
     /* The depth can be sampled, which changes nothing it draws. */
@@ -1726,8 +1732,11 @@ void ZrContext::execute(ZrFrame *frame) {
         }
         if (must_materialize && src) {
             if (ZrGpuTexture *dst = capture(slot, false)) {
-                if (dst != src)
-                    zr_gpu_copy(gpu, src, dst);
+                if (dst != src) {
+                    if (!picture_state && zr_gpu_texture_format(src) != zr_gpu_texture_format(dst))
+                        picture_state = zr_picture::create();
+                    zr_picture::copy_format(gpu, picture_state, src, dst);
+                }
             }
         } else if (!must_materialize && captures[slot]) {
             zr_gpu_flush(gpu);
@@ -1795,9 +1804,11 @@ void ZrContext::execute(ZrFrame *frame) {
     }
     if (picture_state && !picture_options.glow)
         zr_picture::release_glow(gpu, picture_state);
-    if (picture_state && !antialias_at_point)
+    const bool tonemap_on = picture_options.tone_mapping != ZR_TONE_MAPPING_CLASSIC;
+    if (picture_state && !antialias_at_point && !tonemap_on)
         zr_picture::release_antialias(gpu, picture_state);
-    if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow) && !picture_state)
+    if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow || tonemap_on) &&
+        !picture_state)
         picture_state = zr_picture::create();
     const size_t reflect_after = reflect_on ? scene_point : SIZE_MAX;
     if (reflect_on) {
@@ -1879,10 +1890,10 @@ void ZrContext::execute(ZrFrame *frame) {
     int target_index = copy ? current_target ^ 1 : current_target;
     if (!targets[target_index]) {
         const bool original = target_width == space_width && target_height == ZR_GAME_HEIGHT;
-        targets[target_index] = original ? zr_gpu_texture_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8,
-                                                                 kTargetUsage)
+        targets[target_index] = original ? zr_gpu_texture_create(gpu, target_width, target_height,
+                                                                 ZR_GPU_FORMAT_RGBA16F, kTargetUsage)
                                          : zr_gpu_texture_try_create(gpu, target_width, target_height,
-                                                                     ZR_GPU_FORMAT_RGBA8, kTargetUsage);
+                                                                     ZR_GPU_FORMAT_RGBA16F, kTargetUsage);
         if (targets[target_index])
             zr_gpu_texture_set_space(targets[target_index], space_width, ZR_GAME_HEIGHT);
         else
@@ -1934,6 +1945,36 @@ void ZrContext::execute(ZrFrame *frame) {
             if (frame->commands[i].type == CmdType::Glow)
                 last_glow = i + 1;
     }
+    /* When tone mapping (AgX / ACES) is active, map the HDR 3D scene, effects and glow before the
+     * first interface / post-layer draw (or after the last HDR draw/glow when a frame has no UI). */
+    size_t tonemap_before = SIZE_MAX;
+    if (tonemap_on) {
+        bool in_aux_scan = false, in_page_scan = false, saw_hdr = false;
+        size_t last_hdr = SIZE_MAX, first_ui = SIZE_MAX;
+        for (size_t i = 0; i < frame->commands.size(); i++) {
+            const Cmd &c = frame->commands[i];
+            if (c.type == CmdType::AuxBegin)
+                in_aux_scan = true;
+            else if (c.type == CmdType::AuxEnd)
+                in_aux_scan = false;
+            else if (c.type == CmdType::PageBegin)
+                in_page_scan = true;
+            else if (c.type == CmdType::PageEnd)
+                in_page_scan = false;
+            else if (!in_aux_scan && !in_page_scan) {
+                if ((c.type == CmdType::Draw && c.layer < ZR_LAYER_INTERFACE) || c.type == CmdType::Glow) {
+                    saw_hdr = true;
+                    last_hdr = i;
+                } else if (c.type == CmdType::Draw && c.layer >= ZR_LAYER_INTERFACE && saw_hdr &&
+                           first_ui == SIZE_MAX && (scene_point == SIZE_MAX || i > scene_point) && i >= last_glow) {
+                    first_ui = i;
+                }
+            }
+        }
+        if (saw_hdr)
+            tonemap_before = first_ui != SIZE_MAX ? first_ui : (last_hdr + 1);
+    }
+    bool hdr_active = tonemap_before != SIZE_MAX;
     const int external_set = frame->external_outputs & output_set;
     int scene_outputs = external_set;
     if (occlusion_on || bounce_on || last_glow > 0)
@@ -2066,6 +2107,8 @@ void ZrContext::execute(ZrFrame *frame) {
                 break;
             if (cmd.type == CmdType::Capture && (pass_end >= dead_captures.size() || !dead_captures[pass_end]))
                 break;
+            if (pass_end == tonemap_before)
+                break;
             if (pass_end == scene_point) {
                 pass_end++;
                 break;
@@ -2175,7 +2218,7 @@ void ZrContext::execute(ZrFrame *frame) {
 
     int pass_outputs = 0, outputs_clear = 0;
     if (output_set > 0)
-        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point);
+        plan_output_passes(frame->commands, dead_captures, output_passes, scene_point, tonemap_before);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = 0;
         pass_deferred_outputs = 0;
@@ -2262,10 +2305,32 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuPipelineDesc last_desc = {};
     bool last_known = false;
     ZrGpuPipeline *last_pipeline = nullptr;
+    auto run_tonemap = [&]() {
+        if (!hdr_active)
+            return;
+        hdr_active = false;
+        if (!picture_state)
+            picture_state = zr_picture::create();
+        zr_picture::TonemapInputs in;
+        in.target = target;
+        in.mode = picture_options.tone_mapping;
+        in.dither = picture_options.dither != 0;
+        if (!kept)
+            in.target_swap = &targets[target_index];
+        zr_picture::tonemap(gpu, picture_state, in);
+        target = targets[target_index];
+        if (target != in.target)
+            zr_gpu_texture_set_space(target, space_width, ZR_GAME_HEIGHT);
+        pass_color = target;
+    };
     /* The frame's extra outputs start cleared: a pixel no draw of the frame writes has no motion. */
     clear.clear_outputs = true;
     pass_begin(&clear, 0);
     for (size_t command = 0; command < frame->commands.size(); command++) {
+        if (command == tonemap_before) {
+            run_tonemap();
+            pass_begin(nullptr, command);
+        }
         if (zprepass_next < zprepass_epochs.size() && zprepass_epochs[zprepass_next].start == command) {
             /* Mid-pass Z-Prepass epoch (e.g. immediately after Ep2/Ep3's fullscreen clear quad
              * or a depth-only/skybox preamble). End the current color pass, run the depth-only
@@ -2348,6 +2413,9 @@ void ZrContext::execute(ZrFrame *frame) {
              * drawn again, a second strip) its motion and leaves the surface's own as they are, a
              * 2D draw zero to all. The other draws leave them as they are. */
             ZrGpuPipelineDesc desc = cmd.desc;
+            desc.color_format = zr_gpu_texture_format(pass_color) == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+            if (hdr_active && pass_color == target && cmd.layer < ZR_LAYER_INTERFACE)
+                params.hdr = 1;
             if (!pass_depth) {
                 desc.has_depth = 0;
                 desc.depth_write = 0;
@@ -2400,6 +2468,7 @@ void ZrContext::execute(ZrFrame *frame) {
                  * vertex stage's own light there. */
                 r.desc.lighting = 0;
                 r.params.lighting = 0;
+                r.params.hdr = 0;
                 r.texture = texture;
                 r.texture_kind = cmd.texture.kind;
                 r.capture_slot = cmd.texture.kind == ZR_TEXTURE_CAPTURE ? static_cast<int8_t>(cmd.texture.slot) : -1;
@@ -2439,6 +2508,7 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.radius = picture_options.bounce_radius * zr_picture::kCharacterHeight;
                     in.scenery = picture_options.bounce_scenery ? picture_options.bounce_strength : 0.0f;
                     in.dither = picture_options.dither != 0;
+                    in.hdr = hdr_active;
                     in.picture_rate = picture_options.picture_rate;
                     zr_bounce::run(gpu, bounce_state, in);
                 }
@@ -2498,6 +2568,7 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.shadow = !frame->lighting.empty() && shadow_map ? frame->shadow : nullptr;
                     in.strength = picture_options.reflection_strength;
                     in.dither = picture_options.dither != 0;
+                    in.hdr = hdr_active;
                     zr_reflect::reflect(gpu, reflect_state, in);
                 }
                 if (command == antialias_after) {
@@ -2511,6 +2582,7 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.view_valid = frame->picture_view_valid;
                     in.space_width = space_width;
                     in.frame = frames.load() + 1;
+                    in.hdr = hdr_active;
                     if (picture_options.antialiasing == ZR_ANTIALIASING_SMAA && !kept) {
                         in.target_swap = &targets[target_index];
                         /* Reuse dead full-res RG8/RGBA8 extra outputs as SMAA's transient scratch. */
@@ -2541,6 +2613,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 in.light = picture_options.glow_light;
                 in.bloom = picture_options.glow_bloom;
                 in.dither = picture_options.dither != 0;
+                in.hdr = hdr_active;
                 std::memcpy(in.rect, cmd.glow_rect, sizeof(in.rect));
                 zr_picture::glow(gpu, picture_state, in);
                 pass_begin(nullptr, command + 1);
@@ -2613,9 +2686,14 @@ void ZrContext::execute(ZrFrame *frame) {
                             const int y0 = static_cast<int>(std::floor(cmd.area[1] * to_y)) - 1;
                             const int x1 = static_cast<int>(std::ceil(cmd.area[2] * to_x)) + 1;
                             const int y1 = static_cast<int>(std::ceil(cmd.area[3] * to_y)) + 1;
-                            zr_gpu_copy_rect(gpu, from, slot, x0, y0, x1 - x0, y1 - y0);
+                            const int rect[4] = {x0, y0, x1 - x0, y1 - y0};
+                            if (!picture_state && zr_gpu_texture_format(from) != zr_gpu_texture_format(slot))
+                                picture_state = zr_picture::create();
+                            zr_picture::copy_format(gpu, picture_state, from, slot, rect);
                         } else {
-                            zr_gpu_copy(gpu, from, slot);
+                            if (!picture_state && zr_gpu_texture_format(from) != zr_gpu_texture_format(slot))
+                                picture_state = zr_picture::create();
+                            zr_picture::copy_format(gpu, picture_state, from, slot);
                         }
                     }
                 pass_begin(nullptr, command + 1);
@@ -2690,6 +2768,8 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_gpu_pass_begin_outputs(gpu, target, pass_outs, depth, &c);
     }
     zr_gpu_pass_end(gpu);
+    if (tonemap_before == frame->commands.size())
+        run_tonemap();
     current_target = target_index;
     if (!held) {
         shown_target = target_index;
@@ -2983,6 +3063,7 @@ void ZrContext::present_picture(bool pace) {
          * the settings page while the game holds shows at once. */
         if (present_dirty) {
             zr_gpu_set_vsync_mode(gpu, options.vsync);
+            zr_gpu_set_hdr(gpu, hdr_mode, hdr_display, hdr_paper_white);
             present_dirty = false;
         }
         use_overlay = overlay_set;
@@ -3171,6 +3252,20 @@ void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options) {
     c->present_dirty = true;
 }
 
+void zr_context_set_hdr(ZrContext *c, int mode, bool display_hdr, float paper_white) {
+    if (!c)
+        return;
+    std::lock_guard<std::mutex> lock(c->options_mutex);
+    c->hdr_mode = mode;
+    c->hdr_display = display_hdr;
+    c->hdr_paper_white = paper_white;
+    c->present_dirty = true;
+}
+
+bool zr_context_hdr_active(const ZrContext *c) {
+    return c && c->gpu && zr_gpu_hdr_active(c->gpu);
+}
+
 void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *height) {
     ZrPresentOptions options;
     {
@@ -3210,6 +3305,11 @@ int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out
     {
         std::lock_guard<std::mutex> lock(c->options_mutex);
         options = c->present;
+        if (c->present_dirty) {
+            zr_gpu_set_vsync_mode(c->gpu, options.vsync);
+            zr_gpu_set_hdr(c->gpu, c->hdr_mode, c->hdr_display, c->hdr_paper_white);
+            c->present_dirty = false;
+        }
         use_overlay = c->overlay_set;
         overlay.vertices = c->overlay_vertices.data();
         overlay.vertex_count = static_cast<uint32_t>(c->overlay_vertices.size());
@@ -4622,8 +4722,11 @@ int zr_target_read(ZrContext *c, int x, int y, int width, int height, void *rgba
     ZrGpuTexture *target = c->targets[c->current_target];
     const int tw = c->target_width, th = c->target_height;
     const int space = c->space_width;
-    if (tw == space && th == ZR_GAME_HEIGHT)
-        return zr_gpu_read(c->gpu, target, x, y, width, height, rgba_out);
+    if (tw == space && th == ZR_GAME_HEIGHT) {
+        if (!c->picture_state && zr_gpu_texture_format(target) != ZR_GPU_FORMAT_RGBA8)
+            c->picture_state = zr_picture::create();
+        return zr_picture::read_rgba8(c->gpu, c->picture_state, target, x, y, width, height, rgba_out);
+    }
     /* The game reads its picture in its own units: one target pixel per picture pixel, the one
      * that samples the picture pixel's own point. */
     if (width <= 0 || height <= 0 || x < 0 || y < 0 || x + width > space || y + height > ZR_GAME_HEIGHT)
@@ -4635,7 +4738,9 @@ int zr_target_read(ZrContext *c, int x, int y, int width, int height, void *rgba
         rows[static_cast<size_t>(j)] = zr_target_pixel(y + j, ZR_GAME_HEIGHT, th);
     const int x0 = columns.front(), x1 = columns.back() + 1, y0 = rows.front(), y1 = rows.back() + 1;
     std::vector<uint8_t> part(static_cast<size_t>(x1 - x0) * static_cast<size_t>(y1 - y0) * 4);
-    const int result = zr_gpu_read(c->gpu, target, x0, y0, x1 - x0, y1 - y0, part.data());
+    if (!c->picture_state && zr_gpu_texture_format(target) != ZR_GPU_FORMAT_RGBA8)
+        c->picture_state = zr_picture::create();
+    const int result = zr_picture::read_rgba8(c->gpu, c->picture_state, target, x0, y0, x1 - x0, y1 - y0, part.data());
     if (result != Z_OK)
         return result;
     uint8_t *out = static_cast<uint8_t *>(rgba_out);
@@ -4732,7 +4837,9 @@ int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int w
         texture = c->resolved(texture);
     if (!texture)
         return Z_ERROR_RANGE;
-    return zr_gpu_read(c->gpu, texture, x, y, width, height, rgba_out);
+    if (!c->picture_state && zr_gpu_texture_format(texture) != ZR_GPU_FORMAT_RGBA8)
+        c->picture_state = zr_picture::create();
+    return zr_picture::read_rgba8(c->gpu, c->picture_state, texture, x, y, width, height, rgba_out);
 }
 
 int zr_target_read_area(ZrContext *c, int source, const float rect[4], int width, int height, void *rgba_out) {

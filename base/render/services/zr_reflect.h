@@ -28,6 +28,7 @@ struct Inputs {
     const zr_shadow::Frame *shadow = nullptr;
     float strength = 0.3f;
     bool dither = false;
+    bool hdr = false;
 };
 
 /* How far a ray reaches in the world, in units of the games' worlds (metres in both): far enough for

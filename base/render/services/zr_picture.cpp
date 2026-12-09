@@ -86,18 +86,18 @@ ZrGpuTexture *sized(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height, i
     return t;
 }
 
-/* sized for a texture that copies of a target are also made into. */
-ZrGpuTexture *sized_copy(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height) {
+/* sized for a texture that copies of a target are also made into (matches format). */
+ZrGpuTexture *sized_copy(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height, int format) {
     width = std::max(width, 1);
     height = std::max(height, 1);
     if (t) {
         int w = 0, h = 0;
         zr_gpu_texture_size(t, &w, &h);
-        if (w == width && h == height)
+        if (w == width && h == height && zr_gpu_texture_format(t) == format)
             return t;
         zr_gpu_texture_destroy(gpu, t);
     }
-    t = zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
+    t = zr_gpu_texture_try_create(gpu, width, height, format,
                                   ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST |
                                       ZR_GPU_USAGE_COPY_SOURCE);
     return t;
@@ -119,10 +119,11 @@ struct State {
     /* The occlusion: its programs (made once, kept while the context lives), the half-size depth
      * and its two smaller levels, the raw occlusion, the history (two, in turn) and the factor. */
     bool occlusion_tried = false;
+    bool occ_apply_tried[2] = {};
     ZrGpuImageCompute *cs_occ_depth_pyramid = nullptr, *cs_occ_main = nullptr, *cs_occ_resolve = nullptr,
                       *cs_occ_factor = nullptr;
     ZrGpuImageProgram *occ_depth = nullptr, *occ_reduce = nullptr, *occ_main = nullptr, *occ_resolve = nullptr,
-                      *occ_factor = nullptr, *occ_apply = nullptr;
+                      *occ_factor = nullptr, *occ_apply[2] = {};
     ZrGpuTexture *levels[3] = {}, *raw = nullptr, *history[2] = {}, *factor = nullptr;
     int history_now = 0;
     bool history_valid = false;
@@ -135,19 +136,26 @@ struct State {
     uint32_t frame = 0;
     /* The glow: its programs and its textures. */
     bool glow_tried = false;
+    bool glow_apply_tried[2] = {}, glow_light_tried[2][2] = {};
     ZrGpuImageCompute *cs_glow_down = nullptr, *cs_glow_down_1t = nullptr, *cs_glow_spread = nullptr,
                       *cs_glow_bloom_upsample = nullptr, *cs_glow_light_combine = nullptr;
-    ZrGpuImageProgram *glow_down = nullptr, *glow_spread = nullptr, *glow_apply = nullptr,
-                      *glow_bloom_upsample = nullptr, *glow_apply_fast = nullptr, *glow_light_combine = nullptr,
-                      *glow_light = nullptr;
+    ZrGpuImageProgram *glow_down = nullptr, *glow_spread = nullptr, *glow_apply[2] = {},
+                      *glow_bloom_upsample = nullptr, *glow_apply_fast[2] = {}, *glow_light_combine = nullptr,
+                      *glow_light[2][2] = {};
     ZrGpuTexture *glow[kGlowTextures] = {};
     ZrGpuTexture *glow_bloom_up = nullptr;
     /* The copies of zr_fx_add_copies: their program. */
-    bool copies_tried = false;
-    ZrGpuImageProgram *copies = nullptr;
+    bool copies_tried[2] = {};
+    ZrGpuImageProgram *copies[2] = {};
     /* Box-downsample into an RGBA8 target (zr_target_downsample). */
     bool downsample_tried = false;
     ZrGpuImageProgram *downsample_rgba8 = nullptr;
+    /* Format-converting copy. */
+    bool copy_format_tried[2] = {};
+    ZrGpuImageProgram *copy_format_prog[2] = {};
+    /* Tone mapping program (AgX / ACES). */
+    bool tonemap_tried[2] = {};
+    ZrGpuImageProgram *tonemap_prog[2] = {};
     /* The area filter of supersampling's reads: its program and the picture brought down. */
     bool area_tried = false;
     ZrGpuImageProgram *area = nullptr;
@@ -157,13 +165,15 @@ struct State {
     /* The anti-aliasing: SMAA's programs, its lookup textures (made once), the copy of the picture
      * its blend reads, its edges and its weights. */
     bool smaa_tried = false;
-    ZrGpuImageProgram *smaa_edges = nullptr, *smaa_weights = nullptr, *smaa_blend = nullptr;
+    bool smaa_blend_tried[2] = {};
+    ZrGpuImageProgram *smaa_edges = nullptr, *smaa_weights = nullptr, *smaa_blend[2] = {};
     ZrGpuTexture *smaa_area = nullptr, *smaa_search = nullptr;
     ZrGpuTexture *aa_copy = nullptr, *aa_edges = nullptr, *aa_weights = nullptr;
     /* TAA: its programs, the history (two, in turn), whether it holds a picture, the frame it was
      * made in, and the main view's camera and projection then. */
     bool taa_tried = false;
-    ZrGpuImageProgram *taa_resolve = nullptr, *taa_apply = nullptr;
+    bool taa_apply_tried[2] = {};
+    ZrGpuImageProgram *taa_resolve = nullptr, *taa_apply[2] = {};
     ZrGpuTexture *taa_history[2] = {};
     int taa_now = 0;
     bool taa_valid = false;
@@ -249,12 +259,16 @@ void destroy(ZrGpuDevice *gpu, State *s) {
          {s->cs_occ_depth_pyramid, s->cs_occ_main, s->cs_occ_resolve, s->cs_occ_factor, s->cs_glow_down,
           s->cs_glow_down_1t, s->cs_glow_spread, s->cs_glow_bloom_upsample, s->cs_glow_light_combine})
         zr_gpu_image_compute_destroy(gpu, c);
-    for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor, s->occ_apply,
-                                 s->glow_down, s->glow_spread, s->glow_apply, s->glow_bloom_upsample,
-                                 s->glow_apply_fast, s->glow_light_combine, s->glow_light, s->copies,
-                                 s->downsample_rgba8, s->area, s->smaa_edges, s->smaa_weights, s->smaa_blend,
-                                 s->taa_resolve, s->taa_apply})
+    for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor,
+                                 s->glow_down, s->glow_spread, s->glow_bloom_upsample, s->glow_light_combine,
+                                 s->downsample_rgba8, s->area, s->smaa_edges, s->smaa_weights, s->taa_resolve})
         zr_gpu_image_program_destroy(gpu, p);
+    for (int f = 0; f < 2; f++) {
+        for (ZrGpuImageProgram *p : {s->occ_apply[f], s->glow_apply[f], s->glow_apply_fast[f], s->glow_light[f][0],
+                                     s->glow_light[f][1], s->copies[f], s->copy_format_prog[f], s->tonemap_prog[f],
+                                     s->smaa_blend[f], s->taa_apply[f]})
+            zr_gpu_image_program_destroy(gpu, p);
+    }
     delete s;
 }
 
@@ -366,12 +380,19 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
             s->occ_factor =
                 make_program(gpu, "occlusion_factor", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE, {U, F}, T);
         }
-        s->occ_apply = make_program(gpu, "occlusion_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_MULTIPLY,
-                                    {U, U, D, U}, T);
+    }
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+    if (!s->occ_apply_tried[fmt_idx]) {
+        s->occ_apply_tried[fmt_idx] = true;
+        const int T = ZR_GPU_TIMED_OCCLUSION;
+        const int U = ZR_GPU_IMAGE_UNFILTERED, D = ZR_GPU_IMAGE_DEPTH;
+        s->occ_apply[fmt_idx] =
+            make_program(gpu, "occlusion_apply", target_fmt, ZR_GPU_IMAGE_MULTIPLY, {U, U, D, U}, T);
     }
     const bool use_compute = s->cs_occ_depth_pyramid && s->cs_occ_main && s->cs_occ_resolve && s->cs_occ_factor;
     if ((!use_compute && (!s->occ_depth || !s->occ_reduce || !s->occ_main || !s->occ_resolve || !s->occ_factor)) ||
-        !s->occ_apply)
+        !s->occ_apply[fmt_idx])
         return false;
     /* A texel for each d x d pixels: about 720 lines whatever the picture's size, and never more than
      * half of it. The occlusion has nothing finer to show, its cost would grow with the pixels, and a
@@ -517,7 +538,7 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     a[2] = in.dither ? 1.0f : 0.0f;
     a[3] = cell;
     ZrGpuTexture *apply_inputs[4] = {factor, now, in.depth, in.base};
-    zr_gpu_image_pass(gpu, s->occ_apply, in.target, apply_inputs, a, sizeof(a));
+    zr_gpu_image_pass(gpu, s->occ_apply[fmt_idx], in.target, apply_inputs, a, sizeof(a));
     return true;
 }
 
@@ -571,14 +592,26 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
             s->glow_light_combine =
                 make_program(gpu, "glow_light_combine", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE, {F, F}, T);
         }
-        s->glow_apply = make_program(gpu, "glow_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_ADD, {F}, T);
-        s->glow_apply_fast = make_program(gpu, "glow_apply_fast", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_ADD, {F}, T);
-        s->glow_light = make_program(gpu, "glow_light", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_SCREEN, {F, U}, T);
+    }
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+    const int hdr_idx = in.hdr ? 1 : 0;
+    if (!s->glow_apply_tried[fmt_idx]) {
+        s->glow_apply_tried[fmt_idx] = true;
+        const int T = ZR_GPU_TIMED_GLOW, F = ZR_GPU_IMAGE_FLOAT;
+        s->glow_apply[fmt_idx] = make_program(gpu, "glow_apply", target_fmt, ZR_GPU_IMAGE_ADD, {F}, T);
+        s->glow_apply_fast[fmt_idx] = make_program(gpu, "glow_apply_fast", target_fmt, ZR_GPU_IMAGE_ADD, {F}, T);
+    }
+    if (!s->glow_light_tried[fmt_idx][hdr_idx]) {
+        s->glow_light_tried[fmt_idx][hdr_idx] = true;
+        const int T = ZR_GPU_TIMED_GLOW, F = ZR_GPU_IMAGE_FLOAT, U = ZR_GPU_IMAGE_UNFILTERED;
+        const int blend = in.hdr ? ZR_GPU_IMAGE_ADD : ZR_GPU_IMAGE_SCREEN;
+        s->glow_light[fmt_idx][hdr_idx] = make_program(gpu, "glow_light", target_fmt, blend, {F, U}, T);
     }
     const bool use_compute = s->cs_glow_down && s->cs_glow_down_1t && s->cs_glow_spread && s->cs_glow_bloom_upsample &&
                              s->cs_glow_light_combine;
-    if ((!use_compute && (!s->glow_down || !s->glow_spread || !s->glow_light_combine)) || !s->glow_apply ||
-        !s->glow_light)
+    if ((!use_compute && (!s->glow_down || !s->glow_spread || !s->glow_light_combine)) || !s->glow_apply[fmt_idx] ||
+        !s->glow_light[fmt_idx][hdr_idx])
         return false;
     int width = 0, height = 0;
     zr_gpu_texture_size(in.target, &width, &height);
@@ -676,7 +709,7 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
     ZrGpuTexture *bloom_up = nullptr;
     if (bloom > 0.0f) {
         const int up_w = grid.first[0] * 2, up_h = grid.first[1] * 2;
-        if (width > up_w && (use_compute || s->glow_bloom_upsample) && s->glow_apply_fast)
+        if (width > up_w && (use_compute || s->glow_bloom_upsample) && s->glow_apply_fast[fmt_idx])
             bloom_up = sized(gpu, s->glow_bloom_up, up_w, up_h, ZR_GPU_FORMAT_RGBA16F, glow_usage);
         if (bloom_up) {
             std::memset(p, 0, sizeof(p));
@@ -724,9 +757,9 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
         p[10] = in.rect[2];
         p[11] = in.rect[3];
         if (bloom_up)
-            ok = zr_gpu_image_pass(gpu, s->glow_apply_fast, in.target, &bloom_up, p, sizeof(p)) && ok;
+            ok = zr_gpu_image_pass(gpu, s->glow_apply_fast[fmt_idx], in.target, &bloom_up, p, sizeof(p)) && ok;
         else
-            ok = zr_gpu_image_pass(gpu, s->glow_apply, in.target, &t[kGlowFirst], p, sizeof(p)) && ok;
+            ok = zr_gpu_image_pass(gpu, s->glow_apply[fmt_idx], in.target, &t[kGlowFirst], p, sizeof(p)) && ok;
     }
     /* The light cast on the surfaces. */
     if (light > 0.0f && in.base) {
@@ -740,7 +773,7 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
         p[10] = in.rect[2];
         p[11] = in.rect[3];
         ZrGpuTexture *inputs[2] = {t[kGlowHalf], in.base};
-        ok = zr_gpu_image_pass(gpu, s->glow_light, in.target, inputs, p, sizeof(p)) && ok;
+        ok = zr_gpu_image_pass(gpu, s->glow_light[fmt_idx][hdr_idx], in.target, inputs, p, sizeof(p)) && ok;
     }
     return ok;
 }
@@ -759,6 +792,8 @@ namespace {
 /* SMAA 1x over the target: the edges of a copy of the picture, their blending weights, and the
  * picture blended from the copy back into the target. */
 bool smaa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int height) {
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
     if (!s->smaa_tried) {
         s->smaa_tried = true;
         const int T = ZR_GPU_TIMED_ANTIALIAS;
@@ -766,8 +801,6 @@ bool smaa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int 
             make_program(gpu, "smaa_edges", ZR_GPU_FORMAT_RG8, ZR_GPU_IMAGE_REPLACE, {ZR_GPU_IMAGE_UNFILTERED}, T);
         s->smaa_weights = make_program(gpu, "smaa_weights", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
                                        {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT}, T);
-        s->smaa_blend = make_program(gpu, "smaa_blend", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
-                                     {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED}, T);
         /* The lookup textures as RGBA: the area's two channels in red and green, the search's one
          * in red. */
         std::vector<uint8_t> rgba(static_cast<size_t>(AREATEX_WIDTH) * AREATEX_HEIGHT * 4, 0);
@@ -787,9 +820,14 @@ bool smaa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int 
         if (s->smaa_search)
             zr_gpu_texture_write(gpu, s->smaa_search, 0, 0, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, rgba.data());
     }
-    if (!s->smaa_edges || !s->smaa_weights || !s->smaa_blend || !s->smaa_area || !s->smaa_search)
+    if (!s->smaa_blend_tried[fmt_idx]) {
+        s->smaa_blend_tried[fmt_idx] = true;
+        s->smaa_blend[fmt_idx] = make_program(gpu, "smaa_blend", target_fmt, ZR_GPU_IMAGE_REPLACE,
+                                              {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED}, ZR_GPU_TIMED_ANTIALIAS);
+    }
+    if (!s->smaa_edges || !s->smaa_weights || !s->smaa_blend[fmt_idx] || !s->smaa_area || !s->smaa_search)
         return false;
-    ZrGpuTexture *copy = sized_copy(gpu, s->aa_copy, width, height);
+    ZrGpuTexture *copy = sized_copy(gpu, s->aa_copy, width, height, target_fmt);
     ZrGpuTexture *edges = nullptr;
     if (in.edges_scratch) {
         free_texture(gpu, s->aa_edges);
@@ -814,6 +852,7 @@ bool smaa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int 
     p[2] = static_cast<float>(width);
     p[3] = static_cast<float>(height);
     smaa_preset(level.smaa_quality, &p[4]);
+    p[8] = in.hdr ? 1.0f : 0.0f;
     if (in.target_swap && *in.target_swap == in.target) {
         int sw = 0, sh = 0;
         zr_gpu_texture_space(in.target, &sw, &sh);
@@ -822,7 +861,7 @@ bool smaa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int 
         ZrGpuTexture *weight_inputs[3] = {edges, s->smaa_area, s->smaa_search};
         zr_gpu_image_pass(gpu, s->smaa_weights, weights, weight_inputs, p, sizeof(p));
         ZrGpuTexture *blend_inputs[2] = {in.target, weights};
-        if (!zr_gpu_image_pass(gpu, s->smaa_blend, copy, blend_inputs, p, sizeof(p)))
+        if (!zr_gpu_image_pass(gpu, s->smaa_blend[fmt_idx], copy, blend_inputs, p, sizeof(p)))
             return false;
         std::swap(*in.target_swap, s->aa_copy);
         return true;
@@ -832,28 +871,33 @@ bool smaa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int 
     ZrGpuTexture *weight_inputs[3] = {edges, s->smaa_area, s->smaa_search};
     zr_gpu_image_pass(gpu, s->smaa_weights, weights, weight_inputs, p, sizeof(p));
     ZrGpuTexture *blend_inputs[2] = {copy, weights};
-    return zr_gpu_image_pass(gpu, s->smaa_blend, in.target, blend_inputs, p, sizeof(p));
+    return zr_gpu_image_pass(gpu, s->smaa_blend[fmt_idx], in.target, blend_inputs, p, sizeof(p));
 }
 
 /* TAA over the target: the history resolved from a copy of the picture and the history before, then
  * written back into the target, sharpened. */
 bool taa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int height) {
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
     if (!s->taa_tried) {
         s->taa_tried = true;
         const int T = ZR_GPU_TIMED_ANTIALIAS;
         s->taa_resolve =
             make_program(gpu, "taa_resolve", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
                          {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH}, T);
-        s->taa_apply = make_program(gpu, "taa_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
-                                    {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED}, T);
     }
-    if (!s->taa_resolve || !s->taa_apply || !in.motion || !in.depth)
+    if (!s->taa_apply_tried[fmt_idx]) {
+        s->taa_apply_tried[fmt_idx] = true;
+        s->taa_apply[fmt_idx] = make_program(gpu, "taa_apply", target_fmt, ZR_GPU_IMAGE_REPLACE,
+                                             {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED}, ZR_GPU_TIMED_ANTIALIAS);
+    }
+    if (!s->taa_resolve || !s->taa_apply[fmt_idx] || !in.motion || !in.depth)
         return false;
     int history_width = 0, history_height = 0;
     if (s->taa_history[0])
         zr_gpu_texture_size(s->taa_history[0], &history_width, &history_height);
     const bool resized = history_width != width || history_height != height;
-    ZrGpuTexture *copy = sized_copy(gpu, s->aa_copy, width, height);
+    ZrGpuTexture *copy = sized_copy(gpu, s->aa_copy, width, height, target_fmt);
     ZrGpuTexture *h0 = sized(gpu, s->taa_history[0], width, height, ZR_GPU_FORMAT_RGBA16F);
     ZrGpuTexture *h1 = sized(gpu, s->taa_history[1], width, height, ZR_GPU_FORMAT_RGBA16F);
     if (!copy || !h0 || !h1)
@@ -898,8 +942,9 @@ bool taa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int h
     /* The sharpening by level: none at 2 positions, more as more pictures are mixed. */
     float a[64] = {};
     a[0] = level.taa_positions <= 2 ? 0.0f : level.taa_positions <= 4 ? 0.15f : 0.25f;
+    a[1] = in.hdr ? 1.0f : 0.0f;
     ZrGpuTexture *apply_inputs[2] = {now, copy};
-    return zr_gpu_image_pass(gpu, s->taa_apply, in.target, apply_inputs, a, sizeof(a));
+    return zr_gpu_image_pass(gpu, s->taa_apply[fmt_idx], in.target, apply_inputs, a, sizeof(a));
 }
 
 } // namespace
@@ -962,6 +1007,8 @@ ZrGpuTexture *area_pass(ZrGpuDevice *gpu, State *s, ZrGpuTexture **kept, ZrGpuTe
                   rect[0], rect[1]};
     float block[64] = {};
     std::memcpy(block, p, sizeof(p));
+    /* Hardware RGBA8UnormSrgb view is available only for RGBA8 sources; RGBA16F uses software sRGB. */
+    block[4] = zr_gpu_texture_format(source) == ZR_GPU_FORMAT_RGBA8 ? 1.0f : 0.0f;
     if (!zr_gpu_image_pass(gpu, s->area, *kept, &source, block, sizeof(block)))
         return nullptr;
     return *kept;
@@ -986,12 +1033,16 @@ ZrGpuTexture *area_reduce(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, cons
 }
 
 bool copies(ZrGpuDevice *gpu, State *s, const CopiesInputs &in) {
-    if (!s->copies_tried) {
-        s->copies_tried = true;
-        s->copies = make_program(gpu, "glow_copies", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_ADD, {ZR_GPU_IMAGE_FLOAT},
-                                 ZR_GPU_TIMED_FLAT);
+    if (!gpu || !s || !in.target || !in.source)
+        return false;
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+    if (!s->copies_tried[fmt_idx]) {
+        s->copies_tried[fmt_idx] = true;
+        s->copies[fmt_idx] =
+            make_program(gpu, "glow_copies", target_fmt, ZR_GPU_IMAGE_ADD, {ZR_GPU_IMAGE_FLOAT}, ZR_GPU_TIMED_FLAT);
     }
-    if (!s->copies || !in.target || !in.source)
+    if (!s->copies[fmt_idx])
         return false;
     /* The pixels the copies can reach: the union of their rectangles. */
     const int count = std::clamp(static_cast<int>(in.params[8]), 0, static_cast<int>(ZR_FX_COPIES_MAX));
@@ -1007,7 +1058,117 @@ bool copies(ZrGpuDevice *gpu, State *s, const CopiesInputs &in) {
                          static_cast<int>(std::ceil(x1)) - static_cast<int>(std::floor(x0)),
                          static_cast<int>(std::ceil(y1)) - static_cast<int>(std::floor(y0))};
     ZrGpuTexture *inputs[1] = {in.source};
-    return zr_gpu_image_pass_rect(gpu, s->copies, in.target, inputs, in.params, sizeof(in.params), rect);
+    return zr_gpu_image_pass_rect(gpu, s->copies[fmt_idx], in.target, inputs, in.params, sizeof(in.params), rect);
+}
+
+bool tonemap(ZrGpuDevice *gpu, State *s, const TonemapInputs &in) {
+    if (!gpu || !s || !in.target)
+        return false;
+    if (in.mode == ZR_TONE_MAPPING_CLASSIC)
+        return true;
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+    if (!s->tonemap_tried[fmt_idx]) {
+        s->tonemap_tried[fmt_idx] = true;
+        s->tonemap_prog[fmt_idx] = make_program(gpu, "tonemap", target_fmt, ZR_GPU_IMAGE_REPLACE,
+                                                {ZR_GPU_IMAGE_UNFILTERED}, ZR_GPU_TIMED_PRESENT);
+    }
+    if (!s->tonemap_prog[fmt_idx])
+        return false;
+    int width = 0, height = 0;
+    zr_gpu_texture_size(in.target, &width, &height);
+    ZrGpuTexture *copy = sized_copy(gpu, s->aa_copy, width, height, target_fmt);
+    if (!copy)
+        return false;
+    float p[64] = {};
+    p[0] = static_cast<float>(in.mode);
+    p[1] = in.dither ? 1.0f : 0.0f;
+    if (in.target_swap && *in.target_swap == in.target) {
+        int sw = 0, sh = 0;
+        zr_gpu_texture_space(in.target, &sw, &sh);
+        zr_gpu_texture_set_space(copy, sw, sh);
+        if (!zr_gpu_image_pass(gpu, s->tonemap_prog[fmt_idx], copy, &in.target, p, sizeof(p)))
+            return false;
+        std::swap(*in.target_swap, s->aa_copy);
+        return true;
+    }
+    zr_gpu_copy(gpu, in.target, copy);
+    return zr_gpu_image_pass(gpu, s->tonemap_prog[fmt_idx], in.target, &copy, p, sizeof(p));
+}
+
+bool copy_format(ZrGpuDevice *gpu, State *s, ZrGpuTexture *from, ZrGpuTexture *to, const int rect[4]) {
+    if (!gpu || !from || !to)
+        return false;
+    if (from == to)
+        return true;
+    const int from_fmt = zr_gpu_texture_format(from);
+    const int to_fmt = zr_gpu_texture_format(to);
+    if (from_fmt == to_fmt) {
+        if (rect)
+            zr_gpu_copy_rect(gpu, from, to, rect[0], rect[1], rect[2], rect[3]);
+        else
+            zr_gpu_copy(gpu, from, to);
+        return true;
+    }
+    if (!s)
+        return false;
+    const int fmt_idx = to_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+    if (!s->copy_format_tried[fmt_idx]) {
+        s->copy_format_tried[fmt_idx] = true;
+        s->copy_format_prog[fmt_idx] = make_program(gpu, "copy_format", to_fmt, ZR_GPU_IMAGE_REPLACE,
+                                                    {ZR_GPU_IMAGE_UNFILTERED}, ZR_GPU_TIMED_FLAT);
+    }
+    if (!s->copy_format_prog[fmt_idx])
+        return false;
+    return zr_gpu_image_pass_rect(gpu, s->copy_format_prog[fmt_idx], to, &from, nullptr, 0, rect);
+}
+
+int read_rgba8(ZrGpuDevice *gpu, State *s, ZrGpuTexture *from, int x, int y, int width, int height, void *rgba_out) {
+    (void)s;
+    if (!gpu || !from || !rgba_out)
+        return Z_ERROR_RANGE;
+    const int fmt = zr_gpu_texture_format(from);
+    if (fmt == ZR_GPU_FORMAT_RGBA8)
+        return zr_gpu_read(gpu, from, x, y, width, height, rgba_out);
+    if (fmt != ZR_GPU_FORMAT_RGBA16F)
+        return Z_ERROR_RANGE;
+    int fw = 0, fh = 0;
+    zr_gpu_texture_size(from, &fw, &fh);
+    if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > fw || y + height > fh)
+        return Z_ERROR_RANGE;
+    const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+    std::vector<uint16_t> raw(count);
+    const int r = zr_gpu_read_raw(gpu, from, x, y, width, height, raw.data());
+    if (r != Z_OK)
+        return r;
+    uint8_t *dst = static_cast<uint8_t *>(rgba_out);
+    for (size_t i = 0; i < count; i++) {
+        const uint16_t h = raw[i];
+        if (h & 0x8000u) {
+            dst[i] = 0;
+            continue;
+        }
+        const uint32_t exp = (h >> 10) & 0x1Fu;
+        const uint32_t mant = h & 0x3FFu;
+        if (exp == 31) {
+            dst[i] = mant == 0 ? 255 : 0;
+            continue;
+        }
+        float v = 0.0f;
+        if (exp == 0) {
+            if (mant != 0)
+                v = std::ldexp(static_cast<float>(mant), -24);
+        } else {
+            const uint32_t bits = ((exp + 112u) << 23) | (mant << 13);
+            std::memcpy(&v, &bits, sizeof(v));
+        }
+        if (v >= 1.0f) {
+            dst[i] = 255;
+        } else {
+            dst[i] = static_cast<uint8_t>(std::floor(v * 255.0f + 0.5f));
+        }
+    }
+    return Z_OK;
 }
 
 bool downsample(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, ZrGpuTexture *target) {

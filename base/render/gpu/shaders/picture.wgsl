@@ -1029,7 +1029,7 @@ fn glow_down(in: ImageOut) -> @location(0) vec4f {
             let at = corner + (vec2f(f32(x), f32(y)) + 0.5) * step;
             let uv = at / u.p[0].xy;
             if (uv.x >= u.p[2].x && uv.x < u.p[2].z && uv.y >= u.p[2].y && uv.y < u.p[2].w) {
-                sum = sum + textureSampleLevel(glow_source, linear_clamp, uv, 0.0).rgb;
+                sum = sum + max(textureSampleLevel(glow_source, linear_clamp, uv, 0.0).rgb, vec3f(0.0));
             }
         }
     }
@@ -1078,7 +1078,7 @@ fn cs_glow_down(
             let uv_y = (corner.y + (f32(y) + 0.5) * step.y) * inv_src.y;
             for (var x = i32(lid.x); x < taps.x; x = x + 8) {
                 let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
-                sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+                sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
             }
         }
     } else {
@@ -1090,7 +1090,7 @@ fn cs_glow_down(
             for (var x = i32(lid.x); x < taps.x; x = x + 8) {
                 let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
                 if (uv_x >= u.p[2].x && uv_x < u.p[2].z) {
-                    sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+                    sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
                 }
             }
         }
@@ -1142,7 +1142,7 @@ fn cs_glow_down_1t(@builtin(global_invocation_id) gid: vec3u) {
             let uv_y = (corner.y + (f32(y) + 0.5) * step.y) * inv_src.y;
             for (var x = 0; x < taps.x; x = x + 1) {
                 let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
-                sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+                sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
             }
         }
     } else {
@@ -1154,7 +1154,7 @@ fn cs_glow_down_1t(@builtin(global_invocation_id) gid: vec3u) {
             for (var x = 0; x < taps.x; x = x + 1) {
                 let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
                 if (uv_x >= u.p[2].x && uv_x < u.p[2].z) {
-                    sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+                    sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
                 }
             }
         }
@@ -1412,7 +1412,10 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
 fn area_resolve(in: ImageOut) -> @location(0) vec4f {
     let ratio = u.p[0].xy;
     let lo = u.p[0].zw + floor(in.position.xy) * ratio;
-    return area_mean_linear(area_source, linear_clamp, lo, lo + ratio, 1e30);
+    if (u.p[1].x > 0.5) {
+        return area_mean_linear(area_source, linear_clamp, lo, lo + ratio, 1e30);
+    }
+    return area_mean(area_source, lo, lo + ratio, 1e30);
 }
 
 // ---- program smaa_edges
@@ -1434,7 +1437,11 @@ fn area_resolve(in: ImageOut) -> @location(0) vec4f {
 @group(0) @binding(2) var smaa_color: texture_2d<f32>;
 
 fn smaa_luma(p: vec2i, last: vec2i) -> f32 {
-    return dot(textureLoad(smaa_color, clamp(p, vec2i(0), last), 0).rgb, vec3f(0.2126, 0.7152, 0.0722));
+    var c = max(textureLoad(smaa_color, clamp(p, vec2i(0), last), 0).rgb, vec3f(0.0));
+    if (u.p[2].x > 0.5) {
+        c = c / (vec3f(1.0) + c);
+    }
+    return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
 
 @fragment
@@ -1846,7 +1853,7 @@ fn clip_to_box(p: vec3f, low: vec3f, high: vec3f) -> vec3f {
 fn taa_resolve(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(floor(in.position.xy));
     let last = vec2i(textureDimensions(taa_current)) - vec2i(1);
-    let current = textureLoad(taa_current, q, 0).rgb;
+    let current = max(textureLoad(taa_current, q, 0).rgb, vec3f(0.0));
     if (u.p[0].w > 0.5) {
         return vec4f(current, 1.0);
     }
@@ -1854,7 +1861,7 @@ fn taa_resolve(in: ImageOut) -> @location(0) vec4f {
     var m2 = vec3f(0.0);
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            let c = rgb_to_ycocg(textureLoad(taa_current, clamp(q + vec2i(x, y), vec2i(0), last), 0).rgb);
+            let c = rgb_to_ycocg(max(textureLoad(taa_current, clamp(q + vec2i(x, y), vec2i(0), last), 0).rgb, vec3f(0.0)));
             m1 += c;
             m2 += c * c;
         }
@@ -1901,6 +1908,89 @@ fn taa_apply(in: ImageOut) -> @location(0) vec4f {
                  textureLoad(taa_result, clamp(q + vec2i(1, 0), vec2i(0), last), 0).rgb +
                  textureLoad(taa_result, clamp(q + vec2i(0, -1), vec2i(0), last), 0).rgb +
                  textureLoad(taa_result, clamp(q + vec2i(0, 1), vec2i(0), last), 0).rgb;
-    let sharp = clamp(c + u.p[0].x * (c - around * 0.25), vec3f(0.0), vec3f(1.0));
+    let raw_sharp = c + u.p[0].x * (c - around * 0.25);
+    let sharp = select(clamp(raw_sharp, vec3f(0.0), vec3f(1.0)), max(raw_sharp, vec3f(0.0)), u.p[0].y > 0.5);
     return vec4f(sharp, textureLoad(taa_picture, q, 0).a);
+}
+
+// ---- program copy_format
+// Copies a texture into a target of another color format (e.g. RGBA16F to RGBA8), clamping to [0, 1].
+@group(0) @binding(2) var copy_source: texture_2d<f32>;
+
+@fragment
+fn copy_format(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(floor(in.position.xy));
+    let last = vec2i(textureDimensions(copy_source)) - vec2i(1);
+    return clamp(textureLoad(copy_source, clamp(p, vec2i(0), last), 0), vec4f(0.0), vec4f(1.0));
+}
+
+// ---- program tonemap
+// Maps the HDR RGBA16F target (extended sRGB working space, values >= 0, highlights > 1) into
+// display sRGB [0, 1] using AgX (mode 1) or ACES (mode 2), preserving alpha.
+// p[0].x: tone mapping mode (1 = AgX, 2 = ACES), p[0].y: dither (1 on).
+@group(0) @binding(2) var tonemap_source: texture_2d<f32>;
+
+fn agx_default_contrast_approx(x: vec3f) -> vec3f {
+    let x2 = x * x;
+    let x4 = x2 * x2;
+    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+
+fn tonemap_agx(color: vec3f) -> vec3f {
+    // Troy Sobotka's AgX inset / outset matrices (column-major).
+    const agx_mat = mat3x3f(
+        vec3f(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
+        vec3f(0.0784335999999992, 0.878468636469772, 0.0784336),
+        vec3f(0.0792237451477643, 0.0791661274605434, 0.879142973793104),
+    );
+    const agx_mat_inv = mat3x3f(
+        vec3f(1.19687900512017, -0.0528968517574562, -0.0529716355144438),
+        vec3f(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
+        vec3f(-0.0990297440797205, -0.0989611768448433, 1.15107367264116),
+    );
+    const min_ev: f32 = -12.47393;
+    const max_ev: f32 = 4.026069;
+    var val = agx_mat * max(color, vec3f(0.0));
+    val = clamp(log2(max(val, vec3f(1e-10))), vec3f(min_ev), vec3f(max_ev));
+    val = (val - min_ev) / (max_ev - min_ev);
+    val = agx_default_contrast_approx(val);
+    val = agx_mat_inv * val;
+    return pow(clamp(val, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
+}
+
+fn tonemap_aces(color: vec3f) -> vec3f {
+    // ACES AP1 primaries + Narkowicz filmic curve calibrated so mid-grey (~0.18 linear) is preserved
+    // without crushing dark space/interior scenes to black.
+    const aces_input = mat3x3f(
+        vec3f(0.59719, 0.07600, 0.02840),
+        vec3f(0.35458, 0.90834, 0.13383),
+        vec3f(0.04823, 0.01566, 0.83777),
+    );
+    const aces_output = mat3x3f(
+        vec3f(1.60475, -0.10208, -0.00327),
+        vec3f(-0.53108, 1.10813, -0.07276),
+        vec3f(-0.07367, -0.00605, 1.07602),
+    );
+    let v = aces_input * (max(color, vec3f(0.0)) * 0.75);
+    let mapped = (v * (2.51 * v + 0.14)) / (v * (2.43 * v + 0.59) + 0.14);
+    return clamp(aces_output * mapped, vec3f(0.0), vec3f(1.0));
+}
+
+@fragment
+fn tonemap(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(floor(in.position.xy));
+    let last = vec2i(textureDimensions(tonemap_source)) - vec2i(1);
+    let own = textureLoad(tonemap_source, clamp(p, vec2i(0), last), 0);
+    let linear_in = srgb_to_linear(max(own.rgb, vec3f(0.0)));
+    var mapped = linear_in;
+    if (u.p[0].x > 1.5) {
+        mapped = tonemap_aces(linear_in);
+    } else if (u.p[0].x > 0.5) {
+        mapped = tonemap_agx(linear_in);
+    }
+    var srgb_out = linear_to_srgb(mapped);
+    if (u.p[0].y > 0.5) {
+        srgb_out = clamp(srgb_out + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0), vec3f(0.0), vec3f(1.0));
+    }
+    return vec4f(srgb_out, clamp(own.a, 0.0, 1.0));
 }

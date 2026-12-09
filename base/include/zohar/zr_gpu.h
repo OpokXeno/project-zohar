@@ -144,6 +144,9 @@ typedef struct ZrGpuPipelineDesc {
     /* 1: vertex-only depth prepass pipeline with no fragment stage and no color targets, for a
      * pass opened with color = null and a depth_mask attachment. */
     uint8_t depth_only;
+    /* Color attachment format: 0 for ZR_GPU_FORMAT_RGBA8, 1 for ZR_GPU_FORMAT_RGBA16F.
+     * Normalized to 0 when depth_only is 1. */
+    uint8_t color_format;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -328,6 +331,9 @@ typedef struct ZrGpuDrawParams {
     uint8_t reflect;
     /* For a draw that writes ZR_GPU_OUTPUT_CONTACT: packed 16-bit receiver word (kind | obj<<2 | owner<<4). */
     uint16_t contact;
+    /* 1: allow HDR color values above 255.0 (1.0) in per-pixel lighting, modulation and additive
+     * second strips when rendering into an RGBA16F target for tone mapping. */
+    uint8_t hdr;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -429,6 +435,12 @@ enum {
     ZR_VSYNC_ON = 1,      /* wait for the display's refresh */
     ZR_VSYNC_ADAPTIVE = 2 /* wait for the refresh, but present at once when a refresh was missed */
 };
+/* High dynamic range / wide-color presentation (video.hdr). */
+enum {
+    ZR_HDR_OFF = 0,  /* 8-bit SDR swapchain */
+    ZR_HDR_AUTO = 1, /* HDR / wide-color swapchain when the window's display has HDR enabled */
+    ZR_HDR_ON = 2    /* HDR / wide-color swapchain whenever the surface offers one */
+};
 /* Present modes of the graphics library. */
 enum {
     ZR_GPU_PRESENT_FIFO = 0,         /* a queue released one picture per refresh: always available */
@@ -527,6 +539,12 @@ void zr_gpu_set_vsync(ZrGpuDevice *d, bool enabled);
 void zr_gpu_set_vsync_mode(ZrGpuDevice *d, int vsync);
 /* The ZR_GPU_PRESENT_ mode in use, -1 without a window. */
 int zr_gpu_present_mode(ZrGpuDevice *d);
+/* Sets the HDR / wide-color presentation mode (ZR_HDR_), whether the window's display reports HDR
+ * enabled, and the SDR paper-white luminance in nits (clamped to 80..500, default 200). Reconfigures
+ * the window's surface when the desired surface format changes. */
+void zr_gpu_set_hdr(ZrGpuDevice *d, int mode, bool display_hdr, float paper_white);
+/* True when the window's surface is currently configured for extended linear HDR (RGBA16Float). */
+bool zr_gpu_hdr_active(const ZrGpuDevice *d);
 
 ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage);
 /* zr_gpu_texture_create with levels levels: level n has each side halved n times, at least 1.
@@ -537,6 +555,8 @@ ZrGpuTexture *zr_gpu_texture_create_levels(ZrGpuDevice *d, int width, int height
 int zr_gpu_texture_levels(const ZrGpuTexture *t);
 void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t);
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height);
+/* The ZR_GPU_FORMAT_ the texture was created with (ZR_GPU_FORMAT_RGBA8 for null). */
+int zr_gpu_texture_format(const ZrGpuTexture *t);
 /* zr_gpu_texture_create for a large target whose creation may fail: null when the size is above
  * the device's limit or the device reports an error (out of memory) while creating it.
  * ZOHAR_GPU_TARGET_LIMIT=N in the environment refuses more than N pixels (for tests). */

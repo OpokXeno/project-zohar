@@ -430,7 +430,7 @@ struct LayerColor {
 // reference, fog the vertex's fog value toward fog_color where fog_on, whole the original's integer
 // arithmetic (whole levels in, products rounded down).
 fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, modes: vec4u, fog_on: bool,
-               fog: f32, fog_color: vec3f, whole: bool) -> LayerColor {
+               fog: f32, fog_color: vec3f, whole: bool, hdr: bool) -> LayerColor {
     var cv = cf;
     var af = af_in;
     var ct = ct_in;
@@ -441,13 +441,15 @@ fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, 
         ct = floor(ct + 0.5);
         at = floor(at + 0.5);
     }
+    let unclamped = hdr && !whole;
     var rgb = cv;
     var alpha = af;
     if (textured) {
         let tcc = modes.y != 0u;
         switch modes.x {
             case 0u: { // modulate
-                rgb = min(ct * cv / 128.0, vec3f(255.0));
+                let m = ct * cv / 128.0;
+                rgb = select(min(m, vec3f(255.0)), max(m, vec3f(0.0)), unclamped);
                 if (tcc) { alpha = min(at * af / 128.0, 255.0); }
                 if (whole) {
                     rgb = floor(rgb);
@@ -459,11 +461,13 @@ fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, 
                 if (tcc) { alpha = at; }
             }
             case 2u: { // highlight
-                rgb = min(ct * cv / 128.0 + vec3f(af), vec3f(255.0));
+                let h = ct * cv / 128.0 + vec3f(af);
+                rgb = select(min(h, vec3f(255.0)), max(h, vec3f(0.0)), unclamped);
                 if (tcc) { alpha = min(at + af, 255.0); }
             }
             default: { // highlight 2
-                rgb = min(ct * cv / 128.0 + vec3f(af), vec3f(255.0));
+                let h = ct * cv / 128.0 + vec3f(af);
+                rgb = select(min(h, vec3f(255.0)), max(h, vec3f(0.0)), unclamped);
                 if (tcc) { alpha = at; }
             }
         }
@@ -478,12 +482,15 @@ fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, 
 
 // A source color scaled by the blend's factor in the fragment stage (premultiply 1 by the alpha, 2
 // by FIX), with factors above 1.0, before the target clamps them.
-fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: bool) -> vec3f {
+fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: bool, hdr: bool) -> vec3f {
     var rgb = rgb_in;
+    let unclamped = hdr && !whole;
     if (premultiply == 1u) {
-        rgb = min(rgb * (alpha / 128.0), vec3f(255.0));
+        let s = rgb * (alpha / 128.0);
+        rgb = select(min(s, vec3f(255.0)), max(s, vec3f(0.0)), unclamped);
     } else if (premultiply == 2u) {
-        rgb = min(rgb * fix, vec3f(255.0));
+        let s = rgb * fix;
+        rgb = select(min(s, vec3f(255.0)), max(s, vec3f(0.0)), unclamped);
     }
     if (whole && premultiply != 0u) {
         rgb = floor(rgb);
@@ -556,6 +563,7 @@ fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
     let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
     let whole = (draw.flags.w & 4u) != 0u;
+    let hdr = (draw.flags.w & 8u) != 0u;
     var ct = texel.rgb * 255.0;
     let luma_packed = draw.flags.w >> 8u;
     if (luma_packed != 0u && draw.flags.x != 0u) {
@@ -568,7 +576,7 @@ fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
         }
     }
     let layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
-                            draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole);
+                            draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole, hdr);
     if (DISCARDS && layer.passes == (draw.flags.z != 0u)) {
         discard;
     }
@@ -579,7 +587,7 @@ fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     }
     var rgb = layer.rgb;
     if ((part & 8u) == 0u) {
-        rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
+        rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole, hdr);
     }
     return LayeredStage(rgb, layer.alpha, layer.alpha_whole, texel2);
 }
@@ -630,18 +638,40 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
 // draw wrote gives. Both are taken in whole levels by the card's rule, and the result is a whole
 // level, which the target stores as it is.
 fn with_second(first: vec4f, in: VertexOut, texel: vec4f, shade: vec3f) -> vec4f {
-    let stored = stored_level(first);
+    let hdr = (draw.flags.w & 8u) != 0u;
     let whole = (draw.second_flags.z & 4u) != 0u;
     let layer = layer_color(in.color2.rgb * 255.0, in.color2.a * 255.0, texel.rgb * 255.0, texel.a * 255.0,
                             draw.second_flags.x != 0u, draw.second_modes, draw.second_flags.y != 0u, in.fog2,
-                            draw.second_fog.rgb, whole);
+                            draw.second_fog.rgb, whole, hdr);
+    if (hdr) {
+        let base_rgb = max(first.rgb, vec3f(0.0));
+        let base_a = clamp(first.a, 0.0, 1.0);
+        if (!layer.passes) {
+            return vec4f(base_rgb, base_a);
+        }
+        let blend_mode = (draw.second_flags.z >> 3u) & 3u;
+        let src_a = min(layer.alpha / 128.0, 1.0);
+        let alpha = select(base_a, src_a, draw.second_flags.w != 0u);
+        if (blend_mode == 0u) {
+            let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole, true);
+            let added = base_rgb + max(rgb * shade / 255.0, vec3f(0.0));
+            return vec4f(added, alpha);
+        }
+        let src = max(layer.rgb * shade / 255.0, vec3f(0.0));
+        var factor = draw.second_fix.x;
+        if (blend_mode == 1u) {
+            factor = select(src_a, layer.alpha_whole / 128.0, layer.alpha_whole > 128.0);
+        }
+        return vec4f(max(mix(base_rgb, src, factor), vec3f(0.0)), alpha);
+    }
+    let stored = stored_level(first);
     if (!layer.passes) {
         return stored / 255.0;
     }
     let blend_mode = (draw.second_flags.z >> 3u) & 3u;
     let src_a = min(layer.alpha / 128.0, 1.0);
     if (blend_mode == 0u) {
-        let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole);
+        let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole, false);
         let source = stored_level(vec4f(rgb * shade / 255.0, src_a));
         let added = min(stored.rgb + source.rgb, vec3f(255.0));
         let alpha = select(stored.a, source.a, draw.second_flags.w != 0u);

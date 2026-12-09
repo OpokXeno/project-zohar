@@ -45,6 +45,8 @@ struct DisplayOptions {
     ZcfgOption *interface_width = nullptr; /* 0 the middle 16:9, 1 the picture's edges */
     ZcfgOption *filter = nullptr;          /* ZR_PRESENT_ */
     ZcfgOption *line_blend = nullptr;      /* ZR_LINE_BLEND_ */
+    ZcfgOption *hdr = nullptr;             /* ZR_HDR_, applied at the next present */
+    ZcfgOption *hdr_paper_white = nullptr; /* float 80 to 500 nits, applied at the next present */
     ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */
     ZcfgOption *vertex_stage = nullptr;    /* ZR_VERTEX_STAGE_, applied at the next frame */
     ZcfgOption *resolution = nullptr;      /* DISPLAY_RESOLUTION_, applied at the next frame */
@@ -74,6 +76,7 @@ struct DisplayOptions {
     ZcfgOption *bounce_light_strength = nullptr; /* float 0 to 2 */
     ZcfgOption *bounce_light_radius = nullptr; /* float 1 to 6, in heights of a character */
     ZcfgOption *bounce_light_scenery = nullptr; /* bool */
+    ZcfgOption *tone_mapping = nullptr;         /* ZR_TONE_MAPPING_, applied at the next frame */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */

@@ -62,8 +62,10 @@ struct State {
     /* The programs, made once and kept while the context lives. */
     bool tried = false;
     ZrGpuImageCompute *cs_light = nullptr, *cs_reduce = nullptr, *cs_gather = nullptr, *cs_resolve = nullptr;
-    ZrGpuImageProgram *light = nullptr, *reduce = nullptr, *gather = nullptr,
-                      *resolve = nullptr, *apply = nullptr;
+    ZrGpuImageProgram *light = nullptr, *reduce = nullptr, *gather = nullptr, *resolve = nullptr;
+    /* Indexed by [format == RGBA16F][hdr (0 = SCREEN, 1 = ADD)]. */
+    bool apply_tried[2][2] = {};
+    ZrGpuImageProgram *apply[2][2] = {};
     /* The three levels of the light, the light gathered and its history (two, in turn). */
     ZrGpuTexture *level[4] = {}, *gathered = nullptr, *history[2] = {};
     int history_now = 0;
@@ -186,8 +188,11 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     release(gpu, s);
     for (ZrGpuImageCompute *c : {s->cs_light, s->cs_reduce, s->cs_gather, s->cs_resolve})
         zr_gpu_image_compute_destroy(gpu, c);
-    for (ZrGpuImageProgram *p : {s->light, s->reduce, s->gather, s->resolve, s->apply})
+    for (ZrGpuImageProgram *p : {s->light, s->reduce, s->gather, s->resolve})
         zr_gpu_image_program_destroy(gpu, p);
+    for (int f = 0; f < 2; f++)
+        for (int h = 0; h < 2; h++)
+            zr_gpu_image_program_destroy(gpu, s->apply[f][h]);
     delete s;
 }
 
@@ -217,22 +222,28 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
             s->gather = make_program(gpu, "bounce_gather", ZR_GPU_IMAGE_REPLACE, {F, F, F, D, U, U});
             s->resolve = make_program(gpu, "bounce_resolve", ZR_GPU_IMAGE_REPLACE, {U, U});
         }
-        s->apply = nullptr;
-        {
-            /* The last pass writes the picture itself, screened over it. */
-            const std::string source = program_source("bounce_apply");
-            const int kinds[5] = {U, D, U, U, U};
-            s->apply = source.empty() ? nullptr
-                                      : zr_gpu_image_program_create(gpu, source.c_str(), "bounce_apply",
-                                                                    ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_SCREEN, kinds, 5,
-                                                                    ZR_GPU_TIMED_BOUNCE);
-            if (!s->apply)
-                zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the picture cannot be made", "bounce_apply");
-        }
     }
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+    const int hdr_idx = in.hdr ? 1 : 0;
+    if (!s->apply_tried[fmt_idx][hdr_idx]) {
+        s->apply_tried[fmt_idx][hdr_idx] = true;
+        const int U = ZR_GPU_IMAGE_UNFILTERED, D = ZR_GPU_IMAGE_DEPTH;
+        const std::string source = program_source("bounce_apply");
+        const int kinds[5] = {U, D, U, U, U};
+        const int blend = in.hdr ? ZR_GPU_IMAGE_ADD : ZR_GPU_IMAGE_SCREEN;
+        s->apply[fmt_idx][hdr_idx] =
+            source.empty() ? nullptr
+                           : zr_gpu_image_program_create(gpu, source.c_str(), "bounce_apply", target_fmt, blend, kinds,
+                                                         5, ZR_GPU_TIMED_BOUNCE);
+        if (!s->apply[fmt_idx][hdr_idx])
+            zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the picture cannot be made", "bounce_apply");
+    }
+    ZrGpuImageProgram *apply_prog = s->apply[fmt_idx][hdr_idx];
     const bool use_compute = s->cs_light && s->cs_reduce;
     const bool use_gather_compute = s->cs_gather && s->cs_resolve;
-    if ((!use_compute && (!s->light || !s->reduce)) || (!use_gather_compute && (!s->gather || !s->resolve)) || !s->apply)
+    if ((!use_compute && (!s->light || !s->reduce)) || (!use_gather_compute && (!s->gather || !s->resolve)) ||
+        !apply_prog)
         return false;
     /* The passes work on a grid of about 1080 lines: each of its pixels stands for grid x grid of the
      * target, so that the light, which has nothing finer to show, costs the same at 4K and in a
@@ -454,7 +465,7 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     a[6] = scenery ? std::clamp(in.scenery, 0.0f, 2.0f) : 0.0f;
     a[7] = 4.0f * cell;
     ZrGpuTexture *apply_inputs[5] = {now, in.depth, in.base, s->level[0], scenery_now};
-    return zr_gpu_image_pass(gpu, s->apply, in.target, apply_inputs, a, sizeof(a));
+    return zr_gpu_image_pass(gpu, apply_prog, in.target, apply_inputs, a, sizeof(a));
 }
 
 } // namespace zr_bounce

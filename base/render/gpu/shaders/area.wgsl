@@ -42,7 +42,7 @@ fn area_mean(t: texture_2d<f32>, lo: vec2f, hi: vec2f, first_black: f32) -> vec4
             if (wx <= 0.0) {
                 continue;
             }
-            let c = textureLoad(t, clamp(vec2i(px, py), vec2i(0), last), 0);
+            let c = clamp(textureLoad(t, clamp(vec2i(px, py), vec2i(0), last), 0), vec4f(0.0), vec4f(1.0));
             row += vec4f(srgb_to_linear(c.rgb), c.a) * wx;
             row_weight += wx;
         }

@@ -658,6 +658,178 @@ void test_occlusion_translucent_frame() {
     }
 }
 
+uint16_t float_to_half_bits(float v) {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &v, sizeof(bits));
+    const uint32_t sign = (bits >> 16) & 0x8000u;
+    int exp = static_cast<int>((bits >> 23) & 0xFFu) - 127;
+    uint32_t mant = bits & 0x7FFFFFu;
+    if (exp > 15)
+        return static_cast<uint16_t>(sign | 0x7C00u);
+    if (exp < -14)
+        return static_cast<uint16_t>(sign);
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp + 15) << 10) | (mant >> 13));
+}
+
+float half_bits_to_float(uint16_t h) {
+    const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
+    const uint32_t exp = (h >> 10) & 0x1Fu;
+    const uint32_t mant = h & 0x3FFu;
+    uint32_t bits = sign;
+    if (exp == 0) {
+        if (mant != 0) {
+            float v = std::ldexp(static_cast<float>(mant), -24);
+            return sign ? -v : v;
+        }
+    } else if (exp == 31) {
+        bits |= 0x7F800000u | (mant << 13);
+    } else {
+        bits |= ((exp + 112u) << 23) | (mant << 13);
+    }
+    float out = 0.0f;
+    std::memcpy(&out, &bits, sizeof(out));
+    return out;
+}
+
+void test_tone_mapping_gpu() {
+    const int w = 8, h = 1;
+    const float samples[8][4] = {
+        {-0.5f, -1.0f, -0.25f, 0.5f},
+        {0.0f, 0.0f, 0.0f, 1.0f},
+        {0.5f, 0.5f, 0.5f, 1.0f},
+        {1.0f, 1.0f, 1.0f, 1.0f},
+        {2.0f, 2.0f, 2.0f, 1.0f},
+        {4.0f, 4.0f, 4.0f, 1.0f},
+        {10.0f, 10.0f, 10.0f, 1.0f},
+        {3.0f, 0.5f, 0.1f, 0.75f},
+    };
+    uint16_t packed[8 * 4];
+    for (int i = 0; i < 8; i++)
+        for (int c = 0; c < 4; c++)
+            packed[i * 4 + c] = float_to_half_bits(samples[i][c]);
+
+    const int usage =
+        ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+    zr_picture::State *state = zr_picture::create();
+    const uint64_t errors_before = zr_gpu_error_count(dev);
+
+    for (int mode : {ZR_TONE_MAPPING_AGX, ZR_TONE_MAPPING_ACES}) {
+        ZrGpuTexture *target = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA16F, usage);
+        ZTEST_CHECK(target != nullptr);
+        zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, packed);
+        zr_picture::TonemapInputs in;
+        in.target = target;
+        in.mode = mode;
+        in.dither = false;
+        ZTEST_CHECK(zr_picture::tonemap(dev, state, in));
+        uint16_t out_raw[8 * 4] = {};
+        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, out_raw), Z_OK);
+        float out[8][4] = {};
+        for (int i = 0; i < 8; i++) {
+            for (int c = 0; c < 4; c++) {
+                out[i][c] = half_bits_to_float(out_raw[i * 4 + c]);
+                ZTEST_CHECK(std::isfinite(out[i][c]));
+                ZTEST_CHECK(out[i][c] >= 0.0f && out[i][c] <= 1.0f);
+            }
+        }
+        std::printf("tonemap mode %d: neg=%.3f zero=%.3f 0.5=%.3f 1.0=%.3f 2.0=%.3f 4.0=%.3f 10.0=%.3f\n", mode,
+                    out[0][0], out[1][0], out[2][0], out[3][0], out[4][0], out[5][0], out[6][0]);
+        /* Negative RGB clamped cleanly to 0, alpha preserved. */
+        ZTEST_CHECK(out[0][0] <= 0.002f && out[0][1] <= 0.002f && out[0][2] <= 0.002f);
+        ZTEST_CHECK(std::fabs(out[0][3] - 0.5f) < 0.01f);
+        /* Black stays black. */
+        ZTEST_CHECK(out[1][0] <= 0.002f);
+        /* Strictly monotonic HDR compression into (0, 1]. */
+        ZTEST_CHECK(out[2][0] > 0.25f && out[2][0] < out[3][0]);
+        ZTEST_CHECK(out[3][0] < out[4][0]);
+        ZTEST_CHECK(out[4][0] < out[5][0]);
+        ZTEST_CHECK(out[5][0] <= out[6][0]);
+        ZTEST_CHECK(out[6][0] > 0.90f && out[6][0] <= 1.0f);
+        /* Chromatic HDR orange keeps R > G > B and preserves alpha. */
+        ZTEST_CHECK(out[7][0] > out[7][1] && out[7][1] > out[7][2]);
+        ZTEST_CHECK(std::fabs(out[7][3] - 0.75f) < 0.01f);
+        zr_gpu_texture_destroy(dev, target);
+    }
+    ZTEST_CHECK_EQ(zr_gpu_error_count(dev), errors_before);
+    zr_picture::destroy(dev, state);
+}
+
+void test_tone_mapping_frame() {
+    ZrContextDesc cdesc = {};
+    ZrContext *ctx = zr_context_create(&cdesc);
+    ZTEST_CHECK(ctx != nullptr);
+    if (!ctx)
+        return;
+
+    auto draw_quad = [](ZrFrame *f, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+        const uint32_t rgba = static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) |
+                              (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(a) << 24);
+        Zr2dVertex corners[2] = {{x0 * 16, y0 * 16, 0, rgba, 0, 0, 1.0f, 255},
+                                 {x1 * 16, y1 * 16, 0, rgba, 1, 1, 1.0f, 255}};
+        zr_2d_sprite(f, corners);
+    };
+
+    std::vector<uint8_t> pixels(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+    auto pixel_at = [&](int x, int y) { return &pixels[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4]; };
+
+    for (int mode : {ZR_TONE_MAPPING_CLASSIC, ZR_TONE_MAPPING_AGX, ZR_TONE_MAPPING_ACES}) {
+        ZrPictureOptions opt = {};
+        opt.tone_mapping = mode;
+        zr_context_set_picture_options(ctx, &opt);
+
+        ZrFrame *f = zr_frame_begin(ctx);
+        zr_clear(f, true, true, 0xff000000u);
+
+        /* Scene layer: SDR grey, SDR white, and HDR 3x stacked additive white. */
+        ZrState opaque = {};
+        zr_state_default(&opaque);
+        zr_2d_set_state(f, &opaque);
+        draw_quad(f, 0, 0, 128, 128, 128, 128, 128, 128);
+        draw_quad(f, 128, 0, 256, 128, 255, 255, 255, 128);
+        draw_quad(f, 256, 0, 384, 128, 255, 255, 255, 128);
+
+        ZrState add = opaque;
+        add.blend = ZR_BLEND_ADD;
+        zr_2d_set_state(f, &add);
+        draw_quad(f, 256, 0, 384, 128, 255, 255, 255, 128);
+        draw_quad(f, 256, 0, 384, 128, 255, 255, 255, 128);
+
+        /* Interface layer: must remain completely untouched by tone mapping. */
+        zr_frame_layer_begin(f, ZR_LAYER_INTERFACE);
+        zr_2d_set_state(f, &opaque);
+        draw_quad(f, 384, 0, 512, 128, 180, 90, 45, 128);
+        zr_frame_layer_end(f);
+
+        zr_frame_submit(f);
+        ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
+
+        const uint8_t *grey = pixel_at(64, 64);
+        const uint8_t *sdr_white = pixel_at(192, 64);
+        const uint8_t *hdr_white = pixel_at(320, 64);
+        const uint8_t *ui = pixel_at(448, 64);
+        std::printf("tonemap frame mode %d: grey=%d sdr_white=%d hdr_white=%d ui=(%d,%d,%d)\n", mode, grey[0],
+                    sdr_white[0], hdr_white[0], ui[0], ui[1], ui[2]);
+
+        /* Interface layer is never tone-mapped in any mode. */
+        ZTEST_CHECK(std::abs(static_cast<int>(ui[0]) - 180) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(ui[1]) - 90) <= 1);
+        ZTEST_CHECK(std::abs(static_cast<int>(ui[2]) - 45) <= 1);
+
+        if (mode == ZR_TONE_MAPPING_CLASSIC) {
+            ZTEST_CHECK(std::abs(static_cast<int>(grey[0]) - 128) <= 1);
+            ZTEST_CHECK_EQ(sdr_white[0], 255);
+            ZTEST_CHECK_EQ(hdr_white[0], 255);
+        } else {
+            /* HDR mode differentiates HDR 3x white above SDR 1x white cleanly in (0, 255]. */
+            ZTEST_CHECK(grey[0] > 40 && grey[0] < sdr_white[0]);
+            ZTEST_CHECK(sdr_white[0] < hdr_white[0]);
+            ZTEST_CHECK(hdr_white[0] > 220 && hdr_white[0] <= 255);
+        }
+    }
+    ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
+    zr_context_destroy(ctx);
+}
+
 } // namespace
 
 int main() {
@@ -672,7 +844,9 @@ int main() {
     test_occlusion_main();
     test_occlusion_translucent();
     test_glow_profile();
+    test_tone_mapping_gpu();
     zr_gpu_destroy(dev);
     test_occlusion_translucent_frame();
+    test_tone_mapping_frame();
     ZTEST_END();
 }
