@@ -4,6 +4,7 @@
 #include "launcher_mods.h"
 #include "launcher_settings.h"
 #include "ui_glow.h"
+#include "ui_art.h"
 #include "ui_plate.h"
 #include "ui_strings.h"
 #include "zohar/zi.h"
@@ -134,6 +135,8 @@ struct LauncherHome {
     std::vector<HomeEpisode> episodes;
     int selected = 0;
     int pointed = -1; /* the episode under the pointer, which has the plate, or -1 */
+    std::string art_path;   /* the picture the art layer holds, "" for none */
+    uint64_t art_stamp = 0; /* and its stamp */
     std::string status, texts_language;
     HomeAction action = HOME_NONE;
     bool has_data = false; /* the prompt for the data shows */
@@ -199,9 +202,28 @@ void mark_episodes(LauncherHome *h) {
     }
 }
 
+/* The selected episode's picture behind the screen. The layer keeps the last picture while it fades
+ * out, so a picture is read only when another episode's or a new one is shown. */
+void show_art(LauncherHome *h) {
+    Rml::Element *art = h->document->GetElementById("art");
+    if (!art)
+        return;
+    const bool listed = h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size());
+    const HomeEpisode *episode = listed ? &h->episodes[static_cast<size_t>(h->selected)] : nullptr;
+    const bool shown = episode && !episode->art.empty();
+    if (shown && (episode->art != h->art_path || episode->art_stamp != h->art_stamp)) {
+        h->art_path = episode->art;
+        h->art_stamp = episode->art_stamp;
+        const int number = ui_art_set(episode->art, episode->art_shift);
+        art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+    }
+    art->SetClass("is-shown", shown);
+}
+
 void mark_selected(LauncherHome *h) {
     h->pointed = -1;
     mark_episodes(h);
+    show_art(h);
 }
 
 /* The pointer moved: puts the plate under its episode. Between two episodes the plate stays where it was. */
@@ -687,6 +709,7 @@ LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log, bool
         return nullptr;
     ui_glow_register();
     ui_plate_register();
+    ui_art_register();
     for (const FontFile &f : kFonts) {
         const std::string path = base + "ui/fonts/" + f.file;
         if (zui_load_font(path.c_str(), f.family, f.weight, f.fallback) != Z_OK)
@@ -960,6 +983,16 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
         }
         mark_selected(h);
     }
+    bool art_changed = false;
+    for (size_t i = 0; i < episodes.size() && i < h->episodes.size(); i++) {
+        HomeEpisode &e = h->episodes[i];
+        art_changed |= e.art != episodes[i].art || e.art_stamp != episodes[i].art_stamp;
+        e.art = episodes[i].art;
+        e.art_stamp = episodes[i].art_stamp;
+        e.art_shift = episodes[i].art_shift;
+    }
+    if (art_changed)
+        show_art(h);
     set_text(h->document, "play-text", ui_text("launcher.play"));
     set_text(h->document, "settings-text", ui_text("launcher.settings"));
     set_text(h->document, "mods-text", ui_text("launcher.mods"));

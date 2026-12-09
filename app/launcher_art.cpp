@@ -1,0 +1,207 @@
+#include "launcher_art.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+/* Episode I: the Zohar in the giant Gnosis (ev2540), the party on the walkway below it. The frame
+ * counts from the start of a run that opens the scene; at it no one speaks, so no text box shows. */
+const ArtRecipe kRecipes[] = {
+    {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f},
+};
+
+/* The best picture the program draws, whatever the player chose: per-pixel light, real shadows,
+ * the light effects and supersampling at 2560 x 1440. */
+const char *const kBest[] = {
+    "video.resolution=1440p", "video.aspect=16:9",       "video.vertex_stage=precise", "video.lighting=pixel",
+    "video.mipmaps=scenery",  "video.anisotropy=16x",    "video.shadows=dynamic",      "video.shadow_quality=high",
+    "video.dither=true",      "video.occlusion=true",    "video.glow=true",            "video.bounce_light=true",
+    "video.reflections=true", "video.antialiasing=ssaa", "video.antialiasing_level=4x", "audio.volume.master=0",
+};
+/* For a graphics card the best settings were too much for. */
+const char *const kLighter[] = {
+    "video.resolution=1440p", "video.aspect=16:9",       "video.vertex_stage=fast", "video.lighting=pixel",
+    "video.anisotropy=8x",    "video.antialiasing=smaa", "audio.volume.master=0",
+};
+
+/* How long a run may take before it is given up. The best settings take about ten seconds on a
+ * recent graphics card. */
+const uint64_t kTimeLimitNs = 240ull * 1000000000ull;
+const double kExpectedSeconds = 30.0;
+
+fs::path to_path(const std::string &text) {
+    return fs::path(std::u8string(text.begin(), text.end()));
+}
+
+std::string from_path(const fs::path &path) {
+    const std::u8string text = path.u8string();
+    return std::string(text.begin(), text.end());
+}
+
+/* What the picture is drawn from: the recipe and the settings of the first try. A picture with
+ * another note is drawn again. */
+std::string recipe_note(const ArtRecipe &r) {
+    std::string text = std::string("recipe 1 ") + r.game + " " + r.scene + " " + std::to_string(r.frame) + " " +
+                       r.camera;
+    for (const char *setting : kBest)
+        text += std::string(" ") + setting;
+    uint64_t hash = 1469598103934665603ull;
+    for (const char c : text)
+        hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+    char line[32];
+    std::snprintf(line, sizeof(line), "%016llx", static_cast<unsigned long long>(hash));
+    return line;
+}
+
+std::string note_path(const std::string &folder) {
+    return from_path(to_path(folder) / "launcher-art.txt");
+}
+
+std::string work_folder(const std::string &folder) {
+    return from_path(to_path(folder) / "launcher-art-work");
+}
+
+/* One hidden run of the program. */
+ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::string &pack,
+                    const char *const *settings, size_t setting_count, const std::function<bool()> &stop,
+                    const std::function<void(float)> &progress, const std::string &picture, int log) {
+    std::vector<std::string> strings = {"--game",       r.game,         "--data-dir", work_folder(folder),
+                                        "--pack",       pack,           "--hidden",   "--step",
+                                        "--no-input",   "--frames",     std::to_string(r.frame + 2),
+                                        "--game-arg",   std::string("scene=") + r.scene};
+    for (size_t i = 0; i < setting_count; i++) {
+        strings.push_back("--set");
+        strings.push_back(settings[i]);
+    }
+    /* The free camera is placed well before the frame: the picture then shows it everywhere. */
+    strings.push_back("--debug-action");
+    strings.push_back("@" + std::to_string(r.frame - 46) + " freecam.on");
+    strings.push_back("--debug-action");
+    strings.push_back("@" + std::to_string(r.frame - 45) + " freecam.set " + r.camera);
+    strings.push_back("--capture");
+    strings.push_back(picture);
+    strings.push_back("--capture-frame");
+    strings.push_back(std::to_string(r.frame));
+    std::vector<const char *> argv;
+    for (const std::string &s : strings)
+        argv.push_back(s.c_str());
+    argv.push_back(nullptr);
+
+    ZpProcess *process = zp_spawn_self_start(argv.data());
+    if (!process) {
+        zlog_write(log, ZLOG_WARN, "artwork: the program could not be started again");
+        return ArtOutcome::Failed;
+    }
+    const uint64_t start = zp_time_ns();
+    int exit_code = -1;
+    ArtOutcome outcome = ArtOutcome::Failed;
+    for (;;) {
+        if (zp_process_finished(process, &exit_code)) {
+            std::error_code ec;
+            outcome = exit_code == 0 && fs::file_size(to_path(picture), ec) > 0 && !ec ? ArtOutcome::Done
+                                                                                      : ArtOutcome::Failed;
+            if (outcome == ArtOutcome::Failed)
+                zlog_write(log, ZLOG_WARN, "artwork: the hidden run ended with %d and no picture", exit_code);
+            break;
+        }
+        const uint64_t now = zp_time_ns();
+        if ((stop && stop()) || now - start > kTimeLimitNs) {
+            const bool stopped = stop && stop();
+            if (!stopped)
+                zlog_write(log, ZLOG_WARN, "artwork: the hidden run took too long and was ended");
+            zp_process_kill(process);
+            zp_process_finished(process, &exit_code);
+            outcome = stopped ? ArtOutcome::Stopped : ArtOutcome::Failed;
+            break;
+        }
+        if (progress)
+            progress(static_cast<float>(std::min(0.95, static_cast<double>(now - start) / 1e9 / kExpectedSeconds)));
+        zp_sleep_until_ns(zp_time_ns() + 100000000ull);
+    }
+    zp_process_free(process);
+    return outcome;
+}
+
+} // namespace
+
+const ArtRecipe *art_recipe(const ZGameModule *game) {
+    for (const ArtRecipe &r : kRecipes)
+        if (game && std::strcmp(game->id, r.game) == 0)
+            return &r;
+    return nullptr;
+}
+
+std::string art_picture_path(const std::string &folder) {
+    return from_path(to_path(folder) / "launcher-art.png");
+}
+
+bool art_current(const ZGameModule *game, const std::string &folder) {
+    const ArtRecipe *r = art_recipe(game);
+    std::error_code ec;
+    if (!r || !fs::exists(to_path(art_picture_path(folder)), ec))
+        return false;
+    std::ifstream file(to_path(note_path(folder)));
+    std::string line;
+    std::getline(file, line);
+    return line == recipe_note(*r);
+}
+
+void art_remove(const std::string &folder) {
+    std::error_code ec;
+    fs::remove(to_path(art_picture_path(folder)), ec);
+    fs::remove(to_path(note_path(folder)), ec);
+    fs::remove_all(to_path(work_folder(folder)), ec);
+}
+
+ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const std::string &pack,
+                    const std::function<bool()> &stop, const std::function<void(float)> &progress, int log,
+                    std::string *error) {
+    const ArtRecipe *r = art_recipe(game);
+    if (!r)
+        return ArtOutcome::Failed;
+    art_remove(folder);
+    std::error_code ec;
+    fs::create_directories(to_path(work_folder(folder)), ec);
+    const std::string picture = from_path(to_path(work_folder(folder)) / "picture.png");
+    const uint64_t start = zp_time_ns();
+    zlog_write(log, ZLOG_INFO, "artwork: drawing %s at frame %d of %s", game->id, r->frame, r->scene);
+    ArtOutcome outcome =
+        run_once(*r, folder, pack, kBest, sizeof(kBest) / sizeof(kBest[0]), stop, progress, picture, log);
+    if (outcome == ArtOutcome::Failed) {
+        zlog_write(log, ZLOG_INFO, "artwork: trying again with lighter settings");
+        outcome = run_once(*r, folder, pack, kLighter, sizeof(kLighter) / sizeof(kLighter[0]), stop, progress,
+                           picture, log);
+    }
+    if (outcome == ArtOutcome::Done) {
+        fs::rename(to_path(picture), to_path(art_picture_path(folder)), ec);
+        std::ofstream note(to_path(note_path(folder)), std::ios::binary);
+        note << recipe_note(*r) << "\n";
+        note.close();
+        if (ec || !note) {
+            outcome = ArtOutcome::Failed;
+            if (error)
+                *error = "the picture could not be written";
+        }
+    }
+    fs::remove_all(to_path(work_folder(folder)), ec);
+    if (outcome != ArtOutcome::Done)
+        art_remove(folder);
+    zlog_write(log, outcome == ArtOutcome::Done ? ZLOG_INFO : ZLOG_WARN, "artwork: %s after %.1f s",
+               outcome == ArtOutcome::Done ? "drawn" : outcome == ArtOutcome::Stopped ? "stopped" : "not drawn",
+               static_cast<double>(zp_time_ns() - start) / 1e9);
+    return outcome;
+}

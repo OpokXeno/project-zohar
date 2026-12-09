@@ -43,6 +43,9 @@ struct HomeEpisode {
     std::string subtitle; /* the line under the title */
     bool selectable = true;
     bool greyed = false; /* drawn dim, and still selectable: the game has no data and no disc */
+    std::string art;        /* the picture behind the main screen while it is selected, "" for none */
+    uint64_t art_stamp = 0; /* changes when the picture is drawn again */
+    float art_shift = 0.0f; /* the picture's left edge, in parts of the window's width */
 };
 
 /* What the dialog shows. A part that is empty is left out. */

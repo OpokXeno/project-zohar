@@ -38,6 +38,16 @@ body {
   left: 0; top: 0; right: 0; bottom: 0;
 }
 
+/* The selected episode's picture, drawn on the player's computer (app/launcher_art.h), behind the
+   main screen. The decorator zohar-art (app/ui_art.h) places and fades it; the program sets it. */
+#art {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  opacity: 0;
+  transition: opacity 0.4s cubic-out;
+}
+#art.is-shown { opacity: 1; }
+
 /* ===== launcher ===== */
 .launcher {
   position: absolute;
@@ -776,7 +786,7 @@ body {
    stops, and pressed tabs don't squeeze. */
 @media (theme: reduced-motion) {
   .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill, .dialog-button, .dialog-button .fill,
-  .halo, .screen, .in-game .bar, .category, .category .fill, .row .row-name { transition: none; }
+  .halo, .screen, .in-game .bar, .category, .category .fill, .row .row-name, #art { transition: none; }
   .row.is-listening .bind-cell, .row.is-listening .item-text { animation: none; }
   .menu-item:focus .shine { animation: none; opacity: 0; }
   .menu-item.is-pressed { transform: none; }

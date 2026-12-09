@@ -11,6 +11,7 @@
   <div id="backdrop"/>
 
   <div class="launcher screen" id="launcher-screen">
+    <div id="art"/>
     <div class="episodes" id="episodes"/>
 
     <div class="menu">

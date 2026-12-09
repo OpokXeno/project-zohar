@@ -219,6 +219,8 @@ int zp_spawn_self(const char *const *argv, int *exit_code);
 typedef struct ZpProcess ZpProcess;
 ZpProcess *zp_spawn_self_start(const char *const *argv);
 bool zp_process_finished(ZpProcess *process, int *exit_code);
+/* Ends the process at once, for a job that was stopped. The handle stays to be freed. */
+void zp_process_kill(ZpProcess *process);
 void zp_process_free(ZpProcess *process);
 /* For a process started by zp_spawn_self_start: zp_parent_watch, at its start, remembers the process that started
  * it, and zp_parent_running says whether that one still runs. On Windows the latter also lets it bring its window

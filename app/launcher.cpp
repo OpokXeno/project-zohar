@@ -11,6 +11,7 @@
 #include "display.h"
 #include "field_options.h"
 #include "input_options.h"
+#include "launcher_art.h"
 #include "launcher_home.h"
 #include "launcher_mods.h"
 #include "mods.h"
@@ -201,11 +202,23 @@ struct SetupScreen {
     SetupCheck check;
 };
 
+/* The picture of an episode's main screen (launcher_art.h), drawn in the background when the data are
+ * there and the picture is missing or of an older recipe. A conversion draws it itself, in its dialog. */
+struct ArtJob {
+    std::thread thread;
+    std::atomic<bool> running{false};
+    std::atomic<bool> stop{false};
+    std::vector<bool> tried;           /* by game: drawn once since the launcher started, done or not */
+    std::vector<std::string> pictures; /* by game: the picture to show, "" for none */
+    std::vector<uint64_t> stamps;      /* and when it was written */
+};
+
 struct Launcher {
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
     AppArgs args;
     Conversion conversion;
+    ArtJob art;
     /* What of each game's data is there, read again after a conversion and every few seconds. */
     std::vector<GameDataState> data;
     uint64_t data_read_ns = 0;
@@ -291,9 +304,66 @@ bool read_data_state(Launcher *l, bool now) {
         return false;
     l->data_read_ns = t;
     l->data.clear();
-    for (const ZGameModule *game : app_games())
-        l->data.push_back(game_data_state(game, game_folder(game)));
+    l->art.pictures.clear();
+    l->art.stamps.clear();
+    for (const ZGameModule *game : app_games()) {
+        const std::string folder = game_folder(game);
+        l->data.push_back(game_data_state(game, folder));
+        /* The picture is shown only once it is whole: art_draw writes its note last. */
+        const bool art = art_current(game, folder);
+        std::error_code ec;
+        const auto written = art ? std::filesystem::last_write_time(std::filesystem::path(std::u8string(
+                                       folder.begin(), folder.end())) / "launcher-art.png", ec)
+                                 : std::filesystem::file_time_type();
+        l->art.pictures.push_back(art ? art_picture_path(folder) : std::string());
+        l->art.stamps.push_back(static_cast<uint64_t>(written.time_since_epoch().count()));
+    }
     return true;
+}
+
+/* Draws a missing picture in the background while nothing else runs, once a start. A game, a
+ * conversion or the deletion of the data stop it. */
+void art_poll(Launcher *l) {
+    ArtJob &a = l->art;
+    if (a.thread.joinable() && !a.running.load()) {
+        a.thread.join();
+        read_data_state(l, true);
+    }
+    const bool other = l->session || l->play_requested || l->conversion.running.load() || l->automatic;
+    if (a.running.load()) {
+        if (other)
+            a.stop.store(true);
+        return;
+    }
+    if (other || !l->home)
+        return;
+    const std::vector<const ZGameModule *> &games = app_games();
+    a.tried.resize(games.size(), false);
+    for (size_t i = 0; i < games.size() && i < l->data.size(); i++) {
+        if (a.tried[i] || !art_recipe(games[i]) || !l->data[i].every_disc() || !a.pictures[i].empty())
+            continue;
+        a.tried[i] = true;
+        const ZGameModule *game = games[i];
+        const std::string folder = game_folder(game);
+        if (art_current(game, folder))
+            continue;
+        a.stop.store(false);
+        a.running.store(true);
+        a.thread = std::thread([l, game, folder]() {
+            zp_thread_set_name("artwork");
+            std::string error;
+            art_draw(game, folder, app_pack_path(game), [l]() { return l->art.stop.load(); }, nullptr, l->log,
+                     &error);
+            l->art.running.store(false);
+        });
+        return;
+    }
+}
+
+void art_stop(Launcher *l) {
+    l->art.stop.store(true);
+    if (l->art.thread.joinable())
+        l->art.thread.join();
 }
 
 /* A size in MiB or GiB. */
@@ -392,6 +462,22 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             std::error_code ec;
             std::filesystem::create_directories(folder, ec);
             finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc, &match.identity);
+        }
+    }
+    /* With every disc's data there, the picture of the main screen is drawn (launcher_art.h). It is
+     * not needed to play: when it cannot be drawn the screen keeps its plain background. */
+    if (ok && game && art_recipe(game) && !c.cancel.load()) {
+        const std::string folder = game_folder(game);
+        if (game_data_state(game, folder).every_disc() && !art_current(game, folder)) {
+            {
+                std::lock_guard<std::mutex> lock(c.mutex);
+                c.stage = "art";
+            }
+            c.bytes_total.store(1000);
+            c.bytes_done.store(0);
+            std::string error;
+            art_draw(game, folder, app_pack_path(game), [&c]() { return c.cancel.load(); },
+                     [&c](float part) { c.bytes_done.store(static_cast<uint64_t>(part * 1000.0f)); }, l->log, &error);
         }
     }
     std::lock_guard<std::mutex> lock(c.mutex);
@@ -690,6 +776,7 @@ void apply_open_words(Launcher *l) {
 }
 
 void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
+    art_stop(l);
     Conversion &c = l->conversion;
     if (c.thread.joinable())
         c.thread.join();
@@ -1370,6 +1457,7 @@ const char *setup_stage_key(const std::string &stage) {
     return stage == "verify"   ? "launcher.convert.verifying"
            : stage == "render" ? "launcher.convert.rendering"
            : stage == "mods"   ? "launcher.mods.building"
+           : stage == "art"    ? "launcher.convert.artwork"
                                : "launcher.convert.reading";
 }
 
@@ -1461,6 +1549,8 @@ void setup_delete(Launcher *l) {
     if (l->conversion.running.load() || l->play_requested || setup_playing(l, s.game))
         return;
     std::string failed;
+    art_stop(l);
+    art_remove(game_folder(game));
     const bool removed = game_files_remove(game, game_folder(game), failed);
     read_data_state(l, true);
     setup_look(l);
@@ -1916,7 +2006,17 @@ void home_frame(Launcher *l) {
     for (size_t i = 0; i < games.size(); i++) {
         const std::string subtitle_key = std::string("launcher.home.subtitle.") + games[i]->id;
         const std::string subtitle = zstr_known(subtitle_key.c_str()) ? ui_text(subtitle_key.c_str()) : "";
-        episodes.push_back({games[i]->id, games[i]->label, subtitle, true, setup_step(l, i) == SETUP_NO_DISC});
+        HomeEpisode episode;
+        episode.id = games[i]->id;
+        episode.title = games[i]->label;
+        episode.subtitle = subtitle;
+        episode.greyed = setup_step(l, i) == SETUP_NO_DISC;
+        if (i < l->art.pictures.size() && !l->art.pictures[i].empty()) {
+            episode.art = l->art.pictures[i];
+            episode.art_stamp = l->art.stamps[i];
+            episode.art_shift = art_recipe(games[i])->shift;
+        }
+        episodes.push_back(std::move(episode));
     }
     /* The bar at the bottom shows the state of the selected episode. */
     const int selected = home_selected(l->home);
@@ -2344,6 +2444,7 @@ int app_run_launcher(const AppArgs &args) {
             settle = std::max(settle, kSettleFrames);
         }
         setup_poll(&l);
+        art_poll(&l);
         watch_memory(&l);
         /* Nothing is drawn while the window cannot be seen: it is minimised, or wholly covered. */
         if (args.hidden || zp_window_shown(l.window)) {
@@ -2389,6 +2490,7 @@ int app_run_launcher(const AppArgs &args) {
     l.conversion.cancel.store(true);
     if (l.conversion.thread.joinable())
         l.conversion.thread.join();
+    art_stop(&l);
     if (l.setup.check.thread.joinable())
         l.setup.check.thread.join();
     /* A game still playing goes on without the launcher. */

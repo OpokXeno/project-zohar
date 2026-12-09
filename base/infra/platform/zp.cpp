@@ -890,6 +890,10 @@ bool zp_process_finished(ZpProcess *process, int *exit_code) {
     return true;
 }
 
+void zp_process_kill(ZpProcess *process) {
+    SDL_KillProcess(reinterpret_cast<SDL_Process *>(process), true);
+}
+
 void zp_process_free(ZpProcess *process) {
     SDL_DestroyProcess(reinterpret_cast<SDL_Process *>(process));
 }
