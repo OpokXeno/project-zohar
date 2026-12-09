@@ -391,6 +391,10 @@ void zr_context_keep_clear(ZrContext *c, int slot);
 void zr_frame_layer_end(ZrFrame *f);
 /* The layer current in the frame now. */
 int zr_frame_layer(const ZrFrame *f);
+/* Enables or suppresses cinematic post-processing (volumetric light, depth of field, lens flare)
+ * for the current frame. Enabled by default; menu and battle-result screens pass 0 so 3D menu
+ * backdrops and previews are never blurred or flared. */
+void zr_frame_set_cinema(ZrFrame *f, int enabled);
 /* Blocks until every submitted frame has been executed. */
 void zr_context_finish(ZrContext *c);
 /* Keeps showing the last frame: frames submitted while held are executed but not shown.
@@ -533,11 +537,9 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *   volumetric_light  volumetric light shafts and atmospheric haze (ZR_VOLUMETRIC_), off by default
  *   dof               physical HDR depth-of-field bokeh (ZR_DOF_), off by default
  *   lens_flare        anamorphic HDR lens flare streaks and ghosts (0 off, 1 on), off by default
- *   motion_blur       per-object depth-aware motion blur (ZR_MOTION_BLUR_), off by default
  * The occlusion, glow and depth of field ask for the base color output, the bounce for the base
- * color and normal outputs, TAA and motion blur for the motion output, and the contact shadows
- * for the id output while they are on (zr_context_outputs_ask). From the game thread; from the
- * next frame begun. */
+ * color and normal outputs, TAA for the motion output, and the contact shadows for the id output
+ * while they are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
 enum {
     ZR_TONE_MAPPING_CLASSIC = 0,
     ZR_TONE_MAPPING_AGX = 1,
@@ -563,12 +565,6 @@ enum {
     ZR_DOF_ON = 2,
     ZR_DOF_COUNT = 3
 };
-enum {
-    ZR_MOTION_BLUR_OFF = 0,
-    ZR_MOTION_BLUR_LOW = 1,
-    ZR_MOTION_BLUR_HIGH = 2,
-    ZR_MOTION_BLUR_COUNT = 3
-};
 
 typedef struct ZrPictureOptions {
     int dither;
@@ -589,7 +585,6 @@ typedef struct ZrPictureOptions {
     int volumetric_light;
     int dof;
     int lens_flare;
-    int motion_blur;
 } ZrPictureOptions;
 
 /* The kinds of anti-aliasing (video.antialiasing).

@@ -81,7 +81,6 @@ struct DisplayOptions {
     ZcfgOption *volumetric_light = nullptr;     /* ZR_VOLUMETRIC_, applied at the next frame */
     ZcfgOption *dof = nullptr;                  /* ZR_DOF_, applied at the next frame */
     ZcfgOption *lens_flare = nullptr;           /* bool (off / on), applied at the next frame */
-    ZcfgOption *motion_blur = nullptr;          /* ZR_MOTION_BLUR_, applied at the next frame */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */

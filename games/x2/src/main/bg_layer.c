@@ -318,6 +318,7 @@ void x2_bgLayerCameraSetup(void) {
         x2_xglCameraSetWindow(camera, 0, 0, BG_LAYER_WINDOW_WIDTH, BG_LAYER_WINDOW_HEIGHT);
     }
     x2_XenoActorSetFlagAll(BG_LAYER_FLAG);
+    x2_frame_set_cinema(0);
     x2_fadeReset();
     x2_fadeStartIn(BG_LAYER_FADE_IN_FRAMES);
 }
@@ -348,6 +349,7 @@ void x2_bgLayerClearFlags(int index) {
     struct XenoActor *layer;
 
     if (x2_bgLayerCamera != 0) {
+        x2_frame_set_cinema(0);
         layer = bgLayerObjects[index];
         if (layer != 0) {
             layer->drawFlags &= ~0x402;

@@ -52,11 +52,26 @@ static const Letter letters[] = {
     {'t', 3, {"######", "######", "..##..", "..##..", "..##..", "..##..", "..##..", "..##..", "..##.."}},
 };
 
+static const Letter even_letters[] = {
+    {'A', 0, {"..##..", ".#..#.", "#....#", "######", "#....#", "#....#", "#....#"}},
+    {'B', 0, {"#####.", "#....#", "#....#", "#####.", "#....#", "#....#", "#####."}},
+    {'X', 0, {"#....#", ".#..#.", "..##..", "..##..", ".#..#.", "#....#", "#....#"}},
+    {'Y', 0, {"#....#", "#....#", ".#..#.", "..##..", "..##..", "..##..", "..##.."}},
+};
+
 static const Letter *letter_find(char name, int weight) {
     size_t i;
     for (i = 0; i < sizeof(letters) / sizeof(letters[0]); i++)
         if (letters[i].name == name && letters[i].weight == weight)
             return &letters[i];
+    return 0;
+}
+
+static const Letter *even_letter_find(char name) {
+    size_t i;
+    for (i = 0; i < sizeof(even_letters) / sizeof(even_letters[0]); i++)
+        if (even_letters[i].name == name)
+            return &even_letters[i];
     return 0;
 }
 
@@ -848,19 +863,28 @@ void x2_symbols_paint_font(unsigned char *coverage, int width, int height, const
         }
     if (right < 0)
         return;
-    for (button = 0; button < 4; button++) {
-        const Letter *letter = letter_find(face_letter(button), 0);
-        int rows = letter_height(letter), x0, y0;
-        unsigned char *cell = coverage + (size_t)cells[button][1] * width + cells[button][0];
+    {
+        const int ring_width = right - left + 1;
+        const int use_even = (ring_width % 2) == 0 && ring_width >= 10;
 
-        for (row = 0; row < cell_height; row++)
-            memcpy(cell + (size_t)row * width, ring + row * cell_width, (size_t)cell_width);
-        x0 = (left + right + 1 - letter_width(letter)) / 2;
-        y0 = (top + bottom + 1 - rows) / 2;
-        for (row = 0; row < rows; row++)
-            for (column = 0; letter->rows[row][column]; column++)
-                if (letter->rows[row][column] == '#')
-                    cell[(size_t)(y0 + row) * width + x0 + column] = 255;
+        for (button = 0; button < 4; button++) {
+            const char name = face_letter(button);
+            const Letter *letter = use_even ? even_letter_find(name) : letter_find(name, 0);
+            int rows, x0, y0;
+            unsigned char *cell = coverage + (size_t)cells[button][1] * width + cells[button][0];
+
+            if (!letter)
+                letter = letter_find(name, 0);
+            rows = letter_height(letter);
+            for (row = 0; row < cell_height; row++)
+                memcpy(cell + (size_t)row * width, ring + row * cell_width, (size_t)cell_width);
+            x0 = (left + right + 1 - letter_width(letter)) / 2;
+            y0 = (top + bottom + 1 - rows) / 2;
+            for (row = 0; row < rows; row++)
+                for (column = 0; letter->rows[row][column]; column++)
+                    if (letter->rows[row][column] == '#')
+                        cell[(size_t)(y0 + row) * width + x0 + column] = 255;
+        }
     }
 }
 

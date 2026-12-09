@@ -152,10 +152,6 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_group_for(display.lens_flare), "graphics");
     ZTEST_CHECK_STR(settings_section_for(display.lens_flare), "effects");
     ZTEST_CHECK(!zcfg_get_bool(display.lens_flare));
-    ZTEST_CHECK_EQ(settings_widget_for(display.motion_blur), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_group_for(display.motion_blur), "graphics");
-    ZTEST_CHECK_STR(settings_section_for(display.motion_blur), "effects");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.motion_blur, zcfg_get_int(display.motion_blur)), "off");
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
     ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */

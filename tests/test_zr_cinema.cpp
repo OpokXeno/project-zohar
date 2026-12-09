@@ -1,7 +1,7 @@
 /* Optional cinematic HDR post-processing (zr_cinema.h): shader section loading, direct GPU pass
- * verification with all 4 effects active (volumetric_light=high, dof=on, lens_flare=on,
- * motion_blur=high), finite non-NaN RGBA16F output, clean resource release when toggled off, and
- * end-to-end ZrContext frame execution keeping ZR_LAYER_INTERFACE UI crisp. */
+ * verification with all 3 effects active (volumetric_light=high, dof=on, lens_flare=on), finite
+ * non-NaN RGBA16F output, clean resource release when toggled off, and end-to-end ZrContext frame
+ * execution keeping ZR_LAYER_INTERFACE UI crisp. */
 #include "zr_cinema.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -75,10 +75,9 @@ ZrViewParams make_test_view() {
 }
 
 void test_program_sources() {
-    const char *names[] = {"volumetric_shadowed", "cs_volumetric",    "cs_volumetric_temporal", "cs_volumetric_apply",
-                           "cs_dof_autofocus",    "cs_dof_coc",       "cs_dof_bokeh",           "cs_dof_composite",
-                           "cs_flare_extract",    "cs_flare_streak",  "cs_flare_apply",         "cs_mb_tile",
-                           "cs_mb_apply"};
+    const char *names[] = {"volumetric_shadowed", "cs_volumetric",   "cs_volumetric_temporal", "cs_volumetric_apply",
+                           "cs_dof_autofocus",    "cs_dof_coc",      "cs_dof_bokeh",           "cs_dof_composite",
+                           "cs_flare_extract",    "cs_flare_streak", "cs_flare_apply"};
     for (const char *name : names) {
         std::string src = zr_cinema::program_source(name);
         ZTEST_CHECK(!src.empty());
@@ -86,6 +85,8 @@ void test_program_sources() {
     }
     ZTEST_CHECK(zr_cinema::program_source("volumetric_shadowed").find("shadow_map") != std::string::npos);
     ZTEST_CHECK(zr_cinema::program_source("cs_volumetric").find("shadow_map") == std::string::npos);
+    ZTEST_CHECK(zr_cinema::program_source("cs_mb_tile").empty());
+    ZTEST_CHECK(zr_cinema::program_source("cs_mb_apply").empty());
     ZTEST_CHECK(zr_cinema::program_source("nonexistent_pass").empty());
 }
 
@@ -96,12 +97,10 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     ZrGpuTexture *target = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA16F, target_usage);
     ZrGpuTexture *depth =
         zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
-    ZrGpuTexture *motion = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RG16F,
-                                                 ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
     ZrGpuTexture *base =
         zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
-    ZTEST_CHECK(target && depth && motion && base);
-    if (!target || !depth || !motion || !base)
+    ZTEST_CHECK(target && depth && base);
+    if (!target || !depth || !base)
         return;
 
     /* Populate synthetic depth: far background wall (z = 22), closer sharp foreground character at
@@ -138,13 +137,10 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     zr_gpu_pass_end(dev);
     zr_gpu_flush(dev);
 
-    /* Upload rich HDR RGBA16F image: bright sky at top, mid background, foreground character,
-     * intense HDR thruster hotspot (6.0, 4.0, 2.0) at (24, 64), and bright moving bar at x in [96, 108]. */
+    /* Upload rich HDR RGBA16F image: bright sky at top, far background, foreground character,
+     * and intense HDR thruster hotspot (6.0, 4.0, 2.0) at (24, 64). */
     std::vector<uint16_t> hdr_pixels(static_cast<size_t>(w) * h * 4, 0);
-    std::vector<uint16_t> motion_pixels(static_cast<size_t>(w) * h * 2, 0);
     std::vector<uint8_t> base_pixels(static_cast<size_t>(w) * h * 4, 0);
-    const uint16_t vx16 = float_to_half_bits(16.0f);
-    const uint16_t v0 = float_to_half_bits(0.0f);
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             float r = 0.12f, g = 0.14f, b = 0.18f, a = 1.0f;
@@ -162,11 +158,7 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
             } else if (x >= 20 && x < 28 && y >= 60 && y < 68) {
                 r = 6.0f;
                 g = 4.0f;
-                b = 2.0f; /* intense HDR highlight > 1.15 for anamorphic lens flare */
-            } else if (x >= 96 && x < 108 && y >= 40 && y < 96) {
-                r = 0.9f;
-                g = 0.8f;
-                b = 0.2f;
+                b = 2.0f; /* intense HDR highlight > 1.40 for compact anamorphic lens flare */
             }
             const size_t idx4 = (static_cast<size_t>(y) * w + x) * 4;
             hdr_pixels[idx4 + 0] = float_to_half_bits(r);
@@ -177,14 +169,8 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
             base_pixels[idx4 + 1] = 128;
             base_pixels[idx4 + 2] = 128;
             base_pixels[idx4 + 3] = ba;
-
-            const size_t idx2 = (static_cast<size_t>(y) * w + x) * 2;
-            const bool moving = (x >= 96 && x < 108 && y >= 40 && y < 96);
-            motion_pixels[idx2 + 0] = moving ? vx16 : v0;
-            motion_pixels[idx2 + 1] = v0;
         }
     }
-    zr_gpu_texture_write_packed(dev, motion, 0, 0, w, h, motion_pixels.data());
     zr_gpu_texture_write(dev, base, 0, 0, w, h, base_pixels.data());
 
     zr_cinema::State *state = zr_cinema::create();
@@ -192,7 +178,7 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     ZTEST_CHECK(!zr_cinema::has_textures(state));
     const uint64_t errors_before = zr_gpu_error_count(dev);
 
-    /* All 4 off: zero allocations and no work. */
+    /* All 3 off: zero allocations and no work. */
     zr_cinema::Inputs off_in;
     off_in.target = target;
     off_in.depth = depth;
@@ -201,14 +187,13 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     ZTEST_CHECK(!zr_cinema::apply(dev, state, off_in));
     ZTEST_CHECK(!zr_cinema::has_textures(state));
 
-    /* All 4 active at high quality for 2 consecutive frames (exercises temporal reprojection & focus pull). */
+    /* All 3 active at high quality for 2 consecutive frames (exercises temporal reprojection & focus pull). */
     ZrViewParams view = make_test_view();
     for (uint64_t frame = 1; frame <= 2; frame++) {
         zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
         zr_cinema::Inputs in;
         in.target = target;
         in.depth = depth;
-        in.motion = motion;
         in.base = base;
         in.view = view;
         in.view_valid = true;
@@ -218,7 +203,6 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
         in.volumetric_light = ZR_VOLUMETRIC_HIGH;
         in.dof = ZR_DOF_ON;
         in.lens_flare = true;
-        in.motion_blur = ZR_MOTION_BLUR_HIGH;
         in.dither = true;
         in.hdr = true;
         in.picture_rate = 60;
@@ -246,7 +230,7 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
         out[2] = half_bits_to_float(out_raw[idx + 2]);
     };
     float flare_side[3] = {}, quiet_bg[3] = {}, center_fg[3] = {};
-    rgb_at(36, 64, flare_side); /* horizontally beside the HDR hotspot at x=20..28, y=60..68 */
+    rgb_at(31, 64, flare_side); /* compact glint right beside the HDR hotspot at x=20..28, y=60..68 */
     rgb_at(10, 118, quiet_bg);  /* far from hotspot */
     rgb_at(64, 64, center_fg);  /* in-focus foreground character */
     std::printf("cinema gpu: flare_side=(%.3f,%.3f,%.3f) quiet=(%.3f,%.3f,%.3f) fg=(%.3f,%.3f,%.3f)\n", flare_side[0],
@@ -271,11 +255,16 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     {
         zr_cinema::release(dev, state);
         zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
-        /* Rotate camera 180 deg around Y so the view looks toward the default directional light
-         * (l_view.z < 0), activating the screen-space light-shaft raymarch from the bright sky. */
+        /* Orient camera toward the default directional light (l_world=(0.25,0.85,0.45)) so
+         * l_view ~ (0.0, 0.357, -0.933) projects into the bright sky strip with cos_theta > 0. */
         ZrViewParams vol_view = view;
-        vol_view.camera.view[0] = -1.0f;
-        vol_view.camera.view[10] = -1.0f;
+        const float rot[16] = {
+            -0.874157f, -0.297977f, -0.383482f, 0.0f,
+             0.0f,       0.789638f, -0.613572f, 0.0f,
+             0.485643f, -0.536358f, -0.690268f, 0.0f,
+             0.0f,       0.0f,       0.0f,      1.0f,
+        };
+        std::memcpy(vol_view.camera.view, rot, sizeof(rot));
         zr_cinema::Inputs vin;
         vin.target = target;
         vin.depth = depth;
@@ -499,12 +488,16 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
         ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
         ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, out_raw.data()), Z_OK);
         ZTEST_CHECK_EQ(check_finite(out_raw), 0);
-        float f_side[3] = {}, f_quiet[3] = {};
-        rgb_at(36, 64, f_side);
+        float f_side[3] = {}, f_ghost[3] = {}, f_quiet[3] = {};
+        rgb_at(31, 64, f_side);
+        rgb_at(90, 64, f_ghost);
         rgb_at(10, 118, f_quiet);
-        std::printf("cinema standalone flare: side=(%.3f,%.3f,%.3f) quiet=(%.3f,%.3f,%.3f)\n", f_side[0], f_side[1],
-                    f_side[2], f_quiet[0], f_quiet[1], f_quiet[2]);
+        std::printf("cinema standalone flare: side=(%.3f,%.3f,%.3f) ghost=(%.3f,%.3f,%.3f) quiet=(%.3f,%.3f,%.3f)\n",
+                    f_side[0], f_side[1], f_side[2], f_ghost[0], f_ghost[1], f_ghost[2], f_quiet[0], f_quiet[1],
+                    f_quiet[2]);
         ZTEST_CHECK(f_side[2] > f_quiet[2] + 0.02f);
+        /* Mirrored wide-screen optical ghosts are removed: opposite side stays clean. */
+        ZTEST_CHECK(std::fabs(f_ghost[2] - f_quiet[2]) < 0.005f);
 
         /* Pure 2D frame (view_valid = false): lens flare skips cleanly (apply() == false). */
         flare_in.view_valid = false;
@@ -513,51 +506,7 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
         ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
     }
 
-    /* ---- Standalone 6: motion_blur = ZR_MOTION_BLUR_HIGH (frame 2 smear + 2D skip) ---- */
-    {
-        zr_cinema::release(dev, state);
-        zr_cinema::Inputs mb_in;
-        mb_in.target = target;
-        mb_in.depth = depth;
-        mb_in.motion = motion;
-        mb_in.view = view;
-        mb_in.view_valid = true;
-        mb_in.width = w;
-        mb_in.height = h;
-        mb_in.space_width = ZR_GAME_WIDTH;
-        mb_in.motion_blur = ZR_MOTION_BLUR_HIGH;
-
-        /* Frame 1 after cut establishes static camera history (skipped on cut frame). */
-        zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
-        mb_in.frame = 80;
-        ZTEST_CHECK(!zr_cinema::apply(dev, state, mb_in));
-        ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
-
-        /* Frame 2 with continuous static camera smears moving bar (x=96..108) into adjacent pixels. */
-        zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
-        mb_in.frame = 81;
-        ZTEST_CHECK(zr_cinema::apply(dev, state, mb_in));
-        ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
-        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, out_raw.data()), Z_OK);
-        ZTEST_CHECK_EQ(check_finite(out_raw), 0);
-        float mb_left[3] = {}, mb_right[3] = {}, mb_static[3] = {};
-        rgb_at(94, 68, mb_left);    /* 2 px left of moving yellow bar (input 0.12,0.14,0.18) */
-        rgb_at(110, 68, mb_right);  /* 2 px right of moving yellow bar */
-        rgb_at(10, 118, mb_static); /* static tile far from moving bar */
-        std::printf("cinema standalone motion_blur: left=(%.3f,%.3f,%.3f) right=(%.3f,%.3f,%.3f) static=(%.3f)\n",
-                    mb_left[0], mb_left[1], mb_left[2], mb_right[0], mb_right[1], mb_right[2], mb_static[0]);
-        ZTEST_CHECK(mb_left[0] > 0.20f && mb_left[1] > 0.20f);
-        ZTEST_CHECK(mb_right[0] > 0.20f && mb_right[1] > 0.20f);
-        ZTEST_CHECK(std::fabs(mb_static[0] - 0.12f) < 0.005f);
-
-        /* Pure 2D frame (view_valid = false): motion blur skips cleanly (apply() == false). */
-        mb_in.view_valid = false;
-        mb_in.frame = 82;
-        ZTEST_CHECK(!zr_cinema::apply(dev, state, mb_in));
-        ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
-    }
-
-    /* Toggling all 4 off releases every allocated texture cleanly. */
+    /* Toggling all 3 off releases every allocated texture cleanly. */
     ZTEST_CHECK(!zr_cinema::apply(dev, state, off_in));
     ZTEST_CHECK(!zr_cinema::has_textures(state));
     ZTEST_CHECK_EQ(zr_gpu_error_count(dev), errors_before);
@@ -565,16 +514,15 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     zr_cinema::destroy(dev, state);
     zr_gpu_texture_destroy(dev, target);
     zr_gpu_texture_destroy(dev, depth);
-    zr_gpu_texture_destroy(dev, motion);
     zr_gpu_texture_destroy(dev, base);
 }
 
-/* Mid-run resolution changes on a live cinema_state with temporal volumetric + DoF + lens flare +
- * motion blur active must reallocate internal targets cleanly with zero GPU errors and finite output. */
+/* Mid-run resolution changes on a live cinema_state with temporal volumetric + DoF + lens flare
+ * active must reallocate internal targets cleanly with zero GPU errors and finite output. */
 void test_cinema_resize(ZrGpuDevice *dev) {
     struct TargetSet {
         int w = 0, h = 0;
-        ZrGpuTexture *target = nullptr, *depth = nullptr, *motion = nullptr, *base = nullptr;
+        ZrGpuTexture *target = nullptr, *depth = nullptr, *base = nullptr;
         std::vector<uint16_t> hdr_pixels;
     };
     auto make_set = [&](int w, int h) -> TargetSet {
@@ -586,10 +534,8 @@ void test_cinema_resize(ZrGpuDevice *dev) {
         ts.target = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA16F, target_usage);
         ts.depth =
             zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
-        ts.motion = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RG16F,
-                                          ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
         ts.base = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
-        if (!ts.target || !ts.depth || !ts.motion || !ts.base)
+        if (!ts.target || !ts.depth || !ts.base)
             return ts;
 
         ZrGpuClear clear = {};
@@ -622,9 +568,7 @@ void test_cinema_resize(ZrGpuDevice *dev) {
         zr_gpu_flush(dev);
 
         ts.hdr_pixels.assign(static_cast<size_t>(w) * h * 4, 0);
-        std::vector<uint16_t> mot(static_cast<size_t>(w) * h * 2, float_to_half_bits(0.0f));
         std::vector<uint8_t> bas(static_cast<size_t>(w) * h * 4, 128);
-        const uint16_t vx12 = float_to_half_bits(12.0f);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 float r = 0.15f, g = 0.16f, b = 0.20f;
@@ -639,11 +583,6 @@ void test_cinema_resize(ZrGpuDevice *dev) {
                     g = 0.4f;
                     b = 0.3f;
                     ba = 255;
-                } else if (x >= 3 * w / 4 && x < 3 * w / 4 + 12 && y >= h / 3 && y < 2 * h / 3) {
-                    r = 1.0f;
-                    g = 0.85f;
-                    b = 0.2f;
-                    mot[(static_cast<size_t>(y) * w + x) * 2] = vx12;
                 }
                 const size_t i4 = (static_cast<size_t>(y) * w + x) * 4;
                 ts.hdr_pixels[i4 + 0] = float_to_half_bits(r);
@@ -653,22 +592,20 @@ void test_cinema_resize(ZrGpuDevice *dev) {
                 bas[i4 + 3] = ba;
             }
         }
-        zr_gpu_texture_write_packed(dev, ts.motion, 0, 0, w, h, mot.data());
         zr_gpu_texture_write(dev, ts.base, 0, 0, w, h, bas.data());
         return ts;
     };
     auto free_set = [&](TargetSet &ts) {
         zr_gpu_texture_destroy(dev, ts.target);
         zr_gpu_texture_destroy(dev, ts.depth);
-        zr_gpu_texture_destroy(dev, ts.motion);
         zr_gpu_texture_destroy(dev, ts.base);
     };
 
     TargetSet a = make_set(128, 128);
     TargetSet b = make_set(192, 160);
-    ZTEST_CHECK(a.target && a.depth && a.motion && a.base);
-    ZTEST_CHECK(b.target && b.depth && b.motion && b.base);
-    if (!a.target || !a.depth || !a.motion || !a.base || !b.target || !b.depth || !b.motion || !b.base) {
+    ZTEST_CHECK(a.target && a.depth && a.base);
+    ZTEST_CHECK(b.target && b.depth && b.base);
+    if (!a.target || !a.depth || !a.base || !b.target || !b.depth || !b.base) {
         free_set(a);
         free_set(b);
         return;
@@ -685,7 +622,6 @@ void test_cinema_resize(ZrGpuDevice *dev) {
             zr_cinema::Inputs in;
             in.target = ts.target;
             in.depth = ts.depth;
-            in.motion = ts.motion;
             in.base = ts.base;
             in.view = view;
             in.view_valid = true;
@@ -695,7 +631,6 @@ void test_cinema_resize(ZrGpuDevice *dev) {
             in.volumetric_light = ZR_VOLUMETRIC_HIGH;
             in.dof = ZR_DOF_ON;
             in.lens_flare = true;
-            in.motion_blur = ZR_MOTION_BLUR_HIGH;
             in.picture_rate = 60;
             in.frame = f;
             ZTEST_CHECK(zr_cinema::apply(dev, state, in));
@@ -735,7 +670,6 @@ void test_cinema_frame() {
     opt.volumetric_light = ZR_VOLUMETRIC_HIGH;
     opt.dof = ZR_DOF_ON;
     opt.lens_flare = 1;
-    opt.motion_blur = ZR_MOTION_BLUR_HIGH;
     opt.tone_mapping = ZR_TONE_MAPPING_AGX;
     opt.picture_rate = 60;
     zr_context_set_picture_options(ctx, &opt);
@@ -798,7 +732,7 @@ void test_cinema_frame() {
         draw_quad(f, 80, 200, 120, 240, 255, 255, 255, 128);
         draw_quad(f, 80, 200, 120, 240, 255, 255, 255, 128);
 
-        /* Interface layer UI quad: MUST remain completely crisp and untouched by all 4 cinema passes & tonemap. */
+        /* Interface layer UI quad: MUST remain completely crisp and untouched by all 3 cinema passes & tonemap. */
         zr_frame_layer_begin(f, ZR_LAYER_INTERFACE);
         ZrState ui_state = {};
         zr_state_default(&ui_state);

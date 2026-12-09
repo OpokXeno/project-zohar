@@ -1,8 +1,8 @@
 // Optional cinematic HDR post-processing passes (zr_cinema.cpp): volumetric light shafts, physical
-// HDR depth-of-field bokeh, anamorphic lens flare, and per-object motion blur. Each program is a
-// section of this file, from the line that names it (four dashes, the word program and its name)
-// to the next such line, placed after the shared header before the first section. All programs
-// share uniform block 0 (ZR_GPU_IMAGE_UNIFORM_BYTES = 16 vec4f) and linear clamp sampler at 1.
+// HDR depth-of-field bokeh, and compact anamorphic lens flare. Each program is a section of this
+// file, from the line that names it (four dashes, the word program and its name) to the next such
+// line, placed after the shared header before the first section. All programs share uniform block 0
+// (ZR_GPU_IMAGE_UNIFORM_BYTES = 16 vec4f) and linear clamp sampler at 1.
 
 struct Params {
     p: array<vec4f, 16>,
@@ -98,8 +98,9 @@ fn hg_phase(cos_theta: f32, g: f32) -> f32 {
     return (1.0 - g2) / (4.0 * PI * denom * sqrt(denom));
 }
 
-// Physical thin-lens signed Circle of Confusion in half-res pixels.
-// Negative = foreground (closer than focus), positive = background (farther than focus).
+// Physical thin-lens Circle of Confusion in half-res pixels (far background only, >= 0).
+// Controlled characters, mechas, near-camera geometry, and everything within +55% behind focus
+// stay 100% razor sharp; blur ramps gently starting only in the far background.
 fn signed_coc(z: f32, focus_dist: f32, max_coc: f32, aperture_scale: f32, strength: f32) -> f32 {
     if (strength <= 1e-4 || focus_dist <= 1e-3) {
         return 0.0;
@@ -107,17 +108,18 @@ fn signed_coc(z: f32, focus_dist: f32, max_coc: f32, aperture_scale: f32, streng
     if (z <= 0.0) {
         // Sky / far background: softly blurred when focusing on near or mid-range subjects.
         let sky_fade = 1.0 - smoothstep(14.0, 38.0, focus_dist);
-        return max_coc * 0.72 * sky_fade * strength;
+        return max_coc * 0.55 * sky_fade * strength;
     }
     let f_dist = max(focus_dist, 0.20);
-    let raw = (z - f_dist) / max(z, 0.20);
-    // Wide foreground deadzone (0.32) and generous background deadzone (0.14) keep subjects and
-    // mid-ground crisp while giving only distant backgrounds a refined, subtle cinema bokeh.
-    let dead = select(0.32, 0.14, raw >= 0.0);
-    let mag = max(abs(raw) - dead, 0.0) / (1.0 - dead);
-    let s = select(-1.0, 1.0, raw >= 0.0);
-    let fg_scale = select(0.22, 1.0, raw >= 0.0);
-    return clamp(s * mag * aperture_scale * fg_scale * strength, -max_coc, max_coc);
+    if (z < f_dist) {
+        return 0.0;
+    }
+    let rel = (z - f_dist) / max(f_dist, 0.5);
+    if (rel <= 0.55) {
+        return 0.0;
+    }
+    let excess = (z - f_dist * 1.55) / max(z, 0.5);
+    return clamp(excess * aperture_scale * strength, 0.0, max_coc);
 }
 
 // ---- shared cinema_shadow
@@ -152,7 +154,7 @@ fn vol_shadow_lit(p_world: vec3f) -> f32 {
             return 1.0 - textureSampleCompareLevel(shadow_map, shadow_compare, uv, k, depth);
         }
     }
-    return 1.0;
+    return 0.0;
 }
 
 // ---- program volumetric_shadowed
@@ -197,9 +199,10 @@ fn volumetric_shadowed(in: ImageOut) -> @location(0) vec4f {
 
     let cos_theta = dot(rd_view, u.p[3].xyz);
     let phase = hg_phase(cos_theta, u.p[8].z);
-    // Strongly directional forward scattering so volumetric shafts emerge from lit paths without
-    // casting a uniform milky veil over the entire scene.
-    let phase_weight = 0.06 + 0.94 * clamp(phase * 1.35, 0.0, 2.6);
+    // Strictly directional forward scattering so volumetric shafts only glow along light-facing
+    // paths carved by real shadows, with zero uniform screen-wide brightening.
+    let forward = smoothstep(-0.15, 0.85, cos_theta);
+    let phase_weight = forward * clamp(phase * 1.6, 0.0, 2.8);
 
     let steps = clamp(i32(u.p[3].w), 4, 32);
     let dt = t_max / f32(steps);
@@ -223,8 +226,8 @@ fn volumetric_shadowed(in: ImageOut) -> @location(0) vec4f {
 
 // ---- program cs_volumetric
 // Quarter-res compute volumetric shafts for scenes without a directional shadow map (indoor,
-// space, or original shadows): screen-space occlusion raymarch toward the projected light/sky
-// source combined with subtle depth-modulated atmospheric haze and Henyey-Greenstein phase.
+// space, or original shadows): localized screen-space occlusion raymarch toward the projected
+// light/sky source modulated by strictly forward Henyey-Greenstein scattering.
 // p[0]: (k, c, full_w, full_h)
 // p[1]: (centre.x, centre.y, pixel.x, pixel.y)
 // p[2]: (region.x0, region.y0, region.x1, region.y1)
@@ -255,13 +258,12 @@ fn cs_volumetric(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     let uv = t / u.p[0].zw;
-    let own_rgb = sanitize_rgb(textureSampleLevel(src_color, linear_clamp, uv, 0.0).rgb);
-    let own_luma = luma_rec709(own_rgb);
 
     let rd_view = normalize(view_point(t, 1.0, u.p[1].xy, u.p[1].zw));
     let cos_theta = dot(rd_view, u.p[3].xyz);
     let phase = hg_phase(cos_theta, u.p[8].z);
-    let phase_weight = 0.18 + 0.82 * clamp(phase * 1.4, 0.0, 2.2);
+    let forward = smoothstep(0.0, 0.85, cos_theta);
+    let phase_weight = forward * clamp(phase * 1.5, 0.0, 2.4);
 
     let reg_uv_min = u.p[2].xy / u.p[0].zw;
     let reg_uv_max = u.p[2].zw / u.p[0].zw;
@@ -300,8 +302,9 @@ fn cs_volumetric(@builtin(global_invocation_id) gid: vec3u) {
             let open_sky = select(0.0, 1.0, sz <= 0.0 || (z > 0.0 && sz > z * 1.15));
             let sc = srgb_to_linear_ext(sanitize_rgb(textureSampleLevel(src_color, linear_clamp, suv, 0.0).rgb));
             let sl = luma_rec709(sc);
-            // Extract only bright sky / emissive sources in linear light so dark interiors never wash out.
-            let bright = max(sl - 0.30, 0.0) / max(sl, 1e-4);
+            // Extract only genuine bright sky / windows / emissive openings in linear light so
+            // interiors never wash out.
+            let bright = max(sl - 0.55, 0.0) / max(sl, 1e-4);
             let sky_boost = select(0.45, 1.0, sz <= 0.0);
             shaft_rgb = shaft_rgb + sc * (bright * open_sky * sky_boost * decay * inv_steps);
             decay = decay * decay_step;
@@ -309,16 +312,7 @@ fn cs_volumetric(@builtin(global_invocation_id) gid: vec3u) {
         shaft_rgb = shaft_rgb * light_front_fade;
     }
 
-    // Subtle atmospheric depth haze for 3D geometry in linear light, scaled by local scene
-    // illumination so dark space/void scenes keep rich black levels.
-    var haze = vec3f(0.0);
-    if (z > 0.0) {
-        let dist_fac = 1.0 - exp(-min(z, u.p[8].x) * 0.014);
-        let lum_gate = smoothstep(0.04, 0.35, own_luma);
-        haze = srgb_to_linear_ext(u.p[4].rgb) * (dist_fac * phase_weight * lum_gate * 0.045);
-    }
-
-    let out_rgb = sanitize_rgb((shaft_rgb * phase_weight * 0.55 + haze) * u.p[8].y);
+    let out_rgb = sanitize_rgb(shaft_rgb * (phase_weight * 0.55 * u.p[8].y));
     textureStore(vol_out, q, vec4f(out_rgb, z_store));
 }
 
@@ -484,18 +478,20 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
     let base_dims = vec2i(textureDimensions(base_full));
     let base_scale = vec2f(base_dims) / max(u.p[0].zw, vec2f(1.0));
 
-    // Normalized [-1, 1] 8x8 coordinates sampled on TWO grids:
-    // 1. Tight center AF spot (28% W x 44% H, ~3.5% spacing) so even a narrow central character
-    //    (e.g. Shion in a wide hallway) never slips between columns.
-    // 2. Wide rule-of-thirds frame (88% W x 68% H) to catch off-center close-up speakers (e.g. Jr.).
-    let g = (vec2f(f32(lid.x), f32(lid.y)) + 0.5) / 8.0 * 2.0 - 1.0;
+    // 8x8 coordinates sampled on TWO grids:
+    // 1. Center/lower-center AF grid (u in [0.36, 0.64], v in [0.32, 0.80]) covering where the
+    //    controlled character / mecha sits in 3rd-person fields, battles, and cutscenes.
+    // 2. Wide rule-of-thirds frame (94% W x 72% H) to catch off-center close-up speakers.
+    let g_unit = (vec2f(f32(lid.x), f32(lid.y)) + 0.5) / 8.0;
+    let g = g_unit * 2.0 - 1.0;
 
-    let pos_in = reg_mid + g * (reg_span * vec2f(0.14, 0.22));
+    let inner_uv = vec2f(mix(0.36, 0.64, g_unit.x), mix(0.32, 0.80, g_unit.y));
+    let pos_in = reg_min + inner_uv * reg_span;
     let at_in = clamp(vec2i(pos_in), vec2i(0), full_size - vec2i(1));
     let z_in = view_distance(textureLoad(depth_full, at_in, 0).r, u.p[0].x, u.p[0].y);
     let bat_in = clamp(vec2i(vec2f(at_in) * base_scale), vec2i(0), base_dims - vec2i(1));
     let ba_in = textureLoad(base_full, bat_in, 0).a;
-    let ok_in = z_in > 0.25 && z_in < 500.0;
+    let ok_in = z_in > 0.35 && z_in < 500.0;
     sh_in_z[idx] = select(0.0, z_in, ok_in);
     sh_in_char[idx] = select(0.0, 1.0, ok_in && ba_in > 0.75);
 
@@ -504,7 +500,7 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
     let z_out = view_distance(textureLoad(depth_full, at_out, 0).r, u.p[0].x, u.p[0].y);
     let bat_out = clamp(vec2i(vec2f(at_out) * base_scale), vec2i(0), base_dims - vec2i(1));
     let ba_out = textureLoad(base_full, bat_out, 0).a;
-    let ok_out = z_out > 0.15 && z_out < 500.0;
+    let ok_out = z_out > 0.35 && z_out < 500.0;
     sh_out_z[idx] = select(0.0, z_out, ok_out);
     sh_out_char[idx] = select(0.0, 1.0, ok_out && ba_out > 0.75);
     workgroupBarrier();
@@ -513,14 +509,17 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
         let prev = textureLoad(focus_prev, vec2i(0, 0), 0);
         let prev_valid = prev.w > 0.5 && u.p[2].x < 0.5;
 
-        // Zone 1: Character cluster inside tight center AF spot (protagonists, central mechs).
-        var best_score = 0.0;
-        var best_z = 0.0;
+        // Zone 1: Nearest valid character/mecha cluster inside center/lower-center AF grid,
+        // strongly preferred over peripheral actors so focus always locks onto the player.
+        var in_cluster_z = 1e6;
+        var in_cluster_found = false;
+        var in_single_z = 1e6;
         for (var i = 0u; i < 64u; i = i + 1u) {
             if (sh_in_char[i] < 0.5) {
                 continue;
             }
             let zi = sh_in_z[i];
+            in_single_z = min(in_single_z, zi);
             let tol = zi * 0.20 + 0.20;
             var cnt = 0.0;
             var zsum = 0.0;
@@ -535,23 +534,24 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
                 }
             }
             let mean_z = zsum / max(cnt, 1.0);
-            // Quadratic count preference prevents 1-pixel outliers from hijacking focus while
-            // favoring the closer foreground character; 2x center-spot bonus keeps central
-            // protagonists (e.g. Shion) locked in focus over peripheral actors.
-            let score = 2.0 * (cnt * cnt) / (mean_z + 4.0);
-            if (score > best_score) {
-                best_score = score;
-                best_z = mean_z;
+            if (cnt >= 2.0 && mean_z < in_cluster_z) {
+                in_cluster_z = mean_z;
+                in_cluster_found = true;
             }
         }
 
-        // Zone 2: Compare against dominant character clusters in the wide rule-of-thirds frame so
-        // an off-center close-up speaker (e.g. Jr.) wins over a 1-2 pixel foreground edge in Zone 1.
+        // Zone 2: Nearest valid character cluster in the wide rule-of-thirds frame for off-center
+        // close-up speakers (only overrides Zone 1 if substantially closer and dominant).
+        var out_cluster_z = 1e6;
+        var out_cluster_cnt = 0.0;
+        var out_cluster_found = false;
+        var out_single_z = 1e6;
         for (var i = 0u; i < 64u; i = i + 1u) {
             if (sh_out_char[i] < 0.5) {
                 continue;
             }
             let zi = sh_out_z[i];
+            out_single_z = min(out_single_z, zi);
             let tol = zi * 0.22 + 0.20;
             var cnt = 0.0;
             var zsum = 0.0;
@@ -566,15 +566,32 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
                 }
             }
             let mean_z = zsum / max(cnt, 1.0);
-            let score = (cnt * cnt) / (mean_z + 1.5);
-            if (score > best_score) {
-                best_score = score;
-                best_z = mean_z;
+            if (cnt >= 2.0 && mean_z < out_cluster_z) {
+                out_cluster_z = mean_z;
+                out_cluster_cnt = cnt;
+                out_cluster_found = true;
             }
         }
 
-        // Zone 3: Center-spot scenery fallback when no character is present.
-        if (best_score <= 0.0) {
+        var best_z = 0.0;
+        var has_focus = false;
+        if (in_cluster_found) {
+            best_z = in_cluster_z;
+            has_focus = true;
+            if (out_cluster_found && out_cluster_cnt >= 4.0 && out_cluster_z < in_cluster_z * 0.70) {
+                best_z = out_cluster_z;
+            }
+        } else if (out_cluster_found) {
+            best_z = out_cluster_z;
+            has_focus = true;
+        } else if (in_single_z < 500.0) {
+            best_z = in_single_z;
+            has_focus = true;
+        } else if (out_single_z < 500.0) {
+            best_z = out_single_z;
+            has_focus = true;
+        } else {
+            // Zone 3: Center/lower-center scenery fallback when no character is present.
             var cnt = 0.0;
             var zsum = 0.0;
             for (var i = 0u; i < 64u; i = i + 1u) {
@@ -585,12 +602,12 @@ fn cs_dof_autofocus(@builtin(local_invocation_id) lid: vec3u) {
                 }
             }
             if (cnt > 0.0) {
-                best_score = cnt;
                 best_z = zsum / cnt;
+                has_focus = true;
             }
         }
 
-        var has_focus = best_score > 0.0 && best_z > 0.1;
+        has_focus = has_focus && best_z > 0.35;
         let raw_focus = select(0.0, best_z, has_focus);
 
         let dt = clamp(u.p[2].y, 0.001, 0.25);
@@ -670,9 +687,7 @@ fn cs_dof_coc(@builtin(global_invocation_id) gid: vec3u) {
 
     var cols: array<vec3f, 4>;
     var cocs: array<f32, 4>;
-    var min_coc = 1e6;
     var avg_coc = 0.0;
-    var any_fg = false;
     let base = q * 2;
 
     for (var j = 0; j < 2; j = j + 1) {
@@ -684,11 +699,7 @@ fn cs_dof_coc(@builtin(global_invocation_id) gid: vec3u) {
             let coc = signed_coc(z, focus_dist, max_coc, aperture, strength);
             cols[idx] = col;
             cocs[idx] = coc;
-            min_coc = min(min_coc, coc);
             avg_coc = avg_coc + coc * 0.25;
-            if (coc < -0.5) {
-                any_fg = true;
-            }
         }
     }
 
@@ -700,16 +711,13 @@ fn cs_dof_coc(@builtin(global_invocation_id) gid: vec3u) {
         // Inverse-luma Karis-like weight prevents extreme single-pixel HDR fireflies while
         // preserving genuine HDR bokeh highlights; CoC affinity stops sharp/blurred cross-bleed.
         let karis = 1.0 / (1.0 + luma_rec709(col) * 0.12);
-        let aff = select(smoothstep(0.0, 1.0, coc) + 0.05,
-                         smoothstep(0.0, 1.0, -coc) + 0.05,
-                         any_fg);
+        let aff = smoothstep(0.0, 1.0, coc) + 0.05;
         let w = karis * aff;
         c_sum = c_sum + col * w;
         w_sum = w_sum + w;
     }
-    let final_coc = select(avg_coc, min_coc, any_fg);
     let rgb = sanitize_rgb(c_sum / max(w_sum, 1e-5));
-    textureStore(coc_out, q, vec4f(rgb, clamp(final_coc, -max_coc, max_coc)));
+    textureStore(coc_out, q, vec4f(rgb, clamp(avg_coc, 0.0, max_coc)));
 }
 
 // ---- program cs_dof_bokeh
@@ -750,11 +758,8 @@ fn cs_dof_bokeh(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     let max_coc = u.p[0].z;
-    // Tight gather radius matches center's own CoC plus a conservative foreground probe so
-    // mid-ground blur stays clean and noise-free at 1440p/4K without wasting taps.
-    let fg_probe = min(max_coc * 0.28, 3.0) * strength;
-    let gather_r = max(min(abs(center_coc) * 1.15, max_coc + 0.5), fg_probe);
-    if (gather_r < 0.5) {
+    let gather_r = min(center_coc * 1.15, max_coc + 0.5);
+    if (center_coc < 0.25 || gather_r < 0.5) {
         textureStore(bokeh_out, q, vec4f(center_rgb, 0.0));
         return;
     }
@@ -762,8 +767,6 @@ fn cs_dof_bokeh(@builtin(global_invocation_id) gid: vec3u) {
     let angle_off = gradient_noise(vec2f(q)) * TAU;
     var bg_acc = center_rgb * 0.5;
     var bg_w = 0.5;
-    var fg_acc = vec3f(0.0);
-    var fg_w = 0.0;
 
     for (var i = 0; i < BOKEH_TAPS; i = i + 1) {
         let fi = f32(i) + 0.5;
@@ -775,18 +778,11 @@ fn cs_dof_bokeh(@builtin(global_invocation_id) gid: vec3u) {
         let s = textureSampleLevel(coc_tex, linear_clamp, tap_uv, 0.0);
         let s_rgb = sanitize_rgb(s.rgb);
         let s_coc = s.a;
-        let s_abs = abs(s_coc);
 
-        // Disk coverage: 1 when sample's CoC disk reaches the center pixel.
-        let cover = smoothstep(tap_r - 0.85, tap_r + 0.85, s_abs);
-        if (s_coc < -0.35) {
-            // Foreground tap: allowed to scatter softly over sharper background.
-            let w = cover;
-            fg_acc = fg_acc + s_rgb * w;
-            fg_w = fg_w + w;
-        } else if (center_coc > 0.25 && s_coc >= center_coc - 0.6) {
-            // Background tap: only gathers into background pixels at same/farther depth,
-            // strictly blocking background bleed onto sharp foreground characters.
+        // Background tap: only gathers into background pixels at same/farther depth,
+        // strictly blocking bleed from sharp foreground characters/mechas.
+        if (s_coc >= center_coc - 0.6) {
+            let cover = smoothstep(tap_r - 0.85, tap_r + 0.85, s_coc);
             let w = cover * smoothstep(0.0, 1.0, s_coc);
             bg_acc = bg_acc + s_rgb * w;
             bg_w = bg_w + w;
@@ -794,13 +790,7 @@ fn cs_dof_bokeh(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     let bg_rgb = bg_acc / max(bg_w, 1e-5);
-    let fg_alpha = clamp(fg_w / (f32(BOKEH_TAPS) * 0.35), 0.0, 1.0);
-    var out_rgb = bg_rgb;
-    if (fg_w > 1e-4) {
-        let fg_rgb = fg_acc / fg_w;
-        out_rgb = mix(bg_rgb, fg_rgb, fg_alpha);
-    }
-    textureStore(bokeh_out, q, vec4f(sanitize_rgb(out_rgb), fg_alpha));
+    textureStore(bokeh_out, q, vec4f(sanitize_rgb(bg_rgb), 0.0));
 }
 
 // ---- program cs_dof_composite
@@ -835,6 +825,13 @@ fn cs_dof_composite(@builtin(global_invocation_id) gid: vec3u) {
 
     let z = view_distance(textureLoad(depth_full, p, 0).r, u.p[0].x, u.p[0].y);
     let full_coc = signed_coc(z, focus.x, u.p[2].x, u.p[2].y, strength);
+    // Far-background-only blur strictly gated by full-res pixel CoC (full_coc >= 0) so controlled
+    // characters, mechas, and near-camera geometry stay 100% razor sharp with zero halos.
+    let bg_blend = smoothstep(0.65, 2.8, full_coc);
+    if (bg_blend <= 1e-4) {
+        textureStore(dst_color, p, vec4f(own_rgb, own_a));
+        return;
+    }
     let h_dims_i = vec2i(textureDimensions(bokeh_tex));
     let h_last = max(h_dims_i - vec2i(1), vec2i(0));
     let q_min = clamp(vec2i(ceil((u.p[1].xy - vec2f(1.0)) * 0.5)), vec2i(0), h_last);
@@ -843,24 +840,14 @@ fn cs_dof_composite(@builtin(global_invocation_id) gid: vec3u) {
     let uv_lo = (vec2f(q_min) + 0.5) * inv_h;
     let uv_hi = (vec2f(q_max) + 0.5) * inv_h;
     let uv = clamp((t * 0.5) * inv_h, uv_lo, uv_hi);
-    let bokeh = textureSampleLevel(bokeh_tex, linear_clamp, uv, 0.0);
-    let bokeh_rgb = sanitize_rgb(bokeh.rgb);
-    let fg_alpha = clamp(bokeh.a, 0.0, 1.0);
+    let bokeh_rgb = sanitize_rgb(textureSampleLevel(bokeh_tex, linear_clamp, uv, 0.0).rgb);
 
-    // Background blur strictly gated by full-res pixel CoC so sharp foreground characters stay crisp.
-    let bg_blend = smoothstep(0.55, 2.5, full_coc);
-    // Foreground blur activates only for genuinely out-of-focus foreground pixels; never smears
-    // over a sharp in-focus character's silhouette.
-    let fg_self = smoothstep(0.65, 2.8, -full_coc);
-    let fg_over = select(0.0, fg_alpha * strength * 0.65, full_coc > 0.35);
-    let blend = clamp(max(bg_blend, max(fg_self, fg_over)), 0.0, 1.0);
-
-    let out_rgb = sanitize_rgb(mix(own_rgb, bokeh_rgb, blend));
+    let out_rgb = sanitize_rgb(mix(own_rgb, bokeh_rgb, bg_blend));
     textureStore(dst_color, p, vec4f(out_rgb, own_a));
 }
 
 // ---- program cs_flare_extract
-// Quarter-res HDR highlight extraction for anamorphic lens flare (luma > 1.15).
+// Quarter-res HDR highlight extraction for compact anamorphic lens flare (luma_lin > threshold).
 // p[0]: (qw, qh, threshold, max_clamp)
 // p[1]: (reg_u0, reg_v0, reg_u1, reg_v1)
 @group(0) @binding(2) var src_color: texture_2d<f32>;
@@ -903,8 +890,8 @@ fn cs_flare_extract(@builtin(global_invocation_id) gid: vec3u) {
 }
 
 // ---- program cs_flare_streak
-// Quarter-res horizontal sci-fi anamorphic streak blur + optional 2 faint ghost reflections.
-// p[0]: (qw, qh, stride, add_ghosts)
+// Quarter-res compact localized horizontal sci-fi anamorphic glint blur (no wide ghosts).
+// p[0]: (qw, qh, stride, pass_idx)
 // p[1]: (reg_u0, reg_v0, reg_u1, reg_v1)
 @group(0) @binding(2) var flare_in: texture_2d<f32>;
 @group(0) @binding(3) var flare_out: texture_storage_2d<rgba16float, write>;
@@ -927,12 +914,13 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
     }
     let dx = inv_q.x * u.p[0].z;
 
-    // Wide continuous exponential horizontal streak kernel (25 taps for silky gap-free streaks).
+    // Compact exponential horizontal glint kernel localized around bright HDR light sources.
     var acc = vec3f(0.0);
     var w_sum = 0.0;
-    let radius = select(10, 12, u.p[0].w > 0.5);
-    let decay = select(0.24, 0.18, u.p[0].w > 0.5);
-    for (var i = -12; i <= 12; i = i + 1) {
+    let is_pass2 = u.p[0].w >= 0.5;
+    let radius = select(6, 8, is_pass2);
+    let decay = select(0.44, 0.36, is_pass2);
+    for (var i = -8; i <= 8; i = i + 1) {
         if (abs(i) > radius) {
             continue;
         }
@@ -945,29 +933,10 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
     }
     var streak = acc / max(w_sum, 1e-5);
 
-    if (u.p[0].w < 0.5) {
+    if (!is_pass2) {
         // First pass: apply tasteful sci-fi anamorphic blue-cyan tint.
         let tint = vec3f(0.55, 0.85, 1.32);
         streak = mix(streak, streak * tint, 0.50);
-    } else {
-        // Second pass: add 2 faint optical ghost reflections mirrored across the active lens center.
-        let reg_center = (reg_min + reg_max) * 0.5;
-        let reg_span = max(reg_max - reg_min, vec2f(1e-4));
-        let from_center = reg_center - uv;
-        let g1_uv = reg_center + from_center * 0.65;
-        let g2_uv = reg_center + from_center * 1.35;
-        var ghosts = vec3f(0.0);
-        if (all(g1_uv >= reg_min) && all(g1_uv <= reg_max)) {
-            let edge1 = 1.0 - smoothstep(0.32, 0.55, length((g1_uv - reg_center) / reg_span));
-            let g1 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g1_uv, 0.0).rgb);
-            ghosts = ghosts + g1 * vec3f(0.55, 0.85, 1.25) * (0.035 * edge1);
-        }
-        if (all(g2_uv >= reg_min) && all(g2_uv <= reg_max)) {
-            let edge2 = 1.0 - smoothstep(0.30, 0.52, length((g2_uv - reg_center) / reg_span));
-            let g2 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g2_uv, 0.0).rgb);
-            ghosts = ghosts + g2 * vec3f(0.75, 0.62, 1.20) * (0.02 * edge2);
-        }
-        streak = streak + ghosts;
     }
     textureStore(flare_out, q, vec4f(sanitize_rgb(streak), 0.0));
 }
@@ -1012,211 +981,4 @@ fn cs_flare_apply(@builtin(global_invocation_id) gid: vec3u) {
     // Composite linear HDR flare into extended sRGB target so streaks glow without lifting blacks.
     let out_rgb = linear_to_srgb_ext(srgb_to_linear_ext(own_rgb) + flare);
     textureStore(dst_color, p, vec4f(sanitize_rgb(out_rgb), own_a));
-}
-
-// ---- program cs_mb_tile
-// 16x16 tile max-velocity reduction (8x8 workgroup, 2x2 pixels per thread) for per-object motion
-// blur. Clamps shutter-scaled velocity to max_radius (16 px).
-// p[0]: (full_w, full_h, shutter_scale, max_radius)
-// p[1]: (region.x0, region.y0, region.x1, region.y1)
-@group(0) @binding(2) var motion_tex: texture_2d<f32>;
-@group(0) @binding(3) var tile_out: texture_storage_2d<rgba16float, write>;
-
-var<workgroup> sh_mb_vel: array<vec3f, 64>;
-
-fn clamp_velocity(raw: vec2f, shutter: f32, max_r: f32) -> vec3f {
-    // Reject NaN/Inf velocity samples cleanly.
-    if (!(raw.x > -1e6 && raw.x < 1e6) || !(raw.y > -1e6 && raw.y < 1e6)) {
-        return vec3f(0.0);
-    }
-    var v = raw * shutter;
-    let speed = length(v);
-    if (speed > max_r) {
-        v = v * (max_r / speed);
-        return vec3f(v, max_r);
-    }
-    return vec3f(v, speed);
-}
-
-@compute @workgroup_size(8, 8, 1)
-fn cs_mb_tile(
-    @builtin(workgroup_id) wid: vec3u,
-    @builtin(local_invocation_id) lid: vec3u,
-) {
-    let idx = lid.y * 8u + lid.x;
-    let full_size = vec2i(u.p[0].xy);
-    let shutter = u.p[0].z;
-    let max_r = u.p[0].w;
-    let tile_origin = vec2i(wid.xy) * 16 + vec2i(lid.xy) * 2;
-
-    var best = vec3f(0.0);
-    for (var j = 0; j < 2; j = j + 1) {
-        for (var i = 0; i < 2; i = i + 1) {
-            let p = tile_origin + vec2i(i, j);
-            let t = vec2f(p) + 0.5;
-            if (p.x < full_size.x && p.y < full_size.y &&
-                t.x >= u.p[1].x && t.y >= u.p[1].y && t.x <= u.p[1].z && t.y <= u.p[1].w) {
-                let raw = textureLoad(motion_tex, p, 0).rg;
-                let cand = clamp_velocity(raw, shutter, max_r);
-                if (cand.z > best.z) {
-                    best = cand;
-                }
-            }
-        }
-    }
-    sh_mb_vel[idx] = best;
-    workgroupBarrier();
-
-    for (var stride = 32u; stride > 0u; stride = stride >> 1u) {
-        if (idx < stride) {
-            let other = sh_mb_vel[idx + stride];
-            if (other.z > sh_mb_vel[idx].z) {
-                sh_mb_vel[idx] = other;
-            }
-        }
-        workgroupBarrier();
-    }
-
-    if (idx == 0u) {
-        let t_dims = vec2i(textureDimensions(tile_out));
-        let tc = vec2i(wid.xy);
-        if (tc.x < t_dims.x && tc.y < t_dims.y) {
-            let v = sh_mb_vel[0];
-            textureStore(tile_out, tc, vec4f(v.x, v.y, v.z, 0.0));
-        }
-    }
-}
-
-// ---- program cs_mb_apply
-// Depth-aware per-object directional motion blur reconstruction (McGuire et al.) using 3x3
-// neighbor-max tile velocity and reversed-Z soft depth comparison to avoid haloing static
-// foregrounds. Low = 7 taps, High = 13 taps.
-// p[0]: (full_w, full_h, shutter_scale, max_radius)
-// p[1]: (taps, frame_phase, 0, 0)
-// p[2]: (region.x0, region.y0, region.x1, region.y1)
-@group(0) @binding(2) var src_color: texture_2d<f32>;
-@group(0) @binding(3) var depth_full: texture_2d<f32>;
-@group(0) @binding(4) var motion_tex: texture_2d<f32>;
-@group(0) @binding(5) var tile_tex: texture_2d<f32>;
-@group(0) @binding(6) var dst_color: texture_storage_2d<rgba16float, write>;
-
-fn mb_clamp_vel(raw: vec2f, shutter: f32, max_r: f32) -> vec3f {
-    if (!(raw.x > -1e6 && raw.x < 1e6) || !(raw.y > -1e6 && raw.y < 1e6)) {
-        return vec3f(0.0);
-    }
-    var v = raw * shutter;
-    let speed = length(v);
-    if (speed > max_r) {
-        v = v * (max_r / speed);
-        return vec3f(v, max_r);
-    }
-    return vec3f(v, speed);
-}
-
-fn mb_cone(dist: f32, speed: f32) -> f32 {
-    if (speed <= 0.25) {
-        return 0.0;
-    }
-    return clamp(1.0 - dist / speed, 0.0, 1.0);
-}
-
-fn mb_cylinder(dist: f32, speed: f32) -> f32 {
-    if (speed <= 0.25) {
-        return 0.0;
-    }
-    return 1.0 - smoothstep(0.95 * speed, 1.05 * speed, dist);
-}
-
-@compute @workgroup_size(8, 8, 1)
-fn cs_mb_apply(@builtin(global_invocation_id) gid: vec3u) {
-    let dims = vec2i(textureDimensions(dst_color));
-    let p = vec2i(gid.xy);
-    if (p.x >= dims.x || p.y >= dims.y) {
-        return;
-    }
-    let own = textureLoad(src_color, p, 0);
-    let own_rgb = sanitize_rgb(own.rgb);
-    let own_a = sanitize_alpha(own.a);
-
-    let center_xy = vec2f(p) + 0.5;
-    if (u.p[2].z <= u.p[2].x || u.p[2].w <= u.p[2].y ||
-        center_xy.x < u.p[2].x || center_xy.y < u.p[2].y ||
-        center_xy.x > u.p[2].z || center_xy.y > u.p[2].w) {
-        textureStore(dst_color, p, vec4f(own_rgb, own_a));
-        return;
-    }
-
-    // 3x3 neighborhood max tile velocity.
-    let tile_dims = vec2i(textureDimensions(tile_tex));
-    let tile_last = tile_dims - vec2i(1);
-    let tc = p / 16;
-    var v_tile = vec3f(0.0);
-    for (var dy = -1; dy <= 1; dy = dy + 1) {
-        for (var dx = -1; dx <= 1; dx = dx + 1) {
-            let cand = textureLoad(tile_tex, clamp(tc + vec2i(dx, dy), vec2i(0), tile_last), 0).xyz;
-            if (cand.z > v_tile.z) {
-                v_tile = cand;
-            }
-        }
-    }
-
-    // Fast path for static tiles.
-    if (v_tile.z < 0.5) {
-        textureStore(dst_color, p, vec4f(own_rgb, own_a));
-        return;
-    }
-
-    let full_size = u.p[0].xy;
-    let inv_full = 1.0 / max(full_size, vec2f(1.0));
-    let shutter = u.p[0].z;
-    let max_r = u.p[0].w;
-    let v_center = mb_clamp_vel(textureLoad(motion_tex, p, 0).rg, shutter, max_r);
-    let d_center = textureLoad(depth_full, p, 0).r;
-
-    // Soft depth tolerance in reversed-Z space (larger stored depth = nearer).
-    let soft_d = max(d_center * 0.04, 0.0005);
-    let taps = clamp(i32(u.p[1].x), 5, 15);
-    let jitter = fract(gradient_noise(vec2f(p)) + u.p[1].y) - 0.5;
-    let half_taps = f32(taps - 1) * 0.5;
-
-    // Center pixel baseline weight inversely proportional to its own blur speed.
-    let w_center = 1.0 / max(v_center.z, 0.5);
-    var acc_rgb = own_rgb * w_center;
-    var acc_w = w_center;
-
-    let full_last = dims - vec2i(1);
-    let reg_p_min = clamp(vec2i(floor(u.p[2].xy)), vec2i(0), full_last);
-    let reg_p_max = clamp(vec2i(ceil(u.p[2].zw)) - vec2i(1), reg_p_min, full_last);
-    let reg_xy_min = vec2f(reg_p_min) + 0.5;
-    let reg_xy_max = vec2f(reg_p_max) + 0.5;
-    for (var i = 0; i < taps; i = i + 1) {
-        let step_idx = f32(i) - half_taps;
-        if (abs(step_idx) < 0.25) {
-            continue;
-        }
-        let t_norm = clamp((step_idx + jitter * 0.75) / max(half_taps, 1.0), -1.0, 1.0);
-        let sample_xy = clamp(center_xy + v_tile.xy * t_norm, reg_xy_min, reg_xy_max);
-        let sp = clamp(vec2i(floor(sample_xy)), reg_p_min, reg_p_max);
-        let suv = clamp(sample_xy * inv_full, vec2f(0.0), vec2f(1.0));
-
-        let s_rgb = sanitize_rgb(textureSampleLevel(src_color, linear_clamp, suv, 0.0).rgb);
-        let d_sample = textureLoad(depth_full, sp, 0).r;
-        let v_sample = mb_clamp_vel(textureLoad(motion_tex, sp, 0).rg, shutter, max_r);
-        let dist = abs(t_norm) * v_tile.z;
-
-        // Reversed-Z: larger stored depth is nearer to camera.
-        let sample_in_front = smoothstep(-soft_d, soft_d, d_sample - d_center);
-        let center_in_front = smoothstep(-soft_d, soft_d, d_center - d_sample);
-
-        let fg_w = sample_in_front * mb_cone(dist, v_sample.z);
-        let bg_w = center_in_front * mb_cone(dist, v_center.z);
-        let cyl_w = mb_cylinder(dist, min(v_center.z, v_sample.z)) * 2.0;
-        let w = fg_w + bg_w + cyl_w;
-
-        acc_rgb = acc_rgb + s_rgb * w;
-        acc_w = acc_w + w;
-    }
-
-    let out_rgb = sanitize_rgb(acc_rgb / max(acc_w, 1e-5));
-    textureStore(dst_color, p, vec4f(out_rgb, own_a));
 }

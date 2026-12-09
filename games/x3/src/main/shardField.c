@@ -7,6 +7,7 @@
 #include "main/shardField.h"
 #include "main/step_loop.h"
 #include "main/xgl_thread.h"
+#include "x3_frame.h"
 #include "zohar/zstep.h"
 
 #include "main/padStatus.h"
@@ -355,6 +356,7 @@ void x3_shardFieldUpdate(ShardField *shardField) {
 
     memset(&drawOffset, 0, 16);
     drawOffset.w = 1.0f;
+    x3_frame_set_cinema(0);
     *(Vector4 *)shardSeedX = x3_gShardSeedX;
     *(Vector4 *)shardSeedY = x3_gShardSeedY;
 

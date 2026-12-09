@@ -1,6 +1,6 @@
 /* Optional cinematic HDR post-processing passes (zr_cinema.h): volumetric light shafts, physical
- * HDR depth-of-field bokeh, anamorphic lens flare, and per-object motion blur. Compute-first
- * pipeline running on the RGBA16F game target before tone mapping and before ZR_LAYER_INTERFACE. */
+ * HDR depth-of-field bokeh, and compact anamorphic lens flare. Compute-first pipeline running on
+ * the RGBA16F game target before tone mapping and before ZR_LAYER_INTERFACE. */
 #include "zr_cinema.h"
 
 #include "zr_picture.h"
@@ -216,12 +216,6 @@ struct State {
     ZrGpuTexture *flare_a = nullptr;
     ZrGpuTexture *flare_b = nullptr;
 
-    /* Per-object motion blur pipelines and tile-max texture. */
-    bool mb_tried = false;
-    ZrGpuImageCompute *cs_mb_tile = nullptr;
-    ZrGpuImageCompute *cs_mb_apply = nullptr;
-    ZrGpuTexture *mb_tile = nullptr;
-
     /* Full-res RGBA16F ping-pong scratch targets (at most 2, allocated lazily). */
     ZrGpuTexture *scratch[2] = {};
     uint32_t scratch_idle[2] = {};
@@ -259,10 +253,6 @@ void release_flare(ZrGpuDevice *gpu, State *s) {
     free_texture(gpu, s->flare_b);
 }
 
-void release_motion_blur(ZrGpuDevice *gpu, State *s) {
-    free_texture(gpu, s->mb_tile);
-}
-
 } // namespace
 
 State *create() {
@@ -275,7 +265,6 @@ void release(ZrGpuDevice *gpu, State *s) {
     release_volumetric(gpu, s);
     release_dof(gpu, s);
     release_flare(gpu, s);
-    release_motion_blur(gpu, s);
     free_texture(gpu, s->scratch[0]);
     free_texture(gpu, s->scratch[1]);
     s->scratch_idle[0] = 0;
@@ -291,8 +280,7 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     zr_gpu_image_program_destroy(gpu, s->vol_shadowed);
     for (ZrGpuImageCompute *c :
          {s->cs_volumetric, s->cs_volumetric_temporal, s->cs_volumetric_apply, s->cs_dof_autofocus, s->cs_dof_coc,
-          s->cs_dof_bokeh, s->cs_dof_composite, s->cs_flare_extract, s->cs_flare_streak, s->cs_flare_apply,
-          s->cs_mb_tile, s->cs_mb_apply})
+          s->cs_dof_bokeh, s->cs_dof_composite, s->cs_flare_extract, s->cs_flare_streak, s->cs_flare_apply})
         zr_gpu_image_compute_destroy(gpu, c);
     delete s;
 }
@@ -300,9 +288,9 @@ void destroy(ZrGpuDevice *gpu, State *s) {
 bool has_textures(const State *s) {
     if (!s)
         return false;
-    const ZrGpuTexture *all[] = {s->vol_raw,  s->vol_hist[0], s->vol_hist[1], s->dof_coc,     s->dof_bokeh,
-                                 s->dof_focus[0], s->dof_focus[1], s->dummy_base, s->flare_a, s->flare_b,
-                                 s->mb_tile,  s->scratch[0],  s->scratch[1]};
+    const ZrGpuTexture *all[] = {s->vol_raw,       s->vol_hist[0],  s->vol_hist[1], s->dof_coc,
+                                 s->dof_bokeh,     s->dof_focus[0], s->dof_focus[1], s->dummy_base,
+                                 s->flare_a,       s->flare_b,      s->scratch[0],  s->scratch[1]};
     for (const ZrGpuTexture *t : all) {
         if (t)
             return true;
@@ -316,8 +304,7 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     const bool vol_on = in.volumetric_light != ZR_VOLUMETRIC_OFF;
     const bool dof_on = in.dof != ZR_DOF_OFF;
     const bool flare_on = in.lens_flare;
-    const bool mb_on = in.motion_blur != ZR_MOTION_BLUR_OFF;
-    if (!vol_on && !dof_on && !flare_on && !mb_on) {
+    if (!vol_on && !dof_on && !flare_on) {
         release(gpu, s);
         return false;
     }
@@ -338,8 +325,6 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         release_dof(gpu, s);
     if (!flare_on)
         release_flare(gpu, s);
-    if (!mb_on)
-        release_motion_blur(gpu, s);
 
     /* Extract 3D view depth mapping, projection, active region and camera continuity when available. */
     ZrViewDepthMapping mapping = {};
@@ -555,55 +540,7 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         }
     }
 
-    /* ---- 2. Per-Object Motion Blur (#10) ---- */
-    if (mb_on && view_ok && in.motion && in.depth && !history_cut) {
-        if (!s->mb_tried) {
-            s->mb_tried = true;
-            s->cs_mb_tile = make_compute(gpu, "cs_mb_tile", {U, S16});
-            s->cs_mb_apply = make_compute(gpu, "cs_mb_apply", {F, D, U, U, S16});
-        }
-        if (s->cs_mb_tile && s->cs_mb_apply) {
-            const int tw = std::max(1, (w + 15) / 16);
-            const int th = std::max(1, (h + 15) / 16);
-            ZrGpuTexture *tile = sized(gpu, s->mb_tile, tw, th, ZR_GPU_FORMAT_RGBA16F, kStorageUsage);
-            if (tile) {
-                const float shutter = 0.5f;
-                const float max_radius = 16.0f;
-                float tp[64] = {};
-                tp[0] = static_cast<float>(w);
-                tp[1] = static_cast<float>(h);
-                tp[2] = shutter;
-                tp[3] = max_radius;
-                tp[4] = region[0];
-                tp[5] = region[1];
-                tp[6] = region[2];
-                tp[7] = region[3];
-                ZrGpuTexture *t_tex[2] = {in.motion, tile};
-                zr_gpu_image_compute_dispatch(gpu, s->cs_mb_tile, t_tex, tp, sizeof(tp), static_cast<uint32_t>(tw),
-                                              static_cast<uint32_t>(th), 1);
-
-                if (ZrGpuTexture *dst = next_dst()) {
-                    float ap[64] = {};
-                    ap[0] = static_cast<float>(w);
-                    ap[1] = static_cast<float>(h);
-                    ap[2] = shutter;
-                    ap[3] = max_radius;
-                    ap[4] = in.motion_blur >= ZR_MOTION_BLUR_HIGH ? 13.0f : 7.0f;
-                    ap[5] = frame_phase;
-                    ap[8] = region[0];
-                    ap[9] = region[1];
-                    ap[10] = region[2];
-                    ap[11] = region[3];
-                    ZrGpuTexture *a_tex[5] = {cur, in.depth, in.motion, tile, dst};
-                    zr_gpu_image_compute_dispatch(gpu, s->cs_mb_apply, a_tex, ap, sizeof(ap), groups_of(w, 8),
-                                                  groups_of(h, 8), 1);
-                    cur = dst;
-                }
-            }
-        }
-    }
-
-    /* ---- 3. Depth of Field Bokeh HDR (#8) ---- */
+    /* ---- 2. Depth of Field Bokeh HDR (#8) ---- */
     if (dof_on && view_ok && in.depth) {
         if (!s->dof_tried) {
             s->dof_tried = true;
@@ -657,10 +594,10 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 s->dof_focus_idx = curr_f;
                 s->dof_focus_valid = true;
 
-                /* Scale bokeh gently with resolution (480p through 4K) for subtle, cinematic depth. */
+                /* Scale bokeh gently with resolution (480p through 4K) for subtle, far-background depth. */
                 const float res_scale = std::clamp(static_cast<float>(h) / 720.0f, 0.75f, 3.0f);
-                const float max_coc = 4.5f * res_scale;
-                const float aperture = 5.2f * res_scale;
+                const float max_coc = 2.6f * res_scale;
+                const float aperture = 3.2f * res_scale;
 
                 /* Half-res CoC + foreground-safe HDR color preparation. */
                 float cp[64] = {};
@@ -708,7 +645,7 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         }
     }
 
-    /* ---- 4. Anamorphic Lens Flare (#9) ---- */
+    /* ---- 3. Anamorphic Lens Flare (#9) ---- */
     if (flare_on && view_ok) {
         if (!s->flare_tried) {
             s->flare_tried = true;
@@ -727,12 +664,12 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 const float reg_u1 = std::clamp(region[2] / static_cast<float>(w), reg_u0, 1.0f);
                 const float reg_v1 = std::clamp(region[3] / static_cast<float>(h), reg_v0, 1.0f);
 
-                /* Extract only intense HDR highlight hotspots (luma_lin > 1.35) so normal bright signs,
+                /* Extract only intense HDR highlight hotspots (luma_lin > 1.40) so normal bright signs,
                  * walls and floors never flare while blazing energy beams, thrusters and explosions glint subtly. */
                 float ep[64] = {};
                 ep[0] = static_cast<float>(qw);
                 ep[1] = static_cast<float>(qh);
-                ep[2] = 1.35f;
+                ep[2] = 1.40f;
                 ep[3] = 3.0f;
                 ep[4] = reg_u0;
                 ep[5] = reg_v0;
@@ -742,12 +679,12 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_extract, e_tex, ep, sizeof(ep), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
 
-                /* Pass 1: continuous overlapping tight horizontal streak (21 taps, gap-free). */
+                /* Pass 1: compact localized horizontal streak (13 taps). */
                 const float f_scale = std::clamp(static_cast<float>(qw) / 480.0f, 0.75f, 2.0f);
                 float sp1[64] = {};
                 sp1[0] = static_cast<float>(qw);
                 sp1[1] = static_cast<float>(qh);
-                sp1[2] = 1.1f * f_scale;
+                sp1[2] = 0.65f * f_scale;
                 sp1[3] = 0.0f;
                 sp1[4] = reg_u0;
                 sp1[5] = reg_v0;
@@ -757,11 +694,11 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_streak, s1_tex, sp1, sizeof(sp1), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
 
-                /* Pass 2: wide gap-free horizontal stretch (25 taps overlapping pass 1) + 2 subtle ghosts. */
+                /* Pass 2: localized soft horizontal extension (17 taps, no wide screen-spanning ghosts). */
                 float sp2[64] = {};
                 sp2[0] = static_cast<float>(qw);
                 sp2[1] = static_cast<float>(qh);
-                sp2[2] = 3.6f * f_scale;
+                sp2[2] = 1.15f * f_scale;
                 sp2[3] = 1.0f;
                 sp2[4] = reg_u0;
                 sp2[5] = reg_v0;
@@ -771,12 +708,12 @@ bool apply(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                 zr_gpu_image_compute_dispatch(gpu, s->cs_flare_streak, s2_tex, sp2, sizeof(sp2), groups_of(qw, 8),
                                               groups_of(qh, 8), 1);
 
-                /* Full-res linear-light additive HDR composite (subtle, non-blinding cinema glint). */
+                /* Full-res linear-light additive HDR composite (subtle, compact cinema glint). */
                 if (ZrGpuTexture *dst = next_dst()) {
                     float ap[64] = {};
                     ap[0] = static_cast<float>(w);
                     ap[1] = static_cast<float>(h);
-                    ap[2] = 0.09f;
+                    ap[2] = 0.08f;
                     ap[4] = region[0];
                     ap[5] = region[1];
                     ap[6] = region[2];

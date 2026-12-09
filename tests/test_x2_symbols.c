@@ -163,8 +163,9 @@ static void test_font_paint(void) {
                        coverage[y * SHEET_W + cells[X2_SYMBOL_SQUARE][0] + x];
     check(changed > 0, "the letters of the cross and the square differ");
 
-    /* Even-width, even-height ring (14 x 16 at x=2..15, y=4..19) with odd 5 x 7 font letters:
-     * combined division centers the letter at x0=(2+15+1-5)/2=6, y0=(4+19+1-7)/2=8. */
+    /* Even-width, even-height ring (14 x 16 at x=2..15, y=4..19) uses the 6 x 7 even-width font
+     * letters so the letter sits symmetrically inside the ring: x0=(2+15+1-6)/2=6 (cols 6..11,
+     * leaving equal 3px gaps inside x=3..14) and y0=(4+19+1-7)/2=8 (rows 8..14). */
     memset(coverage, 0, sizeof(coverage));
     for (y = 4; y <= 19; y++)
         for (x = 2; x <= 15; x++)
@@ -185,8 +186,8 @@ static void test_font_paint(void) {
                     if (y > max_y)
                         max_y = y;
                 }
-        check(min_x == 6 && max_x == 10 && min_y == 8 && max_y == 14,
-              "even-sized font ring centers odd 5x7 letter with combined division");
+        check(min_x == 6 && max_x == 11 && min_y == 8 && max_y == 14,
+              "even-sized font ring centers even 6x7 letter symmetrically");
     }
 }
 

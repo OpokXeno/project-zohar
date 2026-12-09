@@ -12,6 +12,9 @@ static uint32_t drawn;
 static uint32_t drawn_logic;
 static uint32_t logic_flips;
 static uint32_t camera_cuts;
+static int cinema_frame = 1;
+static int cinema_set;
+static int cinema_logic = 1;
 
 /* The clear recorded at the start of every frame. */
 static int clear_color;
@@ -35,6 +38,9 @@ void x3_frame_session_set(const ZGameRunArgs *args) {
     drawn_logic = 0;
     logic_flips = 0;
     camera_cuts = 0;
+    cinema_frame = 1;
+    cinema_set = 0;
+    cinema_logic = 1;
 }
 
 
@@ -49,6 +55,8 @@ static void begin(void) {
     if (session == 0 || session->render == 0)
         return;
     current = zr_frame_begin(session->render);
+    cinema_frame = 1;
+    cinema_set = 0;
     /* PORT: the screen-space reflections follow the reflection strips of Episode III's places and
      * models (video.reflections); Episode I does not ask for them. */
     zr_frame_reflections(current);
@@ -83,6 +91,12 @@ void x3_frame_flip(void) {
     if (!current)
         begin();
     if (current) {
+        if (x3_StepDrawRun) {
+            if (!cinema_set && !cinema_logic)
+                zr_frame_set_cinema(current, 0);
+        } else {
+            cinema_logic = cinema_frame;
+        }
         zr_frame_submit(current);
         current = 0;
     }
@@ -185,6 +199,16 @@ void x3_frame_layer_begin(int layer) {
 
 void x3_frame_layer_end(void) {
     zr_frame_layer_end(frame_if_drawing());
+}
+
+void x3_frame_set_cinema(int enabled) {
+    ZrFrame *frame = frame_if_drawing();
+
+    if (frame != 0) {
+        cinema_frame = enabled != 0;
+        cinema_set = 1;
+        zr_frame_set_cinema(frame, enabled);
+    }
 }
 
 void x3_frame_camera_cut(void) {

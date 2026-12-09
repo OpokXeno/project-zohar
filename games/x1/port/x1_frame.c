@@ -160,6 +160,13 @@ void x1_frame_layer_end(void) {
     zr_frame_layer_end(frame_if_drawing());
 }
 
+void x1_frame_set_cinema(int enabled) {
+    ZrFrame *frame = frame_if_drawing();
+
+    if (frame != 0)
+        zr_frame_set_cinema(frame, enabled);
+}
+
 void x1_frame_camera_cut(void) {
     camera_cuts++;
 }

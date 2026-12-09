@@ -56,7 +56,6 @@ const Place kPlaces[] = {
     {"video.volumetric_light", "graphics", "effects"},
     {"video.dof", "graphics", "effects"},
     {"video.lens_flare", "graphics", "effects"},
-    {"video.motion_blur", "graphics", "effects"},
     {"video.filter", "graphics", "advanced"},
     {"video.line_blend", "graphics", "advanced"},
     {"video.field_rate", "graphics", "advanced"},

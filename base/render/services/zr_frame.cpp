@@ -300,6 +300,7 @@ struct ZrFrame {
      * and the main scene view of the frame for the occlusion: the view with a camera whose visible
      * window is largest. */
     ZrPictureOptions picture = {};
+    bool cinema_enabled = true;
     bool picture_view_valid = false;
     float picture_view_area = 0.0f;
     ZrViewParams picture_view = {};
@@ -1933,10 +1934,10 @@ void ZrContext::execute(ZrFrame *frame) {
     const bool tonemap_on = picture_options.tone_mapping != ZR_TONE_MAPPING_CLASSIC;
     const bool pbr_active =
         picture_options.materials == ZR_MATERIALS_PBR && pbr_lighting.load(std::memory_order_relaxed);
-    const bool cinema_on = picture_options.volumetric_light != ZR_VOLUMETRIC_OFF ||
-                           picture_options.dof != ZR_DOF_OFF || picture_options.lens_flare != 0 ||
-                           picture_options.motion_blur != ZR_MOTION_BLUR_OFF;
-    if (cinema_state && !cinema_on)
+    const bool cinema_configured = picture_options.volumetric_light != ZR_VOLUMETRIC_OFF ||
+                                   picture_options.dof != ZR_DOF_OFF || picture_options.lens_flare != 0;
+    const bool cinema_on = cinema_configured && frame->cinema_enabled;
+    if (cinema_state && !cinema_configured)
         zr_cinema::release(gpu, cinema_state);
     if (cinema_on && !cinema_state)
         cinema_state = zr_cinema::create();
@@ -2105,7 +2106,8 @@ void ZrContext::execute(ZrFrame *frame) {
                     c.type == CmdType::Draw &&
                     (c.layer >= ZR_LAYER_INTERFACE ||
                      (last_scene != SIZE_MAX && i > last_scene && !c.scene && !c.world_effect &&
-                      c.layer != ZR_LAYER_EFFECTS && c.anchor != ZR_ANCHOR_PICTURE && !c.desc.depth_write));
+                      c.layer != ZR_LAYER_EFFECTS && c.anchor != ZR_ANCHOR_PICTURE &&
+                      (c.desc.color_mask & ZR_COLOR_MASK_RGB) != 0));
                 if (post_scene_ui && saw_hdr && first_ui == SIZE_MAX &&
                     (last_scene == SIZE_MAX || i > last_scene) && i >= last_glow) {
                     first_ui = i;
@@ -2132,8 +2134,7 @@ void ZrContext::execute(ZrFrame *frame) {
         scene_outputs |= output_set & (1 << ZR_GPU_OUTPUT_REFLECT);
     if (contact_on)
         scene_outputs |= output_set & ((1 << ZR_GPU_OUTPUT_CONTACT) | (1 << ZR_GPU_OUTPUT_ID));
-    if (picture_options.antialiasing == ZR_ANTIALIASING_TAA ||
-        (cinema_on && picture_options.motion_blur != ZR_MOTION_BLUR_OFF))
+    if (picture_options.antialiasing == ZR_ANTIALIASING_TAA)
         scene_outputs |= output_set & (1 << ZR_GPU_OUTPUT_MOTION);
     auto needed_outputs = [&](size_t opening) -> int {
         if (scene_point == SIZE_MAX || opening <= scene_point)
@@ -2492,12 +2493,10 @@ void ZrContext::execute(ZrFrame *frame) {
             return;
         cinema_pending = false;
         /* Flush any pending clears for outputs read by cinema (e.g., if no depth-writing draw
-         * occurred before post_before) so DoF/Motion Blur never read stale previous-frame data. */
+         * occurred before post_before) so DoF never reads stale previous-frame data. */
         int cinema_need = 0;
         if (picture_options.dof != ZR_DOF_OFF && outputs[ZR_GPU_OUTPUT_BASE_COLOR])
             cinema_need |= 1 << ZR_GPU_OUTPUT_BASE_COLOR;
-        if (picture_options.motion_blur != ZR_MOTION_BLUR_OFF && outputs[ZR_GPU_OUTPUT_MOTION])
-            cinema_need |= 1 << ZR_GPU_OUTPUT_MOTION;
         const int stale_clear = outputs_clear & cinema_need;
         if (stale_clear != 0) {
             ZrGpuTexture *clear_outs[ZR_GPU_OUTPUT_KINDS] = {};
@@ -2515,7 +2514,6 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_cinema::Inputs in;
         in.target = target;
         in.depth = depth;
-        in.motion = outputs[ZR_GPU_OUTPUT_MOTION];
         in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
         in.view = frame->picture_view;
         in.view_valid = frame->picture_view_valid;
@@ -2528,7 +2526,6 @@ void ZrContext::execute(ZrFrame *frame) {
         in.volumetric_light = picture_options.volumetric_light;
         in.dof = picture_options.dof;
         in.lens_flare = picture_options.lens_flare != 0;
-        in.motion_blur = picture_options.motion_blur;
         in.dither = picture_options.dither != 0;
         in.hdr = hdr_active;
         in.picture_rate = picture_options.picture_rate;
@@ -3504,6 +3501,11 @@ void zr_frame_layer_end(ZrFrame *f) {
 
 int zr_frame_layer(const ZrFrame *f) {
     return f ? f->layer : ZR_LAYER_SCENE;
+}
+
+void zr_frame_set_cinema(ZrFrame *f, int enabled) {
+    if (f)
+        f->cinema_enabled = enabled != 0;
 }
 
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
@@ -5208,8 +5210,8 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
      * occlusion and depth of field) and whose color takes the light of the glowing parts. */
     int wanted =
         (options->occlusion || options->glow || options->dof != ZR_DOF_OFF) ? 1 << ZR_GPU_OUTPUT_BASE_COLOR : 0;
-    /* TAA and per-object motion blur follow the surfaces by the motion output. */
-    if (options->antialiasing == ZR_ANTIALIASING_TAA || options->motion_blur != ZR_MOTION_BLUR_OFF)
+    /* TAA follows the surfaces by the motion output. */
+    if (options->antialiasing == ZR_ANTIALIASING_TAA)
         wanted |= 1 << ZR_GPU_OUTPUT_MOTION;
     /* The bounce light finds the lit surfaces and their colour by the base color and turns their light
      * by the normal. */
