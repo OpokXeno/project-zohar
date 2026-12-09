@@ -120,6 +120,7 @@ struct Session {
      * a hidden or a deterministic run, whose windows have no focus to lose. */
     ZcfgOption *pause_unfocused = nullptr;
     bool unfocused = false; /* the window lost the focus and has not had it back */
+    uint64_t shot_frame = 0; /* the logic frame at which a camera shot asked for in a pause is saved, 0 for none */
     bool pause_loop = false; /* a pause loop of the main turn holds the sound outputs paused */
     /* The window is one a person looks at: pictures are presented only while it can be seen. */
     bool follow_window = false;
@@ -207,16 +208,6 @@ void show_notice(Session *s, const std::string &text) {
     else
         s->notices.emplace_back(text, until);
     refresh_notices(s);
-}
-
-/* The free camera's "Save camera shot". */
-int save_camera_shot(void *user, const ZdbgFreecamPose *pose, char *result, size_t size) {
-    Session *s = static_cast<Session *>(user);
-    std::string text;
-    const int status = camera_shot_save(s->game, *pose, &text);
-    std::snprintf(result, size, "%s", text.c_str());
-    show_notice(s, text);
-    return status;
 }
 
 /* The bug note: the overlay's page shows a text field while the note is open. */
@@ -367,7 +358,7 @@ Picture read_window_picture(ZrContext *render) {
 }
 
 /* Writes the picture as PNG when the name ends in .png, as PPM otherwise. */
-void write_picture(const std::string &path, const Picture &picture, int log) {
+bool write_picture(const std::string &path, const Picture &picture, int log) {
     const std::vector<uint8_t> &rgba = picture.rgba;
     std::vector<uint8_t> rgb(static_cast<size_t>(picture.width) * picture.height * 3);
     for (size_t i = 0, j = 0; i < rgba.size(); i += 4, j += 3)
@@ -382,6 +373,38 @@ void write_picture(const std::string &path, const Picture &picture, int log) {
     }
     if (!written)
         zlog_write(log, ZLOG_WARN, "the capture '%s' could not be written", path.c_str());
+    return written;
+}
+
+/* The free camera's "Save camera shot". A paused game shows a moved camera only in the frames after it: it
+ * runs two logic frames first, so that the picture and the pose belong together (camera_shot_turn). */
+int save_camera_shot(void *user, const ZdbgFreecamPose *pose, char *result, size_t size) {
+    Session *s = static_cast<Session *>(user);
+    if (pose && zrt_clock_holding() && s->shot_frame == 0) {
+        s->shot_frame = zrt_clock_frame_count() + 2;
+        zrt_clock_step(2);
+        std::snprintf(result, size, "the shot is saved after two logic frames");
+        return Z_OK;
+    }
+    s->shot_frame = 0;
+    std::string text = ui_text("freecam.shot.no_world");
+    int status = Z_ERROR_NOT_FOUND;
+    if (pose)
+        status = camera_shot_save(
+            s->game, *pose,
+            [s](const std::string &path) {
+                const Picture picture = read_game_picture(s->render);
+                return !picture.rgba.empty() && write_picture(path, picture, s->log);
+            },
+            &text);
+    std::snprintf(result, size, "%s", text.c_str());
+    show_notice(s, text);
+    return status;
+}
+
+void camera_shot_turn(Session *s) {
+    if (s->shot_frame != 0 && zrt_clock_frame_count() >= s->shot_frame)
+        zdbg_action_request("freecam.save");
 }
 
 /* The picture of an extra output of the game target, for a person. Empty when there is none.
@@ -714,6 +737,7 @@ bool hold_while_paused(Session *s) {
         ZpEvent event;
         while (zp_poll_event(&event))
             keep_running = handle_event(s, event) && keep_running;
+        camera_shot_turn(s);
         debug_hold_turn(s->debug);
         detectors_held_turn();
         bug_note_turn(s);
@@ -857,6 +881,7 @@ bool service(void *user) {
         keep_running = pause_while_unfocused(s);
     if (keep_running)
         keep_running = hold_while_paused(s);
+    camera_shot_turn(s);
     /* The free camera moves by the wall time since the last turn, whatever the game's speed. */
     bug_note_turn(s);
     zdbg_freecam_turn(zp_time_ns(), input_taken(s));

@@ -28,6 +28,8 @@ static struct {
 static int sGameValid;
 static int sReplaced;
 static int sWasReplaced;
+/* The picture being drawn shows an event scene with the free pose (x3_freecam_scene_begin). */
+static int sScene;
 
 /* The game's camera move on the camera. It works on the game's matrix stack, which is put back as it was, so that the
  * drawing code that follows finds the stack as it left it. */
@@ -93,12 +95,43 @@ void x3_freecam_apply(XglCamera *camera) {
     sWasReplaced = 1;
 }
 
+void x3_freecam_scene_pose(XglCamera *camera, const float position[3], const float rotation[3], float fov) {
+    sCamera = camera;
+    memcpy(sGame.position, position, sizeof(sGame.position));
+    memcpy(sGame.rotation, rotation, sizeof(sGame.rotation));
+    sGame.fov = fov;
+    sGameValid = 1;
+}
+
+int x3_freecam_scene_begin(float position[3], float rotation[3], float *fov) {
+    ZdbgFreecamView view;
+    const int replace = zdbg_freecam_active() && zdbg_freecam_view(&view) && !view.attached;
+
+    if (replace != sWasReplaced) {
+        x3_frame_camera_cut();
+        sWasReplaced = replace;
+    }
+    if (!replace)
+        return 0;
+    memcpy(position, view.pose.position, sizeof(view.pose.position));
+    rotation[0] = view.pose.pitch;
+    rotation[1] = view.pose.yaw;
+    rotation[2] = view.pose.roll;
+    *fov = view.pose.fov;
+    sScene = 1;
+    return 1;
+}
+
+void x3_freecam_scene_end(void) {
+    sScene = 0;
+}
+
 int x3_freecam_replacing(void) {
-    return sReplaced;
+    return sReplaced || sScene;
 }
 
 int x3_freecam_game_camera(CameraTravel *out) {
-    if (!sReplaced || !sGameValid || out == 0)
+    if (!x3_freecam_replacing() || !sGameValid || out == 0)
         return 0;
     memset(out, 0, sizeof(*out));
     out->position.x = sGame.position[0];
@@ -112,11 +145,15 @@ int x3_freecam_game_camera(CameraTravel *out) {
 }
 
 unsigned x3_freecam_draw_switches(void) {
-    return sReplaced ? zdbg_freecam_switches() : 0u;
+    return x3_freecam_replacing() ? zdbg_freecam_switches() : 0u;
 }
 
 int x3_freecam_draws_all(const XglCamera *camera) {
     return camera != 0 && camera == sCamera && (x3_freecam_draw_switches() & ZDBG_FREECAM_NO_CULLING) != 0;
+}
+
+void x3_freecam_movie(void) {
+    sGameValid = 0;
 }
 
 /* ---- What the controller asks ---- */

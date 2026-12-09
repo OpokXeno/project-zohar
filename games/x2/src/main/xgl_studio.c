@@ -4,8 +4,10 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_light.h"
 #include "main/sef.h"
+#include "x2_freecam.h"
 #include "x2_step_audit.h"
 #include "main/cfePlugIn.h"
+#include "main/game_data.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -420,6 +422,8 @@ void x2_xglStudioStepKeep(unsigned long long logic) {
         studioStep[studio_index].now = pose;
         studioStep[studio_index].move = move;
         studioStep[studio_index].pair = pair;
+        if (studio_index == 0 && (x2_gameWork.control & CONTROL_CFE_SCENE))
+            x2_freecam_scene_pose(camera, pose.position, pose.rotation, pose.fov);
     }
     studioStepLogic = logic;
 }
@@ -431,17 +435,23 @@ int x2_xglStudioStepCut(int studio_index) {
 }
 
 void x2_xglStudioStepShow(float r) {
+    const int scene = (x2_gameWork.control & CONTROL_CFE_SCENE) != 0;
     int studio_index;
 
-    if (r >= 1.0f)
+    if (r >= 1.0f && !scene)
         return;
     for (studio_index = 0; studio_index < 4; studio_index++) {
         XglCamera *camera = studioStep[studio_index].camera;
         StudioPose pose;
         int index;
+        int freePose;
 
-        if (studioStep[studio_index].shown || !studioStep[studio_index].pair || camera == 0 ||
+        if (studioStep[studio_index].shown || camera == 0 ||
             x2_xglStudioSelectGetActiveCamera(studio_index) != camera)
+            continue;
+        /* The debug tools' free camera in a cut scene (x2_freecam.h). */
+        freePose = scene && studio_index == 0 && x2_freecam_scene_begin(pose.position, pose.rotation, &pose.fov);
+        if (!freePose && (r >= 1.0f || !studioStep[studio_index].pair))
             continue;
         index = studioCameraIndex(camera);
         if (!studioStepShowing) {
@@ -451,9 +461,11 @@ void x2_xglStudioStepShow(float r) {
         studioStep[studio_index].logic = *camera;
         studioStep[studio_index].movedLogic = studioMovedPose[index];
         studioStep[studio_index].shown = 1;
-        pose = studioPoseAt(&studioStep[studio_index].before, &studioStep[studio_index].now, r);
-        /* A camera that follows curves of time (the event scene's) bends along them. */
-        x2_cfeStepCameraCurve(camera, r, pose.position, pose.rotation, &pose.fov);
+        if (!freePose) {
+            pose = studioPoseAt(&studioStep[studio_index].before, &studioStep[studio_index].now, r);
+            /* A camera that follows curves of time (the event scene's) bends along them. */
+            x2_cfeStepCameraCurve(camera, r, pose.position, pose.rotation, &pose.fov);
+        }
         camera->travel.position.x = pose.position[0];
         camera->travel.position.y = pose.position[1];
         camera->travel.position.z = pose.position[2];
@@ -478,6 +490,7 @@ XglCamera *x2_xglStudioStepLogicCamera(XglCamera *camera) {
 void x2_xglStudioStepRestore(void) {
     int studio_index;
 
+    x2_freecam_scene_end();
     for (studio_index = 0; studio_index < 4; studio_index++) {
         XglCamera *camera = studioStep[studio_index].camera;
 

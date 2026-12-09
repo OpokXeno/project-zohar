@@ -22,6 +22,7 @@
 #include "main/screenMonitor.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
+#include "x3_freecam.h"
 #include "x3_memory.h"
 #include "x3_page.h"
 #include "x3_picture.h"
@@ -935,6 +936,7 @@ void x3_moviePlayWithCaptions(char *movieName) {
     if ((GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_ABORT) != 0) {
         return;
     }
+    x3_freecam_movie(); /* PORT: no world for the free camera (x3_freecam.h) */
     do {
     } while (x3_xglCdServiceIfPending() != 0);
     x3_xglFontLoad(0, 0);

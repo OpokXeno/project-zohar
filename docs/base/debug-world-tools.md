@@ -63,7 +63,7 @@ Input reaches the camera through `zdbg_freecam_event`, which the program calls t
 | `freecam.on [force=1]`, `freecam.off` | On, attached to the game camera, or off with the input given back |
 | `freecam.home` | Back to the game camera |
 | `freecam.player` | Behind and above the game's player point, looking at it |
-| `freecam.save` | Gives the pose drawn now to the program (`zdbg_freecam_set_save`), which adds it to `camera_shots.toml` in the data folder (`app/camera_shots.cpp`) with the place, the moment and the `freecam.set` line that shows it again |
+| `freecam.save` | Gives the pose drawn now to the program (`zdbg_freecam_set_save`), which adds it to `camera_shots.toml` in the data folder (`app/camera_shots.cpp`) with the place, the moment and the `freecam.set` line that shows it again, and the picture, which tells the exact frame of a cut scene |
 | `freecam.set pos=X,Y,Z yaw= pitch= fov= roll=` | A given pose, detached. Angles in degrees, parameters left out keep their value |
 | `freecam.no_culling`, `freecam.no_filters`, `freecam.no_fog` `on=0|1` | Drawing switches, below |
 | `freecam.pad on=0|1` | The gamepad flies the camera |

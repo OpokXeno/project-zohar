@@ -8,6 +8,8 @@
 #include "zohar/zp.h"
 #include "zohar/zrt.h"
 
+#include <SDL3/SDL.h>
+
 #include <cstdio>
 
 namespace {
@@ -36,7 +38,8 @@ std::string camera_shot_text(const CameraShot &shot) {
                  z = static_cast<double>(p.position[2]);
     char line[512];
     std::string out = "[[shot]]\ngame = " + quoted(shot.game) + "\nsaved = " + quoted(shot.saved) +
-                      "\nwhere = " + quoted(shot.where) + "\nstate = " + quoted(shot.state) + "\n";
+                      "\nwhere = " + quoted(shot.where) + "\nstate = " + quoted(shot.state) +
+                      "\npicture = " + quoted(shot.picture) + "\n";
     std::snprintf(line, sizeof(line), "state_frames = %llu\nframe = %llu\nposition = [%.4f, %.4f, %.4f]\n",
                   static_cast<unsigned long long>(shot.state_frames), static_cast<unsigned long long>(shot.frame), x, y,
                   z);
@@ -53,7 +56,8 @@ std::string camera_shot_text(const CameraShot &shot) {
     return out + "command = " + quoted(line) + "\n\n";
 }
 
-int camera_shot_save(const ZGameModule *game, const ZdbgFreecamPose &pose, std::string *result) {
+int camera_shot_save(const ZGameModule *game, const ZdbgFreecamPose &pose,
+                     const std::function<bool(const std::string &path)> &write_picture, std::string *result) {
     CameraShot shot;
     shot.pose = pose;
     shot.switches = zdbg_freecam_switches();
@@ -77,9 +81,16 @@ int camera_shot_save(const ZGameModule *game, const ZdbgFreecamPose &pose, std::
     char data[1024] = "";
     const bool found = zp_path(ZP_PATH_USER_DATA, data, sizeof(data)) == Z_OK;
     const std::string path = std::string(data) + kFile;
+    if (found && SDL_CreateDirectory((std::string(data) + "camera_shots").c_str())) {
+        char name[128];
+        std::snprintf(name, sizeof(name), "camera_shots/%s-%04d%02d%02d-%02d%02d%02d-%llu.png", shot.game.c_str(),
+                      t.year, t.month, t.day, t.hour, t.minute, t.second, static_cast<unsigned long long>(shot.frame));
+        if (write_picture(std::string(data) + name))
+            shot.picture = name;
+    }
     const std::string entry = camera_shot_text(shot);
     std::FILE *f = found ? std::fopen(path.c_str(), "ab") : nullptr;
-    bool ok = f && std::fwrite(entry.data(), 1, entry.size(), f) == entry.size();
+    bool ok = !shot.picture.empty() && f && std::fwrite(entry.data(), 1, entry.size(), f) == entry.size();
     if (f)
         ok = std::fclose(f) == 0 && ok;
     *result = ui_format(ok ? "freecam.shot.saved" : "freecam.shot.failed", {kFile});

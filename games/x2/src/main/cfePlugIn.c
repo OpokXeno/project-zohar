@@ -4,6 +4,7 @@
 #include "shared.h"
 #include "quadword.h"
 #include "main/cfePlugIn.h"
+#include "x2_freecam.h"
 #include "ov01/sb_vm.h"
 #include "ov01/sb_natives.h"
 #include "main/xgl_thread.h"
@@ -1627,6 +1628,7 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
         x2_cfeSoundSlotStartWait(x2_cfeMessages->name, x2_cfeMessages->soundSlot);
     }
 
+    x2_freecam_restore(); /* PORT: the game's pose over the field's free camera (x2_freecam.h) */
     if (x2_cfePaused == 0) {
         x2_cfeCameraEvaluate(time, 0);
         cfeStepCamera = !(x2_cfeCamera.eval.flags & CFE_CAMERA_HELD);

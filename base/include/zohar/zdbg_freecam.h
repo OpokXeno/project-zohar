@@ -128,8 +128,8 @@ void zdbg_freecam_release_input(void);
 /* The window for the relative mouse, and where events go that the game's input must see when
  * the camera takes or gives back the gamepad's sticks (the program gives zi_handle_event). */
 void zdbg_freecam_set_platform(ZpWindow *window, void (*game_input)(const ZpEvent *event));
-/* What keeps a shot: the action freecam.save, its button and the key K give it the pose drawn now. result
- * gets one sentence. Null for none: the panel then has no button. */
+/* What keeps a shot: the action freecam.save, its button and the key K give it the pose drawn now, null
+ * when the game shows no world (a movie). result gets one sentence. Null for none: the panel then has no button. */
 typedef int (*ZdbgFreecamSave)(void *user, const ZdbgFreecamPose *pose, char *result, size_t size);
 void zdbg_freecam_set_save(ZdbgFreecamSave save, void *user);
 /* Whether the mouse is held for looking or orbiting. */

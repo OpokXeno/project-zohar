@@ -10,8 +10,9 @@
  * camera as without the free camera (the stick directions of the player turn with the game's
  * camera, not the free one). The game's pose before the replacement is kept for the controller.
  *
- * Only the camera update of the field and of a scene loop go through this: a cut scene whose
- * camera the cut scene evaluator moves itself is not replaced.
+ * A cut scene's evaluator moves the studio camera itself, without that update. There the camera is
+ * replaced where the pictures of a logic frame get theirs (x2_xglStudioStepShow), which gives the
+ * game its own camera back after each picture (x2_xglStudioStepRestore).
  *
  * The model library enters its models for the camera it draws with, so its view rule (the clip
  * test of each model and part, the culling volumes of a map) runs for the free pose. The drawing
@@ -30,6 +31,16 @@ void x2_freecam_register(void);
 void x2_freecam_apply(struct XglCamera *camera);
 /* Before the game's camera update reads its camera: puts the game's pose back. */
 void x2_freecam_restore(void);
+/* Where a full-screen movie starts: the game shows no world until its camera moves again. */
+void x2_freecam_movie(void);
+/* In a cut scene, each logic frame: the pose (place, turn, field of view) the scene's camera shows,
+ * kept as the game camera's. */
+void x2_freecam_scene_pose(struct XglCamera *camera, const float position[3], const float rotation[3], float fov);
+/* In a cut scene, for a picture: true with the pose to draw with while the free camera is on and not
+ * attached. The caller moves the camera to it and calls x2_freecam_scene_end when it gives the
+ * game's camera back. */
+int x2_freecam_scene_begin(float position[3], float rotation[3], float *fov);
+void x2_freecam_scene_end(void);
 /* True while the drawing of the studio camera runs with the free camera's pose. */
 int x2_freecam_replacing(void);
 /* The controller's drawing switches (ZDBG_FREECAM_NO_CULLING and the others) while the drawing

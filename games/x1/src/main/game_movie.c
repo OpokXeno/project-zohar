@@ -23,6 +23,7 @@
 #include "main/res_get_path.h"
 #include "main/game_loop_state.h"
 #include "main/xgl_sound.h"
+#include "x1_freecam.h"
 #include "x1_movie.h"
 #include "x1_text.h"
 
@@ -348,6 +349,7 @@ void x1_GameMpeg2Play(char *name, int mode) {
                 /* Play frames and print the caption due at the current frame. A negative status is a seek error; a
                  * positive one ends the movie. */
                 for (;;) {
+                    x1_freecam_movie_frame(); /* PORT: no world for the free camera (x1_freecam.h) */
                     if (paced) {
                         count = x1_xglStepPieces(pieces);
                         if (!pieces[count - 1].tick) {

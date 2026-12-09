@@ -389,17 +389,21 @@ int run_save(void *, const int *, const char *const *, char *result, size_t size
     State &s = g();
     ZdbgFreecamSave save;
     void *user;
+    ZdbgFreecamPose pose;
+    bool world;
     {
         std::lock_guard<std::recursive_mutex> lock(s.mutex);
         save = s.save;
         user = s.save_user;
+        /* A camera left where it stood keeps its pose through a movie: the game says if it draws a world. */
+        world = s.has_game && s.game.game_pose && s.game.game_pose(s.game.user, &pose) &&
+                zdbg_freecam_current_pose(&pose);
     }
-    ZdbgFreecamPose pose;
-    if (!save || !zdbg_freecam_current_pose(&pose)) {
-        std::snprintf(result, size, save ? "the game shows no world now" : "nothing keeps camera shots here");
+    if (!save) {
+        std::snprintf(result, size, "nothing keeps camera shots here");
         return Z_ERROR_NOT_FOUND;
     }
-    return save(user, &pose, result, size);
+    return save(user, world ? &pose : nullptr, result, size);
 }
 
 int run_set(void *, const int *values, const char *const *texts, char *result, size_t size) {

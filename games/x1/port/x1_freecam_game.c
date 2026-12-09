@@ -7,6 +7,7 @@
 #include "main/xgl_2.h"
 
 #include "zohar/zdbg_freecam.h"
+#include "zohar/zrt.h"
 
 #include <string.h>
 
@@ -24,13 +25,20 @@ static void move_camera(StudioCamera *camera) {
     memcpy(&x1_xglMatrixStack, &saved, sizeof(saved));
 }
 
+/* The logic frame after the last one that a full-screen movie showed, 0 for none. */
+static uint64_t sMovieEnd;
+
+void x1_freecam_movie_frame(void) {
+    sMovieEnd = zrt_clock_frame_count() + 1;
+}
+
 /* ---- What the controller asks ---- */
 
 static bool game_pose(void *user, ZdbgFreecamPose *out) {
     const StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(0);
 
     (void)user;
-    if (camera == 0)
+    if (camera == 0 || zrt_clock_frame_count() <= sMovieEnd)
         return false;
     out->position[0] = camera->position.vector.x;
     out->position[1] = camera->position.vector.y;

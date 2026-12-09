@@ -27,6 +27,8 @@ static struct {
 static int sGameValid;
 static int sReplaced;
 static int sWasReplacing;
+/* The picture being drawn shows a cut scene with the free pose (x2_freecam_scene_begin). */
+static int sScene;
 
 /* The game's camera move on the camera. It works on the game's matrix stack, which is put back
  * as it was, so that the drawing code that follows finds the stack as it left it. */
@@ -98,16 +100,51 @@ void x2_freecam_restore(void) {
     }
 }
 
+void x2_freecam_scene_pose(XglCamera *camera, const float position[3], const float rotation[3], float fov) {
+    sCamera = camera;
+    memcpy(sGame.position, position, sizeof(sGame.position));
+    memcpy(sGame.rotation, rotation, sizeof(sGame.rotation));
+    sGame.fov = fov;
+    sGameValid = 1;
+}
+
+int x2_freecam_scene_begin(float position[3], float rotation[3], float *fov) {
+    ZdbgFreecamView view;
+    const int replace = zdbg_freecam_active() && zdbg_freecam_view(&view) && !view.attached;
+
+    if (replace != sWasReplacing) {
+        x2_frame_camera_cut();
+        sWasReplacing = replace;
+    }
+    if (!replace)
+        return 0;
+    memcpy(position, view.pose.position, sizeof(view.pose.position));
+    rotation[0] = view.pose.pitch;
+    rotation[1] = view.pose.yaw;
+    rotation[2] = view.pose.roll;
+    *fov = view.pose.fov;
+    sScene = 1;
+    return 1;
+}
+
+void x2_freecam_scene_end(void) {
+    sScene = 0;
+}
+
 int x2_freecam_replacing(void) {
-    return sReplaced;
+    return sReplaced || sScene;
 }
 
 unsigned x2_freecam_draw_switches(void) {
-    return sReplaced ? zdbg_freecam_switches() : 0u;
+    return x2_freecam_replacing() ? zdbg_freecam_switches() : 0u;
 }
 
 int x2_freecam_draws_all(const XglCamera *camera) {
     return camera != 0 && camera == sCamera && (x2_freecam_draw_switches() & ZDBG_FREECAM_NO_CULLING) != 0;
+}
+
+void x2_freecam_movie(void) {
+    sGameValid = 0;
 }
 
 /* ---- What the controller asks ---- */

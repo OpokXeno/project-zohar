@@ -980,6 +980,7 @@ void x3_eventViewerRunEvent(const char *eventName) {
             eventViewerCutFrame = 0;
             x3_eventViewerInit();
             x3_eventViewerBoot();
+            x3_xglStudioStepScene(1);
             for (;;) {
                 if (!x3_xglStepFrameBegin()) {
                     eventViewerDrawRun();
@@ -1037,6 +1038,7 @@ void x3_eventViewerRunEvent(const char *eventName) {
                 ranFrame = 1;
                 x3_xglSleepFrame();
             }
+            x3_xglStudioStepScene(0);
             x3_StepShown = 1.0f;
             eventViewerCutFrame = 0;
         }
