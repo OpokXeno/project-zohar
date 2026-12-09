@@ -83,15 +83,14 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
                     const std::function<void(float)> &progress, const std::string &picture, int log) {
     std::vector<std::string> strings = {"--game",       r.game,         "--data-dir", work_folder(folder),
                                         "--pack",       pack,           "--hidden",   "--step",
-                                        "--no-input",   "--frames",     std::to_string(r.frame + 2),
+                                        "--no-input",   "--frames",     std::to_string(r.frame + 1),
                                         "--game-arg",   std::string("scene=") + r.scene};
     /* The frames before the picture are played at the smallest size with nothing added: the game
      * gets there in about a second instead of ten. The settings of the picture are set a few frames
      * before it, so that what the picture keeps of earlier frames is drawn with them. The run is as
      * reproducible as before; the picture differs from one drawn with them all along only by a
      * step or two of brightness in a few pixels. */
-    const char *const kQuick[] = {"video.resolution=240p", "video.aspect=32:9", "audio.volume.master=0",
-                                  "settings.debug.tester_tools=true"};
+    const char *const kQuick[] = {"video.resolution=240p", "video.aspect=32:9", "audio.volume.master=0"};
     for (const char *setting : kQuick) {
         strings.push_back("--set");
         strings.push_back(setting);

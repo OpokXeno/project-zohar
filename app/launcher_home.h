@@ -113,6 +113,8 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
                  bool has_data);
 /* The index of the selected episode in the list. */
 int home_selected(const LauncherHome *h);
+/* The window's size changed in the last moments. */
+bool home_resizing(const LauncherHome *h);
 /* The entry chosen since the last call, once. */
 HomeAction home_take_action(LauncherHome *h);
 /* Shows the dialog or, with null, closes it. Changes the document only where something changed, so

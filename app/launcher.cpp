@@ -2000,7 +2000,8 @@ void follow_link(Launcher *l, int link, const SettingsRow &row) {
 /* The main screen's frame: its list of episodes from the games' data, the dialog that sets a game up,
  * and what was chosen on them. */
 void home_frame(Launcher *l) {
-    if (read_data_state(l, false))
+    /* Not while the window's size changes: reading the data takes longer than a frame. */
+    if (!home_resizing(l->home) && read_data_state(l, false))
         setup_look(l);
     const std::vector<const ZGameModule *> &games = app_games();
     std::vector<HomeEpisode> episodes;

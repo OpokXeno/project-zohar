@@ -19,6 +19,13 @@ void ui_art_register();
 /* Starts reading the picture on a thread of its own, so that it shows with the launcher's first
  * frame. Its first use takes it; it can be called before RmlUi starts. */
 void ui_art_preload(const std::string &path);
+/* While the window's size changes (hold), the picture is drawn from the texture there, scaled and cut,
+ * instead of being read again at each size. Once the size settles the caller reads it again with
+ * ui_art_preload and, once ui_art_ready, makes the decorator anew. The pixels of the texture last made
+ * are kept until ui_art_drop, so that a texture RmlUi let go of is made again without reading the file. */
+void ui_art_hold(bool hold);
+bool ui_art_ready();
+void ui_art_drop();
 int ui_art_set(const std::string &path, float shift, float keep);
 
 #endif

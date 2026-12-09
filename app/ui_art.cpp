@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <atomic>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -37,6 +38,15 @@ const float kBrightness = 0.8f;
 std::string g_path;
 float g_shift = 0.0f, g_keep = 0.0f;
 int g_number = 0;
+bool g_hold = false; /* the window's size changes: no picture is read */
+
+/* The pixels of the texture last made, kept for a moment: RmlUi asks for a texture again after it let
+ * go of every texture (zui_trim), and they are not read again from the file then. */
+struct Pixels {
+    std::vector<unsigned char> rgba;
+    int w = 0, h = 0;
+};
+std::shared_ptr<Pixels> g_kept;
 
 float clamp01(float v) {
     return std::min(1.0f, std::max(0.0f, v));
@@ -81,6 +91,7 @@ struct Preload {
     std::string path;
     std::thread thread;
     Decoded decoded; /* written by the thread, read once it is joined */
+    std::atomic<bool> done{false};
     ~Preload() {
         if (thread.joinable())
             thread.join();
@@ -182,7 +193,7 @@ class ArtDecorator : public Rml::Decorator {
         const float x0 = keep_ > 0.0f ? std::min(shift_ * W, W - keep_ * H) : shift_ * W;
         const float scale = std::max(H / sh, (W - x0) / (sw - anchor)); /* window pixels per picture pixel */
         const float y0 = (H - sh * scale) / 2.0f;
-        const float x1 = std::min(W, x0 + (sw - anchor) * scale);
+        float x1 = std::min(W, x0 + (sw - anchor) * scale);
         if (x1 <= x0)
             return INVALID_DECORATORDATAHANDLE;
         /* Only the part that shows is read, at about the window's size. */
@@ -192,16 +203,25 @@ class ArtDecorator : public Rml::Decorator {
         need.y = std::max(0, static_cast<int>(-y0 / scale));
         need.w = std::min(width_ - need.x, static_cast<int>(std::ceil((x1 - x0) / scale)) + need.step);
         need.h = std::min(height_ - need.y, static_cast<int>(std::ceil(H / scale)) + need.step);
-        if (!texture_loaded_ || !loaded_.holds(need)) {
+        const bool fits = texture_loaded_ && loaded_.holds(need);
+        if (texture_loaded_ && !fits && g_hold) {
+            /* While the window's size changes the texture there is drawn, scaled by the graphics card
+             * and cut where it ends; the exact one is read once the size settles. */
+            x1 = std::min(x1, x0 + (static_cast<float>(loaded_.x + loaded_.w) - anchor) * scale);
+        } else if (!fits) {
             loaded_ = need;
             const std::string path = path_;
-            texture_ = render->MakeCallbackTexture([path, need](const Rml::CallbackTextureInterface &out) {
-                std::vector<unsigned char> pixels;
-                int w = 0, h = 0;
-                if (!read_picture(path, need, pixels, w, h))
+            std::shared_ptr<Pixels> kept = std::make_shared<Pixels>();
+            g_kept = kept;
+            std::weak_ptr<Pixels> weak = kept;
+            texture_ = render->MakeCallbackTexture([path, need, weak](const Rml::CallbackTextureInterface &out) {
+                std::shared_ptr<Pixels> p = weak.lock();
+                Pixels own;
+                Pixels &px = p ? *p : own;
+                if (px.rgba.empty() && !read_picture(path, need, px.rgba, px.w, px.h))
                     return false;
-                return out.GenerateTexture({reinterpret_cast<const Rml::byte *>(pixels.data()), pixels.size()},
-                                           {w, h});
+                return out.GenerateTexture({reinterpret_cast<const Rml::byte *>(px.rgba.data()), px.rgba.size()},
+                                           {px.w, px.h});
             });
             texture_loaded_ = true;
         }
@@ -237,7 +257,8 @@ class ArtDecorator : public Rml::Decorator {
                 const float a = across * up * opacity;
                 Rml::Vertex v;
                 v.position = {x, y};
-                v.tex_coord = {(anchor + (x - x0) / scale - tu0) / tw, ((y - y0) / scale - tv0) / th};
+                v.tex_coord = {clamp01((anchor + (x - x0) / scale - tu0) / tw),
+                               clamp01(((y - y0) / scale - tv0) / th)};
                 const auto light = static_cast<Rml::byte>(std::lround(255.0f * a * kBrightness));
                 v.colour = Rml::ColourbPremultiplied(light, light, light, static_cast<Rml::byte>(std::lround(255.0f * a)));
                 mesh.vertices.push_back(v);
@@ -304,7 +325,23 @@ void ui_art_preload(const std::string &path) {
         stbi_image_free(p.decoded.pixels);
     p.decoded = {};
     p.path = path;
-    p.thread = std::thread([path]() { preload().decoded = decode(path); });
+    p.done.store(false);
+    p.thread = std::thread([path]() {
+        preload().decoded = decode(path);
+        preload().done.store(true);
+    });
+}
+
+void ui_art_hold(bool hold) {
+    g_hold = hold;
+}
+
+void ui_art_drop() {
+    g_kept.reset();
+}
+
+bool ui_art_ready() {
+    return preload().done.load();
 }
 
 int ui_art_set(const std::string &path, float shift, float keep) {
