@@ -458,6 +458,8 @@ void zr_frame_scene_lighting_number(ZrFrame *f, uint32_t number);
 void zr_frame_scene_texture_levels(ZrFrame *f, const ZrGpuTextureLevels *levels);
 /* The lighting mode of the frames a context begins (ZR_LIGHTING_, zr_scene_set_lighting). */
 std::atomic<int> &zr_context_lighting(ZrContext *c);
+/* True when video.materials == pbr is active and the device supports per-pixel lighting. */
+bool zr_context_pbr_lighting(ZrContext *c);
 /* Whether the frame's game target is larger or smaller than the drawing space (a raised internal
  * resolution): its scene positions keep their fraction instead of the original's sixteenths of a
  * pixel, which would place geometry on a grid coarser than the target's pixels. */

@@ -52,6 +52,7 @@ const Place kPlaces[] = {
     {"video.bounce_light_radius", "graphics", "effects"},
     {"video.bounce_light_scenery", "graphics", "effects"},
     {"video.tone_mapping", "graphics", "effects"},
+    {"video.materials", "graphics", "effects"},
     {"video.filter", "graphics", "advanced"},
     {"video.line_blend", "graphics", "advanced"},
     {"video.field_rate", "graphics", "advanced"},

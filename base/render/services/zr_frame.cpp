@@ -117,6 +117,9 @@ struct ImageOp {
      * times scale (zr_image_update_twin). */
     int width = 0, height = 0;
     int scale = 1;
+    /* Optional linear PBR companion maps (normal map and packed RMH map) attached to this update. */
+    std::shared_ptr<const zr_replace::Picture> pbr_normal;
+    std::shared_ptr<const zr_replace::Picture> pbr_rmh;
 };
 
 /* The arrays of a frame, kept for the next frames when it is freed. */
@@ -173,7 +176,9 @@ struct ZrImage {
     ZrContext *context = nullptr;
     int width = 0, height = 0;
     int levels = 1; /* zr_image_create_levels */
-    ZrGpuTexture *texture = nullptr; /* owned by the render side */
+    ZrGpuTexture *texture = nullptr;     /* owned by the render side */
+    ZrGpuTexture *normal_tex = nullptr;  /* optional linear tangent-space normal map (_n) */
+    ZrGpuTexture *pbr_rmh_tex = nullptr; /* optional linear packed roughness/metallic/height map */
     /* The replacement the last update took (zr_image_update_twin), kept for the levels made later. */
     std::shared_ptr<const zr_replace::Picture> replacement;
     /* The lowest alpha byte in the low byte and the highest in the next, over every update so
@@ -425,6 +430,8 @@ struct ZrContext {
 
     zr_vstage::Context *vstage = nullptr;          /* the vertex stage on the card */
     std::atomic<int> lighting{ZR_LIGHTING_VERTEX}; /* zr_scene_set_lighting */
+    std::atomic<int> lighting_supported{-1};       /* -1 unknown, 0 no, 1 yes */
+    std::atomic<bool> pbr_lighting{false};         /* materials == pbr && lighting_supported */
     /* Shadows (zr_scene_set_shadows and its kin), the casters' arena as the frames are built, and on
      * the render side the map, the arena's buffers and their generation, and a spare frame record. */
     std::atomic<int> shadows{ZR_SHADOWS_ORIGINAL};
@@ -1006,11 +1013,12 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             variant.desc.lighting = 1;
             variant.params.lighting = f->scene_lighting;
         }
-        /* The share of the surface's reflection strip, for the reflect output while it is drawn. */
-        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT))) {
+        /* The share of the surface's reflection strip, for the reflect output or PBR material derivation. */
+        if (f->emit_scene && f->surface_outputs &&
+            ((f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT)) || f->picture.materials == ZR_MATERIALS_PBR)) {
             variant.params.reflect = f->scene_reflect;
-            if (variant.params.reflect != 0 && variant.desc.has_depth && variant.desc.depth_write && !f->aux_open &&
-                !f->page_open)
+            if (variant.params.reflect != 0 && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT)) &&
+                variant.desc.has_depth && variant.desc.depth_write && !f->aux_open && !f->page_open)
                 f->has_reflections = true;
         }
         /* The packed contact-shadow receiver word, for the contact output while it is drawn. */
@@ -1517,6 +1525,46 @@ void write_image_levels(ZrGpuDevice *gpu, ImageOp &op) {
     }
 }
 
+/* Uploads or clears one linear RGBA8 PBR companion texture (normal_tex or pbr_rmh_tex) on the
+ * render thread. Caller detaches it from image->texture before destroying/replacing. */
+void sync_pbr_texture(ZrGpuDevice *gpu, ZrGpuTexture *&slot, const std::shared_ptr<const zr_replace::Picture> &pic) {
+    if (!pic || pic->rgba.empty() || pic->width <= 0 || pic->height <= 0) {
+        if (slot) {
+            zr_gpu_texture_destroy(gpu, slot);
+            slot = nullptr;
+        }
+        return;
+    }
+    if (slot) {
+        int w = 0, h = 0;
+        zr_gpu_texture_size(slot, &w, &h);
+        if (w != pic->width || h != pic->height) {
+            zr_gpu_texture_destroy(gpu, slot);
+            slot = nullptr;
+        }
+    }
+    if (!slot)
+        slot = zr_gpu_texture_create(gpu, pic->width, pic->height, ZR_GPU_FORMAT_RGBA8,
+                                     ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    zr_gpu_texture_write(gpu, slot, 0, 0, pic->width, pic->height, pic->rgba.data());
+}
+
+/* Synchronises an image's optional PBR companion GPU textures with an Update op and attaches them
+ * to image->texture. Zero GPU work when neither old nor new companions exist. */
+void sync_image_pbr(ZrGpuDevice *gpu, ZrImage *image, const ImageOp &op) {
+    if (!image->texture)
+        return;
+    const bool has_old = image->normal_tex != nullptr || image->pbr_rmh_tex != nullptr;
+    const bool has_new = (op.pbr_normal && !op.pbr_normal->rgba.empty()) ||
+                         (op.pbr_rmh && !op.pbr_rmh->rgba.empty());
+    if (!has_old && !has_new)
+        return;
+    zr_gpu_texture_set_pbr(gpu, image->texture, nullptr, nullptr);
+    sync_pbr_texture(gpu, image->normal_tex, op.pbr_normal);
+    sync_pbr_texture(gpu, image->pbr_rmh_tex, op.pbr_rmh);
+    zr_gpu_texture_set_pbr(gpu, image->texture, image->normal_tex, image->pbr_rmh_tex);
+}
+
 } // namespace
 
 ZrGpuTexture *ZrContext::capture(int slot, bool native) {
@@ -1813,6 +1861,7 @@ void ZrContext::execute(ZrFrame *frame) {
     if (picture_state && !picture_options.glow)
         zr_picture::release_glow(gpu, picture_state);
     const bool tonemap_on = picture_options.tone_mapping != ZR_TONE_MAPPING_CLASSIC;
+    const bool pbr_active = picture_options.materials == ZR_MATERIALS_PBR;
     if (picture_state && !antialias_at_point && !tonemap_on)
         zr_picture::release_antialias(gpu, picture_state);
     if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow || tonemap_on) &&
@@ -1848,6 +1897,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 continue;
             if (op.image->levels > 1 || op.levels > 1) {
                 write_image_levels(gpu, op);
+                sync_image_pbr(gpu, op.image, op);
                 continue;
             }
             /* A replacement, or the own pixels after one, comes with another size. */
@@ -1860,6 +1910,7 @@ void ZrContext::execute(ZrFrame *frame) {
                                                           ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
             zr_gpu_texture_set_scale(op.image->texture, op.scale);
             zr_gpu_texture_write(gpu, op.image->texture, 0, 0, op.width, op.height, op.pixels.data());
+            sync_image_pbr(gpu, op.image, op);
         } else {
             to_destroy.push_back(op.image);
         }
@@ -2459,6 +2510,8 @@ void ZrContext::execute(ZrFrame *frame) {
             desc.color_format = zr_gpu_texture_format(pass_color) == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
             if (hdr_active && pass_color == target && cmd.layer < ZR_LAYER_INTERFACE)
                 params.hdr = 1;
+            if (pbr_active && pass_color == target && cmd.scene && cmd.layer < ZR_LAYER_INTERFACE)
+                params.pbr = 1;
             if (!pass_depth) {
                 desc.has_depth = 0;
                 desc.depth_write = 0;
@@ -2545,6 +2598,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.desc.lighting = 0;
                 r.params.lighting = 0;
                 r.params.hdr = 0;
+                r.params.pbr = 0;
                 r.params.alpha_aa = 0;
                 r.texture = texture;
                 r.texture_kind = cmd.texture.kind;
@@ -2875,6 +2929,10 @@ void ZrContext::execute(ZrFrame *frame) {
     for (ZrImage *image : to_destroy) {
         if (image->texture)
             zr_gpu_texture_destroy(gpu, image->texture);
+        if (image->normal_tex)
+            zr_gpu_texture_destroy(gpu, image->normal_tex);
+        if (image->pbr_rmh_tex)
+            zr_gpu_texture_destroy(gpu, image->pbr_rmh_tex);
         delete image;
     }
     frames.fetch_add(1);
@@ -3065,6 +3123,10 @@ void zr_context_destroy(ZrContext *c) {
         if (op.kind == ImageOp::Destroy) {
             if (op.image->texture)
                 zr_gpu_texture_destroy(c->gpu, op.image->texture);
+            if (op.image->normal_tex)
+                zr_gpu_texture_destroy(c->gpu, op.image->normal_tex);
+            if (op.image->pbr_rmh_tex)
+                zr_gpu_texture_destroy(c->gpu, op.image->pbr_rmh_tex);
             delete op.image;
         }
     }
@@ -4323,6 +4385,10 @@ std::atomic<int> &zr_context_lighting(ZrContext *c) {
     return c->lighting;
 }
 
+bool zr_context_pbr_lighting(ZrContext *c) {
+    return c && c->pbr_lighting.load(std::memory_order_relaxed);
+}
+
 zr_shadow::Frame *zr_frame_shadow(ZrFrame *f) {
     if (!f->shadow) {
         ZrContext *c = f->context;
@@ -4994,6 +5060,12 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
      * by the normal. */
     if (options->bounce)
         wanted |= (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
+    if (options->materials == ZR_MATERIALS_PBR && c->lighting_supported.load(std::memory_order_relaxed) < 0) {
+        zr_context_finish(c);
+        c->lighting_supported.store(zr_gpu_lighting_supported(c->gpu) ? 1 : 0, std::memory_order_relaxed);
+    }
+    const bool pbr_lit =
+        options->materials == ZR_MATERIALS_PBR && c->lighting_supported.load(std::memory_order_relaxed) == 1;
     int before;
     {
         std::lock_guard<std::mutex> lock(c->picture_mutex);
@@ -5001,6 +5073,7 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
         before = c->picture_outputs;
         c->picture_outputs = wanted;
     }
+    c->pbr_lighting.store(pbr_lit, std::memory_order_relaxed);
     c->present_dither.store(options->dither != 0, std::memory_order_relaxed);
     if (wanted != before) {
         zr_context_outputs_ask_internal(c, wanted);
@@ -5272,6 +5345,8 @@ void update_replaced(ZrImage *image, bool levels, int alpha_reference) {
     op.width = picture.width;
     op.height = picture.height;
     op.scale = picture.scale;
+    op.pbr_normal = picture.normal;
+    op.pbr_rmh = picture.pbr_rmh;
     if (levels) {
         const int count = zr_texture_levels_count(picture.width, picture.height);
         op.pixels.resize(zr_texture_levels_bytes(picture.width, picture.height, count));
@@ -5303,13 +5378,19 @@ void zr_image_update(ZrImage *image, const void *rgba_pixels) {
 
 void zr_image_update_levels(ZrImage *image, int levels, const void *rgba_pixels) {
     levels = std::clamp(levels, 1, 16);
-    image->replacement.reset();
     ImageOp op;
     op.kind = ImageOp::Update;
     op.image = image;
     op.levels = levels;
     op.width = image->width;
     op.height = image->height;
+    if (image->replacement && image->replacement->rgba.empty()) {
+        /* Companion-only mod over original pixels: preserve PBR companion maps across mip generation. */
+        op.pbr_normal = image->replacement->normal;
+        op.pbr_rmh = image->replacement->pbr_rmh;
+    } else {
+        image->replacement.reset();
+    }
     size_t size = 0;
     for (int level = 0; level < levels; level++)
         size += static_cast<size_t>(std::max(image->width >> level, 1)) *
@@ -5337,8 +5418,21 @@ void zr_image_update_twin(ZrImage *image, const void *rgba_pixels, const ZrTwinI
             ? zr_replace::find(replace, image->width, image->height, static_cast<const uint8_t *>(rgba_pixels), twin)
             : nullptr;
     if (!picture || picture->rgba.empty()) {
-        zr_image_update(image, rgba_pixels);
         image->replacement = std::move(picture);
+        ImageOp op;
+        op.kind = ImageOp::Update;
+        op.image = image;
+        op.width = image->width;
+        op.height = image->height;
+        if (image->replacement) {
+            op.pbr_normal = image->replacement->normal;
+            op.pbr_rmh = image->replacement->pbr_rmh;
+        }
+        const uint8_t *bytes = static_cast<const uint8_t *>(rgba_pixels);
+        op.pixels.assign(bytes, bytes + image_bytes(image));
+        widen_alpha_range(image, bytes, static_cast<size_t>(image->width) * static_cast<size_t>(image->height));
+        std::lock_guard<std::mutex> lock(image->context->ops_mutex);
+        image->context->pending_ops.push_back(std::move(op));
         return;
     }
     image->replacement = std::move(picture);

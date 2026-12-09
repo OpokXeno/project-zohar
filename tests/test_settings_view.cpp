@@ -132,6 +132,11 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, zcfg_get_int(display.tone_mapping)), "classic");
     ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, ZR_TONE_MAPPING_AGX), "agx");
     ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, ZR_TONE_MAPPING_ACES), "aces");
+    ZTEST_CHECK_EQ(settings_widget_for(display.materials), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_STR(settings_group_for(display.materials), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.materials), "effects");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.materials, zcfg_get_int(display.materials)), "classic");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.materials, ZR_MATERIALS_PBR), "pbr");
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
     ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */

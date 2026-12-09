@@ -524,6 +524,11 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *                     keeps the original's [0, 255] lighting and clamps without an extra pass; agx
  *                     and aces unclamp HDR highlights and map the 3D scene, effects and glow before
  *                     the interface layer
+ *   materials         material shading model (ZR_MATERIALS_): classic (0, default) keeps the
+ *                     original Phong lighting (while still applying mod companion maps when present);
+ *                     pbr enables GGX specular, physical roughness/metallic derivation, character
+ *                     skin subsurface scattering, subtle close-up micro-detail, and roughness-aware
+ *                     SSR
  * The occlusion asks for the motion and base color outputs, the glow for the base color output, the
  * bounce for the base color and normal outputs and the contact shadows for the id output while they
  * are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
@@ -532,6 +537,12 @@ enum {
     ZR_TONE_MAPPING_AGX = 1,
     ZR_TONE_MAPPING_ACES = 2,
     ZR_TONE_MAPPING_COUNT = 3
+};
+
+enum {
+    ZR_MATERIALS_CLASSIC = 0,
+    ZR_MATERIALS_PBR = 1,
+    ZR_MATERIALS_COUNT = 2
 };
 
 typedef struct ZrPictureOptions {
@@ -549,6 +560,7 @@ typedef struct ZrPictureOptions {
     float bounce_strength, bounce_radius;
     int bounce_scenery;
     int tone_mapping;
+    int materials;
 } ZrPictureOptions;
 
 /* The kinds of anti-aliasing (video.antialiasing).

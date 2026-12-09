@@ -60,8 +60,9 @@ enum {
     ZR_GPU_OUTPUT_ID = 3, /* RG32UI: a 64-bit identity of the surface's object, low word first, 0 for none */
     /* RG8: how much the surface mirrors the scene, in red: the share of its reflection strip that
      * the original added over it (ZrGpuDrawParams.reflect / 255), 0 for a surface without one; in
-     * green its class: 1 lit by the scene's lights, 0.5 its light painted (as the base color's alpha
-     * tells them); 0 in both where no surface wrote it. Drawn only for the screen-space reflections
+     * green its class and packed roughness: 0.05..0.50 painted scenery (0.50 - 0.45 * roughness,
+     * 0.50 in classic), 0.55..1.00 lit character/object (1.00 - 0.45 * roughness, 1.00 in classic);
+     * 0 in both where no surface wrote it. Drawn only for the screen-space reflections
      * (zr_reflect.h). */
     ZR_GPU_OUTPUT_REFLECT = 4,
     /* R16UI: packed contact-shadow receiver data (kind in bits 0..1, object class in bits 2..3,
@@ -342,6 +343,9 @@ typedef struct ZrGpuDrawParams {
      * internal resolution: 0 off, 1 centered edge smoothing (non-depth-writing), 2 conservative
      * inner-edge smoothing (depth-writing, never admits pixels below the cutout threshold). */
     uint8_t alpha_aa;
+    /* 1: enable physically-based material shading (GGX specular, roughness/metallic derivation,
+     * character skin subsurface scattering, close-up micro-detail, and roughness-aware SSR). */
+    uint8_t pbr;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -583,6 +587,11 @@ void zr_gpu_texture_space(const ZrGpuTexture *t, int *width, int *height);
  * texture, which has the factor's more detail than level n of the own size would have. */
 void zr_gpu_texture_set_scale(ZrGpuTexture *t, int scale);
 int zr_gpu_texture_scale(const ZrGpuTexture *t);
+/* Attaches optional linear PBR companion textures (tangent-space normal map and packed
+ * roughness/metallic/height RGBA8 map) to a sampled diffuse texture. Null clears a companion
+ * (falling back to the device's flat normal / default RMH). The caller owns the companion
+ * textures and must detach them (or destroy t first) before destroying them. */
+void zr_gpu_texture_set_pbr(ZrGpuDevice *d, ZrGpuTexture *t, ZrGpuTexture *normal, ZrGpuTexture *pbr_rmh);
 /* The point sampling bias of a target whose side has target pixels for space units, in units of
  * the drawing space: a sample that lies exactly on a texel border takes the texel after it. At
  * one pixel per unit it is a thirty-second; another scale places the samples at multiples of

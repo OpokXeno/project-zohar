@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zcfg_get_int(o.hdr), ZR_HDR_OFF);
     ZTEST_CHECK(zcfg_get_float(o.hdr_paper_white) == 200.0f);
     ZTEST_CHECK_EQ(zcfg_get_int(o.tone_mapping), ZR_TONE_MAPPING_CLASSIC);
+    ZTEST_CHECK_EQ(zcfg_get_int(o.materials), ZR_MATERIALS_CLASSIC);
     ZTEST_CHECK_EQ(zcfg_get_int(o.window_x), DISPLAY_CENTERED);
     float sdr_white = 0.0f, max_nits = 0.0f;
     ZTEST_CHECK(!zp_window_hdr_enabled(nullptr, &sdr_white, &max_nits));
@@ -85,6 +86,7 @@ int main(int argc, char **argv) {
     zcfg_set_int(o.hdr, ZR_HDR_AUTO);
     zcfg_set_float(o.hdr_paper_white, 280.0f);
     zcfg_set_int(o.tone_mapping, ZR_TONE_MAPPING_AGX);
+    zcfg_set_int(o.materials, ZR_MATERIALS_PBR);
     zcfg_set_int(o.field_rate, DISPLAY_RATE_WHOLE);
     zcfg_set_bool(o.pause_unfocused, false);
     zcfg_set_int(o.window_x, -1200);
@@ -111,6 +113,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zcfg_get_int(l.hdr), ZR_HDR_AUTO);
     ZTEST_CHECK(zcfg_get_float(l.hdr_paper_white) == 280.0f);
     ZTEST_CHECK_EQ(zcfg_get_int(l.tone_mapping), ZR_TONE_MAPPING_AGX);
+    ZTEST_CHECK_EQ(zcfg_get_int(l.materials), ZR_MATERIALS_PBR);
     ZTEST_CHECK_EQ(zcfg_get_int(l.field_rate), DISPLAY_RATE_WHOLE);
     ZTEST_CHECK(!zcfg_get_bool(l.pause_unfocused));
     ZTEST_CHECK_EQ(zcfg_get_int(l.window_x), -1200);

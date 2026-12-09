@@ -30,6 +30,21 @@ fn gradient_noise(p: vec2f) -> f32 {
     return fract(52.9829189 * fract(dot(floor(p), vec2f(0.06711056, 0.00583715))));
 }
 
+// Decodes the surface class (true = lit character/object, false = painted scenery) and physical
+// roughness (0 = mirror/classic, 1 = rough) packed into ZR_GPU_OUTPUT_REFLECT's green channel:
+// scenery encodes 0.50 - 0.45 * r in [0.05, 0.50], objects encode 1.00 - 0.45 * r in [0.55, 1.00].
+fn reflect_is_lit(g: f32) -> bool {
+    return g > 0.51;
+}
+
+fn reflect_roughness(g: f32) -> f32 {
+    if (g <= 0.01) {
+        return 0.0;
+    }
+    let top = select(0.50, 1.00, g > 0.51);
+    return clamp((top - g) / 0.45, 0.0, 1.0);
+}
+
 // The distance of a stored depth (0 to 1 as the depth texture holds D / 2^24) along the view: k / (D - c),
 // 0 for none (the far plane or nearer than the camera).
 fn view_distance(stored: f32, k: f32, c: f32) -> f32 {
@@ -189,12 +204,14 @@ fn specular_occlusion(ndotv: f32, ao: f32, roughness: f32) -> f32 {
 }
 
 fn eval_spec_occ(ao_rgb: vec3f, depth_tex: texture_2d<f32>, k: f32, c_off: f32, centre: vec4f,
-                 p: vec2i, z: f32, lit_surface: bool) -> f32 {
+                 p: vec2i, z: f32, refl_g: f32) -> f32 {
     let ao = clamp(dot(ao_rgb, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
     if (ao >= 0.999) {
         return 1.0;
     }
-    let roughness = select(0.15, 0.30, lit_surface);
+    let lit_surface = reflect_is_lit(refl_g);
+    let packed_r = reflect_roughness(refl_g);
+    let roughness = select(select(0.15, 0.30, lit_surface), packed_r, packed_r > 0.02);
     var ndotv = 0.5;
     if (centre.z > 0.0 && centre.w > 0.0) {
         let n_cam = depth_normal_from(depth_tex, k, c_off, centre, p, z);
@@ -366,17 +383,19 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
     let size = vec2i(u.p[0].zw) - vec2i(1);
     let step = select(2, i32(u.p[7].z), u.p[7].z > 1.5);
-    // The pixel among the corners of the step x step cell that mirrors most, and its class.
+    // The pixel among the corners of the step x step cell that mirrors most, its class and roughness.
     var best = vec2i(-1);
     var share = 0.0;
     var lit = false;
+    var roughness = 0.0;
     for (var i = 0; i < 4; i = i + 1) {
         let p = min(q * step + vec2i(i & 1, i >> 1) * (step - 1), size);
         let s = textureLoad(reflect_full, p, 0);
         if (s.r > share) {
             share = s.r;
             best = p;
-            lit = s.g > 0.75;
+            lit = reflect_is_lit(s.g);
+            roughness = reflect_roughness(s.g);
         }
     }
     if (share <= 0.0) {
@@ -416,10 +435,23 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     var n = normalize(n_sum);
     n = select(n, -n, dot(n, c0) > 0.0);
     let v = normalize(c0);
-    let r = reflect(v, n);
+    var r = reflect(v, n);
+    // Roughness-driven stochastic ray cone jitter (zero at roughness 0 for exact classic mirrors).
+    if (roughness > 0.02) {
+        let up_ref = select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(r.y) > 0.9);
+        let rt = normalize(cross(up_ref, r));
+        let rb = cross(r, rt);
+        let angle = gradient_noise(vec2f(q)) * 6.2831853;
+        let mag = sqrt(gradient_noise(vec2f(q) + vec2f(17.0, 31.0))) * roughness * roughness * 0.14;
+        let r_jit = normalize(r + (rt * cos(angle) + rb * sin(angle)) * mag);
+        if (dot(r_jit, n) > 0.05) {
+            r = r_jit;
+        }
+    }
     // A surface mirrors more at a grazing angle (the term of Schlick's form of Fresnel's law, up to
-    // twice the reflection): a floor seen far off shines more than the same floor seen from above.
-    let grazing = pow(1.0 - clamp(-dot(n, v), 0.0, 1.0), 5.0);
+    // twice the reflection, softened on rough surfaces): a floor seen far off shines more than the
+    // same floor seen from above.
+    let grazing = pow(1.0 - clamp(-dot(n, v), 0.0, 1.0), 5.0) * (1.0 - 0.65 * roughness);
     // Skip grazing or downward rays that would immediately graze the starting surface.
     if (dot(r, n) <= 0.02) {
         return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
@@ -504,7 +536,7 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     // A surface seen from behind is not what a mirror shows. A character or an object mirrors the
     // places alone: its own parts and its neighbours' would only break its shine into patches.
     let hit_pixel = clamp(vec2i(floor(hit)), vec2i(0), size);
-    if (lit && textureLoad(reflect_full, hit_pixel, 0).g > 0.75) {
+    if (lit && reflect_is_lit(textureLoad(reflect_full, hit_pixel, 0).g)) {
         return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     let hit_n = surface_normal(hit_pixel, zs);
@@ -528,7 +560,7 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     // The colour, spread over a disc that grows with the ray's length. A character's or an object's
     // facets each mirror another part of the place, so their shine is spread wider, into the soft
     // colour of the place around them rather than its patches.
-    var radius = clamp(u.p[7].x * travelled / (zs * centre.w), 0.0, 6.0);
+    var radius = clamp(u.p[7].x * travelled / (zs * centre.w) + roughness * roughness * 10.0, 0.0, 14.0);
     if (lit) {
         radius = max(radius, 10.0);
     }
@@ -567,7 +599,11 @@ fn reflect_filter(in: ImageOut) -> @location(0) vec4f {
     let full = vec2i(textureDimensions(filter_depth)) - vec2i(1);
     let step = select(2, i32(u.p[0].z), u.p[0].z > 1.5);
     let z = view_distance(textureLoad(filter_depth, min(q * step, full), 0).r, u.p[0].x, u.p[0].y);
-    let spacing = select(1, 2, textureLoad(filter_reflect, min(q * step, full), 0).g > 0.75);
+    let g_here = textureLoad(filter_reflect, min(q * step, full), 0).g;
+    let lit = reflect_is_lit(g_here);
+    let rough = reflect_roughness(g_here);
+    let spacing = select(1, select(2, 3, rough > 0.65), lit || rough > 0.30);
+    let sigma2 = mix(3.0, 8.0, rough * rough);
     let inv_sigma = 1.44269504 / (0.02 * z + 1e-4);
     var sum = vec4f(0.0);
     var weights = 0.0;
@@ -583,7 +619,7 @@ fn reflect_filter(in: ImageOut) -> @location(0) vec4f {
                 continue;
             }
             let d = view_distance(textureLoad(filter_depth, min(c * step, full), 0).r, u.p[0].x, u.p[0].y);
-            let radial = exp2(-r2 * (1.44269504 / 3.0)) * (1.0 - smoothstep(3.5, 6.0, r2));
+            let radial = exp2(-r2 * (1.44269504 / sigma2)) * (1.0 - smoothstep(3.5, 6.0, r2));
             let w = exp2(-abs(d - z) * inv_sigma) * radial;
             sum = sum + vec4f(s.rgb * s.a, s.a) * w;
             weights = weights + w;
@@ -633,7 +669,7 @@ fn reflect_apply(in: ImageOut) -> @location(0) vec4f {
                                      select(2.0, u.p[0].w, u.p[0].w > 1.5));
     let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
     let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
-    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g);
     return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, spec_occ, view, u.p[1].y,
                              in.position.xy);
 }
@@ -841,7 +877,7 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
     let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y,
                                      select(2.0, u.p[0].w, u.p[0].w > 1.5));
     var shadow_keep = 1.0;
-    if (u.p[1].z > 0.5 && refl.g <= 0.75 && upsampled.a > 0.0 && view <= 0.5) {
+    if (u.p[1].z > 0.5 && !reflect_is_lit(refl.g) && upsampled.a > 0.0 && view <= 0.5) {
         let v = camera_point(vec2f(p) + 0.5, z, u.p[2]);
         let c4 = vec4f(v, 1.0);
         let world = vec3f(dot(u.p[3], c4), dot(u.p[4], c4), dot(u.p[5], c4));
@@ -867,7 +903,7 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
     }
     let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
     let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
-    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g);
     return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep * spec_occ, view,
                              u.p[1].y, in.position.xy);
 }
@@ -903,7 +939,7 @@ fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
     }
     let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
     let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
-    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g);
     if (spec_occ <= 0.0) {
         discard;
     }
@@ -1110,7 +1146,7 @@ fn reflect_apply_shadowed_screen(in: ImageOut) -> @location(0) vec4f {
         discard;
     }
     var shadow_keep = 1.0;
-    if (u.p[1].z > 0.5 && refl.g <= 0.75) {
+    if (u.p[1].z > 0.5 && !reflect_is_lit(refl.g)) {
         let v = camera_point(vec2f(p) + 0.5, z, u.p[2]);
         let c4 = vec4f(v, 1.0);
         let world = vec3f(dot(u.p[3], c4), dot(u.p[4], c4), dot(u.p[5], c4));
@@ -1136,7 +1172,7 @@ fn reflect_apply_shadowed_screen(in: ImageOut) -> @location(0) vec4f {
     }
     let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
     let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
-    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g);
     let keep = shadow_keep * spec_occ;
     if (keep <= 0.0) {
         discard;

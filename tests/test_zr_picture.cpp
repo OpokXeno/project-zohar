@@ -830,6 +830,239 @@ void test_tone_mapping_frame() {
     zr_context_destroy(ctx);
 }
 
+/* Verifies Phase C2b PBR shading (GGX specular, skin SSS, companion normal map, POM height offset,
+ * and roughness-packed reflect output) on the GPU device with 0 validation errors. */
+void test_pbr_materials_gpu() {
+    if (!zr_gpu_lighting_supported(dev)) {
+        std::printf("pbr materials gpu: lighting unsupported, skipped\n");
+        return;
+    }
+    const int kW = 64, kH = 64;
+    const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_SAMPLED;
+    ZrGpuTexture *color = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA16F, usage);
+    ZrGpuTexture *normal_out = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGB10A2, usage);
+    ZrGpuTexture *reflect_out = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RG8, usage);
+    ZrGpuTexture *depth = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET);
+    /* Striped diffuse texture so POM UV shifts visibly move texels across the quad. */
+    ZrGpuTexture *diffuse = zr_gpu_texture_create(dev, 8, 8, ZR_GPU_FORMAT_RGBA8,
+                                                  ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    std::vector<uint8_t> diff_px(8 * 8 * 4, 255);
+    for (int y = 0; y < 8; y++) {
+        for (int x = 0; x < 8; x++) {
+            const size_t at = (static_cast<size_t>(y) * 8 + x) * 4;
+            const bool hi = x >= 4;
+            diff_px[at + 0] = hi ? 215 : 64;
+            diff_px[at + 1] = hi ? 168 : 64;
+            diff_px[at + 2] = hi ? 140 : 64;
+            diff_px[at + 3] = 128;
+        }
+    }
+    zr_gpu_texture_write(dev, diffuse, 0, 0, 8, 8, diff_px.data());
+
+    /* Tilted tangent-space normal map (+X tilt) and packed RMH map (roughness=0.25, metallic=0.8, height=0.2). */
+    ZrGpuTexture *norm_map = zr_gpu_texture_create(dev, 4, 4, ZR_GPU_FORMAT_RGBA8,
+                                                   ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    std::vector<uint8_t> norm_px(4 * 4 * 4);
+    for (size_t i = 0; i < 16; i++) {
+        norm_px[i * 4 + 0] = 220; /* tilted +U */
+        norm_px[i * 4 + 1] = 128;
+        norm_px[i * 4 + 2] = 192;
+        norm_px[i * 4 + 3] = 255;
+    }
+    zr_gpu_texture_write(dev, norm_map, 0, 0, 4, 4, norm_px.data());
+
+    ZrGpuTexture *rmh_map = zr_gpu_texture_create(dev, 4, 4, ZR_GPU_FORMAT_RGBA8,
+                                                  ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    std::vector<uint8_t> rmh_px(4 * 4 * 4);
+    for (size_t i = 0; i < 16; i++) {
+        rmh_px[i * 4 + 0] = 64;  /* roughness ~ 0.25 */
+        rmh_px[i * 4 + 1] = 204; /* metallic ~ 0.80 */
+        rmh_px[i * 4 + 2] = 51;  /* height ~ 0.20 (recessed) */
+        rmh_px[i * 4 + 3] = 7;   /* HAS_ROUGHNESS | HAS_METALLIC | HAS_HEIGHT */
+    }
+    zr_gpu_texture_write(dev, rmh_map, 0, 0, 4, 4, rmh_px.data());
+
+    const uint8_t out_mask = (1u << ZR_GPU_OUTPUT_NORMAL) | (1u << ZR_GPU_OUTPUT_REFLECT);
+    ZrGpuPipelineDesc pdesc = {};
+    pdesc.depth_test = ZR_DEPTH_ALWAYS;
+    pdesc.depth_write = 1;
+    pdesc.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
+    pdesc.has_depth = 1;
+    pdesc.lighting = 1;
+    pdesc.color_format = 1; /* RGBA16F */
+    pdesc.outputs = out_mask;
+    pdesc.output_write = out_mask;
+    pdesc.output_source = ZR_GPU_OUTPUT_VERTEX;
+    ZrGpuPipeline *pipe = zr_gpu_pipeline_get(dev, &pdesc);
+
+    auto render_case = [&](bool pbr, bool attach_maps, uint32_t program, uint8_t reflect_share, float light_x,
+                           float light_z, uint8_t out_rgb[3], uint8_t out_refl[2], uint32_t &out_norm) {
+        zr_gpu_texture_set_pbr(dev, diffuse, attach_maps ? norm_map : nullptr, attach_maps ? rmh_map : nullptr);
+        ZrGpuVertex v[4] = {
+            {0.0f, 0.0f, 1000.0f, 1.0f, 0.0f, 0.0f, 128, 128, 128, 128, 1.0f},
+            {static_cast<float>(kW), 0.0f, 1000.0f, 1.0f, 1.0f, 0.0f, 128, 128, 128, 128, 1.0f},
+            {0.0f, static_cast<float>(kH), 1000.0f, 1.0f, 0.0f, 1.0f, 128, 128, 128, 128, 1.0f},
+            {static_cast<float>(kW), static_cast<float>(kH), 1000.0f, 1.0f, 1.0f, 1.0f, 128, 128, 128, 128, 1.0f},
+        };
+        ZrGpuSurface s[4] = {};
+        const float wx[4] = {-1.0f, 1.0f, -1.0f, 1.0f};
+        const float wy[4] = {1.0f, 1.0f, -1.0f, -1.0f};
+        for (int i = 0; i < 4; i++) {
+            s[i].world[0] = wx[i];
+            s[i].world[1] = wy[i];
+            s[i].world[2] = 0.0f;
+            s[i].normal[0] = 0;
+            s[i].normal[1] = 0;
+            s[i].normal[2] = 32767;
+            s[i].normal[3] = ZR_GPU_NORMAL_VERTEX;
+            s[i].base_color[0] = 128;
+            s[i].base_color[1] = 128;
+            s[i].base_color[2] = 128;
+            s[i].base_color[3] = 255; /* dynamically lit character/object */
+        }
+        const uint32_t idx[6] = {0, 1, 2, 2, 1, 3};
+        const uint32_t v0 = zr_gpu_vertices(dev, v, 4);
+        zr_gpu_vertex_surface(dev, v0, s, 4);
+        const uint32_t i0 = zr_gpu_indices(dev, idx, 6, v0);
+
+        ZrGpuLighting lit = {};
+        const float len = std::sqrt(light_x * light_x + light_z * light_z);
+        lit.direction[0][0] = light_x / len;
+        lit.direction[0][1] = 0.0f;
+        lit.direction[0][2] = light_z / len;
+        lit.color[0][0] = lit.color[0][1] = lit.color[0][2] = 1.0f;
+        lit.ambient[0] = lit.ambient[1] = lit.ambient[2] = 0.12f;
+        lit.material[0] = lit.material[1] = lit.material[2] = 1.0f;
+        lit.specular[0] = lit.specular[1] = lit.specular[2] = 0.9f;
+        lit.camera[0] = 1.5f;
+        lit.camera[1] = 0.0f;
+        lit.camera[2] = 2.0f;
+        lit.camera[3] = 1.0f;
+        lit.program = program;
+        lit.squarings = 4;
+        const uint32_t lnum = zr_gpu_lighting(dev, &lit, 1) + 1;
+
+        ZrGpuTexture *outs[ZR_GPU_OUTPUT_KINDS] = {};
+        outs[ZR_GPU_OUTPUT_NORMAL] = normal_out;
+        outs[ZR_GPU_OUTPUT_REFLECT] = reflect_out;
+        ZrGpuClear clr = {};
+        clr.clear_color = clr.clear_depth = clr.clear_outputs = true;
+        zr_gpu_pass_begin_outputs(dev, color, outs, depth, &clr);
+        ZrGpuDrawParams dp = {};
+        dp.tfx = ZR_TFX_MODULATE;
+        dp.tcc = 1;
+        dp.alpha_test = ZR_ATEST_ALWAYS;
+        dp.lighting = lnum;
+        dp.reflect = reflect_share;
+        dp.pbr = pbr ? 1 : 0;
+        zr_gpu_draw_indexed(dev, pipe, diffuse, ZR_SAMPLER_LINEAR | ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V, i0, 6,
+                            &dp);
+        zr_gpu_pass_end(dev);
+
+        std::vector<uint16_t> rgba16(static_cast<size_t>(kW) * kH * 4);
+        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, color, 0, 0, kW, kH, rgba16.data()), Z_OK);
+        const size_t mid = (static_cast<size_t>(kH / 2) * kW + kW / 2 + 8) * 4;
+        auto half_to_u8 = [](uint16_t h) -> uint8_t {
+            const int exp = (h >> 10) & 31, man = h & 1023;
+            float f = exp == 0 ? std::ldexp(static_cast<float>(man), -24)
+                               : std::ldexp(static_cast<float>(man | 1024), exp - 25);
+            if (h & 0x8000)
+                f = -f;
+            return static_cast<uint8_t>(std::clamp(f * 255.0f + 0.5f, 0.0f, 255.0f));
+        };
+        out_rgb[0] = half_to_u8(rgba16[mid + 0]);
+        out_rgb[1] = half_to_u8(rgba16[mid + 1]);
+        out_rgb[2] = half_to_u8(rgba16[mid + 2]);
+
+        std::vector<uint8_t> rg8(static_cast<size_t>(kW) * kH * 2);
+        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, reflect_out, 0, 0, kW, kH, rg8.data()), Z_OK);
+        const size_t mid2 = (static_cast<size_t>(kH / 2) * kW + kW / 2 + 8) * 2;
+        out_refl[0] = rg8[mid2 + 0];
+        out_refl[1] = rg8[mid2 + 1];
+
+        std::vector<uint32_t> n32(static_cast<size_t>(kW) * kH);
+        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, normal_out, 0, 0, kW, kH, n32.data()), Z_OK);
+        out_norm = n32[static_cast<size_t>(kH / 2) * kW + kW / 2 + 8];
+    };
+
+    uint8_t classic_rgb[3], pbr_rgb[3], map_rgb[3];
+    uint8_t classic_refl[2], pbr_refl[2], map_refl[2];
+    uint32_t classic_norm = 0, pbr_norm = 0, map_norm = 0;
+
+    /* 1. Classic vs PBR on specular highlight (grazing light). */
+    render_case(false, false, ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT, 160, -0.6f, 0.8f, classic_rgb, classic_refl,
+                classic_norm);
+    render_case(true, false, ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT, 160, -0.6f, 0.8f, pbr_rgb, pbr_refl, pbr_norm);
+    /* 2. Companion normal + RMH + POM attached in PBR mode. */
+    render_case(true, true, ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT, 160, -0.6f, 0.8f, map_rgb, map_refl, map_norm);
+
+    std::printf("pbr gpu: classic=(%d,%d,%d) refl=%d/%d | pbr=(%d,%d,%d) refl=%d/%d | maps=(%d,%d,%d) refl=%d/%d\n",
+                classic_rgb[0], classic_rgb[1], classic_rgb[2], classic_refl[0], classic_refl[1], pbr_rgb[0], pbr_rgb[1],
+                pbr_rgb[2], pbr_refl[0], pbr_refl[1], map_rgb[0], map_rgb[1], map_rgb[2], map_refl[0], map_refl[1]);
+
+    /* Classic writes full 255 in reflect.g for lit object; PBR packs roughness into [140..255) < 255. */
+    ZTEST_CHECK_EQ(classic_refl[0], 160);
+    ZTEST_CHECK_EQ(classic_refl[1], 255);
+    ZTEST_CHECK_EQ(pbr_refl[0], 160);
+    ZTEST_CHECK(pbr_refl[1] > 135 && pbr_refl[1] < 255);
+    /* GGX PBR shading differs distinctly from classic Phong. */
+    ZTEST_CHECK(classic_rgb[0] != pbr_rgb[0] || classic_rgb[1] != pbr_rgb[1] || classic_rgb[2] != pbr_rgb[2]);
+    /* Companion normal map visibly perturbs outputs[NORMAL]. */
+    ZTEST_CHECK(map_norm != classic_norm);
+    /* Companion roughness (0.25) packs into reflect.g (~226) distinct from classic 255. */
+    ZTEST_CHECK(map_refl[1] > 210 && map_refl[1] < 240);
+
+    /* 3. Skin SSS at shadow terminator (NdotL == 0, non-metallic character face): PBR warms and
+     * softens the terminator with stronger red wrap than blue. */
+    uint8_t skin_classic[3], skin_pbr[3], skin_refl[2];
+    uint32_t skin_norm = 0;
+    render_case(false, false, ZR_GPU_LIGHT_PROGRAM_LIGHT, 0, 1.0f, 0.0f, skin_classic, skin_refl, skin_norm);
+    render_case(true, false, ZR_GPU_LIGHT_PROGRAM_LIGHT, 0, 1.0f, 0.0f, skin_pbr, skin_refl, skin_norm);
+    std::printf("pbr sss terminator: classic=(%d,%d,%d) pbr=(%d,%d,%d)\n", skin_classic[0], skin_classic[1],
+                skin_classic[2], skin_pbr[0], skin_pbr[1], skin_pbr[2]);
+    ZTEST_CHECK(skin_pbr[0] > skin_classic[0] + 20);
+    ZTEST_CHECK((skin_pbr[0] - skin_classic[0]) > (skin_pbr[2] - skin_classic[2]));
+
+    zr_gpu_texture_set_pbr(dev, diffuse, nullptr, nullptr);
+    for (ZrGpuTexture *t : {color, normal_out, reflect_out, depth, diffuse, norm_map, rmh_map})
+        zr_gpu_texture_destroy(dev, t);
+    ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
+}
+
+/* Verifies video.materials = pbr through ZrContext + ZrPictureOptions with 0 GPU errors. */
+void test_pbr_materials_frame() {
+    ZrContextDesc cdesc = {};
+    ZrContext *ctx = zr_context_create(&cdesc);
+    ZTEST_CHECK(ctx != nullptr);
+    if (!ctx)
+        return;
+
+    ZrPictureOptions opt = {};
+    opt.materials = ZR_MATERIALS_PBR;
+    opt.reflections = 1;
+    opt.reflection_strength = 0.5f;
+    zr_context_set_picture_options(ctx, &opt);
+
+    ZrPictureOptions readback = {};
+    zr_context_picture_options(ctx, &readback);
+    ZTEST_CHECK_EQ(readback.materials, ZR_MATERIALS_PBR);
+
+    ZrFrame *f = zr_frame_begin(ctx);
+    zr_clear(f, true, true, 0xff101820u);
+    ZrState opaque = {};
+    zr_state_default(&opaque);
+    zr_2d_set_state(f, &opaque);
+    Zr2dVertex corners[2] = {{0, 0, 0, 0x80a0b0c0u, 0, 0, 1.0f, 255},
+                             {ZR_GAME_WIDTH * 16, ZR_GAME_HEIGHT * 16, 0, 0x80a0b0c0u, 1, 1, 1.0f, 255}};
+    zr_2d_sprite(f, corners);
+    zr_frame_submit(f);
+
+    std::vector<uint8_t> pixels(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+    ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
+    ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
+    zr_context_destroy(ctx);
+}
+
 } // namespace
 
 int main() {
@@ -845,8 +1078,10 @@ int main() {
     test_occlusion_translucent();
     test_glow_profile();
     test_tone_mapping_gpu();
+    test_pbr_materials_gpu();
     zr_gpu_destroy(dev);
     test_occlusion_translucent_frame();
     test_tone_mapping_frame();
+    test_pbr_materials_frame();
     ZTEST_END();
 }

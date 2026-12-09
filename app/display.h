@@ -77,6 +77,7 @@ struct DisplayOptions {
     ZcfgOption *bounce_light_radius = nullptr; /* float 1 to 6, in heights of a character */
     ZcfgOption *bounce_light_scenery = nullptr; /* bool */
     ZcfgOption *tone_mapping = nullptr;         /* ZR_TONE_MAPPING_, applied at the next frame */
+    ZcfgOption *materials = nullptr;            /* ZR_MATERIALS_, applied at the next frame */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */

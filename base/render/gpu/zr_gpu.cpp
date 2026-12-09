@@ -262,6 +262,8 @@ struct ZrGpuTexture {
     WGPUBindGroup bind_groups[kSamplerCount] = {};
     WGPUBindGroup srgb_present_group = nullptr;
     uint32_t pairs = 0; /* groups of draws with a second layer that name it (ZrGpuDevice.pair_groups) */
+    ZrGpuTexture *pbr_normal = nullptr; /* optional companion tangent-space normal map (non-owning) */
+    ZrGpuTexture *pbr_rmh = nullptr;    /* optional companion roughness/metallic/height map (non-owning) */
     /* The highest alpha byte the texture can hold: of the writes so far for an image, 255 for a
      * target, whose draws are not followed. */
     int alpha_high = 0;
@@ -455,6 +457,7 @@ struct ZrGpuDevice {
     WGPUSampler shadow_compare_sampler = nullptr;
     float texture_level_bias = 0.0f; /* zr_gpu_set_texture_level_bias */
     ZrGpuTexture *white = nullptr;
+    ZrGpuTexture *default_normal = nullptr, *default_pbr_rmh = nullptr;
     std::unordered_map<TexturePair, WGPUBindGroup, TexturePairHash> pair_groups;
     /* Draws with a second layer: whether the device draws them as two draws give them (0 not tried,
      * 1 yes, -1 no), and the rule of whole levels of its card (LEVEL_RULE of draw.wgsl). */
@@ -682,8 +685,10 @@ WGPUSampler sampler_of(ZrGpuDevice *d, int i) {
 
 WGPUBindGroup make_texture_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler, ZrGpuTexture *second,
                                  int second_sampler) {
-    WGPUBindGroupEntry entries[4] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
-                                     WGPU_BIND_GROUP_ENTRY_INIT};
+    ZrGpuTexture *norm = t->pbr_normal ? t->pbr_normal : (d->default_normal ? d->default_normal : t);
+    ZrGpuTexture *rmh = t->pbr_rmh ? t->pbr_rmh : (d->default_pbr_rmh ? d->default_pbr_rmh : t);
+    WGPUBindGroupEntry entries[6] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+                                     WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
     entries[0].binding = 0;
     entries[0].textureView = t->view;
     entries[1].binding = 1;
@@ -692,9 +697,13 @@ WGPUBindGroup make_texture_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler, Z
     entries[2].textureView = second->view;
     entries[3].binding = 3;
     entries[3].sampler = sampler_of(d, second_sampler);
+    entries[4].binding = 4;
+    entries[4].textureView = norm->view;
+    entries[5].binding = 5;
+    entries[5].textureView = rmh->view;
     WGPUBindGroupDescriptor desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     desc.layout = d->texture_layout;
-    desc.entryCount = 4;
+    desc.entryCount = 6;
     desc.entries = entries;
     return wgpuDeviceCreateBindGroup(d->device, &desc);
 }
@@ -728,7 +737,10 @@ WGPUBindGroup srgb_present_group(ZrGpuDevice *d, ZrGpuTexture *t) {
     if (!t->srgb_present_group) {
         const int lin = sampler_index(ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V | ZR_SAMPLER_LINEAR);
         ZrGpuTexture *second = d->white ? d->white : t;
-        WGPUBindGroupEntry entries[4] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+        ZrGpuTexture *norm = d->default_normal ? d->default_normal : t;
+        ZrGpuTexture *rmh = d->default_pbr_rmh ? d->default_pbr_rmh : t;
+        WGPUBindGroupEntry entries[6] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+                                         WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
                                          WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
         entries[0].binding = 0;
         entries[0].textureView = sv_view;
@@ -738,9 +750,13 @@ WGPUBindGroup srgb_present_group(ZrGpuDevice *d, ZrGpuTexture *t) {
         entries[2].textureView = second->view;
         entries[3].binding = 3;
         entries[3].sampler = sampler_of(d, 0);
+        entries[4].binding = 4;
+        entries[4].textureView = norm->view;
+        entries[5].binding = 5;
+        entries[5].textureView = rmh->view;
         WGPUBindGroupDescriptor desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
         desc.layout = d->texture_layout;
-        desc.entryCount = 4;
+        desc.entryCount = 6;
         desc.entries = entries;
         t->srgb_present_group = wgpuDeviceCreateBindGroup(d->device, &desc);
     }
@@ -1146,20 +1162,17 @@ std::string occlusion_tail(int group, bool lit) {
     if (lit) {
         tail += "@fragment\n"
                 "fn fs_lit_occlude(in: VertexOutputs) -> @location(0) vec4f {\n"
-                "    let plane = cross(dpdy(in.world), dpdx(in.world));\n"
-                "    let texel = texel_of(in.uv, in.position.w);\n"
-                "    if (DISCARDS && !SECOND_LAYER) {\n"
-                "        discard_check_early(in.color.a, texel);\n"
-                "    }\n"
-                "    let n = lit_normal(in);\n"
+                "    let dpdx_w = dpdx(in.world);\n"
+                "    let dpdy_w = dpdy(in.world);\n"
+                "    let duv_dx = dpdx(in.uv);\n"
+                "    let duv_dy = dpdy(in.uv);\n"
+                "    let z_inv = 1.0 / max(in.position.w, 1e-6);\n"
+                "    let dz_dx = dpdx(z_inv);\n"
+                "    let dz_dy = dpdy(z_inv);\n"
+                "    let plane = cross(dpdy_w, dpdx_w);\n"
+                "    let surf = lit_prepare_surface(in, dpdx_w, dpdy_w, duv_dx, duv_dy, dz_dx, dz_dy, plane);\n"
                 "    let occ = occlusion_sample(occ_factor, occ_distance, occ_params, in.position.xy, in.position.z);\n"
-                "    let ao = clamp(dot(occ, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);\n"
-                "    let ao_spec = clamp(ao * ao * 1.15, 0.0, 1.0);\n"
-                "    let spec_extra = select(0.0, min(ao_spec / max(ao, 1e-4), 1.0), ao > 1e-4);\n"
-                "    let v = lit_vertex_occ(in, n, spec_extra);\n"
-                "    let stage = prepare_layered_texel(v, texel);\n"
-                "    let shades = lit_shades_n(in, plane, n);\n"
-                "    return finish_shaded(v, stage, shades.shade * occ, shades.shade2 * occ);\n"
+                "    return lit_color_surf_occ(in, surf, plane, occ);\n"
                 "}\n";
     } else {
         tail += "@fragment\n"
@@ -1335,9 +1348,10 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
                                                            "o.base_color = vec4f(0.0);", "o.id = vec2u(0u);",
                                                            "o.reflect = vec2f(0.0);", "o.contact = 0u;"};
     static const char *const kValue[ZR_GPU_OUTPUT_KINDS] = {
-        "o.motion = motion_of(in);", "o.normal = normal_of(in, facing);", "o.base_color = surface_class(base_color_of(in, texel), in);",
-        "o.id = in.id;", "o.reflect = reflect_of(in);", "o.contact = draw.light.w >> 16u;"};
-    static const char kLitBase[] = "o.base_color = surface_class(base_color_from(lit_base(in), texel), in);";
+        "o.motion = motion_of(in);", "o.normal = normal_of_perturbed(in, surf.n, facing);",
+        "o.base_color = surface_class(base_color_of(in, surf.texel), in);",
+        "o.id = in.id;", "o.reflect = reflect_of_roughness(in, surf.roughness);", "o.contact = draw.light.w >> 16u;"};
+    static const char kLitBase[] = "o.base_color = surface_class(base_color_from(lit_base(in), surf.texel), in);";
     std::string fields = "struct Outputs {\n    @location(0) color: vec4f,\n";
     std::string zeros, values;
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
@@ -1348,19 +1362,27 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
         values += std::string("    ") + (lit && k == ZR_GPU_OUTPUT_BASE_COLOR ? kLitBase : kValue[k]) + "\n";
     }
     fields += "}\n";
-    const bool need_facing = lit || (outputs & (1 << ZR_GPU_OUTPUT_NORMAL)) != 0;
+    const char *const prep =
+        "    let dpdx_w = dpdx(in.world);\n"
+        "    let dpdy_w = dpdy(in.world);\n"
+        "    let duv_dx = dpdx(in.uv);\n"
+        "    let duv_dy = dpdy(in.uv);\n"
+        "    let z_inv = 1.0 / max(in.position.w, 1e-6);\n"
+        "    let dz_dx = dpdx(z_inv);\n"
+        "    let dz_dy = dpdy(z_inv);\n"
+        "    let facing = cross(dpdy_w, dpdx_w);\n";
     const char *const color =
-        lit ? "    o.color = lit_color_pre(in, texel, facing);\n"
-            : "    o.color = draw_color_texel(VertexOut(in.position, in.uv, in.color, in.fog, in.uv2, in.color2, in.fog2, in.q), texel);\n";
+        lit ? "    let surf = lit_prepare_surface(in, dpdx_w, dpdy_w, duv_dx, duv_dy, dz_dx, dz_dy, facing);\n"
+              "    o.color = lit_color_surf(in, surf, facing);\n"
+            : "    let surf = draw_prepare_surface(in, dpdx_w, dpdy_w, duv_dx, duv_dy, dz_dx, dz_dy, facing);\n"
+              "    o.color = draw_color_texel(VertexOut(in.position, surf.uv, in.color, in.fog, in.uv2, in.color2, in.fog2, in.q), surf.texel);\n";
     const char *const zero_color = lit ? "    o.color = lit_color(in);\n" : "    o.color = draw_color(in);\n";
     std::string source =
         (lit ? lighting_source(d) : draw_source(d)) + "\n" + fields +
         "\n@fragment\nfn fs_outputs(in: VertexOutputs) -> Outputs {\n    var o: Outputs;\n" +
-        /* The sample and the derivatives come before color evaluation, whose test may discard, and
-         * are reused by both the picture color and the extra outputs. */
-        "    let texel = texel_of(in.uv, in.position.w);\n" +
-        (need_facing ? "    let facing = cross(dpdy(in.world), dpdx(in.world));\n" : "") +
-        color + values + "    return o;\n}\n" + "\n@fragment\nfn fs_zero(in: " + (lit ? "VertexOutputs" : "VertexOut") +
+        /* Screen-space derivatives and companion PBR samples run before color evaluation, whose
+         * alpha test may discard, and are reused by both the picture color and extra outputs. */
+        prep + color + values + "    return o;\n}\n" + "\n@fragment\nfn fs_zero(in: " + (lit ? "VertexOutputs" : "VertexOut") +
         ") -> Outputs {\n    var o: Outputs;\n" + zero_color + zeros +
         "    return o;\n}\n";
     made = make_shader(d, source.c_str(), lit ? "draw lit outputs" : "draw outputs");
@@ -1864,9 +1886,11 @@ void create_shared_objects(ZrGpuDevice *d) {
     uniform_entry.buffer.minBindingSize = sizeof(BlitUniform);
     d->blit_uniform_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
 
-    /* A draw's texture and sampler, and those of its second layer (ZrGpuPipelineDesc.second), white
-     * where it has none. */
-    WGPUBindGroupLayoutEntry texture_entries[4] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+    /* A draw's texture and sampler, those of its second layer (ZrGpuPipelineDesc.second, white
+     * where none), and optional linear PBR companion maps (normal_tex, pbr_rmh_tex, 1x1 fallbacks
+     * where none). */
+    WGPUBindGroupLayoutEntry texture_entries[6] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+                                                   WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
                                                    WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
     for (uint32_t k = 0; k < 4; k += 2) {
         texture_entries[k].binding = k;
@@ -1877,7 +1901,13 @@ void create_shared_objects(ZrGpuDevice *d) {
         texture_entries[k + 1].visibility = WGPUShaderStage_Fragment;
         texture_entries[k + 1].sampler.type = WGPUSamplerBindingType_Filtering;
     }
-    layout_desc.entryCount = 4;
+    for (uint32_t k = 4; k < 6; k++) {
+        texture_entries[k].binding = k;
+        texture_entries[k].visibility = WGPUShaderStage_Fragment;
+        texture_entries[k].texture.sampleType = WGPUTextureSampleType_Float;
+        texture_entries[k].texture.viewDimension = WGPUTextureViewDimension_2D;
+    }
+    layout_desc.entryCount = 6;
     layout_desc.entries = texture_entries;
     d->texture_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
 
@@ -1917,6 +1947,12 @@ void create_shared_objects(ZrGpuDevice *d) {
     d->white = zr_gpu_texture_create(d, 1, 1, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
     const uint8_t white_pixel[4] = {255, 255, 255, 255};
     zr_gpu_texture_write(d, d->white, 0, 0, 1, 1, white_pixel);
+    d->default_normal = zr_gpu_texture_create(d, 1, 1, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    const uint8_t flat_normal[4] = {128, 128, 255, 255};
+    zr_gpu_texture_write(d, d->default_normal, 0, 0, 1, 1, flat_normal);
+    d->default_pbr_rmh = zr_gpu_texture_create(d, 1, 1, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    const uint8_t default_rmh[4] = {255, 0, 255, 0};
+    zr_gpu_texture_write(d, d->default_pbr_rmh, 0, 0, 1, 1, default_rmh);
 
     d->ui_uniform_buffer = make_buffer(d, 16, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
     WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
@@ -3528,6 +3564,10 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         for (auto &entry : d->handles)
             if (entry.second)
                 wgpuRenderPipelineRelease(entry.second);
+        if (d->default_pbr_rmh)
+            zr_gpu_texture_destroy(d, d->default_pbr_rmh);
+        if (d->default_normal)
+            zr_gpu_texture_destroy(d, d->default_normal);
         if (d->white)
             zr_gpu_texture_destroy(d, d->white);
         if (d->blit_pipeline)
@@ -4019,6 +4059,49 @@ void zr_gpu_texture_set_scale(ZrGpuTexture *t, int scale) {
 
 int zr_gpu_texture_scale(const ZrGpuTexture *t) {
     return t ? t->scale : 1;
+}
+
+void zr_gpu_texture_set_pbr(ZrGpuDevice *d, ZrGpuTexture *t, ZrGpuTexture *normal, ZrGpuTexture *pbr_rmh) {
+    if (!d || !t)
+        return;
+    if (t->pbr_normal == normal && t->pbr_rmh == pbr_rmh)
+        return;
+    bool had_groups = t->srgb_present_group != nullptr || t->pairs > 0;
+    for (WGPUBindGroup group : t->bind_groups) {
+        if (group) {
+            had_groups = true;
+            break;
+        }
+    }
+    if (had_groups && !d->commands.empty()) {
+        end_open_pass(d);
+        flush_work(d);
+    }
+    t->pbr_normal = normal;
+    t->pbr_rmh = pbr_rmh;
+    for (WGPUBindGroup &group : t->bind_groups) {
+        if (group) {
+            wgpuBindGroupRelease(group);
+            group = nullptr;
+        }
+    }
+    if (t->srgb_present_group) {
+        wgpuBindGroupRelease(t->srgb_present_group);
+        t->srgb_present_group = nullptr;
+    }
+    if (t->pairs) {
+        for (auto it = d->pair_groups.begin(); it != d->pair_groups.end();) {
+            if (it->first.first == t) {
+                it->first.first->pairs--;
+                if (it->first.second != it->first.first)
+                    it->first.second->pairs--;
+                wgpuBindGroupRelease(it->second);
+                it = d->pair_groups.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
 }
 
 float zr_gpu_tie_bias(int target, int space) {
@@ -4784,12 +4867,13 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.modes[3] = params->alpha_ref;
     u.flags[0] = texture ? (params->texture_is_target ? 2 : 1) : 0;
     u.flags[1] = params->fog_enable;
-    u.flags[2] = params->alpha_test_invert;
+    u.flags[2] = (params->alpha_test_invert ? 1u : 0u) | ((static_cast<uint32_t>(params->alpha_aa) & 3u) << 1);
     /* The premultiplication in bits 0..1, the integer arithmetic of the texture function in bit 2,
-     * the HDR unclamped flag in bit 3, cutout alpha AA in bits 4..5, and the RGB luminance weights
-     * in bits 8..31 (one byte each, 0 for none). */
-    u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u) | (params->hdr ? 8u : 0u) |
-                 ((static_cast<uint32_t>(params->alpha_aa) & 3u) << 4) |
+     * the HDR unclamped flag in bit 3, PBR mode in bit 4, companion normal/RMH presence in bits 5..6,
+     * and the RGB luminance weights in bits 8..31 (one byte each, 0 for none). */
+    const uint32_t pbr_bits = (params->pbr ? 16u : 0u) | (texture && texture->pbr_normal ? 32u : 0u) |
+                              (texture && texture->pbr_rmh ? 64u : 0u);
+    u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u) | (params->hdr ? 8u : 0u) | pbr_bits |
                  (static_cast<uint32_t>(params->luma_weights[0]) << 8) |
                  (static_cast<uint32_t>(params->luma_weights[1]) << 16) |
                  (static_cast<uint32_t>(params->luma_weights[2]) << 24);

@@ -42,6 +42,8 @@ const char *const kLineBlends[] = {"game", "off", "on"};
 const char *const kHdrModes[] = {"off", "auto", "on"};
 const char *const kToneMappingModes[] = {"classic", "agx", "aces"};
 static_assert(sizeof(kToneMappingModes) / sizeof(kToneMappingModes[0]) == ZR_TONE_MAPPING_COUNT, "one name per mode");
+const char *const kMaterialModes[] = {"classic", "pbr"};
+static_assert(sizeof(kMaterialModes) / sizeof(kMaterialModes[0]) == ZR_MATERIALS_COUNT, "one name per mode");
 const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
 const char *const kLightingModes[] = {"vertex", "pixel"};
 const char *const kAntialiasing[] = {"off", "ssaa", "smaa", "taa"};
@@ -179,6 +181,9 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.tone_mapping";
     o->tone_mapping = zcfg_register_enum(r, "video.tone_mapping", ZR_TONE_MAPPING_CLASSIC, kToneMappingModes,
                                          ZR_TONE_MAPPING_COUNT, &now);
+    now.description_key = "settings.video.materials";
+    o->materials =
+        zcfg_register_enum(r, "video.materials", ZR_MATERIALS_CLASSIC, kMaterialModes, ZR_MATERIALS_COUNT, &now);
     now.description_key = "settings.video.resolution";
     o->resolution = zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions,
                                        DISPLAY_RESOLUTION_COUNT, &now);
@@ -504,6 +509,7 @@ void apply_picture(void *user) {
     p.bounce_radius = o.bounce_light_radius ? zcfg_get_float(o.bounce_light_radius) : 3.0f;
     p.bounce_scenery = o.bounce_light_scenery && zcfg_get_bool(o.bounce_light_scenery) ? 1 : 0;
     p.tone_mapping = o.tone_mapping ? zcfg_get_int(o.tone_mapping) : ZR_TONE_MAPPING_CLASSIC;
+    p.materials = o.materials ? zcfg_get_int(o.materials) : ZR_MATERIALS_CLASSIC;
     /* The pictures per second: the numbered frame rates, or the display's refresh rate. */
     const int rate = o.frame_rate ? zcfg_get_int(o.frame_rate) : DISPLAY_FRAME_RATE_ORIGINAL;
     if (rate >= 0 && rate < static_cast<int>(sizeof(kFrameRateValues) / sizeof(kFrameRateValues[0]))) {
@@ -523,6 +529,9 @@ void apply_picture(void *user) {
     if (p.tone_mapping != ZR_TONE_MAPPING_CLASSIC)
         zlog_write(d->log, ZLOG_INFO, "picture: tone mapping %s",
                    kToneMappingModes[std::clamp(p.tone_mapping, 0, ZR_TONE_MAPPING_COUNT - 1)]);
+    if (p.materials != ZR_MATERIALS_CLASSIC)
+        zlog_write(d->log, ZLOG_INFO, "picture: materials %s",
+                   kMaterialModes[std::clamp(p.materials, 0, ZR_MATERIALS_COUNT - 1)]);
 }
 
 void apply_hdr(void *user) {
@@ -641,7 +650,7 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
               o.bounce_light_strength, o.bounce_light_radius, o.bounce_light_scenery})
             if (option)
                 zcfg_on_change(option, apply_picture, d);
-        for (ZcfgOption *option : {o.reflections, o.reflection_strength, o.tone_mapping})
+        for (ZcfgOption *option : {o.reflections, o.reflection_strength, o.tone_mapping, o.materials})
             if (option)
                 zcfg_on_change(option, apply_picture, d);
         apply_picture(d);
