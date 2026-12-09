@@ -553,7 +553,7 @@ void x3_RgHeapDump_sub(struct RgHeap *pHeap, const char *pComment, const char *p
 void x3_RgHeapDumpBlock(struct RgHeap *pHeap, void *payloadAddress) {
     struct RgHeapBlock *heapBlock;
 
-    printf("------------ dump %p\n");
+    printf("------------ dump %p\n", payloadAddress);
     heapBlock = (struct RgHeapBlock *)payloadAddress - 1;
     if (x3_RgHeapIsInSelf(pHeap, payloadAddress) != 0) {
         printf("pre %p next %p\n", heapBlock->chainPrev, heapBlock->chainNext);

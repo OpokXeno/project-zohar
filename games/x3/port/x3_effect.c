@@ -210,7 +210,8 @@ static Images *images_open(const void *file) {
     int ok;
 
     if (!file || !session || !session->render || !session->files)
-        return 0;    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)x3_effect_file_key(file));
+        return 0;
+    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)x3_effect_file_key(file));
     entry = zfs_open(session->files, name);
     if (!entry) {
         zlog_write(effect_log(), ZLOG_INFO, "no pictures for the effect file %s", name);

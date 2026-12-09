@@ -812,7 +812,7 @@ static void wind_choices_for_panel(ZdbgChoice out[2]) {
 /* ---- The panels of skills, equipment, the look and the media ---- */
 
 static int sAbId = 1, sHpValue = -1, sEpValue = -1, sExpAmount = 1000;
-static int sLearnKind = LEARN_SKILL, sLearnValue = 1, sAbSlot = 1, sAbEntry = -1;
+static int sLearnKind = LEARN_SKILL, sAbSlot = 1, sAbEntry = -1;
 static int sEsId = ES_FIRST, sEsSlot = 1, sEsItem = 0;
 
 /* The kinds of learning as choices. */

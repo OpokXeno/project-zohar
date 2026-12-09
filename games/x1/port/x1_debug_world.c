@@ -276,7 +276,7 @@ typedef struct SceneExits {
     CaseExits kick[EVENT_PAIRS];
 } SceneExits;
 
-static SceneExits sExits = {-1};
+static SceneExits sExits = {.scene = -1};
 
 enum {
     TAG_UTF8 = 1,

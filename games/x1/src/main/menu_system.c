@@ -93,8 +93,10 @@ typedef struct MenuSystemWork {
     signed char hddMounted; /* +0x22 */
     unsigned char unmodeled_23[0x0d];
     unsigned char options[MENU_SYSTEM_OPTION_COUNT];
+    unsigned char unmodeled_37[0x80 - 0x30 - MENU_SYSTEM_OPTION_COUNT];
 } MenuSystemWork;
 _Static_assert(offsetof(MenuSystemWork, options) == 0x30, "the options of the system screen");
+_Static_assert(sizeof(MenuSystemWork) == 0x80, "MenuSystemWork matches MenuWorkState size");
 
 typedef struct MenuSystemInfoBlock {
     unsigned char state;

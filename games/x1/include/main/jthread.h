@@ -26,7 +26,7 @@ void x1_JTHREAD_info(void);
  * leave it (JTHREAD_FLAG_FAULTED of main/init_vm.h): JTHREAD_cntl passes it over and every
  * other thread goes on. JNI_initThread makes it usable again.
  */
-void x1_JTHREAD_fault(JThread *thread, const char *format, ...) __attribute__((format(printf, 2, 3)));
+void x1_JTHREAD_fault(JThread *thread, const char *format, ...) __attribute__((format(__printf__, 2, 3)));
 
 /* The number of threads in the list, and how many of them a guard has stopped. */
 int x1_JTHREAD_count(int *faulted);

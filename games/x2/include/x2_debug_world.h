@@ -14,7 +14,7 @@ void x2_debug_world_register(void);
 void x2_debug_world_add_layer(const char *id, const char *key, void (*emit)(void *),
                               void (*describe)(void *, uint64_t, char *, size_t), const char *(*unavailable)(void *));
 /* A label of a layer at a world point, drawn only within the label range of the player (the action x2.world_label_range). */
-void x2_debug_world_label(const float at[3], uint32_t rgba, const char *format, ...) __attribute__((format(printf, 3, 4)));
+void x2_debug_world_label(const float at[3], uint32_t rgba, const char *format, ...) __attribute__((format(__printf__, 3, 4)));
 /* Declares the layers of the map, the camera zones, the triggers, the enemies, the ladders, the lights, the joints and the
  * battle's units. Called by x2_debug_world_register. */
 void x2_debug_world_map_register(void);

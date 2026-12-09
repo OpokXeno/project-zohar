@@ -107,7 +107,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # The port's glue calls into the game's main unit and the other way round.
     target_link_libraries(zohar_x1_port PUBLIC zohar_x1_main)
     target_include_directories(zohar_x1_port PUBLIC x1/include)
-    target_link_libraries(zohar_x1_port PRIVATE zohar_x1_flags)
+    target_link_libraries(zohar_x1_port PRIVATE zohar_x1_flags zohar_warnings)
     # The module's descriptor names the game's converter.
     target_link_libraries(zohar_x1_port PUBLIC zohar_x1_convert)
     target_link_libraries(zohar_x1_port PUBLIC zohar_x1_saves)
@@ -190,7 +190,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     x2/port/x2_battle_report.c x2/port/x2_battle_tools.c x2/port/x2_battle_pilot.c x2/port/x2_effect_probe.c x2/port/x2_sound_probe.c x2/port/x2_debug_tester.c
     x2/port/x2_step_audit.c)
     target_include_directories(zohar_x2_port PUBLIC x2/include)
-    target_link_libraries(zohar_x2_port PRIVATE zohar_x2_flags)
+    target_link_libraries(zohar_x2_port PRIVATE zohar_x2_flags zohar_warnings)
     # The module's descriptor names the game's converter.
     target_link_libraries(zohar_x2_port PUBLIC zohar_x2_convert)
     # Its saves and those of Episode I, which it reads (engine/zgs_saves.h).
@@ -265,7 +265,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         x3/port/x3_debug_panels.c x3/port/x3_debug_tester.c x3/port/x3_debug_world.c x3/port/x3_freecam.c x3/port/x3_pick.c
         x3/port/x3_battle_report.c x3/port/x3_battle_pilot.c x3/port/x3_battle_tools.c x3/port/x3_effect_probe.c)
     target_include_directories(zohar_x3_port PUBLIC x3/include)
-    target_link_libraries(zohar_x3_port PRIVATE zohar_x3_flags)
+    target_link_libraries(zohar_x3_port PRIVATE zohar_x3_flags zohar_warnings)
     # The module's descriptor names the game's converter.
     target_link_libraries(zohar_x3_port PUBLIC zohar_x3_convert)
     # Its saves and those of Episode II, which it reads (engine/zgs_saves.h).

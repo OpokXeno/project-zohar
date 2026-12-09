@@ -5002,7 +5002,7 @@ extern f32 x3_gJointPointY;
 /* Joint point of an actor: transforms joint 1 into jointPoint. copyOnly == 0 also stores its y in gJointPointY and,
    when the projected y moved more than 30 from result->w, replaces result with the actor position and that y.
    copyOnly != 0 copies the joint point into result. */
-void x3_xenoActorJointPointTransform(XenoActor *actor, AlignedVector4 *result, s8 copyOnly) {
+void x3_xenoActorJointPointTransform(XenoActor *actor, Vector4 *result, s8 copyOnly) {
     AlignedVector4 jointPoint;
     ScreenVector4 screenPoint;
     XglCamera *camera;
