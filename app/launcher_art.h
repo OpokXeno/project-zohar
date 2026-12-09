@@ -29,7 +29,7 @@ struct ArtRecipe {
     float keep;         /* the right edge of what must show, from that edge, in parts of the picture's height:
                          * a narrow window moves the picture left to keep it in view */
     bool quick;         /* the frames before the picture can be played small, with the settings switched at
-                         * the end (some scenes do not take the switch) */
+                         * the end */
     bool no_bars;       /* the free camera's switch "no cut scene bars" (Episode III's cut scenes) */
 };
 

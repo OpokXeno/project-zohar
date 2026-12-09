@@ -30,14 +30,14 @@ const ArtRecipe kRecipes[] = {
     {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f, 1.15f,
      true, false},
     {"x1", "ev1990", 354, "pos=0.0629,1.2584,0.0624 yaw=45.2348 pitch=-3.2733 fov=32.5 roll=0", 0.20f, 1.15f,
-     false, false},
+     true, false},
     {"x1", "ev2110", 520, "pos=0.5491,1.7504,-0.2186 yaw=133.3884 pitch=-21.8262 fov=31.2 roll=0", 0.20f, 1.45f,
-     false, false},
+     true, false},
     {"x1", "ev2490", 129, "pos=-4.78,-0.7856,-6.2667 yaw=-144.92 pitch=6.8724 fov=42.8 roll=4.48", 0.20f, 1.45f,
-     false, false},
+     true, false},
     {"x1", "ev2490", 210, "pos=-29.9346,6.2313,-0.2489 yaw=-90.0763 pitch=-1.1843 fov=60.2 roll=0", 0.20f, 1.15f,
-     false, false},
-    {"x1", "ev2620", 118, "pos=-10.59,-4.41,1.41 yaw=-36.5 pitch=6.5 fov=55 roll=12", 0.20f, 1.30f, false, false},
+     true, false},
+    {"x1", "ev2620", 118, "pos=-10.59,-4.41,1.41 yaw=-36.5 pitch=6.5 fov=55 roll=12", 0.20f, 1.30f, true, false},
     /* Episode II: places whose cut scene starts when they are entered (scene= of x2_boot.h). The
      * first: a ship before a ring in space (8051). Then a cathedral's altar (8031), a blue sphere in
      * a round room (8034), KOS-MOS in her pod (8047), a pilot's seat under screens (8048), three
@@ -151,12 +151,18 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
                                         "--pack",       pack,           "--hidden",   "--step",
                                         "--no-input",   "--frames",     std::to_string(r.frame + 1),
                                         "--game-arg",   std::string("scene=") + r.scene};
-    /* The frames before the picture are played at the smallest size with nothing added: the game
+    /* The frames before the picture are played at the smallest size with nothing added (each setting
+     * named: the work folder keeps those of the last run): the game
      * gets there in about a second instead of ten. The settings of the picture are set a few frames
      * before it, so that what the picture keeps of earlier frames is drawn with them. The run is as
      * reproducible as before; the picture differs from one drawn with them all along only by a
      * step or two of brightness in a few pixels. */
-    const char *const kQuick[] = {"video.resolution=240p", "video.aspect=32:9", "audio.volume.master=0"};
+    const char *const kQuick[] = {
+        "video.resolution=240p", "video.aspect=32:9",      "audio.volume.master=0", "video.vertex_stage=fast",
+        "video.lighting=vertex", "video.mipmaps=original", "video.anisotropy=off",  "video.shadows=original",
+        "video.dither=false",    "video.occlusion=false",  "video.glow=false",      "video.bounce_light=false",
+        "video.reflections=false", "video.antialiasing=off",
+    };
     for (size_t i = 0; i < (quick ? sizeof(kQuick) / sizeof(kQuick[0]) : setting_count); i++) {
         strings.push_back("--set");
         strings.push_back(quick ? kQuick[i] : settings[i]);
