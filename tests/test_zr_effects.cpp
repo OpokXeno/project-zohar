@@ -269,6 +269,243 @@ int main(int argc, char **argv) {
         zr_frame_submit(f);
         zr_context_set_resolution(c, 0, 0);
     }
+
+    /* ---- Soft particles (depthReadOnly): smooth fade near an intersecting depth surface, full
+     * intensity far from geometry and against cleared sky, clean return to writable depth, and
+     * zero GPU validation errors ---- */
+    {
+        ZrViewParams view = make_view(0.0f, 9, 0);
+        view.camera.flags = ZR_VIEW_CAMERA_VALID;
+        view.camera.guard = 1.0f;
+        view.camera.tan_half_fov = 1.0f;
+        ZrViewDepthMapping mapping = {};
+        ZTEST_CHECK(zr_views_depth_mapping(view.clip_matrix, view.screen_scale[2], view.screen_offset[2], &mapping));
+        ZTEST_CHECK(mapping.linear);
+        auto depth_at = [&](float dist) -> uint32_t {
+            const float d = mapping.c + mapping.k / dist;
+            return static_cast<uint32_t>(std::max(0.0f, std::min(16777215.0f, std::round(d))));
+        };
+        auto draw_rect = [](ZrFrame *f, int x0, int y0, int x1, int y1, uint32_t z, uint32_t rgba) {
+            Zr2dVertex v[4] = {};
+            const int xs[4] = {x0 * 16, x1 * 16, x0 * 16, x1 * 16};
+            const int ys[4] = {y0 * 16, y0 * 16, y1 * 16, y1 * 16};
+            for (int i = 0; i < 4; i++) {
+                v[i].x = xs[i];
+                v[i].y = ys[i];
+                v[i].z = z;
+                v[i].rgba = rgba;
+                v[i].q = 1.0f;
+                v[i].fog = 255;
+            }
+            zr_2d_strip(f, v, 4);
+        };
+
+        ZrFrame *f = zr_frame_begin(c);
+        zr_clear(f, 1, 1, 0x00000000u);
+        zr_scene_begin_view(f, &view);
+        zr_scene_end_view(f);
+
+        /* Opaque wall at world distance 10.0 covering x = [0, 384), leaving x = [384, 512) cleared sky. */
+        ZrState wall;
+        zr_state_default(&wall);
+        wall.depth_test = ZR_DEPTH_ALWAYS;
+        wall.depth_write = 1;
+        wall.blend = ZR_BLEND_NONE;
+        wall.anchor = ZR_ANCHOR_PICTURE;
+        zr_frame_layer_begin(f, ZR_LAYER_SCENE);
+        zr_2d_set_state(f, &wall);
+        draw_rect(f, 0, 0, 384, ZR_GAME_HEIGHT, depth_at(10.0f), 0x80200000u);
+        zr_frame_layer_end(f);
+
+        /* Soft-particle effects in ZR_LAYER_EFFECTS (depthReadOnly pass). */
+        zr_frame_layer_begin(f, ZR_LAYER_EFFECTS);
+        ZrState add = effect_state(ZR_BLEND_ADD);
+        add.anchor = ZR_ANCHOR_PICTURE;
+        zr_2d_set_state(f, &add);
+        /* Top row (y = 0..160): additive green particles at seam (9.99), mid-fade (9.825), far (8.0), and sky (9.99). */
+        draw_rect(f, 16, 16, 96, 144, depth_at(9.99f), 0x8000C800u);
+        draw_rect(f, 112, 16, 192, 144, depth_at(9.825f), 0x8000C800u);
+        draw_rect(f, 208, 16, 288, 144, depth_at(8.0f), 0x8000C800u);
+        draw_rect(f, 400, 16, 480, 144, depth_at(9.99f), 0x8000C800u);
+
+        /* Middle row (y = 176..304): normal-blended red particles at seam (9.99) vs far (8.0). */
+        ZrState normal = effect_state(ZR_BLEND_NORMAL);
+        normal.anchor = ZR_ANCHOR_PICTURE;
+        zr_2d_set_state(f, &normal);
+        draw_rect(f, 16, 176, 96, 304, depth_at(9.99f), 0x800000C8u);
+        draw_rect(f, 208, 176, 288, 304, depth_at(8.0f), 0x800000C8u);
+        zr_frame_layer_end(f);
+
+        /* Subsequent depth-writing interface draw must cleanly exit the depthReadOnly pass. */
+        zr_frame_layer_begin(f, ZR_LAYER_INTERFACE);
+        ZrState ui;
+        zr_state_default(&ui);
+        ui.depth_test = ZR_DEPTH_ALWAYS;
+        ui.depth_write = 1;
+        ui.blend = ZR_BLEND_NONE;
+        ui.anchor = ZR_ANCHOR_PICTURE;
+        zr_2d_set_state(f, &ui);
+        draw_rect(f, 16, 336, 96, 400, depth_at(2.0f), 0x80C8C8C8u);
+        zr_frame_layer_end(f);
+
+        zr_frame_submit(f);
+        zr_context_finish(c);
+
+        ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(c)), 0u);
+
+        auto read_pixel = [&](int x, int y, uint8_t out[4]) {
+            ZTEST_CHECK_EQ(zr_target_read(c, x, y, 1, 1, out), Z_OK);
+        };
+        uint8_t add_seam[4], add_mid[4], add_far[4], add_sky[4];
+        read_pixel(56, 80, add_seam);
+        read_pixel(152, 80, add_mid);
+        read_pixel(248, 80, add_far);
+        read_pixel(440, 80, add_sky);
+        /* Seam fades near 0, mid-fade sits near half intensity (~100), far and sky stay full (~200). */
+        ZTEST_CHECK(add_seam[1] < 10);
+        ZTEST_CHECK(add_mid[1] > 60 && add_mid[1] < 140);
+        ZTEST_CHECK(add_far[1] >= 195);
+        ZTEST_CHECK(add_sky[1] >= 195);
+
+        uint8_t norm_seam[4], norm_far[4], ui_px[4];
+        read_pixel(56, 240, norm_seam);
+        read_pixel(248, 240, norm_far);
+        read_pixel(56, 368, ui_px);
+        ZTEST_CHECK(norm_seam[0] < 10);
+        ZTEST_CHECK(norm_far[0] >= 195);
+        ZTEST_CHECK(ui_px[0] >= 195 && ui_px[1] >= 195 && ui_px[2] >= 195);
+    }
+
+    /* ---- Alpha-test anti-aliasing (fwidth edge smoothing): smooths the hard alpha_ref cutout
+     * cliff on normal-blended cutouts, keeps conservative depth writes inside the silhouette for
+     * mode 2, validates cleanly on both unlit and per-pixel-lit shaders, and produces zero GPU
+     * validation errors ---- */
+    {
+        ZrGpuDevice *gpu = zr_context_gpu(c);
+        const int w = 64, h = 16;
+        ZrGpuTexture *tex = zr_gpu_texture_create(gpu, 2, 1, ZR_GPU_FORMAT_RGBA8,
+                                                  ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        ZrGpuTexture *rt = zr_gpu_texture_create(gpu, w, h, ZR_GPU_FORMAT_RGBA8,
+                                                 ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE);
+        ZrGpuTexture *dp = zr_gpu_texture_create(gpu, w, h, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET);
+        ZTEST_CHECK(tex && rt && dp);
+        /* Two texels: left transparent (alpha 0), right opaque white (alpha 128 on PS2 scale). */
+        const uint8_t texels[8] = {255, 255, 255, 0, 255, 255, 255, 128};
+        zr_gpu_texture_write(gpu, tex, 0, 0, 2, 1, texels);
+
+        auto render_cutout = [&](uint8_t aa_mode, uint8_t depth_write, std::vector<uint8_t> &row_r) {
+            ZrGpuPipelineDesc pd = {};
+            pd.blend_enable = 1;
+            pd.blend_a = ZR_SEL_CS;
+            pd.blend_b = ZR_SEL_CD;
+            pd.blend_c = ZR_SEL_AS;
+            pd.blend_d = ZR_SEL_CD;
+            pd.depth_test = ZR_DEPTH_GEQUAL;
+            pd.depth_write = depth_write;
+            pd.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
+            pd.has_depth = 1;
+            ZrGpuPipeline *pipe = zr_gpu_pipeline_get(gpu, &pd);
+            /* Quad across [0, w) with u running 0.25 -> 0.75 so bilinear alpha ramps smoothly 0..128. */
+            const ZrGpuVertex verts[6] = {
+                {0.0f, 0.0f, 1000.0f, 1.0f, 0.25f, 0.5f, 128, 128, 128, 128, 1.0f},
+                {float(w), 0.0f, 1000.0f, 1.0f, 0.75f, 0.5f, 128, 128, 128, 128, 1.0f},
+                {0.0f, float(h), 1000.0f, 1.0f, 0.25f, 0.5f, 128, 128, 128, 128, 1.0f},
+                {0.0f, float(h), 1000.0f, 1.0f, 0.25f, 0.5f, 128, 128, 128, 128, 1.0f},
+                {float(w), 0.0f, 1000.0f, 1.0f, 0.75f, 0.5f, 128, 128, 128, 128, 1.0f},
+                {float(w), float(h), 1000.0f, 1.0f, 0.75f, 0.5f, 128, 128, 128, 128, 1.0f},
+            };
+            const uint32_t first = zr_gpu_vertices(gpu, verts, 6);
+            ZrGpuDrawParams dp_params = {};
+            dp_params.tfx = ZR_TFX_MODULATE;
+            dp_params.tcc = 1;
+            dp_params.alpha_test = ZR_ATEST_GEQUAL;
+            dp_params.alpha_ref = 64;
+            dp_params.fix = 128;
+            dp_params.alpha_aa = aa_mode;
+            ZrGpuClear clr = {};
+            clr.clear_color = clr.clear_depth = clr.clear_mask = true;
+            zr_gpu_pass_begin(gpu, rt, dp, &clr);
+            zr_gpu_draw(gpu, pipe, tex, ZR_SAMPLER_LINEAR | ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V, first, 6,
+                        &dp_params);
+            zr_gpu_pass_end(gpu);
+            std::vector<uint8_t> rgba(static_cast<size_t>(w * 4));
+            ZTEST_CHECK_EQ(zr_gpu_read(gpu, rt, 0, h / 2, w, 1, rgba.data()), Z_OK);
+            row_r.resize(static_cast<size_t>(w));
+            for (int x = 0; x < w; x++)
+                row_r[static_cast<size_t>(x)] = rgba[static_cast<size_t>(x * 4)];
+        };
+
+        std::vector<uint8_t> hard_r, smooth_r, conserv_r;
+        render_cutout(0, 0, hard_r);
+        render_cutout(1, 0, smooth_r);
+        render_cutout(2, 1, conserv_r);
+
+        auto max_step = [](const std::vector<uint8_t> &r) {
+            int m = 0;
+            for (size_t i = 1; i < r.size(); i++)
+                m = std::max(m, std::abs(int(r[i]) - int(r[i - 1])));
+            return m;
+        };
+        /* Baseline binary cutout has a ~128-level cliff at alpha_ref = 64; both AA modes cut it sharply. */
+        const int hard_jump = max_step(hard_r);
+        const int smooth_jump = max_step(smooth_r);
+        const int conserv_jump = max_step(conserv_r);
+        ZTEST_CHECK(hard_jump >= 100);
+        ZTEST_CHECK(smooth_jump < hard_jump);
+        ZTEST_CHECK(conserv_jump < hard_jump);
+        /* Conservative mode (depth_write) never writes any pixel that failed the original cutout. */
+        for (size_t i = 0; i < hard_r.size(); i++)
+            if (hard_r[i] == 0)
+                ZTEST_CHECK_EQ(conserv_r[i], 0);
+        /* Interior far from the edge stays identical to baseline. */
+        ZTEST_CHECK_EQ(smooth_r[w - 2], hard_r[w - 2]);
+        ZTEST_CHECK_EQ(conserv_r[w - 2], hard_r[w - 2]);
+
+        /* Also exercise per-pixel-lit pipeline with alpha_aa so WGSL derivative uniformity validates. */
+        if (zr_gpu_lighting_supported(gpu)) {
+            ZrGpuPipelineDesc lpd = {};
+            lpd.blend_enable = 1;
+            lpd.blend_a = ZR_SEL_CS;
+            lpd.blend_b = ZR_SEL_CD;
+            lpd.blend_c = ZR_SEL_AS;
+            lpd.blend_d = ZR_SEL_CD;
+            lpd.depth_test = ZR_DEPTH_GEQUAL;
+            lpd.depth_write = 0;
+            lpd.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
+            lpd.has_depth = 1;
+            lpd.lighting = 1;
+            ZrGpuPipeline *lpipe = zr_gpu_pipeline_get(gpu, &lpd);
+            ZrGpuLighting rec = {};
+            rec.program = ZR_GPU_LIGHT_PROGRAM_SHADE;
+            const uint32_t lid = zr_gpu_lighting(gpu, &rec, 1) + 1;
+            const ZrGpuVertex lv[3] = {
+                {0.0f, 0.0f, 1000.0f, 1.0f, 0.25f, 0.5f, 128, 128, 128, 128, 1.0f},
+                {float(w), 0.0f, 1000.0f, 1.0f, 0.75f, 0.5f, 128, 128, 128, 128, 1.0f},
+                {0.0f, float(h), 1000.0f, 1.0f, 0.25f, 0.5f, 128, 128, 128, 128, 1.0f},
+            };
+            const uint32_t first = zr_gpu_vertices(gpu, lv, 3);
+            ZrGpuDrawParams lp = {};
+            lp.tfx = ZR_TFX_MODULATE;
+            lp.tcc = 1;
+            lp.alpha_test = ZR_ATEST_GEQUAL;
+            lp.alpha_ref = 64;
+            lp.fix = 128;
+            lp.lighting = lid;
+            lp.alpha_aa = 1;
+            ZrGpuClear clr = {};
+            clr.clear_color = clr.clear_depth = clr.clear_mask = true;
+            zr_gpu_pass_begin(gpu, rt, dp, &clr);
+            zr_gpu_draw(gpu, lpipe, tex, ZR_SAMPLER_LINEAR | ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V, first, 3, &lp);
+            zr_gpu_pass_end(gpu);
+            zr_gpu_flush(gpu);
+        }
+
+        ZTEST_CHECK_EQ(zr_gpu_error_count(gpu), 0u);
+        zr_gpu_texture_destroy(gpu, dp);
+        zr_gpu_texture_destroy(gpu, rt);
+        zr_gpu_texture_destroy(gpu, tex);
+    }
+
     zr_context_destroy(c);
     ZTEST_END();
 }

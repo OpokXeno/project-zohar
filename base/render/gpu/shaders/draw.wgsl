@@ -5,7 +5,7 @@ struct Draw {
     target_size: vec4f,   // width, height, pixel centre offset, point sampling bias in texels
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
-    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down; bits 8..31: RGB luminance weights)
+    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 2: whole levels rounded down; bit 3: HDR unclamped; bits 4..5: cutout alpha AA; bits 8..31: RGB luminance weights)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
     light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none); the share of the surface's reflection strip in w (reflect_of)
     second_modes: vec4u,  // the second layer's texture function, texture alpha flag, alpha test and alpha reference
@@ -575,8 +575,25 @@ fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
             ct = vec3f(min(dot(ct, w) / 128.0, 255.0));
         }
     }
-    let layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
+    var layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
                             draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole, hdr);
+    let alpha_aa = (draw.flags.w >> 4u) & 3u;
+    if (alpha_aa != 0u) {
+        let fw = fwidth(layer.alpha);
+        if (fw > 1e-4) {
+            let threshold = select(max(f32(draw.modes.w) - 0.5, 0.0), f32(draw.modes.w) + 0.5, draw.modes.z == 6u);
+            let lo = select(threshold, max(threshold - 0.5 * fw, 0.0), alpha_aa == 1u);
+            let hi = select(threshold + fw, threshold + 0.5 * fw, alpha_aa == 1u);
+            let cov = smoothstep(lo, hi, layer.alpha);
+            if (alpha_aa == 2u) {
+                layer.passes = layer.passes && cov > 0.01;
+            } else {
+                layer.passes = cov > 0.0;
+            }
+            layer.alpha = layer.alpha * cov;
+            layer.alpha_whole = floor(layer.alpha + 0.5);
+        }
+    }
     if (DISCARDS && layer.passes == (draw.flags.z != 0u)) {
         discard;
     }
@@ -697,6 +714,27 @@ fn occ_view_distance(stored: f32, k: f32, c: f32) -> f32 {
     }
     let z = k / d;
     return select(0.0, z, z > 0.0);
+}
+
+// Soft-particle intersection fade: compares linearised view distances of the read-only scene depth
+// buffer and the fragment, fading smoothly to 0 over soft_params.z world units near geometry seams.
+// Returns 1.0 against cleared sky/background or invalid depth values.
+fn soft_particle_fade(depth_tex: texture_2d<f32>, soft_params: vec4f, position: vec2f, stored_depth: f32) -> f32 {
+    if (soft_params.z <= 0.0 || stored_depth <= 1e-6) {
+        return 1.0;
+    }
+    let size = vec2i(textureDimensions(depth_tex)) - vec2i(1);
+    let coord = clamp(vec2i(position), vec2i(0), size);
+    let scene_stored = textureLoad(depth_tex, coord, 0).r;
+    if (scene_stored <= 1e-6) {
+        return 1.0;
+    }
+    let scene_z = occ_view_distance(scene_stored, soft_params.x, soft_params.y);
+    let frag_z = occ_view_distance(stored_depth, soft_params.x, soft_params.y);
+    if (scene_z <= 0.0 || frag_z <= 0.0) {
+        return 1.0;
+    }
+    return smoothstep(0.0, soft_params.z, max(scene_z - frag_z, 0.0));
 }
 
 // The ambient occlusion factor at a translucent fragment's screen position and stored depth,

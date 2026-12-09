@@ -70,8 +70,12 @@ struct Cmd {
     bool page = false;
     /* PageBegin: opens the page at 1x native drawing-space resolution without depth/mask. */
     bool page_native = false;
-    /* The anchor of a 2D draw (ZR_ANCHOR_), while the frame is kept. A scene draw has none: 255. */
+    /* The anchor of a 2D draw (ZR_ANCHOR_). A scene draw has none: 255. */
     uint8_t anchor = 255;
+    /* A 3D world-projected effect draw (zr_frame_effect_draw). */
+    bool world_effect = false;
+    /* True when the draw's ZrState had alpha_fail == ZR_AFAIL_KEEP (no inverted companion draw). */
+    bool alpha_fail_keep = false;
     /* Capture, PageBegin, Glow, Copies and Downsample: the slot (Downsample's source is from_slot). */
     int slot = 0;
     int from_slot = 0;
@@ -246,8 +250,9 @@ struct ZrFrame {
      * start), the scene item whose draws are emitted now and the scene views of the frame. */
     int views_level = 0;
     bool emit_scene = false;
-    bool emit_surface = false;    /* the draws emitted now carry their vertices' ZrGpuSurface */
-    bool surface_outputs = false; /* zr_frame_scene_surface_outputs */
+    bool emit_surface = false;      /* the draws emitted now carry their vertices' ZrGpuSurface */
+    bool emit_world_effect = false; /* the draws emitted now come from zr_frame_effect_draw */
+    bool surface_outputs = false;   /* zr_frame_scene_surface_outputs */
     uint8_t scene_reflect = 0;    /* zr_frame_scene_reflect */
     uint16_t scene_contact = 0;   /* zr_frame_scene_contact */
     bool reflections = false;     /* zr_frame_reflections */
@@ -984,8 +989,9 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
                 zr_scene_note_depth_write_after_scene(f);
         }
     }
-    /* What the debug views know of the draw's place: the anchor of a 2D draw of the game target. */
+    /* What the debug views and soft-particle pass know of the draw's place: the anchor of a 2D draw of the game target. */
     const uint8_t draw_anchor = f->emit_scene || f->aux_open ? 255 : static_cast<uint8_t>(state_anchor(f));
+    const bool alpha_fail_keep = f->state.alpha_fail == ZR_AFAIL_KEEP;
     /* The second layer of a scene draw (zr_frame_scene_second). */
     const bool second = f->second_on && f->emit_scene && drawn_count == 1;
     for (size_t k = 0; k < drawn_count; k++) {
@@ -1058,10 +1064,10 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         if (drawn_count == 1 && !f->commands.empty() && static_cast<int64_t>(f->commands.size()) != f->keep_command) {
             Cmd &last = f->commands.back();
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card && last.layer == f->layer &&
-                last.page == f->page_open &&
+                last.page == f->page_open && last.scene == f->emit_scene && last.anchor == draw_anchor &&
+                last.world_effect == f->emit_world_effect && last.alpha_fail_keep == alpha_fail_keep &&
                 (f->views_level != zr_views::kFrame ||
-                 (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item) && last.tag == f->tag &&
-                  last.anchor == draw_anchor)) &&
+                 ((!f->emit_scene || last.item == f->scene_item) && last.tag == f->tag)) &&
                 last.surface == f->emit_surface && last.surface_outputs == f->surface_outputs &&
                 last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
                 last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
@@ -1091,6 +1097,9 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         cmd.card_delta = card_delta;
         cmd.layer = f->layer;
         cmd.page = f->page_open;
+        cmd.anchor = draw_anchor;
+        cmd.world_effect = f->emit_world_effect;
+        cmd.alpha_fail_keep = alpha_fail_keep;
         cmd.surface = f->emit_surface;
         cmd.surface_outputs = f->emit_scene && f->surface_outputs;
         if (f->emit_scene) {
@@ -1098,10 +1107,8 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             cmd.family = f->scene_family;
             cmd.item = f->scene_item;
         }
-        if (f->views_level == zr_views::kFrame) {
+        if (f->views_level == zr_views::kFrame)
             cmd.tag = f->tag;
-            cmd.anchor = draw_anchor;
-        }
     }
     if (card)
         f->card_tail = drawn_count == 1 ? f->commands.size() : 0;
@@ -1800,6 +1807,7 @@ void ZrContext::execute(ZrFrame *frame) {
         bounce_state = zr_bounce::create();
     if (picture_state && !picture_options.occlusion) {
         zr_gpu_set_occlusion(gpu, nullptr, nullptr, 0.0f, 0.0f, 0.0f);
+    zr_gpu_set_soft_depth(gpu, nullptr, 0.0f, 0.0f, 0.0f);
         zr_picture::release_occlusion(gpu, picture_state);
     }
     if (picture_state && !picture_options.glow)
@@ -2217,11 +2225,45 @@ void ZrContext::execute(ZrFrame *frame) {
     };
 
     int pass_outputs = 0, outputs_clear = 0;
+    bool pass_depth_ro = false;
+    ZrViewDepthMapping soft_mapping = {};
+    const bool soft_view_ok =
+        frame->picture_view_valid && depth != nullptr &&
+        zr_views_depth_mapping(frame->picture_view.clip_matrix, frame->picture_view.screen_scale[2],
+                               frame->picture_view.screen_offset[2], &soft_mapping) &&
+        soft_mapping.linear;
+    static constexpr float kSoftParticleFadeDist = 0.35f;
+    if (soft_view_ok)
+        zr_gpu_set_soft_depth(gpu, depth, soft_mapping.k, soft_mapping.c, kSoftParticleFadeDist);
+    else
+        zr_gpu_set_soft_depth(gpu, nullptr, 0.0f, 0.0f, 0.0f);
     if (output_set > 0)
         plan_output_passes(frame->commands, dead_captures, output_passes, scene_point, tonemap_before);
+    auto reopen_pass = [&](bool depth_ro) {
+        zr_gpu_pass_end(gpu);
+        if (pass_outputs != 0) {
+            ZrGpuTexture *pass_outs[ZR_GPU_OUTPUT_KINDS] = {};
+            for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+                if (pass_outputs & (1 << k))
+                    pass_outs[k] = outputs[k];
+            if (depth_ro)
+                zr_gpu_pass_begin_depth_read_only(gpu, pass_color, pass_outs, pass_depth);
+            else {
+                ZrGpuClear reload = {};
+                zr_gpu_pass_begin_outputs(gpu, pass_color, pass_outs, pass_depth, &reload);
+            }
+        } else if (depth_ro) {
+            zr_gpu_pass_begin_depth_read_only(gpu, pass_color, nullptr, pass_depth);
+        } else {
+            ZrGpuClear reload = {};
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, &reload);
+        }
+        pass_depth_ro = depth_ro;
+    };
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = 0;
         pass_deferred_outputs = 0;
+        pass_depth_ro = false;
         ZrGpuClear c = pass_clear ? *pass_clear : ZrGpuClear{};
         if (pass_color != target || output_set <= 0) {
             plan_pass_zprepass(opening, false, false);
@@ -2336,6 +2378,7 @@ void ZrContext::execute(ZrFrame *frame) {
              * or a depth-only/skybox preamble). End the current color pass, run the depth-only
              * prepass loading existing depth, then reopen the color+MRT pass. */
             zr_gpu_pass_end(gpu);
+            pass_depth_ro = false;
             ZrGpuClear zload = {};
             emit_zprepass_epoch(zprepass_epochs[zprepass_next++], zload);
             ZrGpuClear reload = {};
@@ -2445,6 +2488,39 @@ void ZrContext::execute(ZrFrame *frame) {
                 desc.depth_test = ZR_DEPTH_EQUAL;
                 desc.depth_write = 0;
             }
+            /* Analytical fwidth edge smoothing for alpha-tested 3D scene cutouts at raised internal
+             * resolution: removes hard cutout steps on hair, foliage, and grates without breaking
+             * opaque sorting or 1x exact-arithmetic rendering. */
+            if (!kept && pass_color == target && !aux_failed && !page_color &&
+                (target_width > space_width || target_height > ZR_GAME_HEIGHT) && cmd.scene &&
+                !params.integer_color && texture && params.tcc != 0 && cmd.alpha_fail_keep &&
+                (params.alpha_test == ZR_ATEST_GEQUAL || params.alpha_test == ZR_ATEST_GREATER) &&
+                !params.alpha_test_invert && params.alpha_ref > 0 && desc.blend_enable &&
+                desc.blend_a == ZR_SEL_CS && desc.blend_b == ZR_SEL_CD && desc.blend_c == ZR_SEL_AS &&
+                desc.blend_d == ZR_SEL_CD && (desc.color_mask & ZR_COLOR_MASK_RGB) != 0)
+                params.alpha_aa = desc.depth_write ? 2 : 1;
+            /* Soft particles via read-only depth attachment: zero copies and zero extra VRAM.
+             * Transitions cleanly into a depthReadOnly pass for depth-tested blended 3D effects and
+             * back to a normal writable-depth pass if a later draw writes depth/mask or leaves
+             * ZR_LAYER_EFFECTS. */
+            const bool want_soft =
+                soft_view_ok && pass_color == target && pass_depth == depth && !aux_failed && !page_color &&
+                pass_deferred_outputs == 0 && (scene_point == SIZE_MAX || command > scene_point) &&
+                cmd.layer == ZR_LAYER_EFFECTS && !cmd.scene &&
+                (cmd.anchor == ZR_ANCHOR_PICTURE || cmd.world_effect) && desc.has_depth && !desc.depth_write &&
+                desc.depth_test != ZR_DEPTH_ALWAYS && desc.mask_write == ZR_MASK_WRITE_KEEP && desc.blend_enable &&
+                (desc.color_mask & ZR_COLOR_MASK_RGB) != 0 && !params.integer_color && !desc.lighting &&
+                !desc.occlude &&
+                (params.premultiply != ZR_PREMULTIPLY_NONE ||
+                 (desc.blend_a == ZR_SEL_CS && desc.blend_b == ZR_SEL_CD && desc.blend_c == ZR_SEL_AS &&
+                  desc.blend_d == ZR_SEL_CD));
+            if (want_soft && !pass_depth_ro)
+                reopen_pass(true);
+            else if (pass_depth_ro &&
+                     (desc.depth_write || desc.mask_write != ZR_MASK_WRITE_KEEP || cmd.layer != ZR_LAYER_EFFECTS))
+                reopen_pass(false);
+            if (want_soft)
+                desc.soft_particle = 1;
             if (!last_known || !same_bytes(last_desc, desc)) {
                 last_pipeline = zr_gpu_pipeline_get(gpu, &desc);
                 last_desc = desc;
@@ -2469,6 +2545,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.desc.lighting = 0;
                 r.params.lighting = 0;
                 r.params.hdr = 0;
+                r.params.alpha_aa = 0;
                 r.texture = texture;
                 r.texture_kind = cmd.texture.kind;
                 r.capture_slot = cmd.texture.kind == ZR_TEXTURE_CAPTURE ? static_cast<int8_t>(cmd.texture.slot) : -1;
@@ -2569,6 +2646,8 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.strength = picture_options.reflection_strength;
                     in.dither = picture_options.dither != 0;
                     in.hdr = hdr_active;
+                    if (occluded)
+                        zr_picture::occlusion_result(picture_state, &in.occlusion, nullptr);
                     zr_reflect::reflect(gpu, reflect_state, in);
                 }
                 if (command == antialias_after) {
@@ -2790,6 +2869,7 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_gpu_flush(gpu);
     }
     zr_gpu_set_occlusion(gpu, nullptr, nullptr, 0.0f, 0.0f, 0.0f);
+    zr_gpu_set_soft_depth(gpu, nullptr, 0.0f, 0.0f, 0.0f);
     /* The comparison reads the card's results back once the frame's work was submitted. */
     zr_vstage::execute_after(vstage, frame->vstage);
     for (ZrImage *image : to_destroy) {
@@ -3214,11 +3294,9 @@ int zr_frame_layer(const ZrFrame *f) {
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
     if (f->views_level != zr_views::kNone)
         f->views.push_back(*view);
-    /* The main view of the occlusion and of TAA: the view with a camera whose visible window is
-     * largest. */
-    if ((f->picture.occlusion || f->picture.antialiasing == ZR_ANTIALIASING_TAA || f->reflections ||
-         f->picture.bounce || (f->shadow && f->shadow->contact)) &&
-        (view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
+    /* The main view of the frame (used by soft particles, occlusion, bounce, reflections, contact
+     * shadows and TAA): the view with a valid camera whose visible window is largest. */
+    if ((view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
         const float area =
             std::fabs(view->screen_scale[0] * view->screen_scale[1]) / (view->camera.guard * view->camera.guard);
         if (!f->picture_view_valid || area > f->picture_view_area) {
@@ -4536,11 +4614,13 @@ void zr_2d_strip(ZrFrame *f, const Zr2dVertex *vertices, int count) {
 void zr_frame_effect_draw(ZrFrame *f, ZrEffectShape shape, const Zr2dVertex *vertices, const ZrGpuMotion *previous,
                           int count) {
     const size_t first = f->vertices.size();
+    f->emit_world_effect = true;
     switch (shape) {
     case ZrEffectShape::Triangles: zr_2d_triangles(f, vertices, count); break;
     case ZrEffectShape::Strip: zr_2d_strip(f, vertices, count); break;
     case ZrEffectShape::Lines: zr_2d_lines(f, vertices, count); break;
     }
+    f->emit_world_effect = false;
     const size_t added = f->vertices.size() - first;
     if (added == 0)
         return;

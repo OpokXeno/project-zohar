@@ -163,6 +163,125 @@ fn reflect_screen(reflection: vec3f, share: f32, strength: f32, confidence: f32,
     return vec4f(select(clamp(rgb, vec3f(0.0), vec3f(1.0)), max(rgb, vec3f(0.0)), hdr > 0.5), 0.0);
 }
 
+// Equirectangular mapping for the 64 x 32 dynamic world-space ambient fallback probe.
+const ENV_PI: f32 = 3.14159265;
+const ENV_TWO_PI: f32 = 6.28318531;
+const ENV_FALLBACK_WEIGHT: f32 = 0.55;
+
+fn env_uv_from_dir(d: vec3f) -> vec2f {
+    let u_coord = atan2(d.z, d.x) / ENV_TWO_PI + 0.5;
+    let v_coord = acos(clamp(d.y, -1.0, 1.0)) / ENV_PI;
+    return vec2f(clamp(u_coord, 0.5 / 64.0, 1.0 - 0.5 / 64.0),
+                 clamp(v_coord, 0.5 / 32.0, 1.0 - 0.5 / 32.0));
+}
+
+fn env_dir_from_uv(uv: vec2f) -> vec3f {
+    let phi = (uv.x - 0.5) * ENV_TWO_PI;
+    let theta = uv.y * ENV_PI;
+    let sin_t = sin(theta);
+    return vec3f(sin_t * cos(phi), cos(theta), sin_t * sin(phi));
+}
+
+// Physically-based Lagarde specular occlusion (Frostbite 2014): attenuates reflections inside
+// ambient-occluded crevices while staying identity (1.0) on unoccluded surfaces.
+fn specular_occlusion(ndotv: f32, ao: f32, roughness: f32) -> f32 {
+    return clamp(pow(max(ndotv + ao, 1e-4), exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
+}
+
+fn eval_spec_occ(ao_rgb: vec3f, depth_tex: texture_2d<f32>, k: f32, c_off: f32, centre: vec4f,
+                 p: vec2i, z: f32, lit_surface: bool) -> f32 {
+    let ao = clamp(dot(ao_rgb, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    if (ao >= 0.999) {
+        return 1.0;
+    }
+    let roughness = select(0.15, 0.30, lit_surface);
+    var ndotv = 0.5;
+    if (centre.z > 0.0 && centre.w > 0.0) {
+        let n_cam = depth_normal_from(depth_tex, k, c_off, centre, p, z);
+        if (dot(n_cam, n_cam) > 0.0) {
+            let v_cam = normalize(camera_point(vec2f(p) + 0.5, z, centre));
+            ndotv = clamp(-dot(n_cam, v_cam), 0.0, 1.0);
+        }
+    }
+    return specular_occlusion(ndotv, ao, roughness);
+}
+
+// ---- program cs_reflect_env
+// Dynamic 64 x 32 equirectangular ambient fallback probe built from the current frame's picture
+// and world normals: each 8 x 8 workgroup loads a stratified 8 x 8 grid of screen samples once
+// into shared memory (each cell averaged over a 2 x 2 bilinear footprint) and integrates a smooth
+// directional lobe for each texel's world-space direction.
+// p[0]: the view's region in target pixels (x0, y0, x1, y1).
+// p[1]: the view's centre and pixel size at distance 1 (cx, cy, px, py).
+// p[2]: target width, height, unused, unused.
+// p[3] to p[5]: the 3 rows of the camera-to-world rotation matrix.
+@group(0) @binding(2) var env_picture: texture_2d<f32>;
+@group(0) @binding(3) var env_normal: texture_2d<f32>;
+@group(0) @binding(4) var out_env: texture_storage_2d<rgba16float, write>;
+
+var<workgroup> env_col: array<vec3f, 64>;
+var<workgroup> env_vdir: array<vec3f, 64>;
+var<workgroup> env_norm: array<vec3f, 64>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_reflect_env(@builtin(global_invocation_id) gid: vec3u,
+                  @builtin(local_invocation_index) lidx: u32) {
+    let region = u.p[0];
+    let centre = u.p[1];
+    let target_size = max(u.p[2].xy, vec2f(1.0));
+    let inv_target = 1.0 / target_size;
+    let gx = f32(lidx & 7u);
+    let gy = f32(lidx >> 3u);
+    let cell_w = (region.z - region.x) / 8.0;
+    let cell_h = (region.w - region.y) / 8.0;
+    let px = vec2f(region.x + (gx + 0.5) * cell_w, region.y + (gy + 0.5) * cell_h);
+    let qoff = vec2f(cell_w * 0.25, cell_h * 0.25);
+    var col = vec3f(0.0);
+    col = col + max(textureSampleLevel(env_picture, linear_clamp, (px + vec2f(-qoff.x, -qoff.y)) * inv_target, 0.0).rgb, vec3f(0.0));
+    col = col + max(textureSampleLevel(env_picture, linear_clamp, (px + vec2f( qoff.x, -qoff.y)) * inv_target, 0.0).rgb, vec3f(0.0));
+    col = col + max(textureSampleLevel(env_picture, linear_clamp, (px + vec2f(-qoff.x,  qoff.y)) * inv_target, 0.0).rgb, vec3f(0.0));
+    col = col + max(textureSampleLevel(env_picture, linear_clamp, (px + vec2f( qoff.x,  qoff.y)) * inv_target, 0.0).rgb, vec3f(0.0));
+    col = min(col * 0.25, vec3f(4.0));
+    let vc = normalize(vec3f((px.x - centre.x) * centre.z, -(px.y - centre.y) * centre.w, -1.0));
+    let vw_raw = vec3f(dot(u.p[3].xyz, vc), dot(u.p[4].xyz, vc), dot(u.p[5].xyz, vc));
+    let vw_sq = dot(vw_raw, vw_raw);
+    let vw = select(vc, vw_raw * inverseSqrt(vw_sq), vw_sq > 1e-12);
+    let norm_dim = vec2i(textureDimensions(env_normal)) - vec2i(1);
+    let np = clamp(vec2i(floor(px)), vec2i(0), norm_dim);
+    let raw_n = textureLoad(env_normal, np, 0);
+    var wn = vec3f(0.0);
+    if (raw_n.w > 0.0) {
+        let dec = raw_n.xyz * 2.0 - 1.0;
+        let sq = dot(dec, dec);
+        if (sq > 1e-12) {
+            wn = dec * inverseSqrt(sq);
+        }
+    }
+    env_col[lidx] = col;
+    env_vdir[lidx] = vw;
+    env_norm[lidx] = wn;
+    workgroupBarrier();
+
+    let dim = textureDimensions(out_env);
+    if (gid.x >= dim.x || gid.y >= dim.y) {
+        return;
+    }
+    let uv = (vec2f(gid.xy) + 0.5) / vec2f(dim);
+    let dir = env_dir_from_uv(uv);
+    var sum = vec3f(0.0);
+    var wsum = 0.0;
+    for (var i = 0u; i < 64u; i = i + 1u) {
+        let align_v = max(dot(dir, env_vdir[i]), 0.0);
+        let w_front = align_v * align_v * align_v;
+        let align_n = max(dot(dir, -env_norm[i]), 0.0);
+        let w = w_front + 0.12 * align_n * align_n + 0.04;
+        sum = sum + env_col[i] * w;
+        wsum = wsum + w;
+    }
+    let out_col = select(vec3f(0.0), sum / wsum, wsum > 1e-5);
+    textureStore(out_env, vec2i(gid.xy), vec4f(out_col, 1.0));
+}
+
 // ---- program reflect_trace
 // The reflection of each half-size pixel of a mirroring surface: of each 2 x 2 pixels of the target,
 // the one whose surface mirrors most (the reflect output) reads its surface normal from the normal
@@ -182,11 +301,32 @@ fn reflect_screen(reflection: vec3f, share: f32, strength: f32, confidence: f32,
 // p[6]: the ray's reach in the world, the thickness of a surface at distance 0 and its growth with
 //   the distance, the steps.
 // p[7]: the spread of the colour per unit of the ray's length, the share of the view's size over
-//   which the edges fade, the cell step in pixels of the target (0 or <= 1.5 defaults to 2), unused.
+//   which the edges fade, the cell step in pixels of the target (0 or <= 1.5 defaults to 2),
+//   ambient fallback probe active (> 0.5).
 @group(0) @binding(2) var depth_full: texture_2d<f32>;
 @group(0) @binding(3) var reflect_full: texture_2d<f32>;
 @group(0) @binding(4) var picture: texture_2d<f32>;
 @group(0) @binding(5) var normal_full: texture_2d<f32>;
+@group(0) @binding(6) var env_probe: texture_2d<f32>;
+
+fn reflect_fallback(r_cam: vec3f, grazing: f32, ssr_color: vec3f, ssr_conf: f32) -> vec4f {
+    if (u.p[7].w <= 0.5 || ssr_conf >= 0.999) {
+        return vec4f(ssr_color, ssr_conf);
+    }
+    // Transform reflected ray from camera space to world space via transpose of u.p[3..5].
+    let r_world = u.p[3].xyz * r_cam.x + u.p[4].xyz * r_cam.y + u.p[5].xyz * r_cam.z;
+    let sq = dot(r_world, r_world);
+    if (!(sq > 1e-12)) {
+        return vec4f(ssr_color, ssr_conf);
+    }
+    let dir = r_world * inverseSqrt(sq);
+    let env_col = max(textureSampleLevel(env_probe, linear_clamp, env_uv_from_dir(dir), 0.0).rgb, vec3f(0.0)) *
+                  (1.0 + grazing);
+    let fb_weight = ENV_FALLBACK_WEIGHT * (1.0 - ssr_conf);
+    let total_conf = ssr_conf + fb_weight;
+    let color = (ssr_color * ssr_conf + env_col * fb_weight) / max(total_conf, 1e-4);
+    return vec4f(color, total_conf);
+}
 
 fn depth_at(pixel: vec2f) -> f32 {
     return depth_at_tex(depth_full, pixel, u.p[0].x, u.p[0].y);
@@ -277,9 +417,12 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     n = select(n, -n, dot(n, c0) > 0.0);
     let v = normalize(c0);
     let r = reflect(v, n);
+    // A surface mirrors more at a grazing angle (the term of Schlick's form of Fresnel's law, up to
+    // twice the reflection): a floor seen far off shines more than the same floor seen from above.
+    let grazing = pow(1.0 - clamp(-dot(n, v), 0.0, 1.0), 5.0);
     // Skip grazing or downward rays that would immediately graze the starting surface.
     if (dot(r, n) <= 0.02) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     // Bias the ray origin off the surface along its normal, held strictly in front of the camera.
     let bias = min(0.002 * z + 0.02, 0.25 * z);
@@ -291,7 +434,7 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
         reach = (-near - origin.z) / r.z;
     }
     if (reach <= 0.0) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     let c1 = origin + r * reach;
     let s0 = screen_point(origin, centre);
@@ -309,7 +452,7 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     t_end = max(t_end, 0.0);
     let length_pixels = length(d) * t_end;
     if (length_pixels < 2.0) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     let steps = u.p[6].w;
     // The first step leaves the surface's own pixel and its neighbour.
@@ -337,7 +480,7 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
         }
     }
     if (t_hit < 0.0) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     // The crossing between the last step in front and the first behind, by halving.
     var lo = t_before;
@@ -356,24 +499,24 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
     let zr = 1.0 / mix(w0, w1, hi);
     let zs = depth_at(hit);
     if (zs <= 0.0 || zr - zs > u.p[6].y + u.p[6].z * zs) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     // A surface seen from behind is not what a mirror shows. A character or an object mirrors the
     // places alone: its own parts and its neighbours' would only break its shine into patches.
     let hit_pixel = clamp(vec2i(floor(hit)), vec2i(0), size);
     if (lit && textureLoad(reflect_full, hit_pixel, 0).g > 0.75) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     let hit_n = surface_normal(hit_pixel, zs);
     if (dot(hit_n, r) > 0.05) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     // How far the ray went in the world, and rejection of coplanar self-hits on the starting plane.
     let hit_pos = camera_point(hit, zs, centre);
     let delta = hit_pos - c0;
     let travelled = length(delta);
     if (dot(hit_n, n) > 0.9 && (travelled < 0.08 * z + 0.1 || dot(delta, n) < 0.015 * z + 0.03)) {
-        return vec4f(0.0, 0.0, 0.0, 0.0);
+        return reflect_fallback(r, grazing, vec3f(0.0), 0.0);
     }
     // The confidence: the edges of the view, the end of the reach, a ray that turns to the camera.
     let margin = u.p[7].y * min(region.z - region.x, region.w - region.y);
@@ -399,10 +542,7 @@ fn reflect_trace(in: ImageOut) -> @location(0) vec4f {
         color = color + 0.2 * max(textureSampleLevel(picture, linear_clamp, (hit + vec2f(-a, -a * 0.5)) / tex, 0.0).rgb, vec3f(0.0));
         color = color + 0.2 * max(textureSampleLevel(picture, linear_clamp, (hit + vec2f(a * 0.5, -a)) / tex, 0.0).rgb, vec3f(0.0));
     }
-    // A surface mirrors more at a grazing angle (the term of Schlick's form of Fresnel's law, up to
-    // twice the reflection): a floor seen far off shines more than the same floor seen from above.
-    let grazing = pow(1.0 - clamp(-dot(n, v), 0.0, 1.0), 5.0);
-    return vec4f(color * (1.0 + grazing), confidence);
+    return reflect_fallback(r, grazing, color * (1.0 + grazing), confidence);
 }
 
 // ---- program reflect_filter
@@ -470,12 +610,14 @@ fn reflect_filter(in: ImageOut) -> @location(0) vec4f {
 @group(0) @binding(3) var target_depth: texture_2d<f32>;
 @group(0) @binding(4) var target_reflect: texture_2d<f32>;
 @group(0) @binding(5) var before: texture_2d<f32>;
+@group(0) @binding(6) var target_occ: texture_2d<f32>;
 
 @fragment
 fn reflect_apply(in: ImageOut) -> @location(0) vec4f {
     let p = vec2i(in.position.xy);
     let color = textureLoad(before, p, 0);
-    let share = textureLoad(target_reflect, p, 0).r;
+    let refl = textureLoad(target_reflect, p, 0);
+    let share = refl.r;
     let view = u.p[1].x;
     if (share <= 0.0) {
         if (view > 0.5) {
@@ -489,7 +631,11 @@ fn reflect_apply(in: ImageOut) -> @location(0) vec4f {
     }
     let upsampled = reflect_upsample(traced, target_depth, in.position.xy, z, u.p[0].x, u.p[0].y,
                                      select(2.0, u.p[0].w, u.p[0].w > 1.5));
-    return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, 1.0, view, u.p[1].y, in.position.xy);
+    let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
+    let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, spec_occ, view, u.p[1].y,
+                             in.position.xy);
 }
 
 // ---- program reflect_apply_shadowed
@@ -505,6 +651,7 @@ fn reflect_apply(in: ImageOut) -> @location(0) vec4f {
 @group(0) @binding(4) var target_reflect: texture_2d<f32>;
 @group(0) @binding(5) var before: texture_2d<f32>;
 @group(0) @binding(6) var target_normal: texture_2d<f32>;
+@group(0) @binding(7) var target_occ: texture_2d<f32>;
 
 // The shadow map of the key light, as the lit draws read it (lighting.wgsl, contact.wgsl).
 struct ShadowReceive {
@@ -718,8 +865,11 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
             shadow_keep = clamp(1.0 - cover * u.p[1].w, 0.0, 1.0);
         }
     }
-    return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep, view, u.p[1].y,
-                             in.position.xy);
+    let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
+    let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    return reflect_composite(color, upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep * spec_occ, view,
+                             u.p[1].y, in.position.xy);
 }
 
 // ---- program reflect_apply_screen
@@ -727,15 +877,18 @@ fn reflect_apply_shadowed(in: ImageOut) -> @location(0) vec4f {
 // picture, discards non-reflective or missed pixels, and relies on hardware ZR_GPU_IMAGE_SCREEN
 // blending (src * (1 - dst) + dst, preserving dst.a).
 // p[0]: k, c of the view's depth, the strength, the trace cell step (0 or <= 1.5 defaults to 2).
-// p[1]: unused, the dither (1 on), unused, unused.
+// p[1]: hdr (1 on), the dither (1 on), unused, unused.
+// p[2]: the view's centre and the size of a pixel at distance 1 along x and y.
 @group(0) @binding(2) var traced: texture_2d<f32>;
 @group(0) @binding(3) var target_depth: texture_2d<f32>;
 @group(0) @binding(4) var target_reflect: texture_2d<f32>;
+@group(0) @binding(5) var target_occ: texture_2d<f32>;
 
 @fragment
 fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
     let p = vec2i(in.position.xy);
-    let share = textureLoad(target_reflect, p, 0).r;
+    let refl = textureLoad(target_reflect, p, 0);
+    let share = refl.r;
     if (share <= 0.0) {
         discard;
     }
@@ -748,7 +901,13 @@ fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
     if (upsampled.a <= 0.0) {
         discard;
     }
-    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, 1.0, u.p[1].y, u.p[1].x, in.position.xy);
+    let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
+    let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    if (spec_occ <= 0.0) {
+        discard;
+    }
+    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, spec_occ, u.p[1].y, u.p[1].x, in.position.xy);
 }
 
 // ---- program reflect_apply_shadowed_screen
@@ -756,13 +915,14 @@ fn reflect_apply_screen(in: ImageOut) -> @location(0) vec4f {
 // reads no copy of the picture, discards non-reflective, missed, or fully shadowed pixels, and
 // relies on hardware ZR_GPU_IMAGE_SCREEN blending.
 // p[0]: k, c of the view's depth, the strength, the trace cell step (0 or <= 1.5 defaults to 2).
-// p[1]: unused, the dither (1 on), shadow_on (1 on), shadow darkness.
+// p[1]: hdr (1 on), the dither (1 on), shadow_on (1 on), shadow darkness.
 // p[2]: the view's centre and the size of a pixel at distance 1 along x and y.
 // p[3] to p[5]: the 3 rows of the camera-to-world matrix.
 @group(0) @binding(2) var traced: texture_2d<f32>;
 @group(0) @binding(3) var target_depth: texture_2d<f32>;
 @group(0) @binding(4) var target_reflect: texture_2d<f32>;
 @group(0) @binding(5) var target_normal: texture_2d<f32>;
+@group(0) @binding(6) var target_occ: texture_2d<f32>;
 
 // The shadow map of the key light, as the lit draws read it (lighting.wgsl, contact.wgsl).
 struct ShadowReceive {
@@ -974,8 +1134,12 @@ fn reflect_apply_shadowed_screen(in: ImageOut) -> @location(0) vec4f {
             shadow_keep = clamp(1.0 - cover * u.p[1].w, 0.0, 1.0);
         }
     }
-    if (shadow_keep <= 0.0) {
+    let occ_uv = in.position.xy / vec2f(textureDimensions(target_depth));
+    let ao_rgb = textureSampleLevel(target_occ, linear_clamp, occ_uv, 0.0).rgb;
+    let spec_occ = eval_spec_occ(ao_rgb, target_depth, u.p[0].x, u.p[0].y, u.p[2], p, z, refl.g > 0.75);
+    let keep = shadow_keep * spec_occ;
+    if (keep <= 0.0) {
         discard;
     }
-    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, shadow_keep, u.p[1].y, u.p[1].x, in.position.xy);
+    return reflect_screen(upsampled.rgb, share, u.p[0].z, upsampled.a, keep, u.p[1].y, u.p[1].x, in.position.xy);
 }

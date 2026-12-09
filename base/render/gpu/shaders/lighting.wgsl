@@ -69,6 +69,21 @@ const LIGHT_FIELD: u32 = 128u;
 // the point: a Gaussian of a deviation of one spacing.
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
 const SHADOW_WEIGHT_TOTAL: f32 = 7.485696; // (0.368 + 1.0 + 1.0 + 0.368)^2
+// PCSS variable-penumbra constants: compact 8-tap Vogel disk (tap 0 at center so thin casters are
+// never missed) clamped within the conservative shadow_tiles halo (1.5 * max_spacing + 2 <= tile).
+const SHADOW_PCSS_MIN_PENUMBRA: f32 = 0.35;
+const SHADOW_PCSS_MAX_PENUMBRA: f32 = 1.5;
+const SHADOW_PCSS_LIGHT_SIZE: f32 = 0.05;
+const SHADOW_VOGEL = array<vec2f, 8>(
+    vec2f( 0.000000,  0.000000),
+    vec2f(-0.319290,  0.292502),
+    vec2f( 0.048870, -0.556878),
+    vec2f( 0.402454,  0.524921),
+    vec2f(-0.738534, -0.130650),
+    vec2f( 0.699596, -0.445044),
+    vec2f(-0.234538,  0.870343),
+    vec2f(-0.446537, -0.859142),
+);
 
 // The pixel's normal: the interpolated normal of its vertices brought to length 1, or none.
 fn lit_normal(in: VertexOutputs) -> vec3f {
@@ -186,14 +201,15 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         let texel = shadow.texel[k];
         let q = shadow.matrix[k] * vec4f(p + n * (texel.x * texel.y * (0.25 + turned)), 1.0);
         let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
-        let margin = (1.5 * texel.w + 2.0) / size;
+        let max_spacing = texel.w * SHADOW_PCSS_MAX_PENUMBRA;
+        let margin = (1.5 * max_spacing + 2.0) / size;
         if (any(uv < vec2f(margin)) || any(uv > vec2f(1.0 - margin)) || q.z > 1.0) {
             continue;
         }
         let depth = q.z - texel.z;
         // No texel of the samples below shadows the point: it is lit. Where no texel can hold a caster
         // of the point's own object, the owners need not be read.
-        let tiles = shadow_tiles_read(uv, size, texel.w, k, depth, owner, p.y);
+        let tiles = shadow_tiles_read(uv, size, max_spacing, k, depth, owner, p.y);
         if (tiles.x) {
             return 0.0;
         }
@@ -201,10 +217,60 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         if (tiles.z) {
             return weight_scale;
         }
-        var cover = 0.0;
         let inv_size = 1.0 / size;
+        // PCSS blocker search over a compact 8-tap Vogel disk (2x2 gather per tap = 32 texels)
+        // within the conservative tile halo: sharp shadows right at contact, smoothly softer
+        // penumbra further from the caster, and an early-out when no blocker lies in the disk.
+        var eff_spacing = texel.w;
+        if (texel.w > 1e-4) {
+            let search_radius = 1.5 * max_spacing;
+            let search_base = uv * size - vec2f(0.5);
+            var blocker_sum = 0.0;
+            var blocker_count = 0.0;
+            for (var b = 0; b < 8; b = b + 1) {
+                let at = search_base + SHADOW_VOGEL[b] * search_radius;
+                let point = (floor(at) + vec2f(1.0)) * inv_size;
+                let stored = textureGather(shadow_map, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
+                }
+                if (!tiles.y) {
+                    let mask = select(vec4f(0.0), vec4f(1.0), cmp);
+                    blocker_sum = blocker_sum + dot(stored, mask);
+                    blocker_count = blocker_count + dot(mask, vec4f(1.0));
+                } else {
+                    let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                    if (!tiles.w) {
+                        let valid = cmp & (vec4<bool>(owner == 0u) | (words != vec4u(owner)));
+                        let mask = select(vec4f(0.0), vec4f(1.0), valid);
+                        blocker_sum = blocker_sum + dot(stored, mask);
+                        blocker_count = blocker_count + dot(mask, vec4f(1.0));
+                    } else {
+                        for (var c = 0; c < 4; c = c + 1) {
+                            if (cmp[c] && (owner == 0u || words[c] != owner) && shadow_floor_keep(words[c], p.y) > 0.0) {
+                                blocker_sum = blocker_sum + stored[c];
+                                blocker_count = blocker_count + 1.0;
+                            }
+                        }
+                    }
+                }
+            }
+            if (blocker_count <= 0.0) {
+                return 0.0;
+            }
+            let avg_blocker = blocker_sum / blocker_count;
+            // Physical blocker-to-receiver separation in resolution-normalized shadow texels:
+            // texel.z = texel_world / cascade_depth, so (depth - avg_blocker) / texel.z cancels
+            // cascade_depth and yields exact separation in shadow texels (invariant to near_side).
+            let dz_texels = max(depth - avg_blocker, 0.0) / max(texel.z, 1e-6);
+            let penumbra = clamp(dz_texels * (2048.0 / size) * SHADOW_PCSS_LIGHT_SIZE,
+                                 SHADOW_PCSS_MIN_PENUMBRA, SHADOW_PCSS_MAX_PENUMBRA);
+            eff_spacing = texel.w * penumbra;
+        }
+        var cover = 0.0;
         if (!tiles.y) {
-            let step = texel.w * inv_size;
+            let step = eff_spacing * inv_size;
             for (var j = 0; j < 4; j = j + 1) {
                 let wy = SHADOW_WEIGHTS[j];
                 let oy = (f32(j) - 1.5) * step;
@@ -219,9 +285,9 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         let base_at = uv * size - vec2f(0.5);
         for (var j = 0; j < 4; j = j + 1) {
             let wy = SHADOW_WEIGHTS[j];
-            let oy = (f32(j) - 1.5) * texel.w;
+            let oy = (f32(j) - 1.5) * eff_spacing;
             for (var i = 0; i < 4; i = i + 1) {
-                let at = base_at + vec2f((f32(i) - 1.5) * texel.w, oy);
+                let at = base_at + vec2f((f32(i) - 1.5) * eff_spacing, oy);
                 let corner = floor(at);
                 // The 2 x 2 texels from corner on, gathered at the point they share: x (0, 1), y (1, 1),
                 // z (1, 0) and w (0, 0).
@@ -281,8 +347,9 @@ fn key_share(i: u32, n: vec3f) -> vec3f {
     return select(vec3f(0.0), clamp(key / max(all, vec3f(1e-6)), vec3f(0.0), vec3f(1.0)), all > vec3f(0.0));
 }
 
-// The red, green and blue of the draw's program at one pixel, before the clamp.
-fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
+// The red, green and blue of the draw's program at one pixel, before the clamp, with optional
+// specular occlusion multiplier (1.0 when unoccluded).
+fn lit_rgb_occ(i: u32, n: vec3f, p: vec3f, c: vec3f, spec_occ: f32) -> vec3f {
     let program = lighting[i].modes.x;
     let flags = lighting[i].modes.y;
     // P.
@@ -344,8 +411,8 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     for (var step = 0u; step < spec_steps; step = step + 1u) {
         power = power * power;
     }
-    let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
-                power.z * lighting[i].color[2].rgb;
+    let shine = ((power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
+                 power.z * lighting[i].color[2].rgb) * spec_occ;
     let s = lighting[i].specular.rgb;
     let hdr = (draw.flags.w & 8u) != 0u;
     if ((flags & (LIGHT_SIX_SPLIT | LIGHT_FIELD)) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
@@ -395,9 +462,14 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     return lit + shined;
 }
 
+fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
+    return lit_rgb_occ(i, n, p, c, 1.0);
+}
+
 // The vertex data of draw_color with the color of the pixel's light in place of the vertices', and
-// that of the second layer's light where the second layer has a record of its own.
-fn lit_vertex_n(in: VertexOutputs, n: vec3f) -> VertexOut {
+// that of the second layer's light where the second layer has a record of its own, attenuating
+// specular terms by spec_occ when ambient occlusion is active.
+fn lit_vertex_occ(in: VertexOutputs, n: vec3f, spec_occ: f32) -> VertexOut {
     var rgb = in.color.rgb * 255.0;
     let lit_first = lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE;
     let lit_second = SECOND_LAYER && draw.light.z != 0u;
@@ -406,17 +478,21 @@ fn lit_vertex_n(in: VertexOutputs, n: vec3f) -> VertexOut {
         let hdr = (draw.flags.w & 8u) != 0u;
         let c = in.base.rgb * 255.0;
         if (lit_first) {
-            let v1 = lit_rgb(draw.light.x, n, in.world, c);
+            let v1 = lit_rgb_occ(draw.light.x, n, in.world, c, spec_occ);
             rgb = select(clamp(v1, vec3f(0.0), vec3f(255.0)), max(v1, vec3f(0.0)), hdr);
         }
         if (lit_second) {
-            let v2 = lit_rgb(draw.light.z - 1u, n, in.world, c);
+            let v2 = lit_rgb_occ(draw.light.z - 1u, n, in.world, c, spec_occ);
             let rgb2 = select(clamp(v2, vec3f(0.0), vec3f(255.0)), max(v2, vec3f(0.0)), hdr);
             color2 = vec4f(rgb2 / 255.0, in.color2.a);
         }
     }
     let color = vec4f(rgb / 255.0, in.color.a);
     return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2, in.q);
+}
+
+fn lit_vertex_n(in: VertexOutputs, n: vec3f) -> VertexOut {
+    return lit_vertex_occ(in, n, 1.0);
 }
 
 fn lit_vertex(in: VertexOutputs) -> VertexOut {
@@ -479,7 +555,7 @@ fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
 // The finished color of a pixel with a lighting record, taking a pre-sampled first-layer texel and
 // pre-computed triangle plane so fs_outputs never samples tex or differentiates world twice.
 fn lit_color_pre(in: VertexOutputs, texel: vec4f, plane: vec3f) -> vec4f {
-    if (DISCARDS && !SECOND_LAYER) {
+    if (DISCARDS && !SECOND_LAYER && ((draw.flags.w >> 4u) & 3u) == 0u) {
         discard_check_early(in.color.a, texel);
     }
     let n = lit_normal(in);

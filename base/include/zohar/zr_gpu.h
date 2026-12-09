@@ -147,6 +147,10 @@ typedef struct ZrGpuPipelineDesc {
     /* Color attachment format: 0 for ZR_GPU_FORMAT_RGBA8, 1 for ZR_GPU_FORMAT_RGBA16F.
      * Normalized to 0 when depth_only is 1. */
     uint8_t color_format;
+    /* 1: the fragment stage reads the pass's read-only depth texture (zr_gpu_set_soft_depth) and
+     * softens intersections with opaque geometry, for blended non-depth-writing effects in a
+     * depth-read-only pass. Not for the debug views or draws that write depth or extra outputs. */
+    uint8_t soft_particle;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -334,6 +338,10 @@ typedef struct ZrGpuDrawParams {
     /* 1: allow HDR color values above 255.0 (1.0) in per-pixel lighting, modulation and additive
      * second strips when rendering into an RGBA16F target for tone mapping. */
     uint8_t hdr;
+    /* Analytical fwidth edge anti-aliasing for alpha-tested normal-blended cutouts at raised
+     * internal resolution: 0 off, 1 centered edge smoothing (non-depth-writing), 2 conservative
+     * inner-edge smoothing (depth-writing, never admits pixels below the cutout threshold). */
+    uint8_t alpha_aa;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -618,6 +626,11 @@ void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_
  * the kind's format, made with ZR_GPU_USAGE_TARGET) or null when the pass has none of that kind. */
 void zr_gpu_pass_begin_outputs(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *const *outputs,
                                ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
+/* A pass that loads color (and any optional extra outputs) while binding depth_mask read-only
+ * (depthReadOnly and stencilReadOnly), allowing simultaneous depth testing and sampling of
+ * depth_mask via zr_gpu_set_soft_depth. Draws in this pass must not write depth or mask. */
+void zr_gpu_pass_begin_depth_read_only(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *const *outputs,
+                                       ZrGpuTexture *depth_mask);
 /* Whether the device can draw passes with the extra outputs of a set (bit k: kind k): it tries
  * their formats and a pipeline once per set. ZOHAR_GPU_OUTPUTS=0 in the
  * environment says no (for tests of the path without them). */
@@ -1025,6 +1038,11 @@ void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShado
  * depth mapping (k, c, half-size cell step) that draws with ZrGpuPipelineDesc.occlude read from
  * now on, until the next call, or null for none. */
 void zr_gpu_set_occlusion(ZrGpuDevice *d, ZrGpuTexture *factor, ZrGpuTexture *distance, float k, float c, float cell);
+/* The depth texture (created with ZR_GPU_USAGE_SAMPLED) and linearisation parameters (k, c, fade
+ * distance in world units) that draws with ZrGpuPipelineDesc.soft_particle read from now on, until
+ * the next call, or null for none. Must be bound read-only (zr_gpu_pass_begin_depth_read_only) in
+ * passes that execute soft_particle draws. */
+void zr_gpu_set_soft_depth(ZrGpuDevice *d, ZrGpuTexture *depth, float k, float c, float fade_distance);
 
 ZOHAR_EXTERN_C_END
 
