@@ -627,9 +627,8 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
     if ((pending & 0x40) != 0) {
         if ((flags & 0x10000000) != 0) {
             x1_actor->flags = (x1_actor->flags | 0x1000) & 0xffffdfff;
-        } else if (didSwap || (pending & 0x200) != 0) {
-            /* Hidden abort (pending & 0x200) returns early with partial joints; also avoid
-             * leaving 0x2000 set on partial/swapped joints when clipped with a buffer swap. */
+        } else if ((pending & 0x200) != 0) {
+            /* Hidden abort (pending & 0x200) returns early with partial joints. */
             x1_actor->flags &= ~0x2000u;
         }
     }
@@ -791,7 +790,8 @@ static float ACT_rowLength(const float *row) {
 static void ACT_mixPose(JntMatrix *matrices, const JntMatrix *before, int joints, float reached) {
     int j;
 
-    for (j = 0; j < joints; j++) {
+    /* Joint 0 is the actor's world placement matrix (identical for both poses); mix skeleton joints 1..joints-1. */
+    for (j = 1; j < joints; j++) {
         const float (*a)[4] = before[j].elements;
         float (*m)[4] = matrices[j].elements;
         int row;
@@ -832,17 +832,28 @@ static void ACT_poseBetween(Actor *x1_actor, ActorPoseRecord *record, float reac
     Vector4 rootBefore;
     const float since = x1_StepSince;
     const int tick = x1_Step.tick;
+    int clippedFrom;
+    int clippedTo;
 
     /* Advance look tracking once on the first pose, then hold it fixed for the second so
      * ACT_mixPose blends the two skeleton poses without double-advancing look angles. */
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->from, 0);
-    memcpy(sPoseBefore, x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
-    rootBefore = x1_actor->rootTranslation;
+    clippedFrom = (x1_actor->flags & 0x1000u) != 0 || (x1_actor->jointProducer.pending_output & 0x240u) == 0x240u;
+    if (!clippedFrom) {
+        memcpy(sPoseBefore, x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
+        rootBefore = x1_actor->rootTranslation;
+    }
     x1_StepSince = 0.0f;
     x1_Step.tick = 0;
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->frame, 0);
     x1_StepSince = since;
     x1_Step.tick = tick;
+    clippedTo = (x1_actor->flags & 0x1000u) != 0 || (x1_actor->jointProducer.pending_output & 0x240u) == 0x240u;
+    if (clippedFrom || clippedTo) {
+        /* If either pose aborted early on frustum/hidden clip, its joints 1..N were not produced:
+         * never blend stale or partial joint matrices into the live pose. */
+        return;
+    }
     ACT_mixPose(x1_actor->jointMatrices, sPoseBefore, joints, reached);
     x1_actor->rootTranslation.x = rootBefore.x + (x1_actor->rootTranslation.x - rootBefore.x) * reached;
     x1_actor->rootTranslation.y = rootBefore.y + (x1_actor->rootTranslation.y - rootBefore.y) * reached;
@@ -875,8 +886,13 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
         const JntHairIdSource *skeleton = move;
         const int joints = skeleton != 0 ? skeleton->channel_limit : 0;
         const unsigned int hadDirtyMatrix = x1_actor->flags & 0x2000u;
+        ActorHairRecord *hairRec = &sHairRecords[x1_actor - sActors];
+        const ExHairRecord *showHair =
+            (hairRec->serial == sPoseSerial && hairRec->in_use_id == x1_actor->inUseId && hairRec->hair.chains > 0)
+                ? &hairRec->hair
+                : 0;
 
-        x1_EXM_hairShow(&sHairRecords[x1_actor - sActors].hair, record->cut ? 1.0f : reached);
+        x1_EXM_hairShow(showHair, record->cut ? 1.0f : reached);
         if (!record->cut && reached < 1.0f && record->continuing && joints > 0 && joints <= ACT_POSE_KEEP_JOINTS) {
             ACT_poseBetween(x1_actor, record, reached, joints);
         } else {

@@ -3306,6 +3306,7 @@ void *x1_JNT_computeMatrix(JntWork *work, JntStaticChannel *channel, void *consu
                     work->flags |= 0x40;
                     if ((animation_flags & 0x10000000) || (work->flags & 0x200)) {
                         work->flags |= 0x44;
+                        jntCopyMatrix(&work->matrix_buffer[0], &previous_matrix);
                         return 0;
                     }
                 }
@@ -3464,6 +3465,7 @@ void *x1_JNT_computeMatrix(JntWork *work, JntStaticChannel *channel, void *consu
                 work->flags |= 0x40;
                 if ((animation_flags & 0x10000000) || (work->flags & 0x200)) {
                     work->flags |= 0x44;
+                    jntCopyMatrix(&work->matrix_buffer[0], &previous_matrix);
                     return 0;
                 }
             }

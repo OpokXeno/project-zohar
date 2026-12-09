@@ -2235,6 +2235,7 @@ static void GameCfPiece(void) {
         x1_GameLoopState.camera_callback != 0) {
         x1_GameLoopState.camera_callback();
     }
+    x1_xglStudioFlushActiveCamera();
     x1_ACT_stepMotion(x1_StepPhase + x1_Step.dt);
     /* The text windows: their fades and scroll, and the presses of a frame without a logic
      * frame that end a wait or work a menu. */
