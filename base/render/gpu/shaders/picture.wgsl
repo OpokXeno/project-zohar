@@ -1950,17 +1950,19 @@ fn tonemap_agx(color: vec3f) -> vec3f {
     );
     const min_ev: f32 = -12.47393;
     const max_ev: f32 = 4.026069;
-    var val = agx_mat * max(color, vec3f(0.0));
+    // Calibrated pre-exposure (0.80) and gentle output scale (1.06) keep midtones and shadows
+    // aligned with classic exposure while preserving AgX's smooth highlight roll-off.
+    var val = agx_mat * (max(color, vec3f(0.0)) * 0.80);
     val = clamp(log2(max(val, vec3f(1e-10))), vec3f(min_ev), vec3f(max_ev));
     val = (val - min_ev) / (max_ev - min_ev);
     val = agx_default_contrast_approx(val);
     val = agx_mat_inv * val;
-    return pow(clamp(val, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
+    return clamp(pow(clamp(val, vec3f(0.0), vec3f(1.0)), vec3f(2.2)) * 1.06, vec3f(0.0), vec3f(1.0));
 }
 
 fn tonemap_aces(color: vec3f) -> vec3f {
-    // ACES AP1 primaries + Narkowicz filmic curve calibrated so mid-grey (~0.18 linear) is preserved
-    // without crushing dark space/interior scenes to black.
+    // ACES AP1 primaries + Narkowicz filmic curve calibrated so mid-grey (~0.18 linear) and shadows
+    // match classic brightness while giving punchy filmic contrast on bright lights and explosions.
     const aces_input = mat3x3f(
         vec3f(0.59719, 0.07600, 0.02840),
         vec3f(0.35458, 0.90834, 0.13383),
@@ -1971,8 +1973,8 @@ fn tonemap_aces(color: vec3f) -> vec3f {
         vec3f(-0.53108, 1.10813, -0.07276),
         vec3f(-0.07367, -0.00605, 1.07602),
     );
-    let v = aces_input * (max(color, vec3f(0.0)) * 0.75);
-    let mapped = (v * (2.51 * v + 0.14)) / (v * (2.43 * v + 0.59) + 0.14);
+    let v = aces_input * (max(color, vec3f(0.0)) * 0.65);
+    let mapped = (v * (2.51 * v + 0.12)) / (v * (2.43 * v + 0.59) + 0.14);
     return clamp(aces_output * mapped, vec3f(0.0), vec3f(1.0));
 }
 

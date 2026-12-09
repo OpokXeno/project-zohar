@@ -50,6 +50,26 @@ fn sanitize_alpha(a: f32) -> f32 {
     return finite_clamp(a, 1.0);
 }
 
+// Extended sRGB <-> linear light conversions (handles HDR values > 1.0 smoothly) so additive
+// volumetric scattering and lens flare operate physically without lifting dark shadows.
+fn srgb_to_linear_c(c: f32) -> f32 {
+    let x = max(c, 0.0);
+    return select(pow((x + 0.055) / 1.055, 2.4), x / 12.92, x <= 0.04045);
+}
+
+fn linear_to_srgb_c(c: f32) -> f32 {
+    let x = max(c, 0.0);
+    return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, x * 12.92, x <= 0.0031308);
+}
+
+fn srgb_to_linear_ext(c: vec3f) -> vec3f {
+    return vec3f(srgb_to_linear_c(c.r), srgb_to_linear_c(c.g), srgb_to_linear_c(c.b));
+}
+
+fn linear_to_srgb_ext(c: vec3f) -> vec3f {
+    return vec3f(linear_to_srgb_c(c.r), linear_to_srgb_c(c.g), linear_to_srgb_c(c.b));
+}
+
 // Linear view distance from stored reversed-Z depth (D / 2^24): k / (D - c), 0 for sky/far.
 fn view_distance(stored: f32, k: f32, c: f32) -> f32 {
     let d = stored * 16777216.0 - c;
@@ -91,7 +111,7 @@ fn signed_coc(z: f32, focus_dist: f32, max_coc: f32, aperture_scale: f32, streng
     }
     let f_dist = max(focus_dist, 0.5);
     let raw = (z - f_dist) / max(z, 0.25);
-    let dead = 0.12;
+    let dead = 0.08;
     let mag = max(abs(raw) - dead, 0.0) / (1.0 - dead);
     let s = select(-1.0, 1.0, raw >= 0.0);
     // Gentler foreground CoC growth so close-up faces stay sharp from nose to shoulders.
@@ -174,7 +194,9 @@ fn volumetric_shadowed(in: ImageOut) -> @location(0) vec4f {
 
     let cos_theta = dot(rd_view, u.p[3].xyz);
     let phase = hg_phase(cos_theta, u.p[8].z);
-    let phase_weight = 0.14 + 0.86 * clamp(phase * 1.5, 0.0, 2.4);
+    // Strongly directional forward scattering so volumetric shafts emerge from lit paths without
+    // casting a uniform milky veil over the entire scene.
+    let phase_weight = 0.06 + 0.94 * clamp(phase * 1.35, 0.0, 2.6);
 
     let steps = clamp(i32(u.p[3].w), 4, 32);
     let dt = t_max / f32(steps);
@@ -412,11 +434,14 @@ fn cs_volumetric_apply(@builtin(global_invocation_id) gid: vec3u) {
         }
     }
     var scatter = select(vec3f(0.0), acc / max(w_sum, 1e-5), w_sum > 1e-5);
+    // Add volumetric light scattering in linear light so dark shadows retain full contrast.
+    let own_lin = srgb_to_linear_ext(own_rgb);
+    var out_rgb = linear_to_srgb_ext(own_lin + scatter);
     if (u.p[2].x > 0.5) {
         let n = (gradient_noise(vec2f(p)) - 0.5) / 512.0;
-        scatter = max(scatter + vec3f(n), vec3f(0.0));
+        out_rgb = max(out_rgb + vec3f(n), vec3f(0.0));
     }
-    textureStore(dst_color, p, vec4f(sanitize_rgb(own_rgb + scatter), own_a));
+    textureStore(dst_color, p, vec4f(sanitize_rgb(out_rgb), own_a));
 }
 
 // ---- program cs_dof_autofocus
@@ -747,11 +772,12 @@ fn cs_flare_extract(@builtin(global_invocation_id) gid: vec3u) {
     for (var j = -1; j <= 1; j = j + 2) {
         for (var i = -1; i <= 1; i = i + 2) {
             let uv = clamp(base_uv + vec2f(f32(i) * duv.x, f32(j) * duv.y), vec2f(0.0), vec2f(1.0));
-            let c = sanitize_rgb(textureSampleLevel(src_color, linear_clamp, uv, 0.0).rgb);
-            let y = luma_rec709(c);
+            let c_srgb = sanitize_rgb(textureSampleLevel(src_color, linear_clamp, uv, 0.0).rgb);
+            let c_lin = srgb_to_linear_ext(c_srgb);
+            let y = luma_rec709(c_lin);
             if (y > thresh) {
-                let excess = y - thresh;
-                acc = acc + min(c * (excess / max(y, 1e-4)), vec3f(hi_cap));
+                let excess = pow(y - thresh, 1.15);
+                acc = acc + min(c_lin * (excess / max(y, 1e-4)), vec3f(hi_cap));
             }
         }
     }
@@ -775,16 +801,17 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
     let uv = (vec2f(q) + 0.5) * inv_q;
     let dx = inv_q.x * u.p[0].z;
 
-    // Wide symmetric exponential horizontal streak kernel.
+    // Wide continuous exponential horizontal streak kernel (25 taps for silky gap-free streaks).
     var acc = vec3f(0.0);
     var w_sum = 0.0;
-    let radius = select(4, 5, u.p[0].w > 0.5);
-    for (var i = -5; i <= 5; i = i + 1) {
+    let radius = select(10, 12, u.p[0].w > 0.5);
+    let decay = select(0.18, 0.14, u.p[0].w > 0.5);
+    for (var i = -12; i <= 12; i = i + 1) {
         if (abs(i) > radius) {
             continue;
         }
         let fi = f32(i);
-        let w = exp(-abs(fi) * 0.42);
+        let w = exp(-abs(fi) * decay);
         let suv = vec2f(clamp(uv.x + fi * dx, 0.0, 1.0), uv.y);
         let s = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, suv, 0.0).rgb);
         acc = acc + s * w;
@@ -793,11 +820,11 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
     var streak = acc / max(w_sum, 1e-5);
 
     if (u.p[0].w < 0.5) {
-        // First pass: apply subtle cool sci-fi anamorphic blue-cyan tint.
-        let tint = vec3f(0.48, 0.78, 1.35);
-        streak = mix(streak, streak * tint, 0.62);
+        // First pass: apply crisp sci-fi anamorphic blue-cyan tint.
+        let tint = vec3f(0.45, 0.82, 1.45);
+        streak = mix(streak, streak * tint, 0.65);
     } else {
-        // Second pass: add 2 faint optical ghost reflections mirrored across the lens center.
+        // Second pass: add 2 subtle optical ghost reflections mirrored across the lens center.
         let from_center = vec2f(0.5) - uv;
         let g1_uv = vec2f(0.5) + from_center * 0.65;
         let g2_uv = vec2f(0.5) + from_center * 1.35;
@@ -805,12 +832,12 @@ fn cs_flare_streak(@builtin(global_invocation_id) gid: vec3u) {
         if (all(g1_uv >= vec2f(0.0)) && all(g1_uv <= vec2f(1.0))) {
             let edge1 = 1.0 - smoothstep(0.32, 0.55, length(g1_uv - vec2f(0.5)));
             let g1 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g1_uv, 0.0).rgb);
-            ghosts = ghosts + g1 * vec3f(0.55, 0.85, 1.25) * (0.14 * edge1);
+            ghosts = ghosts + g1 * vec3f(0.50, 0.88, 1.35) * (0.14 * edge1);
         }
         if (all(g2_uv >= vec2f(0.0)) && all(g2_uv <= vec2f(1.0))) {
             let edge2 = 1.0 - smoothstep(0.30, 0.52, length(g2_uv - vec2f(0.5)));
             let g2 = sanitize_rgb(textureSampleLevel(flare_in, linear_clamp, g2_uv, 0.0).rgb);
-            ghosts = ghosts + g2 * vec3f(0.75, 0.62, 1.20) * (0.09 * edge2);
+            ghosts = ghosts + g2 * vec3f(0.80, 0.60, 1.30) * (0.09 * edge2);
         }
         streak = streak + ghosts;
     }
@@ -843,8 +870,9 @@ fn cs_flare_apply(@builtin(global_invocation_id) gid: vec3u) {
     let fu = sanitize_rgb(textureSampleLevel(flare_tex, linear_clamp, vec2f(uv.x, clamp(uv.y - dy, 0.0, 1.0)), 0.0).rgb);
     let fd = sanitize_rgb(textureSampleLevel(flare_tex, linear_clamp, vec2f(uv.x, clamp(uv.y + dy, 0.0, 1.0)), 0.0).rgb);
     let flare = (f0 * 0.5 + (fu + fd) * 0.25) * u.p[0].z;
-
-    textureStore(dst_color, p, vec4f(sanitize_rgb(own_rgb + flare), own_a));
+    // Composite linear HDR flare into extended sRGB target so streaks glow without lifting blacks.
+    let out_rgb = linear_to_srgb_ext(srgb_to_linear_ext(own_rgb) + flare);
+    textureStore(dst_color, p, vec4f(sanitize_rgb(out_rgb), own_a));
 }
 
 // ---- program cs_mb_tile
