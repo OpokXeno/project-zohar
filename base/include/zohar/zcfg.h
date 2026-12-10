@@ -40,10 +40,14 @@ ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *d
 ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_value, float min, float max,
                                 const ZcfgMeta *meta);
 
-/* A key of the file that has no option here and is no mistake: that of an option a later version removed and whose
- * value goes nowhere. Load skips it with a line of information instead of a warning, and zcfg_save_shared leaves it
- * out of the file, whatever kept says. A key with an option is read as usual. */
+/* Keys of the file that have no option here and are no mistake. A retired key is that of an option a later version
+ * removed and whose value goes nowhere: load skips it with a line of information instead of a warning, and
+ * zcfg_save_shared leaves it out of the file, whatever kept says. A key that begins with a prefix owned elsewhere
+ * belongs to options that another part of the program registers where it runs (the options of the other games, in
+ * a session of one game): load skips it without a word, and zcfg_save_shared keeps it when kept says so. A key with
+ * an option is read as usual. */
 void zcfg_retire(ZcfgRegistry *r, const char *key);
+void zcfg_owned_elsewhere(ZcfgRegistry *r, const char *prefix);
 
 ZcfgOption *zcfg_find(ZcfgRegistry *r, const char *key); /* null if absent */
 int zcfg_count(const ZcfgRegistry *r);
@@ -88,7 +92,7 @@ void zcfg_release_hold(ZcfgOption *o);
 void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);
 
 /* Load keeps the defaults of absent keys, skips unknown keys and out-of-range values with a warning (retired keys
- * without one), and returns Z_ERROR_NOT_FOUND if the file is absent. Save writes
+ * and keys owned elsewhere without one), and returns Z_ERROR_NOT_FOUND if the file is absent. Save writes
  * the options whose value differs from the default. An option with a description gets it as
  * a comment, with its choices, and is listed as a comment with its default when it has it. */
 int zcfg_load(ZcfgRegistry *r, const char *path);

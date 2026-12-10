@@ -53,7 +53,8 @@ struct ZcfgOption {
 
 struct ZcfgRegistry {
     std::vector<std::unique_ptr<ZcfgOption>> options;
-    std::vector<std::string> retired; /* zcfg_retire */
+    std::vector<std::string> retired;   /* zcfg_retire */
+    std::vector<std::string> elsewhere; /* zcfg_owned_elsewhere: prefixes */
 };
 
 namespace {
@@ -210,6 +211,14 @@ bool is_retired(const ZcfgRegistry *r, const std::string &key) {
     return std::find(r->retired.begin(), r->retired.end(), key) != r->retired.end();
 }
 
+bool is_owned_elsewhere(const ZcfgRegistry *r, const std::string &key) {
+    for (const std::string &prefix : r->elsewhere) {
+        if (key.compare(0, prefix.size(), prefix) == 0)
+            return true;
+    }
+    return false;
+}
+
 void walk_table(ZcfgRegistry *r, const toml_datum_t &table, const std::string &prefix) {
     for (int i = 0; i < table.u.tab.size; i++) {
         std::string key = prefix.empty() ? table.u.tab.key[i] : prefix + "." + table.u.tab.key[i];
@@ -222,7 +231,7 @@ void walk_table(ZcfgRegistry *r, const toml_datum_t &table, const std::string &p
                        value.lineno, key.c_str());
         else if (value.type == TOML_TABLE)
             walk_table(r, value, key);
-        else
+        else if (!is_owned_elsewhere(r, key))
             zlog_write(log_channel(), ZLOG_WARN, "line %d: unknown option '%s' skipped", value.lineno, key.c_str());
     }
 }
@@ -305,6 +314,11 @@ ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_
 void zcfg_retire(ZcfgRegistry *r, const char *key) {
     if (!is_retired(r, key))
         r->retired.push_back(key);
+}
+
+void zcfg_owned_elsewhere(ZcfgRegistry *r, const char *prefix) {
+    if (std::find(r->elsewhere.begin(), r->elsewhere.end(), prefix) == r->elsewhere.end())
+        r->elsewhere.push_back(prefix);
 }
 
 ZcfgOption *zcfg_find(ZcfgRegistry *r, const char *key) {
