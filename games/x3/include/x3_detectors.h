@@ -88,7 +88,11 @@ uint64_t x3_detect_battle_progress_frame(void);
 int x3_detect_battle_turn_side(void);
 void x3_detector_hooks_reset(void);
 
-/* ---- One step of a detector on what it observed (for the checks and for tests) ---- */
+/* ---- One step of a detector on what it observed (for the checks and for tests) ----
+ *
+ * A step's frame is the logic frame of its turn (zrt_clock_frame_count). Above the logic rate the main turn comes once
+ * per drawn frame, so several turns see the same logic frame: a step counts game time by the logic frames that passed
+ * since its last turn, never by its turns. */
 
 void x3_detectors_reset(void);
 
@@ -109,13 +113,17 @@ void x3_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id);
 void x3_detect_battle_step(uint64_t frame, int in_battle, uint64_t progress_frame, int turn_side, int monster_set);
 /* A heap or a table: in use against the original's limit. */
 void x3_detect_limit_step(const char *name, int map_id, double used, double limit, int bytes);
-/* Positions and matrix rows of an actor (kind 0) or a camera (kind 1). Returns 1 when sound. */
-int x3_detect_values(int kind, int index, const char *member, const float *values, int count, int map_id, int positions);
+/* Positions and matrix rows of an actor (kind 0) or a camera (kind 1) at a turn of logic frame frame. Returns 1 when
+ * sound. */
+int x3_detect_values(uint64_t frame, int kind, int index, const char *member, const float *values, int count,
+                     int map_id, int positions);
 void x3_detect_values_end_turn(void);
 /* The fall: the player's height and the height of the last floor under the player. */
-void x3_detect_fall_step(int in_control, int map_id, float height, float ground);
-/* The soft lock. The signature is a hash of what a person could see change: the game mixes its actors, cameras and
- * flags into the hash that x3_detect_script_signature returns for the scripts' part. */
+void x3_detect_fall_step(uint64_t frame, int in_control, int map_id, float height, float ground);
+/* The soft lock: the presses are those of a read of the game's pad record. The record keeps a read for the turns
+ * after it: the presses are handed on the first of them only, and every press handed counts. The signature is a hash
+ * of what a person could see change: the game mixes its actors, cameras and flags into the hash that
+ * x3_detect_script_signature returns for the scripts' part. */
 void x3_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
                              uint64_t signature);
 uint64_t x3_detect_script_signature(uint64_t hash);

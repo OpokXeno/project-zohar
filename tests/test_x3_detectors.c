@@ -109,6 +109,7 @@ static void test_hooks(void) {
 static void test_waits(void) {
     X3DetectWait wait;
     uint64_t frame;
+    int i;
 
     fresh();
     memset(&wait, 0, sizeof(wait));
@@ -138,6 +139,22 @@ static void test_waits(void) {
     for (; frame < 3000; frame++)
         x3_detect_waits_step(frame, 1, &wait, 1);
     CHECK(count_of("x3.script.wait") == 0);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at 120): a minute is still
+     * 1800 logic frames. */
+    fresh();
+    for (frame = 1; frame < 1800; frame++) {
+        for (i = 0; i < 4; i++)
+            x3_detect_waits_step(frame, 1, &wait, 1);
+    }
+    CHECK(count_of("x3.script.wait") == 0);
+    x3_detect_waits_step(frame, 1, &wait, 1);
+    CHECK(count_of("x3.script.wait") == 1);
+    /* A detector switched on again resets them all: a wait seen then starts at that turn, not at the start of the
+     * session. */
+    fresh();
+    x3_detect_waits_step(5000, 1, &wait, 1);
+    CHECK(count_of("x3.script.wait") == 0);
 }
 
 static int view_zero(void) {
@@ -151,6 +168,7 @@ static int view_map_5010(void) {
 static void test_stalls(void) {
     uint64_t frame;
     unsigned long calls = 5;
+    int i;
 
     fresh();
     for (frame = 1; frame < 1900; frame++)
@@ -199,12 +217,36 @@ static void test_stalls(void) {
     CHECK(x3_detect_battle_turn_side() == -1);
     x3_detect_battle_turn(1, 1);
     CHECK(x3_detect_battle_turn_side() == 0);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at 120): a minute without a
+     * native is still 1800 logic frames, and 20 s of reading 600. */
+    fresh();
+    x3_detect_stall_step(0, 1, calls, 0, 1040);
+    for (frame = 1; frame < 1800; frame++) {
+        for (i = 0; i < 4; i++)
+            x3_detect_stall_step(frame, 1, calls, 0, 1040);
+    }
+    CHECK(count_of("x3.scene.stall") == 0);
+    x3_detect_stall_step(frame, 1, calls, 0, 1040);
+    CHECK(count_of("x3.scene.stall") == 1);
+    for (frame = 1; frame < 600; frame++) {
+        for (i = 0; i < 4; i++)
+            x3_detect_load_step(frame, 1, 1, 1040);
+    }
+    CHECK(count_of("x3.scene.load") == 0);
+    x3_detect_load_step(frame, 1, 1, 1040);
+    CHECK(count_of("x3.scene.load") == 1);
+    /* A detector switched on again resets them all: a read seen then starts at that turn. */
+    fresh();
+    x3_detect_load_step(5000, 1, 1, 1040);
+    CHECK(count_of("x3.scene.load") == 0);
 }
 
 static void test_limits_and_values(void) {
     float position[3] = {1.0f, 2.0f, 3.0f};
     float far[3] = {2.0e6f, 0.0f, 0.0f};
     float bad[3] = {1.0f, NAN, 0.0f};
+    uint64_t logic = 0; /* the logic frame of each turn */
     int i;
 
     fresh();
@@ -223,19 +265,19 @@ static void test_limits_and_values(void) {
     CHECK(count_of("x3.pool.full") == 2);
 
     fresh();
-    CHECK(x3_detect_values(0, 3, "position", position, 3, 1040, 1) == 1);
-    CHECK(x3_detect_values(0, 3, "position", bad, 3, 1040, 1) == 0);
-    CHECK(x3_detect_values(0, 3, "position", bad, 3, 1040, 1) == 0);
+    CHECK(x3_detect_values(++logic, 0, 3, "position", position, 3, 1040, 1) == 1);
+    CHECK(x3_detect_values(logic, 0, 3, "position", bad, 3, 1040, 1) == 0);
+    CHECK(x3_detect_values(logic, 0, 3, "position", bad, 3, 1040, 1) == 0);
     CHECK(count_of("x3.nan") == 1);
     for (i = 0; i < 40; i++) {
-        x3_detect_values(1, 280, "position", far, 3, 1040, 1);
+        x3_detect_values(++logic, 1, 280, "position", far, 3, 1040, 1);
         x3_detect_values_end_turn();
     }
     CHECK(count_of("x3.runaway") == 1);
     /* A far value of a member that is not a position is no runaway. */
     fresh();
     for (i = 0; i < 40; i++) {
-        x3_detect_values(0, 4, "rotation", far, 3, 1040, 0);
+        x3_detect_values(++logic, 0, 4, "rotation", far, 3, 1040, 0);
         x3_detect_values_end_turn();
     }
     CHECK(count_of("x3.runaway") == 0);
@@ -243,19 +285,55 @@ static void test_limits_and_values(void) {
     /* A fall: the player's height moves away from the floor for 90 frames and far. */
     fresh();
     for (i = 0; i < 400; i++)
-        x3_detect_fall_step(1, 1040, -(float)i * 10.0f, 0.0f);
+        x3_detect_fall_step(++logic, 1, 1040, -(float)i * 10.0f, 0.0f);
     CHECK(count_of("x3.fell") == 1);
     fresh();
     for (i = 0; i < 400; i++)
-        x3_detect_fall_step(1, 1040, (i % 20 < 10) ? -(float)(i % 10) * 300.0f : 0.0f, 0.0f);
+        x3_detect_fall_step(++logic, 1, 1040, (i % 20 < 10) ? -(float)(i % 10) * 300.0f : 0.0f, 0.0f);
     CHECK(count_of("x3.fell") == 0);
     for (i = 0; i < 400; i++)
-        x3_detect_fall_step(0, 1040, -(float)i * 10.0f, 0.0f);
+        x3_detect_fall_step(++logic, 0, 1040, -(float)i * 10.0f, 0.0f);
     CHECK(count_of("x3.fell") == 0);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at 120): a runaway is still
+     * 30 logic frames far away, and a fall 90 logic frames of moving away, also when the turns between show the player
+     * part of the way along a logic frame. */
+    fresh();
+    for (logic = 1; logic < 30; logic++) {
+        for (i = 0; i < 4; i++) {
+            x3_detect_values(logic, 1, 280, "position", far, 3, 1040, 1);
+            x3_detect_values_end_turn();
+        }
+    }
+    CHECK(count_of("x3.runaway") == 0);
+    x3_detect_values(logic, 1, 280, "position", far, 3, 1040, 1);
+    CHECK(count_of("x3.runaway") == 1);
+    for (logic = 1; logic < 90; logic++) {
+        for (i = 0; i < 4; i++)
+            x3_detect_fall_step(logic, 1, 1040, -50.0f * ((float)logic + 0.25f * (float)i), 0.0f);
+    }
+    CHECK(count_of("x3.fell") == 0);
+    x3_detect_fall_step(logic, 1, 1040, -50.0f * (float)logic, 0.0f);
+    CHECK(count_of("x3.fell") == 1);
+    /* A turn that checks no values (out of the game) neither counts a far position nor ends its count, as at 30 frames
+     * a second: 20 logic frames far, 100 unchecked, and far again reports on the thirtieth logic frame far. */
+    fresh();
+    for (logic = 1; logic <= 20; logic++) {
+        x3_detect_values(logic, 1, 280, "position", far, 3, 1040, 1);
+        x3_detect_values_end_turn();
+    }
+    for (logic = 121; logic < 130; logic++) {
+        x3_detect_values(logic, 1, 280, "position", far, 3, 1040, 1);
+        x3_detect_values_end_turn();
+    }
+    CHECK(count_of("x3.runaway") == 0);
+    x3_detect_values(logic, 1, 280, "position", far, 3, 1040, 1);
+    CHECK(count_of("x3.runaway") == 1);
 }
 
 static void test_softlock_and_voices(void) {
     uint64_t frame;
+    int i;
 
     fresh();
     for (frame = 1; frame < 1200; frame++)
@@ -282,6 +360,37 @@ static void test_softlock_and_voices(void) {
     fresh();
     x3_detect_voices_step(1, 0, 0, 1040);
     CHECK(count_of("x3.sound.voices") == 0);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at 120): 30 s are still 900
+     * logic frames, and a second of every voice sounding is 30. A read of the pad is handed once, on the turn after
+     * it, which at 120 frames a second is the last turn before the count of logic frames moves on: its presses count
+     * there, and six presses are not ten. */
+    fresh();
+    x3_detect_softlock_step(0, 1, 0, 0, 77);
+    for (frame = 1; frame < 900; frame++) {
+        for (i = 0; i < 4; i++)
+            x3_detect_softlock_step(frame, 1, i == 3 && frame % 100 == 0 ? 1u : 0u,
+                                    i == 3 && frame % 150 == 0 ? 1u : 0u, 77);
+    }
+    CHECK(count_of("x3.softlock") == 0);
+    x3_detect_softlock_step(frame, 1, 0, 0, 77);
+    CHECK(count_of("x3.softlock") == 1);
+    fresh();
+    x3_detect_softlock_step(0, 1, 0, 0, 78);
+    for (frame = 1; frame <= 1200; frame++) {
+        for (i = 0; i < 4; i++)
+            x3_detect_softlock_step(frame, 1, i == 3 && frame % 300 == 0 ? 1u : 0u,
+                                    i == 3 && frame % 500 == 0 ? 1u : 0u, 78);
+    }
+    CHECK(count_of("x3.softlock") == 0);
+    fresh();
+    for (frame = 1; frame < 30; frame++) {
+        for (i = 0; i < 4; i++)
+            x3_detect_voices_step(frame, 48, 48, 1040);
+    }
+    CHECK(count_of("x3.sound.voices") == 0);
+    x3_detect_voices_step(frame, 48, 48, 1040);
+    CHECK(count_of("x3.sound.voices") == 1);
 }
 
 /* Basic allocation and ownership checks on the original's RgHeap allocator. */

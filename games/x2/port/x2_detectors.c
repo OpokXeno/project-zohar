@@ -13,7 +13,9 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_flags.h"
+#include "main/xgl_render.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "main/ytachi_test.h"
 #include "ov01/sb_vm.h"
 #include "x2_script_hooks.h"
@@ -44,6 +46,20 @@ extern int x2_nmlModelQueueUsage(int queue, int *limit) __attribute__((weak));
 #define SECONDS(n) ((uint64_t)(n) * 30u)
 #define RECORD_COUNT MAP_RECORD_COUNT
 #define HEAP_COUNT 6
+
+/* The logic frames from a detector's last check to this one. The checks run once per main turn, and above the logic
+ * rate a main turn comes once per drawn frame: several turns see the same logic frame (four at 120 frames a second),
+ * and only the turn on which the count moves on counts it. */
+static uint64_t frames_since(uint64_t frame, uint64_t last) {
+    return frame > last ? frame - last : 0;
+}
+
+/* Two fields of the 60 Hz mode make one logic frame of game time. */
+#define FIELD_MILLIONTHS_PER_FRAME (2u * 1000000u)
+
+uint64_t x2_detect_game_frame(uint64_t logic_frame) {
+    return logic_frame + x2_xglRenderPaces[X2_RENDER_PACE_FIELD].fieldMillionths / FIELD_MILLIONTHS_PER_FRAME;
+}
 
 /* ---- The problems ---- */
 
@@ -119,7 +135,7 @@ static WaitSlot sWaits[WAIT_SLOTS];
 static uint64_t sWaitFrame;
 
 void x2_detect_waits_step(uint64_t frame, int counted, const X2DetectWait *waits, int count) {
-    uint64_t elapsed = frame > sWaitFrame ? frame - sWaitFrame : 1;
+    uint64_t elapsed = frames_since(frame, sWaitFrame);
     int i, j;
 
     sWaitFrame = frame;
@@ -147,8 +163,13 @@ void x2_detect_waits_step(uint64_t frame, int counted, const X2DetectWait *waits
         if (!slot)
             continue;
         slot->seen = 1;
-        if (counted || slot->frames == 0)
-            slot->frames += counted ? elapsed : 1;
+        /* A new wait starts at one frame: a slot with none is free, and after a reset the logic frames since the
+         * last check are all of them. A later turn adds the logic frames that passed, none on another turn of the
+         * same logic frame. */
+        if (slot->frames == 0)
+            slot->frames = 1;
+        else if (counted)
+            slot->frames += elapsed;
         if (slot->frames >= WAIT_FRAMES && !slot->reported) {
             slot->reported = 1;
             zdbg_problem(&kWait, "thread %d (img%d) has waited %llu s in %s at 0x%x", w->thread, w->image,
@@ -179,7 +200,7 @@ static void check_waits(void *user, const ZdbgDetectorContext *context) {
         snprintf(w->what, sizeof(w->what), "%s.%s", owner, method);
         count++;
     }
-    x2_detect_waits_step(context->frame, game_time_runs(), waits, count);
+    x2_detect_waits_step(x2_detect_game_frame(context->frame), game_time_runs(), waits, count);
 }
 
 /* ---- A place that does nothing ----
@@ -199,7 +220,7 @@ static struct {
 } sStall;
 
 void x2_detect_stall_step(uint64_t frame, int in_scene, unsigned long native_calls, int asked, int map_id) {
-    uint64_t elapsed = frame > sStall.frame ? frame - sStall.frame : 1;
+    uint64_t elapsed = frames_since(frame, sStall.frame);
 
     sStall.frame = frame;
     if (map_id != sStall.map_id) {
@@ -226,8 +247,9 @@ static void check_stall(void *user, const ZdbgDetectorContext *context) {
     int held = reason != 0 && strcmp(reason, "x2.debug.wait.script") == 0;
 
     (void)user;
-    x2_detect_stall_step(context->frame, held && game_time_runs() && x2_script_thread_next(0) != 0,
-                         x2_script_native_calls(), player_asked(), x2_boot_in_game() ? x2_gameWork.mapId : -1);
+    x2_detect_stall_step(x2_detect_game_frame(context->frame),
+                         held && game_time_runs() && x2_script_thread_next(0) != 0, x2_script_native_calls(),
+                         player_asked(), x2_boot_in_game() ? x2_gameWork.mapId : -1);
 }
 
 /* ---- A place that never finishes loading ----
@@ -243,7 +265,7 @@ static struct {
 } sLoad;
 
 void x2_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id) {
-    uint64_t elapsed = frame > sLoad.frame ? frame - sLoad.frame : 1;
+    uint64_t elapsed = frames_since(frame, sLoad.frame);
 
     sLoad.frame = frame;
     if (!in_scene || !reading) {
@@ -251,7 +273,9 @@ void x2_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id) 
         sLoad.reported = 0;
         return;
     }
-    sLoad.busy += elapsed;
+    /* A read starts at one frame, as at 30 frames a second, and not at the logic frames since the last check: after
+     * a reset those are all of them. */
+    sLoad.busy = sLoad.busy != 0 ? sLoad.busy + elapsed : 1;
     if (sLoad.busy >= LOAD_FRAMES && !sLoad.reported) {
         sLoad.reported = 1;
         zdbg_problem(&kLoad, "place %d: the file layer has been reading for %llu s", map_id,
@@ -261,7 +285,8 @@ void x2_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id) 
 
 static void check_load(void *user, const ZdbgDetectorContext *context) {
     (void)user;
-    x2_detect_load_step(context->frame, x2_boot_in_game(), !x2_xglCdSyncDone(), x2_boot_in_game() ? x2_gameWork.mapId : -1);
+    x2_detect_load_step(x2_detect_game_frame(context->frame), x2_boot_in_game(), !x2_xglCdSyncDone(),
+                        x2_boot_in_game() ? x2_gameWork.mapId : -1);
 }
 
 /* ---- A battle that does not go on ----
@@ -484,11 +509,13 @@ static struct {
     int map_id;
     unsigned char nan_reported[2][VALUE_SLOTS];
     unsigned char runaway_reported[2][VALUE_SLOTS];
-    unsigned char far_turns[2][VALUE_SLOTS];
-    unsigned char far_now[2][VALUE_SLOTS];
+    unsigned char far_now[2][VALUE_SLOTS];    /* far on this turn */
+    unsigned char far_frames[2][VALUE_SLOTS]; /* logic frames far on every turn that checked it */
+    uint64_t far_frame[2][VALUE_SLOTS];       /* the logic frame counted last in far_frames */
 } sValues;
 
-int x2_detect_values(int kind, int index, const char *member, const float *values, int count, int map_id, int positions) {
+int x2_detect_values(uint64_t frame, int kind, int index, const char *member, const float *values, int count,
+                     int map_id, int positions) {
     int i, sound = 1, far = 0;
 
     if (map_id != sValues.map_id) {
@@ -510,8 +537,15 @@ int x2_detect_values(int kind, int index, const char *member, const float *value
             far = 1;
     }
     if (far) {
+        /* The second is counted in logic frames, this one included: above the logic rate several turns see the same
+         * logic frame, and only the first of them counts it. */
+        if (sValues.far_frames[kind][index] == 0 || sValues.far_frame[kind][index] != frame) {
+            if (sValues.far_frames[kind][index] < 255)
+                sValues.far_frames[kind][index]++;
+            sValues.far_frame[kind][index] = frame;
+        }
         sValues.far_now[kind][index] = 1;
-        if (sValues.far_turns[kind][index] + 1 >= RUNAWAY_FRAMES && !sValues.runaway_reported[kind][index]) {
+        if (sValues.far_frames[kind][index] >= RUNAWAY_FRAMES && !sValues.runaway_reported[kind][index]) {
             sValues.runaway_reported[kind][index] = 1;
             zdbg_problem(&kRunaway, "%s %d: %s is beyond %.0f units for %d frames (%g, %g, %g)", kind ? "camera" : "actor",
                          index, member, (double)RUNAWAY_LIMIT, RUNAWAY_FRAMES, (double)values[0],
@@ -522,28 +556,26 @@ int x2_detect_values(int kind, int index, const char *member, const float *value
     return sound;
 }
 
+/* A turn that finds a value near again ends its count. A turn that checks nothing (out of the game, no actors) neither
+ * counts nor ends it, as at 30 frames a second. */
 void x2_detect_values_end_turn(void) {
     int kind, index;
 
     for (kind = 0; kind < 2; kind++) {
         for (index = 0; index < VALUE_SLOTS; index++) {
-            if (sValues.far_now[kind][index]) {
-                if (sValues.far_turns[kind][index] < 255)
-                    sValues.far_turns[kind][index]++;
-            } else {
-                sValues.far_turns[kind][index] = 0;
-            }
+            if (!sValues.far_now[kind][index])
+                sValues.far_frames[kind][index] = 0;
             sValues.far_now[kind][index] = 0;
         }
     }
 }
 
 static void check_values(void *user, const ZdbgDetectorContext *context) {
+    uint64_t frame = x2_detect_game_frame(context->frame);
     int map_id = x2_gameWork.mapId;
     int i;
 
     (void)user;
-    (void)context;
     if (!x2_boot_in_game() || x2_XenoActorActiveTable == 0)
         return;
     for (i = 0; i < x2_XenoActorPoolCount && i < VALUE_SLOTS - 8; i++) {
@@ -551,17 +583,17 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
 
         if (actor == 0)
             continue;
-        x2_detect_values(0, i, "position", &actor->position.x, 3, map_id, 1);
-        x2_detect_values(0, i, "velocity", &actor->velocity.x, 3, map_id, 0);
-        x2_detect_values(0, i, "rotation", &actor->rotation.x, 3, map_id, 0);
+        x2_detect_values(frame, 0, i, "position", &actor->position.x, 3, map_id, 1);
+        x2_detect_values(frame, 0, i, "velocity", &actor->velocity.x, 3, map_id, 0);
+        x2_detect_values(frame, 0, i, "rotation", &actor->rotation.x, 3, map_id, 0);
     }
     for (i = 0; i < 4; i++) {
         const XglCamera *camera = x2_xglStudioGetCamera2(i);
 
         if (camera == 0)
             continue;
-        x2_detect_values(1, VALUE_SLOTS - 8 + i, "position", &camera->travel.position.x, 3, map_id, 1);
-        x2_detect_values(1, VALUE_SLOTS - 8 + i, "rotation", &camera->travel.rotation.x, 3, map_id, 0);
+        x2_detect_values(frame, 1, VALUE_SLOTS - 8 + i, "position", &camera->travel.position.x, 3, map_id, 1);
+        x2_detect_values(frame, 1, VALUE_SLOTS - 8 + i, "rotation", &camera->travel.rotation.x, 3, map_id, 0);
     }
     x2_detect_values_end_turn();
 }
@@ -577,25 +609,33 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
 
 static struct {
     int map_id;
-    int frames;
+    uint64_t frame;  /* the logic frame of the last check */
+    uint64_t frames; /* logic frames the player has kept moving away */
     float last_gap;
     int reported;
 } sFall;
 
-void x2_detect_fall_step(int in_control, int map_id, float height, float ground) {
+void x2_detect_fall_step(uint64_t frame, int in_control, int map_id, float height, float ground) {
     float gap = fabsf(height - ground);
+    uint64_t elapsed = frames_since(frame, sFall.frame);
 
     if (map_id != sFall.map_id) {
         memset(&sFall, 0, sizeof(sFall));
         sFall.map_id = map_id;
     }
+    sFall.frame = frame;
     if (!in_control || !isfinite(gap)) {
         sFall.frames = 0;
         sFall.last_gap = 0.0f;
         return;
     }
+    /* The height is compared once per logic frame, on the turn on which the count of logic frames moves on: the other
+     * turns of a logic frame may show the player part of the way along it. A fall starts at one frame, as at 30
+     * frames a second, and not at the logic frames since the last check: after a reset those are all of them. */
+    if (elapsed == 0)
+        return;
     if (gap > sFall.last_gap && gap > 1.0f)
-        sFall.frames++;
+        sFall.frames = sFall.frames != 0 ? sFall.frames + elapsed : 1;
     else
         sFall.frames = 0;
     sFall.last_gap = gap;
@@ -612,18 +652,17 @@ static void check_fall(void *user, const ZdbgDetectorContext *context) {
     int in_control;
 
     (void)user;
-    (void)context;
     in_control = x2_boot_in_game() && x2_uwamonoCurrentIndex >= 0 && x2_uwamonoCurrentIndex < RECORD_COUNT &&
                  x2_debug_gate_wait_reason() == 0;
     if (!in_control) {
-        x2_detect_fall_step(0, x2_gameWork.mapId, 0.0f, 0.0f);
+        x2_detect_fall_step(x2_detect_game_frame(context->frame), 0, x2_gameWork.mapId, 0.0f, 0.0f);
         return;
     }
     record = &x2_uwamonoRecords[x2_uwamonoCurrentIndex];
     /* The record's velocity y is the fall speed: the last height with none is the floor. */
     if (fabsf(record->velocity.y) < 0.001f || ground == 0.0f)
         ground = record->position.y;
-    x2_detect_fall_step(1, x2_gameWork.mapId, record->position.y, ground);
+    x2_detect_fall_step(x2_detect_game_frame(context->frame), 1, x2_gameWork.mapId, record->position.y, ground);
 }
 
 /* ---- A soft lock ----
@@ -655,7 +694,7 @@ static int bit_count(unsigned value) {
 
 void x2_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
                              uint64_t signature) {
-    uint64_t elapsed = frame > sSoft.frame ? frame - sSoft.frame : 1;
+    uint64_t elapsed = frames_since(frame, sSoft.frame);
 
     sSoft.frame = frame;
     if (!field || signature != sSoft.signature) {
@@ -665,6 +704,7 @@ void x2_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed
         sSoft.reported = 0;
         return;
     }
+    /* The time in logic frames; the presses as the check hands them, each read of the pad once. */
     sSoft.still += elapsed;
     sSoft.direction_presses += bit_count(directions_pressed);
     sSoft.button_presses += bit_count(buttons_pressed);
@@ -723,13 +763,18 @@ static uint64_t scene_signature(void) {
 }
 
 static void check_softlock(void *user, const ZdbgDetectorContext *context) {
+    /* The render step after a turn reads the game's pad record when its frame holds the start of a logic frame
+     * (x2_xglRenderFrame), and the record keeps that read on the frames after it. The next turn hands over that frame,
+     * so the presses count on the turn whose handed frame holds a logic frame's start, once per read, at any frame
+     * rate. */
+    int read = x2_xglStepHandedSpan().ticks != 0;
     int field;
 
     (void)user;
     field = game_time_runs() && !(x2_gameWork.control & CONTROL_MAP_LOADED) && x2_xglCdSyncDone() &&
             x2_debug_gate_wait_reason() != 0 && !player_asked();
-    x2_detect_softlock_step(context->frame, field, field ? x2_PadData[0].pressed : 0u,
-                            field ? x2_PadData[0].directionPressed : 0u, field ? scene_signature() : 0u);
+    x2_detect_softlock_step(x2_detect_game_frame(context->frame), field, field && read ? x2_PadData[0].pressed : 0u,
+                            field && read ? x2_PadData[0].directionPressed : 0u, field ? scene_signature() : 0u);
 }
 
 /* ---- Sound voices ----
@@ -747,7 +792,7 @@ static struct {
 } sVoices;
 
 void x2_detect_voices_step(uint64_t frame, int sounding, int total, int map_id) {
-    uint64_t elapsed = frame > sVoices.frame ? frame - sVoices.frame : 1;
+    uint64_t elapsed = frames_since(frame, sVoices.frame);
 
     sVoices.frame = frame;
     if (map_id != sVoices.map_id) {
@@ -758,7 +803,9 @@ void x2_detect_voices_step(uint64_t frame, int sounding, int total, int map_id) 
         sVoices.full = 0;
         return;
     }
-    sVoices.full += elapsed;
+    /* A second of every voice sounding starts at one frame, as at 30 frames a second, and not at the logic frames
+     * since the last check: after a reset those are all of them. */
+    sVoices.full = sVoices.full != 0 ? sVoices.full + elapsed : 1;
     if (sVoices.full >= VOICES_FULL_FRAMES && !sVoices.reported) {
         sVoices.reported = 1;
         zdbg_problem(&kVoices, "all %d voices sounded for %llu s in place %d", total,
@@ -771,7 +818,8 @@ static void check_voices(void *user, const ZdbgDetectorContext *context) {
     int sounding = voices_sounding(&total);
 
     (void)user;
-    x2_detect_voices_step(context->frame, sounding, total, x2_boot_in_game() ? x2_gameWork.mapId : -1);
+    x2_detect_voices_step(x2_detect_game_frame(context->frame), sounding, total,
+                          x2_boot_in_game() ? x2_gameWork.mapId : -1);
 }
 
 /* ---- Registration ---- */

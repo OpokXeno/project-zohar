@@ -77,6 +77,13 @@ extern RgDispModel x3_gMapUnitTable[RG_DISPMODEL_SLOT_COUNT];
 /* The game runs 30 logic frames per second: the thresholds are in logic frames. */
 #define SECONDS(n) ((uint64_t)(n) * 30u)
 
+/* The logic frames from a detector's last check to this one. The checks run once per main turn, and above the logic
+ * rate a main turn comes once per drawn frame: several turns see the same logic frame (four at 120 frames a second),
+ * and only the turn on which the count moves on counts it. */
+static uint64_t frames_since(uint64_t frame, uint64_t last) {
+    return frame > last ? frame - last : 0;
+}
+
 /* ---- The problems ---- */
 
 #define PROBLEM(name, id, severity)                                                                                    \
@@ -166,7 +173,7 @@ static WaitSlot sWaits[WAIT_SLOTS];
 static uint64_t sWaitFrame;
 
 void x3_detect_waits_step(uint64_t frame, int counted, const X3DetectWait *waits, int count) {
-    uint64_t elapsed = frame > sWaitFrame ? frame - sWaitFrame : 1;
+    uint64_t elapsed = frames_since(frame, sWaitFrame);
     int i, j;
 
     sWaitFrame = frame;
@@ -194,8 +201,13 @@ void x3_detect_waits_step(uint64_t frame, int counted, const X3DetectWait *waits
         if (!slot)
             continue;
         slot->seen = 1;
-        if (counted || slot->frames == 0)
-            slot->frames += counted ? elapsed : 1;
+        /* A new wait starts at one frame: a slot with none is free, and after a reset the logic frames since the
+         * last check are all of them. A later turn adds the logic frames that passed, none on another turn of the
+         * same logic frame. */
+        if (slot->frames == 0)
+            slot->frames = 1;
+        else if (counted)
+            slot->frames += elapsed;
         if (slot->frames >= WAIT_FRAMES && !slot->reported) {
             slot->reported = 1;
             zdbg_problem(&kWait, "thread %d (img%d) has waited %llu s in %s at 0x%x", w->thread, w->image,
@@ -246,7 +258,7 @@ static struct {
 } sStall;
 
 void x3_detect_stall_step(uint64_t frame, int in_scene, unsigned long native_calls, int asked, int map_id) {
-    uint64_t elapsed = frame > sStall.frame ? frame - sStall.frame : 1;
+    uint64_t elapsed = frames_since(frame, sStall.frame);
 
     sStall.frame = frame;
     if (map_id != sStall.map_id) {
@@ -289,7 +301,7 @@ static struct {
 } sLoad;
 
 void x3_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id) {
-    uint64_t elapsed = frame > sLoad.frame ? frame - sLoad.frame : 1;
+    uint64_t elapsed = frames_since(frame, sLoad.frame);
 
     sLoad.frame = frame;
     if (!in_scene || !reading) {
@@ -297,7 +309,9 @@ void x3_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id) 
         sLoad.reported = 0;
         return;
     }
-    sLoad.busy += elapsed;
+    /* A read starts at one frame, as at 30 frames a second, and not at the logic frames since the last check: after
+     * a reset those are all of them. */
+    sLoad.busy = sLoad.busy != 0 ? sLoad.busy + elapsed : 1;
     if (sLoad.busy >= LOAD_FRAMES && !sLoad.reported) {
         sLoad.reported = 1;
         zdbg_problem(&kLoad, "place %d: the file layer has been reading for %llu s", map_id,
@@ -587,11 +601,13 @@ static struct {
     int map_id;
     unsigned char nan_reported[2][VALUE_SLOTS];
     unsigned char runaway_reported[2][VALUE_SLOTS];
-    unsigned char far_turns[2][VALUE_SLOTS];
-    unsigned char far_now[2][VALUE_SLOTS];
+    unsigned char far_now[2][VALUE_SLOTS];    /* far on this turn */
+    unsigned char far_frames[2][VALUE_SLOTS]; /* logic frames far on every turn that checked it */
+    uint64_t far_frame[2][VALUE_SLOTS];       /* the logic frame counted last in far_frames */
 } sValues;
 
-int x3_detect_values(int kind, int index, const char *member, const float *values, int count, int map_id, int positions) {
+int x3_detect_values(uint64_t frame, int kind, int index, const char *member, const float *values, int count,
+                     int map_id, int positions) {
     int i, sound = 1, far = 0;
 
     if (map_id != sValues.map_id) {
@@ -613,8 +629,15 @@ int x3_detect_values(int kind, int index, const char *member, const float *value
             far = 1;
     }
     if (far) {
+        /* The second is counted in logic frames, this one included: above the logic rate several turns see the same
+         * logic frame, and only the first of them counts it. */
+        if (sValues.far_frames[kind][index] == 0 || sValues.far_frame[kind][index] != frame) {
+            if (sValues.far_frames[kind][index] < 255)
+                sValues.far_frames[kind][index]++;
+            sValues.far_frame[kind][index] = frame;
+        }
         sValues.far_now[kind][index] = 1;
-        if (sValues.far_turns[kind][index] + 1 >= RUNAWAY_FRAMES && !sValues.runaway_reported[kind][index]) {
+        if (sValues.far_frames[kind][index] >= RUNAWAY_FRAMES && !sValues.runaway_reported[kind][index]) {
             sValues.runaway_reported[kind][index] = 1;
             zdbg_problem(&kRunaway, "%s %d: %s is beyond %.0f units for %d frames (%g, %g, %g)", kind ? "camera" : "actor",
                          index, member, (double)RUNAWAY_LIMIT, RUNAWAY_FRAMES, (double)values[0],
@@ -625,17 +648,15 @@ int x3_detect_values(int kind, int index, const char *member, const float *value
     return sound;
 }
 
+/* A turn that finds a value near again ends its count. A turn that checks nothing (out of the game, no actors) neither
+ * counts nor ends it, as at 30 frames a second. */
 void x3_detect_values_end_turn(void) {
     int kind, index;
 
     for (kind = 0; kind < 2; kind++) {
         for (index = 0; index < VALUE_SLOTS; index++) {
-            if (sValues.far_now[kind][index]) {
-                if (sValues.far_turns[kind][index] < 255)
-                    sValues.far_turns[kind][index]++;
-            } else {
-                sValues.far_turns[kind][index] = 0;
-            }
+            if (!sValues.far_now[kind][index])
+                sValues.far_frames[kind][index] = 0;
             sValues.far_now[kind][index] = 0;
         }
     }
@@ -646,7 +667,6 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
     int i;
 
     (void)user;
-    (void)context;
     if (!x3_boot_in_game() || x3_XenoActorActiveTable == 0)
         return;
     for (i = 0; i < x3_XenoActorPoolCount && i < VALUE_SLOTS - 8; i++) {
@@ -654,16 +674,16 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
 
         if (actor == 0)
             continue;
-        x3_detect_values(0, i, "position", &actor->position.x, 3, map_id, 1);
-        x3_detect_values(0, i, "rotation", &actor->rotation.x, 3, map_id, 0);
+        x3_detect_values(context->frame, 0, i, "position", &actor->position.x, 3, map_id, 1);
+        x3_detect_values(context->frame, 0, i, "rotation", &actor->rotation.x, 3, map_id, 0);
     }
     for (i = 0; i < STUDIO_CAMERAS; i++) {
         const XglCamera *camera = x3_xglStudioGetCamera2(i);
 
         if (camera == 0)
             continue;
-        x3_detect_values(1, VALUE_SLOTS - 8 + i, "position", &camera->travel.position.x, 3, map_id, 1);
-        x3_detect_values(1, VALUE_SLOTS - 8 + i, "rotation", &camera->travel.rotation.x, 3, map_id, 0);
+        x3_detect_values(context->frame, 1, VALUE_SLOTS - 8 + i, "position", &camera->travel.position.x, 3, map_id, 1);
+        x3_detect_values(context->frame, 1, VALUE_SLOTS - 8 + i, "rotation", &camera->travel.rotation.x, 3, map_id, 0);
     }
     x3_detect_values_end_turn();
 }
@@ -679,25 +699,33 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
 
 static struct {
     int map_id;
-    int frames;
+    uint64_t frame;  /* the logic frame of the last check */
+    uint64_t frames; /* logic frames the player has kept moving away */
     float last_gap;
     int reported;
 } sFall;
 
-void x3_detect_fall_step(int in_control, int map_id, float height, float ground) {
+void x3_detect_fall_step(uint64_t frame, int in_control, int map_id, float height, float ground) {
     float gap = fabsf(height - ground);
+    uint64_t elapsed = frames_since(frame, sFall.frame);
 
     if (map_id != sFall.map_id) {
         memset(&sFall, 0, sizeof(sFall));
         sFall.map_id = map_id;
     }
+    sFall.frame = frame;
     if (!in_control || !isfinite(gap)) {
         sFall.frames = 0;
         sFall.last_gap = 0.0f;
         return;
     }
+    /* The height is compared once per logic frame, on the turn on which the count of logic frames moves on: the other
+     * turns of a logic frame may show the player part of the way along it. A fall starts at one frame, as at 30
+     * frames a second, and not at the logic frames since the last check: after a reset those are all of them. */
+    if (elapsed == 0)
+        return;
     if (gap > sFall.last_gap && gap > 1.0f)
-        sFall.frames++;
+        sFall.frames = sFall.frames != 0 ? sFall.frames + elapsed : 1;
     else
         sFall.frames = 0;
     sFall.last_gap = gap;
@@ -737,7 +765,7 @@ static int bit_count(unsigned value) {
 
 void x3_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
                              uint64_t signature) {
-    uint64_t elapsed = frame > sSoft.frame ? frame - sSoft.frame : 1;
+    uint64_t elapsed = frames_since(frame, sSoft.frame);
 
     sSoft.frame = frame;
     if (!field || signature != sSoft.signature) {
@@ -747,6 +775,7 @@ void x3_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed
         sSoft.reported = 0;
         return;
     }
+    /* The time in logic frames; the presses as the check hands them, each read of the pad once. */
     sSoft.still += elapsed;
     sSoft.direction_presses += bit_count(directions_pressed);
     sSoft.button_presses += bit_count(buttons_pressed);
@@ -798,7 +827,7 @@ static struct {
 } sVoices;
 
 void x3_detect_voices_step(uint64_t frame, int sounding, int total, int map_id) {
-    uint64_t elapsed = frame > sVoices.frame ? frame - sVoices.frame : 1;
+    uint64_t elapsed = frames_since(frame, sVoices.frame);
 
     sVoices.frame = frame;
     if (map_id != sVoices.map_id) {
@@ -809,7 +838,9 @@ void x3_detect_voices_step(uint64_t frame, int sounding, int total, int map_id) 
         sVoices.full = 0;
         return;
     }
-    sVoices.full += elapsed;
+    /* A second of every voice sounding starts at one frame, as at 30 frames a second, and not at the logic frames
+     * since the last check: after a reset those are all of them. */
+    sVoices.full = sVoices.full != 0 ? sVoices.full + elapsed : 1;
     if (sVoices.full >= VOICES_FULL_FRAMES && !sVoices.reported) {
         sVoices.reported = 1;
         zdbg_problem(&kVoices, "all %d voices sounded for %llu s in place %d", total,
