@@ -49,6 +49,9 @@ void x2_script_position_text(const struct SbImageHeader *image, int position, ch
 /* The owner and method name of the native that the instruction at the position calls; 0 when it is not a
  * native call. */
 int x2_script_native_at(const struct SbThread *thread, int position, const char **owner, const char **method);
+/* The owner and method name of the native the thread is calling now, whose call has not returned yet (a native that
+ * runs a screen of its own, such as runtime.mpeg2, returns only when the screen ends); 0 when it is calling none. */
+int x2_script_native_running(const struct SbThread *thread, const char **owner, const char **method);
 /* A short state: "running", "waiting: owner.method", "sleeping 12 frames" or "suspended". */
 void x2_script_state_text(const struct SbThread *thread, char *text, size_t size);
 /* The call stack of a thread, the innermost first: the code positions (the innermost frame's is the

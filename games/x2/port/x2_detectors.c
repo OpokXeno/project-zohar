@@ -101,8 +101,23 @@ static int thread_native(const SbThread *thread, const char **owner, const char 
     return x2_script_native_at(thread, thread->pc, owner, method);
 }
 
+/* A thread is in the native that plays a movie (runtime.mpeg2): the movie runs inside the call, with the program's
+ * frames going on and no script running, until it ends or the person skips it. */
+static int movie_playing(void) {
+    const SbThread *thread;
+
+    for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread)) {
+        const char *owner, *method;
+
+        if (x2_script_native_running(thread, &owner, &method) && strcmp(owner, "runtime") == 0 &&
+            strcmp(method, "mpeg2") == 0)
+            return 1;
+    }
+    return 0;
+}
+
 /* A thread that waits in a native of the "talk" owner (the message windows, the menus) waits for the
- * person. */
+ * person. So does a movie that a script plays (movie_playing). */
 static int player_asked(void) {
     const SbThread *thread;
 
@@ -112,14 +127,15 @@ static int player_asked(void) {
         if (thread_native(thread, &owner, &method) && strcmp(owner, "talk") == 0)
             return 1;
     }
-    return 0;
+    return movie_playing();
 }
 
 /* ---- Script waits that never end ----
  *
  * A thread that waits in a native for something the scene itself must bring about (a camera move, an
  * actor's motion, a fade) and not for the person. Such a wait that lasts a minute of game time is
- * reported once. Waits for frames and for the windows of the talk natives are not watched. */
+ * reported once. Waits for frames and for the windows of the talk natives are not watched, and a movie that a
+ * script plays does not count: no thread runs inside its call, so no wait can end meanwhile. */
 
 #define WAIT_FRAMES SECONDS(60)
 #define WAIT_SLOTS 64
@@ -200,14 +216,14 @@ static void check_waits(void *user, const ZdbgDetectorContext *context) {
         snprintf(w->what, sizeof(w->what), "%s.%s", owner, method);
         count++;
     }
-    x2_detect_waits_step(x2_detect_game_frame(context->frame), game_time_runs(), waits, count);
+    x2_detect_waits_step(x2_detect_game_frame(context->frame), game_time_runs() && !movie_playing(), waits, count);
 }
 
 /* ---- A place that does nothing ----
  *
  * The scripts call no native for a minute of game time while nothing asks the person for anything (no
- * thread waits in a window native): every thread waits for something that does not come. The same
- * rule ends an automated run with end=1. */
+ * thread waits in a window native, and no movie plays): every thread waits for something that does not
+ * come. The same rule ends an automated run with end=1. */
 
 #define STALL_FRAMES SECONDS(60)
 
@@ -668,10 +684,10 @@ static void check_fall(void *user, const ZdbgDetectorContext *context) {
 /* ---- A soft lock ----
  *
  * In the field, not paused, nothing loading, a script holds the player (the player is not in control) and
- * nothing asks the person for anything (no window waits for an answer): the person pressed directions
- * and other buttons at least ten times in all, and for 30 s nothing changed: no actor or camera moved,
- * no script thread went on, the place and the game's flags stayed. With the player in control, buttons
- * that do nothing are no sign of a lock. */
+ * nothing asks the person for anything (no window waits for an answer, no movie plays): the person
+ * pressed directions and other buttons at least ten times in all, and for 30 s nothing changed: no actor
+ * or camera moved, no script thread went on, the place and the game's flags stayed. With the player in
+ * control, buttons that do nothing are no sign of a lock. */
 
 #define SOFTLOCK_FRAMES SECONDS(30)
 #define SOFTLOCK_PRESSES 10
