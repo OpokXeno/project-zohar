@@ -105,8 +105,12 @@ bool game_menu_capturing(const GameMenu *m) {
 bool game_menu_event(GameMenu *m, const ZpEvent *event) {
     if (!m->shown)
         return false;
-    m->settle = kSettleTurns;
-    return home_event(m->home, event);
+    const bool used = home_event(m->home, event);
+    /* A stick's travel comes many times a second, also from a stick at rest (the Steam Deck's): it redraws
+     * the window only when it moved something. */
+    if (used || event->type != ZP_EVENT_GAMEPAD_AXIS)
+        m->settle = kSettleTurns;
+    return used;
 }
 
 bool game_menu_quits(const GameMenu *m) {

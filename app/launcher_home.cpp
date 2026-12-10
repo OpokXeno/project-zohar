@@ -976,17 +976,18 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         Move now = MOVE_NONE;
         if (std::abs(x) > kStickPress || std::abs(y) > kStickPress)
             now = std::abs(x) > std::abs(y) ? (x < 0 ? MOVE_LEFT : MOVE_RIGHT) : (y < 0 ? MOVE_UP : MOVE_DOWN);
+        /* True only for a change of direction: a stick at rest reports its travel all the time. */
         if (h->stick_waits) {
             h->stick_waits = now != MOVE_NONE;
-            return true;
+            return !h->stick_waits;
         }
-        if (now != h->stick) {
-            stop_held(h, h->stick);
-            h->stick = now;
-            if (now != MOVE_NONE) {
-                h->pad_family = zp_gamepad_family(event->a);
-                start_held(h, now);
-            }
+        if (now == h->stick)
+            return false;
+        stop_held(h, h->stick);
+        h->stick = now;
+        if (now != MOVE_NONE) {
+            h->pad_family = zp_gamepad_family(event->a);
+            start_held(h, now);
         }
         return true;
     }
