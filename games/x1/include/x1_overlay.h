@@ -23,6 +23,14 @@ ZmemScope *x1_overlay_scope(int overlay);
 /* Bytes of writable data of an overlay: initialised and zero-initialised. For tests and the debug panel. */
 void x1_overlay_sizes(int overlay, unsigned long *data_bytes, unsigned long *zero_bytes);
 
+/* Overlay 2 holds the logos, the title screen and the U.M.N. terminal. The main program marks
+ * the time it runs the terminal there (x1_UmnInterface and x1_UmnMailMain), so that the debug
+ * tools can tell the terminal from the title. The game's flag of an open menu cannot: the
+ * title's load screen sets the same bit. Nothing in the game reads the mark. */
+void x1_overlay_umn_set_running(int running);
+/* True from just before the terminal's load of overlay 2 until just after its load of overlay 1. */
+int x1_overlay_umn_running(void);
+
 /* For tests. While tracking is on, every load keeps a copy of the overlay's data as the load
  * left it (the snapshot restored, the zero-initialised data cleared and the text cells
  * filled), which is the state the console had right after it read the file again. */
