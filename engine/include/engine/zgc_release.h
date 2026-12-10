@@ -37,6 +37,9 @@ std::string product_code(const char *boot_file);
  * or has none. */
 std::string pack_manifest(const std::string &pack_path);
 
+/* The size of a pack file, 0 when it is not there. */
+uint64_t pack_file_bytes(const std::string &path);
+
 /* The value of a line 'key = "value"' or 'key = number' of a manifest, empty when there is none. */
 std::string manifest_value(const std::string &manifest, const char *key);
 

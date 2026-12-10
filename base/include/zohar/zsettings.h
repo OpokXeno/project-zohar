@@ -1,5 +1,5 @@
 /* Where the settings show each option, shared by every screen that lists them: the program's
- * settings page (app/settings_view.h) and a game's own options screen.
+ * settings (app/settings_rows.h) and a game's own options screen.
  *
  * An option has a category, which follows what a player looks for (display, graphics, audio,
  * input, game, ui, mods, advanced), a section in it and a rank that orders the options of a

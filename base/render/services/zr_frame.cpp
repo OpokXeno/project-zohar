@@ -422,6 +422,31 @@ struct ZrContext {
     std::vector<uint32_t> overlay_indices;
     std::vector<ZrGpuUiCommand> overlay_commands;
     bool overlay_set = false;
+    /* The player's menus (zr_context_set_interface), copied like the overlay. */
+    std::vector<ZrGpuStyledVertex> styled_vertices;
+    std::vector<uint32_t> styled_indices;
+    std::vector<ZrGpuStyledOp> styled_ops;
+    std::vector<float> styled_transforms;
+    std::vector<ZrGpuStyledFilter> styled_filters;
+    std::vector<ZrGpuStyledGradient> styled_gradients;
+    bool styled_set = false;
+    /* The copied list as the device reads it. Under options_mutex like the copies. */
+    ZrGpuStyledList styled_list() const {
+        ZrGpuStyledList list = {};
+        list.vertices = styled_vertices.data();
+        list.vertex_count = static_cast<uint32_t>(styled_vertices.size());
+        list.indices = styled_indices.data();
+        list.index_count = static_cast<uint32_t>(styled_indices.size());
+        list.ops = styled_ops.data();
+        list.op_count = static_cast<uint32_t>(styled_ops.size());
+        list.transforms = styled_transforms.data();
+        list.transform_count = static_cast<uint32_t>(styled_transforms.size() / 16);
+        list.filters = styled_filters.data();
+        list.filter_count = static_cast<uint32_t>(styled_filters.size());
+        list.gradients = styled_gradients.data();
+        list.gradient_count = static_cast<uint32_t>(styled_gradients.size());
+        return list;
+    }
 
     std::mutex ops_mutex;
     std::vector<ImageOp> pending_ops; /* image work recorded since the last submitted frame */
@@ -3267,7 +3292,8 @@ void zr_state_default(ZrState *state) {
 }
 
 ZrContext *zr_context_create(const ZrContextDesc *desc) {
-    ZrGpuDevice *gpu = zr_gpu_create(desc->window, desc->window_width, desc->window_height, desc->backend);
+    ZrGpuDevice *gpu = (desc->menus_only ? zr_gpu_create_for_menus : zr_gpu_create)(desc->window, desc->window_width,
+                                                                                  desc->window_height, desc->backend);
     if (!gpu)
         return nullptr;
     ZrContext *c = new ZrContext();
@@ -3285,7 +3311,7 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
     c->set_target_size(ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GAME_WIDTH);
     /* Whether a second strip can be the second layer of its run's draw on this device, decided once,
      * before the render thread uses the device. */
-    c->second_layers = zr_gpu_second_layers_supported(gpu);
+    c->second_layers = !desc->menus_only && zr_gpu_second_layers_supported(gpu);
     c->threaded = desc->threaded;
     if (c->threaded)
         c->thread = std::thread([c] {
@@ -3395,7 +3421,8 @@ void ZrContext::present_picture(bool pace) {
     }
     ZrPresentOptions options;
     ZrGpuUiList overlay = {};
-    bool use_overlay;
+    ZrGpuStyledList styled = {};
+    bool use_overlay, use_styled;
     {
         std::lock_guard<std::mutex> lock(options_mutex);
         options = present;
@@ -3407,6 +3434,8 @@ void ZrContext::present_picture(bool pace) {
             present_dirty = false;
         }
         use_overlay = overlay_set;
+        use_styled = styled_set;
+        styled = styled_list();
         overlay.vertices = overlay_vertices.data();
         overlay.vertex_count = static_cast<uint32_t>(overlay_vertices.size());
         overlay.indices = overlay_indices.data();
@@ -3417,6 +3446,7 @@ void ZrContext::present_picture(bool pace) {
     ZrGpuPresentDesc desc;
     present_desc(this, options, &desc);
     desc.ui = use_overlay ? &overlay : nullptr;
+    desc.styled = use_styled ? &styled : nullptr;
     if (pace) {
         /* The frame limiter: at most one present per period of its schedule. */
         if (options.limit_period_den != 0) {
@@ -3573,11 +3603,15 @@ void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
     zr_effects_note_view(f, view);
 }
 
-void zr_context_resize(ZrContext *c, int window_width, int window_height) {
+void zr_context_resize_quietly(ZrContext *c, int window_width, int window_height) {
     zr_context_finish(c);
     c->window_width = window_width;
     c->window_height = window_height;
     zr_gpu_resize(c->gpu, window_width, window_height);
+}
+
+void zr_context_resize(ZrContext *c, int window_width, int window_height) {
+    zr_context_resize_quietly(c, window_width, window_height);
     /* The picture on screen is shown again at the new size at once. The game presents 30
      * pictures a second, and a window dragged by its edge changes size more often than that:
      * without this the window would show its old picture stretched until the next frame. */
@@ -3648,11 +3682,32 @@ void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list) {
     c->overlay_commands.assign(list->commands, list->commands + list->command_count);
 }
 
+void zr_context_set_interface(ZrContext *c, const ZrGpuStyledList *list) {
+    /* The render thread reads the copied lists while it presents, outside the lock. */
+    if (list != nullptr)
+        zr_context_finish(c);
+    std::lock_guard<std::mutex> lock(c->options_mutex);
+    c->styled_set = list != nullptr && list->op_count > 0;
+    if (!c->styled_set)
+        return;
+    c->styled_vertices.assign(list->vertices, list->vertices + list->vertex_count);
+    c->styled_indices.assign(list->indices, list->indices + list->index_count);
+    c->styled_ops.assign(list->ops, list->ops + list->op_count);
+    c->styled_transforms.assign(list->transforms, list->transforms + static_cast<size_t>(list->transform_count) * 16);
+    c->styled_filters.assign(list->filters, list->filters + list->filter_count);
+    c->styled_gradients.assign(list->gradients, list->gradients + list->gradient_count);
+    /* What is drawn once into textures is drawn now: this list may be presented for many frames, or another may
+     * take its place before one. */
+    const ZrGpuStyledList kept = c->styled_list();
+    c->styled_ops.resize(zr_gpu_styled_make_textures(c->gpu, &kept, c->styled_ops.data()));
+}
+
 int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out) {
     zr_context_finish(c);
     ZrPresentOptions options;
     ZrGpuUiList overlay = {};
-    bool use_overlay;
+    ZrGpuStyledList styled = {};
+    bool use_overlay, use_styled;
     {
         std::lock_guard<std::mutex> lock(c->options_mutex);
         options = c->present;
@@ -3662,6 +3717,8 @@ int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out
             c->present_dirty = false;
         }
         use_overlay = c->overlay_set;
+        use_styled = c->styled_set;
+        styled = c->styled_list();
         overlay.vertices = c->overlay_vertices.data();
         overlay.vertex_count = static_cast<uint32_t>(c->overlay_vertices.size());
         overlay.indices = c->overlay_indices.data();
@@ -3672,6 +3729,7 @@ int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out
     ZrGpuPresentDesc desc;
     present_desc(c, options, &desc);
     desc.ui = use_overlay ? &overlay : nullptr;
+    desc.styled = use_styled ? &styled : nullptr;
     ZrGpuTexture *picture = c->targets[c->shown_target];
     if (zr_views::level(c->views) != zr_views::kNone)
         picture = zr_views::picture(c->views, picture, c->depth);

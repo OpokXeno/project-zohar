@@ -41,6 +41,7 @@ add_library(zohar_base STATIC
     services/video/zv_sound.cpp
     services/video/zv_export.cpp
     render/gpu/zr_gpu.cpp
+    render/gpu/zr_gpu_styled.cpp
     render/services/zr_contact.cpp
     render/services/zr_effects.cpp
     render/services/zr_frame.cpp
@@ -65,6 +66,7 @@ add_library(zohar_base STATIC
     runtime/zrt_watchdog.cpp
     script/zbc.cpp
     infra/dbg/zdbg_overlay.cpp
+    infra/ui/zui.cpp
     infra/dbg/zdbg_ui.cpp
     infra/dbg/zdbg_registry.cpp
     infra/dbg/zdbg_console.cpp
@@ -93,7 +95,7 @@ get_target_property(_fp_strict_options zohar_fp_strict INTERFACE_COMPILE_OPTIONS
 set_source_files_properties(runtime/zrt.cpp runtime/zmem.cpp script/zbc.cpp render/services/zr_scene.cpp
     render/services/zr_scene_history.cpp render/services/zr_frame.cpp render/services/zr_vstage.cpp
     render/services/zr_effects.cpp render/services/zr_levels.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
-target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_stb zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui zohar_smaa SDL3::SDL3)
+target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_stb zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui zohar_rmlui zohar_smaa SDL3::SDL3)
 
 # Movie decoding uses the separately built shared libraries when they are present.
 if(ZOHAR_HAVE_FFMPEG)

@@ -165,12 +165,17 @@ bool pack_complete(const std::string &path, const uint8_t identity[16]) {
     return same;
 }
 
+XXH128_canonical_t pack_identity(const DiscIdentity &id, int group) {
+    const std::string text = manifest_text(id, group, 0);
+    XXH128_canonical_t identity;
+    XXH128_canonicalFromHash(&identity, XXH3_128bits(text.data(), text.size()));
+    return identity;
+}
+
 int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int group, const std::string &pack_path,
                 const ConvertOptions &options, ConvertReport &report, uint64_t &files_done, uint64_t &bytes_done,
                 uint64_t total_files, uint64_t total_bytes) {
-    std::string identity_text = manifest_text(id, group, 0);
-    XXH128_canonical_t identity;
-    XXH128_canonicalFromHash(&identity, XXH3_128bits(identity_text.data(), identity_text.size()));
+    const XXH128_canonical_t identity = pack_identity(id, group);
     if (group == 0 && pack_complete(pack_path, identity.digest)) {
         report.common_kept = true;
         return Z_OK;
@@ -1071,6 +1076,16 @@ int game_convert_disc(ZdDisc *disc, ZGameConvertJob *job) {
     return result;
 }
 
+uint64_t game_bytes_done(ZdDisc *disc, const char *folder) {
+    DiscIdentity id;
+    if (identify(disc, id) != Z_OK || id.story_group == 0)
+        return 0;
+    const std::string common = std::string(folder) + "/" + pack_name(0);
+    const bool kept = pack_complete(common, pack_identity(id, 0).digest);
+    return zgc::pack_file_bytes(kept ? common : common + ".part") +
+           zgc::pack_file_bytes(std::string(folder) + "/" + pack_name(id.story_group) + ".part");
+}
+
 int game_build_render_pack(ZGameConvertJob *job) {
     ConvertOptions options;
     job_options(job, options, "render");
@@ -1135,5 +1150,5 @@ int game_data_identity(const char *folder, ZGameDataIdentity *out) {
 
 extern "C" const ZGameConverter x2_game_converter = {
     x2::game_identify,      x2::game_convert_disc, x2::game_build_render_pack, x2::game_render_pack_current,
-    x2::game_data_identity,
+    x2::game_data_identity, x2::game_bytes_done,
 };

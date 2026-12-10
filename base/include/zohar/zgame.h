@@ -126,6 +126,9 @@ typedef struct ZGameConverter {
     /* Fills out with what the packs in the folder were converted from, read from their manifests.
      * Z_ERROR_NOT_FOUND when the folder holds no main pack of the game. */
     int (*data_identity)(const char *folder, ZGameDataIdentity *out);
+    /* The bytes in the folder that convert_disc would not take again from the drive for this disc: what a
+     * stopped conversion left of the packs it writes, and a finished pack that it keeps. May be null. */
+    uint64_t (*bytes_done)(ZdDisc *disc, const char *folder);
 } ZGameConverter;
 
 /* ---- Modding ----

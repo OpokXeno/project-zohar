@@ -1,0 +1,794 @@
+/*
+  The launcher's main screen and settings screen, in the Episode II look of the design demo.
+
+  Size: 1rem = 1% of the window width at 16:9. RmlUi has no min(), so app/launcher_home.cpp works
+  it out on every resize and sets the body's font-size; rem is the body's font-size.
+
+  Fonts, loaded by app/launcher_home.cpp from ui/fonts (licenses/fonts): Orbitron 700/900,
+  Questrial 400 (also the fallback for symbols such as the arrows), Saira 500/600/700.
+*/
+
+body {
+  /* colours, as in the demo */
+  --line: #1c2690;
+  --line-hi: #5257ff;
+  --dim: #6274f5;
+  --mid: #6b80d8;
+  --hi: #ffffff;
+  /* font effect sizes in whole pixels; the program replaces these on every resize */
+  --fx-0-15: 2px; --fx-0-2: 3px; --fx-0-3: 4px; --fx-0-6: 8px; --fx-0-9: 12px; --fx-1-3: 17px; --fx-1-9: 24px;
+  /* letter spacing too: RmlUi cuts it to whole pixels, the program rounds it */
+  --ls-title: 3px; --ls-menu: 2px; --ls-brand: 4px; --ls-button: 1px; --ls-head: 2px; --ls-tab: 1px; --ls-row: 1px; --ls-row-small: 0px;
+
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  font-family: Questrial;
+  font-weight: normal;
+  color: var(--mid);
+  /* the demo's --backdrop: navy, darkening toward the edges */
+  background-color: #090e24;
+  decorator: radial-gradient(closest-side, #00000000 35%, #010208b3 130%);
+}
+
+/* A layer for a backdrop picture behind everything. The demo's curves are a picture, and the
+   release holds no pictures yet, so it is empty for now. */
+#backdrop {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+}
+
+/* The selected episode's picture, drawn on the player's computer (app/launcher_art.h), behind the
+   main screen. The decorator zohar-art (app/ui_art.h) places and fades it; the program sets it. */
+#art {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  opacity: 0;
+  transition: opacity 0.4s cubic-out;
+}
+#art.is-shown { opacity: 1; }
+#art.is-instant { transition: none; }
+/* The next of the episode's pictures, above: it fades in, or out over the one below (kArtFadeNs) */
+#art-next {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  opacity: 0;
+  transition: opacity 1.5s quadratic-in-out;
+}
+#art-next.is-shown { opacity: 1; }
+#art-next.is-instant { transition: none; }
+
+/* ===== launcher ===== */
+.launcher {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;   /* the list is as wide as its longest entry */
+  padding: 0 6rem 11rem;
+  font-size: 1.55rem;
+  line-height: 1.35;
+}
+
+/* episode list */
+.episodes {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;      /* every plate fills the list's width */
+  gap: 1.6rem;
+}
+
+.episode {
+  position: relative;
+  display: block;
+  padding: 0.6rem 4rem 0.6rem 2rem;
+  margin-left: -2rem;
+  /* The demo's plate is 34.62rem long with its padding, set by a longer line than these subtitles:
+     there the state of the game follows the subtitle, here it is in the bar. */
+  min-width: 28.62rem;
+  z-index: 0;
+}
+
+/* The violet name plate and its brighter rim, the demo's two clip-path shapes. RmlUi has no
+   clip-path, so the program draws the shapes (app/ui_plate.cpp): the plate's top slopes up to the
+   right, and the rim runs along the slant and the top, thinning out to nothing at the right. The
+   boxes are the demo's: the plate covers the item and 0.25rem above it, the rim is 0.45rem wider
+   on the left. */
+.plate, .rim {
+  position: absolute;
+  top: -0.25rem;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.plate {
+  z-index: -1;
+  decorator: zohar-plate();
+}
+.rim {
+  z-index: -2;
+  left: -0.45rem;
+  decorator: zohar-plate-rim();
+}
+/* the plate is under the selected episode, or the one that the mouse points at */
+.episode.has-plate .plate,
+.episode.has-plate .rim { opacity: 1; }
+
+.episode-title {
+  display: block;
+  font-family: Orbitron;
+  font-weight: 900;
+  font-size: 3rem;
+  line-height: 1.1;
+  letter-spacing: var(--ls-title);   /* 0.06em */
+  position: relative;
+  top: 0.35rem;   /* RmlUi sets Orbitron higher in its line than the browser */
+  color: var(--dim);
+  transition: color 0.22s cubic-out;
+}
+.episode-sub {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 1.35rem;
+  color: var(--dim);
+  transition: color 0.22s cubic-out;
+}
+/* text-shadow becomes font-effect: zohar-glow(blur x y colour), the program's own (app/ui_glow.cpp):
+   RmlUi's glow() gives the same picture too slowly for a window that is being resized.
+   Font effects only take whole pixels, not rem, so the program works out the sizes on each
+   resize and sets them as variables: --fx-0-6 means 0.6rem in pixels. */
+.episode.has-plate .episode-title, .episode.has-plate .episode-sub { color: var(--hi); }
+/* only the selected one glows */
+.episode.is-selected .episode-title {
+  color: var(--hi);
+  font-effect: zohar-glow(var(--fx-0-2) 0px 0px #ffffffd9), zohar-glow(var(--fx-0-9) 0px 0px #788cffd9), zohar-glow(var(--fx-1-9) 0px 0px #5a6effa6);
+}
+.episode.is-selected .episode-sub {
+  color: var(--hi);
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
+}
+.episode.disabled { opacity: 0.4; }
+/* a game without data and without a disc: its words are dim, and it can still be selected */
+.episode.greyed .episode-title, .episode.greyed .episode-sub { opacity: 0.4; }
+.episode.greyed.is-selected .episode-title, .episode.greyed.is-selected .episode-sub { opacity: 0.55; font-effect: none; }
+
+/* ===== menu: the outlined, rounded tabs ===== */
+.menu {
+  position: absolute;
+  left: 6rem;
+  bottom: 5.3rem;
+  display: flex;
+  gap: 0.8rem;
+}
+
+.menu-item {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  min-width: 12.5rem;
+  padding: 1.35rem 2.4rem 0.85rem;   /* the demo's 1.1rem, with the label 0.25rem lower: RmlUi sets Orbitron higher than the browser */
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  z-index: 0;   /* keeps the fill and shine inside the tab, above its background (the demo's isolation: isolate) */
+  decorator: zohar-inset(0.15rem #05081a), linear-gradient(180deg, #0a1230, #060d1d);
+  font-family: Orbitron;
+  font-weight: 900;
+  font-size: 1.6rem;
+  letter-spacing: var(--ls-menu);   /* 0.08em */
+  text-align: center;
+  color: var(--dim);
+  font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
+  tab-index: auto;
+  nav: horizontal;
+  transition: border-color color 0.22s cubic-out;
+}
+.menu-item:focus {
+  color: var(--hi);
+  border-color: var(--line-hi);
+}
+
+/* These are drawing only: the pointer goes through them to what they belong to. The shine waits 40% to
+   the left of its tab, where it would catch the pointer over the tab beside it and highlight the wrong one. */
+.fill, .halo, .menu-item .shine, .plate, .rim { pointer-events: none; }
+
+/* the glow around a highlighted tab, which fades in with it */
+.halo {
+  position: absolute;
+  left: -0.2rem; top: -0.2rem; right: -0.2rem; bottom: -0.2rem;   /* the tab with its border */
+  z-index: -1;
+  border-radius: 1rem;
+  decorator: zohar-halo(1rem #5257ff99);
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.menu-item:focus .halo, .category.is-current .halo, .dialog-button:focus .halo { opacity: 1; }
+
+/* the brighter fill cross-fades in place (the demo's ::before) */
+.menu-item .fill {
+  position: absolute;
+  left: -0.2rem; top: -0.2rem; right: -0.2rem; bottom: -0.2rem;   /* with a border of its own, so the two always meet */
+  z-index: -1;
+  border: 0.2rem var(--line-hi);
+  border-radius: 1rem;
+  decorator: zohar-inset(0.15rem #05081a 0.8rem #5257ff59), linear-gradient(180deg, #2a3168, #222649);
+  overflow: hidden;   /* clips the shine to the tab (on the tab itself it would also cut off the outer glow) */
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.menu-item:focus .fill { opacity: 1; }
+
+/* the shine that sweeps across the focused tab (the demo's ::after). The demo's never ends: here it sweeps
+   three times after the highlight moves, and then the launcher has nothing to draw and rests. */
+.menu-item .shine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 30%;
+  decorator: linear-gradient(100deg, #b4c8ff00, #b4c8ff33, #b4c8ff00);
+  opacity: 0;
+}
+.menu-item:focus .shine {
+  opacity: 1;
+  animation: 3.2s quadratic-in-out 3 shine;
+}
+@keyframes shine {
+  0%   { left: -40%; }
+  55%  { left: -40%; }
+  100% { left: 120%; }
+}
+
+/* pressed: a short dip in brightness, and the tab squeezes slightly */
+.menu-item.is-pressed { transform: scale(0.96); filter: brightness(0.75); }
+
+/* ===== brand mark ===== */
+.brand {
+  position: absolute;
+  right: 4rem;
+  bottom: 6rem;
+  display: flex;
+  align-items: center;
+  gap: 1.4rem;
+  height: 3.4rem;   /* the height the logo will have: the name stays where it is until then */
+}
+.brand-name {
+  font-family: Orbitron;
+  font-weight: 700;
+  font-size: 1.4rem;
+  letter-spacing: var(--ls-brand);   /* 0.2em */
+  text-transform: uppercase;
+  color: #d8e2ff;
+  font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
+}
+/* Orbitron has no italic. The browser slanted it artificially; skewX does the same here.
+   RmlUi sets Orbitron higher in its line than the browser: the offset puts the middle of the name
+   level with the logo and the version. */
+.brand-name { transform: skewX(-10deg); position: relative; top: 0.25rem; }
+.brand-version { font-family: Saira; font-weight: 600; font-size: 1.3rem; color: var(--mid); }
+
+/* ===== bottom bar: the help band with a faint square grid ===== */
+.bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  height: 4rem;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0 5rem;
+  border-top: 0.2rem #4050a8;
+  border-bottom: 0.2rem #4050a8;
+  background-color: #282f4799;
+  /* color-mix() isn't available, so the grid colour is written out: #2a38b8 at 50% */
+  decorator:
+    repeating-linear-gradient(90deg, #00000000 0rem, #00000000 1.3rem, #2a38b880 1.3rem, #2a38b880 1.4rem),
+    repeating-linear-gradient(0deg, #00000000 0rem, #00000000 1.3rem, #2a38b880 1.3rem, #2a38b880 1.4rem);
+  font-size: 1.2rem;
+  color: var(--hi);
+}
+.status {
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+  color: var(--hi);
+  font-effect: shadow(var(--fx-0-2) var(--fx-0-2) #050814);
+}
+.prompts {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2.2rem;
+  white-space: nowrap;
+}
+/* not in the demo: shown for a game that has converted data */
+#prompt-data-box { display: none; }
+#prompt-data-box.is-shown { display: block; }
+#prompt-reset-box.is-hidden { display: none; }   /* a list of files has no defaults */
+.key {
+  font-family: Orbitron;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--hi);
+  border: 0.15rem var(--mid);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.5rem 0;   /* the demo's 0.1rem, moved for how RmlUi sets Orbitron in its line */
+  margin-right: 0.6rem;
+}
+
+/* ===== dialog: the demo's .confirm window, its convert bar and its outlined buttons ===== */
+#dialog {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  z-index: 10;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  background-color: #03051099;
+}
+#dialog.is-open { display: flex; }
+.confirm {
+  box-sizing: border-box;
+  width: 66rem;
+  padding: 3rem 4rem;
+  background-color: #090e24f7;
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  box-shadow: #3c50c859 0px 0px 1.6rem;
+  font-size: 1.5rem;
+  line-height: 1.4;
+  color: #d8e2ff;
+}
+.dialog-title { display: block; font-size: 1.9rem; color: var(--hi); }
+.dialog-part { display: none; margin-top: 1.4rem; }
+.dialog-part.is-shown { display: block; }
+#dialog-message { color: #d4abc4; }   /* the demo's --magenta */
+#dialog-text, #dialog-message { word-break: break-word; }   /* a long path */
+/* a line to type in: not in the demo, the look of its value box */
+#dialog-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 3.6rem;
+  padding: 0.75rem 1.2rem 0;
+  border: 0.15rem #4664c847;
+  border-radius: 0.4rem;
+  background-color: #19378c38;
+  font-family: Saira;
+  font-weight: 600;
+  font-size: 1.6rem;
+  color: var(--hi);
+  caret-color: #6fe6f0;
+}
+#dialog-field:focus { border-color: var(--line-hi); }
+#dialog-field selection { background-color: #5257ff; color: #ffffff; }
+.dialog-row { display: flex; gap: 2rem; padding: 0.3rem 0; }
+.dialog-name { width: 7rem; font-family: Saira; font-weight: 600; color: var(--hi); }
+.dialog-value { flex: 1; font-family: Saira; font-weight: 500; color: var(--mid); }
+.dialog-value.is-good { color: #6fe6f0; }
+#dialog-progress.is-shown { display: flex; align-items: center; gap: 1.6rem; margin-top: 2rem; }
+.convert-track { display: block; flex: 1; height: 0.5rem; border-radius: 0.25rem; background-color: #17208499; }
+.convert-fill { display: block; width: 0; height: 0.5rem; border-radius: 0.25rem; background-color: var(--line-hi); box-shadow: #5257ffcc 0px 0px 0.6rem; }
+.convert-step { font-family: Saira; font-weight: 600; font-size: 1.5rem; color: #6fe6f0; white-space: nowrap; }
+.confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 1rem; margin-top: 2.4rem; }
+#dialog-message.is-good { color: #6fe6f0; }
+.dialog-button {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  padding: 0.95rem 2rem 0.65rem;   /* 0.15rem lower than the middle, for how RmlUi sets Orbitron */
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  z-index: 0;
+  decorator: zohar-inset(0.15rem #05081a), linear-gradient(180deg, #0a1230, #060d1d);
+  font-family: Orbitron;
+  font-weight: 900;
+  font-size: 1.2rem;
+  letter-spacing: var(--ls-button);   /* 0.08em */
+  white-space: nowrap;
+  color: var(--dim);
+  font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
+  tab-index: auto;
+  transition: border-color color 0.22s cubic-out;
+}
+.dialog-button:focus {
+  color: var(--hi);
+  border-color: var(--line-hi);
+}
+.dialog-button .fill {
+  position: absolute;
+  left: -0.2rem; top: -0.2rem; right: -0.2rem; bottom: -0.2rem;   /* with a border of its own, so the two always meet */
+  z-index: -1;
+  border: 0.2rem var(--line-hi);
+  border-radius: 1rem;
+  decorator: zohar-inset(0.15rem #05081a 0.8rem #5257ff59), linear-gradient(180deg, #2a3168, #222649);
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.dialog-button:focus .fill { opacity: 1; }
+
+/* ===== screens ===== */
+/* A screen that shows fades in: the program sets is-entering, lays it out and takes it away again. */
+.screen { opacity: 1; transition: opacity 0.2s cubic-out; }
+.screen.is-entering { opacity: 0; transition: none; }
+#settings-screen, .settings-only, #mods-screen, .mods-only { display: none; }
+.in-settings #launcher-screen, .in-settings .home-only, .in-mods #launcher-screen, .in-mods .home-only { display: none; }
+.in-settings #settings-screen, .in-settings .settings-only, .in-mods #mods-screen, .in-mods .prompts.mods-only { display: flex; }
+.in-mods .bar-button.mods-only, .in-mods #mods-note-box { display: block; }
+
+/* ===== settings ===== */
+.settings {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  flex-direction: column;
+  padding: 3rem 4rem 6rem;
+  font-size: 1.55rem;
+  line-height: 1.35;
+}
+.settings-head {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.8rem;
+  padding-bottom: 2rem;
+}
+.settings-head .key { margin: 0; }
+.categories { flex: 1; display: flex; gap: 0.8rem; }
+
+/* the tabs: the menu's shape, smaller */
+.category {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  height: 3.73rem;
+  padding: 1.04rem 0.4rem 0;   /* the demo's 0.9rem, moved for how RmlUi sets Orbitron in its line */
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  z-index: 0;
+  decorator: zohar-inset(0.15rem #05081a), linear-gradient(180deg, #0a1230, #060d1d);
+  font-family: Orbitron;
+  font-weight: 900;
+  font-size: 1.15rem;
+  letter-spacing: var(--ls-tab);   /* 0.04em */
+  text-align: center;
+  white-space: nowrap;
+  color: var(--dim);
+  font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
+  transition: border-color color 0.22s cubic-out;
+}
+.category.is-current {
+  color: var(--hi);
+  border-color: var(--line-hi);
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814), zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
+}
+.category .fill {
+  position: absolute;
+  left: -0.2rem; top: -0.2rem; right: -0.2rem; bottom: -0.2rem;   /* with a border of its own, so the two always meet */
+  z-index: -1;
+  border: 0.2rem var(--line-hi);
+  border-radius: 1rem;
+  decorator: zohar-inset(0.15rem #05081a 0.8rem #5257ff59), linear-gradient(180deg, #2a3168, #222649);
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.category.is-current .fill { opacity: 1; }
+
+/* the list, 62rem wide, and the text beside it */
+.settings-body { flex: 1 1 0; min-height: 0; display: flex; gap: 3rem; align-items: flex-start; }
+.rows-box { position: relative; display: block; flex: 0 0 62.8rem; height: 100%; margin-left: -0.8rem; }
+.rows {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  overflow: hidden auto;
+  padding: 0.4rem 0 0 0.8rem;   /* room for the plate's rim, which sticks out left and up */
+}
+.rows-head, .bind-head, .row, .about { flex-shrink: 0; }
+
+.rows-head {
+  display: block;
+  position: relative;
+  top: 0.08rem;   /* RmlUi sets Orbitron higher in its line than the browser */
+  height: 1.35rem;
+  margin: 1.4rem 0 0.2rem 2.2rem;
+  font-family: Orbitron;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: var(--ls-head);   /* 0.14em */
+  text-transform: uppercase;
+  color: #596fba;
+}
+.rows-head:first-child { margin-top: 0; }
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0.6rem 1.2rem 0.6rem 2.2rem;
+  z-index: 0;
+  color: #d8e2ff;
+  tab-index: auto;
+}
+.row .row-name {
+  display: block;
+  flex: 1;
+  font-family: Saira;
+  font-weight: 600;
+  font-size: 1.7rem;
+  letter-spacing: var(--ls-row);   /* 0.02em */
+  transition: color 0.22s cubic-out;
+}
+.row .value {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 3rem;
+  font-family: Saira;
+  font-weight: 700;
+  font-size: 1.8rem;
+  color: #eef9fc;
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
+}
+/* 17rem in the demo: a long value may also use the room of the arrows' padding beside it */
+.value-text { display: block; width: 18.6rem; margin: 0 -0.8rem; height: 2.43rem; text-align: center; white-space: nowrap; }
+.item-text { display: block; height: 2.43rem; white-space: nowrap; }   /* not in the demo: a save's date */
+/* a file or folder, not in the demo: "Select" or the path in a box, and a word that clears it */
+/* as wide as a value with its two arrows, so that the boxes stand in the same column */
+.row .value.is-path { width: 22.44rem; justify-content: center; }
+.in-game .row .value.is-path { width: 20.44rem; }
+.path-box, .is-either .path-clear {
+  display: block;
+  box-sizing: border-box;
+  min-width: 9rem;
+  height: 2.9rem;
+  padding: 0.15rem 1.2rem 0;
+  border: 0.15rem var(--line-hi);
+  border-radius: 0.6rem;
+  background-color: #0a1230cc;
+  text-align: center;
+  white-space: nowrap;
+}
+.path-clear { display: none; margin-right: 1.4rem; height: 2.43rem; font-size: 1.5rem; line-height: 2.43rem; color: #6fe6f0; }
+.row.has-path .path-clear { display: block; }
+.row:focus .path-clear { color: var(--hi); }
+/* the font: the default in one box and the player's own in the other, and the one in use is lit */
+.row.is-either .path-clear { display: block; margin-right: 0.8rem; font-size: 1.8rem; line-height: 1.35; color: #eef9fc; }
+.row.is-either .path-box, .row.is-either.has-path .path-clear { border-color: var(--line); color: #eef9fc73; font-effect: none; }
+.row.is-either .path-clear, .row.is-either.has-path .path-box {
+  border-color: #6fe6f0;
+  background-color: #222c66;
+}
+.row.is-either.has-path .path-clear { background-color: #0a1230cc; }
+.row.is-either.has-path .path-box { color: #eef9fc; }
+/* the demo's arrows are the browser's, larger than those of Questrial: 1.3rem there */
+.arrow { display: block; width: 1.12rem; padding: 0 0.8rem; text-align: center; font-size: 1.66rem; line-height: 2.4rem; color: #6fe6f0; }
+
+/* the focused row: the violet plate, and white words with a glow */
+.row:focus .plate, .row:focus .rim { opacity: 1; }
+.row:focus .row-name, .row:focus .value {
+  color: var(--hi);
+  font-effect: zohar-glow(var(--fx-0-15) 0px 0px #ffffffcc), zohar-glow(var(--fx-0-6) 0px 0px #788cffd9), zohar-glow(var(--fx-1-3) 0px 0px #5a6eff99);
+}
+.row:focus .arrow { color: var(--hi); }
+
+/* a setting that does nothing under the present choice of another */
+.row.disabled { opacity: 0.45; tab-index: none; }
+/* nothing further in that direction */
+.arrow.at-end { color: #6fe6f040; }
+.row:focus .arrow.at-end { color: #ffffff40; font-effect: none; }
+.row.disabled .arrow { visibility: hidden; }
+.row.disabled .plate, .row.disabled .rim { opacity: 0; }
+
+/* pressed: the demo darkens the row to 75%. Its colours are written out, because a filter would draw the
+   whole list to a picture of its own first. */
+.row.is-pressed .plate, .row.is-pressed .rim { opacity: 0.75; }
+.row.is-pressed .row-name, .row.is-pressed .value, .row.is-pressed .arrow:not(.at-end), .row.is-pressed .bind-cell { color: #bfbfbf; }
+
+/* the bindings: a name, the keys and the gamepad buttons */
+.bind-head { display: flex; padding: 0.4rem 1.2rem 0 2.2rem; }
+.bind-head .row-name { display: block; flex: 1; }
+.bind-cell { display: block; flex: 0 0 13rem; margin-left: 2rem; white-space: nowrap; }
+.bind-head .bind-cell {
+  height: 1.35rem;
+  font-family: Orbitron;
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: var(--ls-head);
+  text-transform: uppercase;
+  color: #596fba;
+}
+.row .bind-cell {
+  font-family: Saira;
+  font-weight: 600;
+  font-size: 1.6rem;
+  color: #eef9fc;
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
+}
+.row:focus .bind-cell { color: var(--hi); }
+.row.is-listening .bind-cell, .row.is-listening .item-text { color: #6fe6f0; animation: 1s quadratic-in-out infinite alternate listening; }
+@keyframes listening { from { opacity: 1; } to { opacity: 0.45; } }
+
+.about {
+  display: block;
+  padding: 0.6rem 1.2rem 0.6rem 2.2rem;
+  font-family: Saira;
+  font-weight: 500;
+  font-size: 1.6rem;
+  color: var(--mid);
+}
+
+/* the scroll bar: a slim track with a brighter bar in the middle of a strip 1.8rem wide */
+.rows scrollbarvertical, .pane scrollbarvertical { width: 1.8rem; }
+.rows scrollbarvertical slidertrack, .pane scrollbarvertical slidertrack { width: 0.5rem; margin: 0 0.65rem; background-color: #17208459; }
+.rows scrollbarvertical sliderbar, .pane scrollbarvertical sliderbar {
+  width: 0.5rem;
+  min-height: 2rem;
+  margin: 0 0.65rem;
+  border-radius: 0.25rem;
+  background-color: var(--line-hi);
+  decorator: zohar-halo(0.5rem #5257ffe6);
+}
+.rows scrollbarvertical sliderarrowdec, .rows scrollbarvertical sliderarrowinc,
+.pane scrollbarvertical sliderarrowdec, .pane scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+
+/* The list fades out at an edge with more behind it. The demo masks the list. A mask would draw the list to
+   a picture of the window's size first, so the program paints the body's background over it instead
+   (app/ui_plate.cpp has the colours of the body above). */
+.edge { position: absolute; left: 0; right: 0; height: 3rem; display: none; pointer-events: none; }
+.edge-above { top: 0; decorator: zohar-edge-above(); }
+.edge-below { bottom: 0; decorator: zohar-edge-below(); }
+.more-above .edge-above, .more-below .edge-below { display: block; }
+
+/* the text for the few settings that need one */
+.pane {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  display: block;
+  visibility: hidden;
+  padding: 2rem;
+  border: 0.15rem #4664c847;
+  border-radius: 0.4rem;
+  background-color: #19378c38;
+}
+.pane.is-shown { visibility: visible; }
+.pane-title {
+  display: block;
+  font-family: Saira;
+  font-weight: 600;
+  font-size: 1.7rem;
+  letter-spacing: var(--ls-row);
+  color: #d8e2ff;
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
+}
+.pane-text { display: block; margin-top: 1.4rem; max-width: 29.92rem; font-size: 1.6rem; color: var(--hi); word-break: break-word; }
+
+/* ===== mods ===== */
+#mods-games { flex: 0 1 auto; }
+#mods-games .category { flex: 0 0 16rem; }
+.mod-meta {
+  margin-left: 1.4rem;
+  font-family: Questrial;
+  font-weight: 400;
+  font-size: 1.3rem;
+  letter-spacing: var(--ls-row);
+  white-space: nowrap;
+  color: var(--mid);
+  font-effect: none;
+}
+.row.is-off .row-name { color: var(--mid); }   /* mods that are off read dimmer */
+.row:focus .mod-meta, .row.is-off:focus .row-name { color: var(--hi); }
+.mod-meta.is-problem, .row:focus .mod-meta.is-problem { color: #d4abc4; }   /* not in the demo: its --magenta */
+.row.no-value .value { display: none; }
+.row.add { margin-top: 1.4rem; }   /* not in the demo */
+/* a picked-up mod: a bright outline, and the arrows step aside because Up and Down now move it */
+.row .held {
+  position: absolute;
+  left: -0.35rem; top: -0.35rem; right: -0.35rem; bottom: -0.35rem;
+  border: 0.15rem #6fe6f0;
+  display: none;
+}
+.row.is-held .held { display: block; }
+.row.is-held .arrow { visibility: hidden; }
+
+#mods-pane { max-height: 100%; overflow: hidden auto; }
+#mods-pane .pane-text.is-problem { color: #d4abc4; }
+.pane-line { display: block; margin-top: 1rem; font-size: 1.3rem; color: var(--mid); word-break: break-word; }
+
+/* the folder's button in the bar is the dialog's, lower */
+.bar-button { flex-shrink: 0; padding: 0.6rem 2rem 0.36rem; line-height: 1.35; }
+#mods-note-box { flex: 0 1 auto; white-space: nowrap; font-size: 1.35rem; color: #6fe6f0; }
+#mods-note { visibility: hidden; }
+#mods-note.is-shown { visibility: visible; }
+#prompt-remove-box { visibility: hidden; }   /* not in the demo: shown for a mod of the folder */
+#prompt-remove-box.is-shown { visibility: visible; }
+
+/* ===== the window over a running game =====
+   The settings screen in the middle three quarters of the picture, with the bar as its foot. */
+.game-only { display: none; }
+.in-game .bar-button.game-only { display: block; }
+.in-game #launcher-screen, .in-game .home-only { display: none; }
+.in-game { background-color: #00000000; decorator: none; }
+
+.in-game .settings {
+  left: 12.5%; top: 12.5%; right: 12.5%; bottom: 12.5%;
+  padding: 2rem 2.4rem 5.6rem;
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  background-color: #090e24f7;
+  box-shadow: #3c50c859 0px 0px 1.6rem;
+}
+.in-game .bar {
+  left: 12.5%; right: 12.5%; bottom: 12.5%;
+  margin: 0 0.2rem 0.2rem;   /* inside the window's border */
+  border-bottom: 0;
+  border-radius: 0 0 0.8rem 0.8rem;
+  opacity: 1;
+  transition: opacity 0.2s cubic-out;
+}
+.in-game.is-entering .screen, .in-game.is-entering .bar { opacity: 0; transition: none; }
+
+.in-game .category { height: 3.13rem; padding: 0.84rem 0.2rem 0; font-size: 1rem; }
+.in-game .rows-box { flex: 1 1 0; }
+.in-game .pane { flex: 0 0 20rem; padding: 1.4rem; }
+.in-game .row .row-name { font-size: 1.5rem; letter-spacing: var(--ls-row-small); }   /* 0.02em */
+.in-game .arrow { line-height: 2.16rem; }
+.in-game .value, .in-game .row .value { margin-left: 2rem; font-size: 1.6rem; }
+.in-game .value-text { width: 16.6rem; height: 2.16rem; }
+.in-game .edge-above { decorator: zohar-edge-above-flat(); }
+.in-game .edge-below { decorator: zohar-edge-below-flat(); }
+
+/* one setting alone, at the bottom left, while the game shows */
+.live-strip { display: none; }
+.is-live .settings, .is-live .bar { visibility: hidden; }
+.is-live .live-strip {
+  position: absolute;
+  left: 3rem;
+  bottom: 3rem;
+  display: flex;
+  align-items: center;
+  gap: 3rem;
+  padding: 1.2rem 2.4rem;
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  background-color: #090e24f7;
+  font-size: 1.2rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--hi);
+}
+.live-name { display: block; font-family: Saira; font-weight: 600; font-size: 1.7rem; }
+.live-strip .value {
+  display: flex;
+  align-items: center;
+  margin-left: 0;
+  font-family: Saira;
+  font-weight: 700;
+  color: #eef9fc;
+  font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
+}
+.live-strip .arrow { color: var(--hi); }
+.live-strip .arrow.at-end { color: #ffffff40; font-effect: none; }
+.live-strip .prompts { margin-left: 0; }
+
+/* a question of one line: the dialog is as wide as it needs */
+#dialog.is-small .confirm { width: auto; }
+#dialog.is-small .dialog-title { font-size: 1.7rem; }
+
+/* ===== reduced motion =====
+   RmlUi can't read the system setting, so the program switches this theme on from
+   its own setting. Highlights then switch instantly, the shine
+   stops, and pressed tabs don't squeeze. */
+@media (theme: reduced-motion) {
+  .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill, .dialog-button, .dialog-button .fill,
+  .halo, .screen, .in-game .bar, .category, .category .fill, .row .row-name, #art { transition: none; }
+  .row.is-listening .bind-cell, .row.is-listening .item-text { animation: none; }
+  .menu-item:focus .shine { animation: none; opacity: 0; }
+  .menu-item.is-pressed { transform: none; }
+}

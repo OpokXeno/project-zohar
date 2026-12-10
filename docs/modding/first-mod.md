@@ -72,7 +72,7 @@ note: textures/data/char/pc/kosmos.xtx/03.png: 2 times the picture's size
 
 ## 5. Turn it on
 
-Start `zohar` without options to open the launcher. On its Mods page, choose the Episode I tab, press **Add mod folder...** and choose `my-mod`. The mod is copied into the game's mods folder ([Where mods live](installing-mods.md#where-mods-live)) and turned on. Start the game: on the first start the launcher prepares the files the mod needs, and KOS-MOS wears your texture.
+Start `zohar` without options to open the launcher. On its Mods screen, choose the Episode I tab, choose **Add a mod**, then **Add mod folder...**, and choose `my-mod`. The mod is copied into the game's mods folder ([Where mods live](installing-mods.md#where-mods-live)) and turned on. Start the game: on the first start the launcher prepares the files the mod needs, and KOS-MOS wears your texture.
 
 To try it without installing it, start the game with the folder for one run:
 

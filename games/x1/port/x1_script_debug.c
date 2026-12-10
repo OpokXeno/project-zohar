@@ -29,7 +29,6 @@ static int sStepRequested;
 static JThread *sStoppedThread;
 static unsigned int sHits;
 static unsigned int sUpdates;
-static unsigned int sHeldUpdates;
 static ThreadKey sIgnore[IGNORE_LIMIT];
 static int sIgnoreCount;
 
@@ -344,7 +343,6 @@ int x1_script_debug_hold(void) {
             sUpdates++;
             return 0;
         }
-        sHeldUpdates++;
         return 1;
     }
     if (sBreakName[0] == 0) {
@@ -356,7 +354,6 @@ int x1_script_debug_hold(void) {
         sStopped = 1;
         sStoppedThread = hit;
         sHits++;
-        sHeldUpdates++;
         return 1;
     }
     sUpdates++;

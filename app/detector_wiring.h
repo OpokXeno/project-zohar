@@ -4,9 +4,11 @@
 #ifndef ZOHAR_APP_DETECTOR_WIRING_H
 #define ZOHAR_APP_DETECTOR_WIRING_H
 
-#include "settings_view.h"
+#include "settings_autosave.h"
 
 #include "zohar/zgame.h"
+
+#include <cstdint>
 
 struct DetectorStart {
     const ZGameModule *game = nullptr;
@@ -25,6 +27,8 @@ void detectors_held_turn();
 /* Around a pause of the main turn that is meant (the window lost the focus, or the system holds
  * it). why says which, for a hang's report: a text that stays valid. */
 void detectors_pause(bool paused, const char *why);
+/* Logic frames since the game's state text last changed, to within half a second. */
+uint64_t detectors_state_frames();
 /* At the end of the session, before what follows the game's run. */
 void detectors_end();
 

@@ -95,7 +95,7 @@ The mods of a game are the folders and `.zpk` files directly inside `mods/<game 
 
 ## The generated layer
 
-`zmod_layer_prepare` finds or builds the layer of a list of mods. It is the same call in the launcher, which runs it on a thread of its own before a game starts and shows its progress in the game's section, and in a session started from the command line, which runs it before the game when the cache has no layer and logs its progress.
+`zmod_layer_prepare` finds or builds the layer of a list of mods. It is the same call in the launcher, which runs it on a thread of its own before a game starts and shows its progress in the main screen's bar, and in a session started from the command line, which runs it before the game when the cache has no layer and logs its progress.
 
 What a layer holds depends on the files of the mods that are members, editable forms, text tables, data tables, glyph patches, containers or files the twins depend on (`ZGameModding.feeds_twins`). Mods with none of these need no layer. The layer's identity is the XXH3-128 hash of a text that names the layer's format version, the game, the version of the game's hooks, the identities of the game's packs (main, discs, render) and of the program's data pack of the game (`ZmodLayerJob.project_pack`, whose text tables the rows of the mods change) and, for each mod in order, its id, its version and the path and content hash of each of those files (the hash an entry of a pack stores, or the hash of a folder's file). The layer is the pack `<identity>.zpk` in `<id>/modcache/` of the user's data folder; when it is there, the session mounts it as it is. The folder keeps the four layers used last and deletes the older ones.
 
@@ -127,7 +127,7 @@ For a mod of one texture set file and one model member of a container, on the us
 | `ZMOD_CONFLICT_TABLE` | Two mods change the same cell of a data table from the game's value, `ZmodConflict.id` and `ZmodConflict.column` | The higher mod's cell |
 | `ZMOD_CONFLICT_FILE_AND_MEMBER` | One mod holds a whole container, another a member of it | A member of a mod above the container's is applied to it; a container above the member's hides the member |
 
-Mods that change different members of one container, different pictures of one file, different rows of one text table or different cells of one data table combine and are no conflict. The game's values that tell whether a cell changes anything come from the files given to `zmod_conflicts` ([data tables](table-forms.md#conflicts)). A session logs each conflict as a warning. The launcher's Mods page ([the guide](../guide/running.md#the-mods-page)) lists the conflicts of the enabled set from the same call, as a count and a line for each, whenever the enabled list changes.
+Mods that change different members of one container, different pictures of one file, different rows of one text table or different cells of one data table combine and are no conflict. The game's values that tell whether a cell changes anything come from the files given to `zmod_conflicts` ([data tables](table-forms.md#conflicts)). A session logs each conflict as a warning. The launcher's Mods screen ([the guide](../guide/running.md#the-mods-screen)) lists the conflicts of the enabled set from the same call, as a count and a line for each, whenever the enabled list changes.
 
 ## How it is checked
 

@@ -70,7 +70,7 @@ The data tables of the mods are part of the layer's identity, so the layer is bu
 
 ## Conflicts
 
-Two mods conflict on a cell when both change it from the game's value: the higher mod's cell is used, and `zmod_conflicts` reports the cell as a conflict of the kind `ZMOD_CONFLICT_TABLE`, with its table (`path`, `key`), its id (`ZmodConflict.id`) and its column (`ZmodConflict.column`). Two mods that change different cells of a table, or the same cell to the game's own value, do not conflict. The game's values come from the game's files the caller gives `zmod_conflicts`; a session gives the files it mounted, the launcher's Mods page the game's packs, `zmod check` the packs it reads. Without them, a cell is a conflict when two mods give it different values.
+Two mods conflict on a cell when both change it from the game's value: the higher mod's cell is used, and `zmod_conflicts` reports the cell as a conflict of the kind `ZMOD_CONFLICT_TABLE`, with its table (`path`, `key`), its id (`ZmodConflict.id`) and its column (`ZmodConflict.column`). Two mods that change different cells of a table, or the same cell to the game's own value, do not conflict. The game's values come from the game's files the caller gives `zmod_conflicts`; a session gives the files it mounted, the launcher's Mods screen the game's packs, `zmod check` the packs it reads. Without them, a cell is a conflict when two mods give it different values.
 
 ## How it is checked
 

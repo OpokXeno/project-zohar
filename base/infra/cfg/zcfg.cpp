@@ -34,6 +34,10 @@ struct ZcfgOption {
     int held_int = 0;
     float held_float = 0;
     std::string held_string;
+    /* The value the option had here when the file was last read or written (zcfg_save_shared). */
+    int seen_int = 0;
+    float seen_float = 0;
+    std::string seen_string;
     struct Callback {
         void (*function)(void *);
         void *user;
@@ -111,6 +115,20 @@ bool saved_is_default(const ZcfgOption *o) {
     case ZCFG_FLOAT: return saved_float(o) == o->float_default;
     default: return saved_int(o) == o->int_default;
     }
+}
+
+/* Whether the option was changed here since the file was last read or written. */
+bool changed_here(const ZcfgOption *o) {
+    switch (o->type) {
+    case ZCFG_STRING: return saved_string(o) != o->seen_string;
+    case ZCFG_FLOAT: return saved_float(o) != o->seen_float;
+    default: return saved_int(o) != o->seen_int;
+    }
+}
+void mark_seen(ZcfgOption *o) {
+    o->seen_int = saved_int(o);
+    o->seen_float = saved_float(o);
+    o->seen_string = saved_string(o);
 }
 
 /* Writes the option's saved value, or its default, in TOML. */
@@ -191,9 +209,10 @@ void walk_table(ZcfgRegistry *r, const toml_datum_t &table, const std::string &p
     for (int i = 0; i < table.u.tab.size; i++) {
         std::string key = prefix.empty() ? table.u.tab.key[i] : prefix + "." + table.u.tab.key[i];
         const toml_datum_t &value = table.u.tab.value[i];
-        if (ZcfgOption *o = zcfg_find(r, key.c_str()))
+        if (ZcfgOption *o = zcfg_find(r, key.c_str())) {
             apply_datum(o, value);
-        else if (value.type == TOML_TABLE)
+            mark_seen(o);
+        } else if (value.type == TOML_TABLE)
             walk_table(r, value, key);
         else
             zlog_write(log_channel(), ZLOG_WARN, "line %d: unknown option '%s' skipped", value.lineno, key.c_str());
@@ -218,6 +237,7 @@ ZcfgOption *zcfg_register_bool(ZcfgRegistry *r, const char *key, bool default_va
     o->int_min = 0;
     o->int_max = 1;
     o->int_value.store(default_value);
+    mark_seen(o);
     return o;
 }
 
@@ -231,6 +251,7 @@ ZcfgOption *zcfg_register_int(ZcfgRegistry *r, const char *key, int default_valu
     o->int_min = min;
     o->int_max = max;
     o->int_value.store(default_value);
+    mark_seen(o);
     return o;
 }
 
@@ -245,6 +266,7 @@ ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_val
     o->int_max = count - 1;
     o->enum_names = names;
     o->int_value.store(default_value);
+    mark_seen(o);
     return o;
 }
 
@@ -254,6 +276,7 @@ ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *d
         return zcfg_find(r, key);
     o->string_default = default_value ? default_value : "";
     o->string_value = o->string_default;
+    mark_seen(o);
     return o;
 }
 
@@ -267,6 +290,7 @@ ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_
     o->float_min = min;
     o->float_max = max;
     o->float_value.store(default_value);
+    mark_seen(o);
     return o;
 }
 
@@ -551,5 +575,128 @@ int zcfg_save(ZcfgRegistry *r, const char *path) {
 #endif
     if (std::rename(temp_path.c_str(), path) != 0)
         return Z_ERROR_IO;
+    return Z_OK;
+}
+
+namespace {
+
+/* A value of the file that no option here has, as an option that is always written. */
+void keep_datum(ZcfgRegistry *r, const std::string &key, const toml_datum_t &d) {
+    auto o = std::make_unique<ZcfgOption>();
+    o->key = key;
+    if (d.type == TOML_BOOLEAN) {
+        o->type = ZCFG_BOOL;
+        o->int_value.store(d.u.boolean);
+        o->int_default = -1;
+    } else if (d.type == TOML_INT64 && d.u.int64 > INT32_MIN && d.u.int64 <= INT32_MAX) {
+        o->type = ZCFG_INT;
+        o->int_value.store(static_cast<int>(d.u.int64));
+        o->int_default = INT32_MIN;
+    } else if (d.type == TOML_FP64) {
+        o->type = ZCFG_FLOAT;
+        o->float_value.store(static_cast<float>(d.u.fp64));
+        o->float_default = NAN;
+    } else if (d.type == TOML_STRING) {
+        o->type = ZCFG_STRING;
+        o->string_value = d.u.s;
+        o->string_default = o->string_value + "-";
+    } else {
+        return;
+    }
+    r->options.push_back(std::move(o));
+}
+
+void read_shared(ZcfgRegistry *r, const toml_datum_t &table, const std::string &prefix, const char *const *kept) {
+    for (int i = 0; i < table.u.tab.size; i++) {
+        const std::string key = prefix.empty() ? table.u.tab.key[i] : prefix + "." + table.u.tab.key[i];
+        const toml_datum_t &value = table.u.tab.value[i];
+        if (ZcfgOption *o = zcfg_find(r, key.c_str())) {
+            apply_datum(o, value);
+        } else if (value.type == TOML_TABLE) {
+            read_shared(r, value, key, kept);
+        } else {
+            for (const char *const *k = kept; k && *k; k++) {
+                if (key.compare(0, std::strlen(*k), *k) == 0) {
+                    keep_datum(r, key, value);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/* The options of r, in their order, with the values that the file has now, followed by the values of keys that
+ * begin with one of kept and have no option. Null when the file cannot be read. */
+std::unique_ptr<ZcfgRegistry> file_values(const ZcfgRegistry *r, const char *path, const char *const *kept) {
+    FILE *f = std::fopen(path, "rb");
+    if (!f)
+        return nullptr;
+    toml_result_t parsed = toml_parse_file(f);
+    std::fclose(f);
+    if (!parsed.ok) {
+        toml_free(parsed);
+        return nullptr;
+    }
+    auto file = std::make_unique<ZcfgRegistry>();
+    for (const auto &o : r->options) {
+        auto copy = std::make_unique<ZcfgOption>();
+        copy->key = o->key;
+        copy->type = o->type;
+        copy->description_key = o->description_key;
+        copy->int_default = o->int_default;
+        copy->int_min = o->int_min;
+        copy->int_max = o->int_max;
+        copy->float_default = o->float_default;
+        copy->float_min = o->float_min;
+        copy->float_max = o->float_max;
+        copy->string_default = copy->string_value = o->string_default;
+        copy->enum_names = o->enum_names;
+        copy->int_value.store(o->int_default);
+        copy->float_value.store(o->float_default);
+        file->options.push_back(std::move(copy));
+    }
+    read_shared(file.get(), parsed.toptab, "", kept);
+    toml_free(parsed);
+    return file;
+}
+
+} // namespace
+
+int zcfg_save_shared(ZcfgRegistry *r, const char *path, const char *const *kept) {
+    const std::unique_ptr<ZcfgRegistry> file = file_values(r, path, kept);
+    for (size_t i = 0; file && i < r->options.size(); i++) {
+        const ZcfgOption *o = r->options[i].get();
+        if (!changed_here(o))
+            continue;
+        file->options[i]->int_value.store(saved_int(o));
+        file->options[i]->float_value.store(saved_float(o));
+        file->options[i]->string_value = saved_string(o);
+    }
+    const int result = zcfg_save(file ? file.get() : r, path);
+    if (result == Z_OK) {
+        for (auto &o : r->options)
+            mark_seen(o.get());
+    }
+    return result;
+}
+
+int zcfg_refresh(ZcfgRegistry *r, const char *path) {
+    const std::unique_ptr<ZcfgRegistry> file = file_values(r, path, nullptr);
+    if (!file)
+        return Z_ERROR_NOT_FOUND;
+    /* A callback may register options, which follow after these. */
+    for (size_t i = 0; i < file->options.size(); i++) {
+        ZcfgOption *o = r->options[i].get();
+        const ZcfgOption *now = file->options[i].get();
+        if (o->held || changed_here(o))
+            continue;
+        if (o->type == ZCFG_STRING)
+            zcfg_set_string(o, now->string_value.c_str());
+        else if (o->type == ZCFG_FLOAT)
+            zcfg_set_float(o, now->float_value.load());
+        else
+            zcfg_set_int(o, now->int_value.load());
+        mark_seen(o);
+    }
     return Z_OK;
 }

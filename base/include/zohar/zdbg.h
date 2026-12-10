@@ -19,7 +19,7 @@ void zdbg_overlay_destroy(ZdbgOverlay *o);
  * panel of the group "other" whose id is its name. The overlay argument is not used. */
 void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *user), void *user);
 /* Makes the overlay show one panel that fills the window, without the menu bar and the
- * built-in panels. The launcher's interface uses this. */
+ * built-in panels. */
 void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user);
 /* Opens the panels whose id or English title contains one of the words of a comma separated
  * list (case does not matter), arranged side by side so that a picture of the window shows all
@@ -42,9 +42,11 @@ void zdbg_overlay_set_notices(ZdbgOverlay *o, const char *const *texts, int coun
 /* Shows or hides the debug panels and their menu bar. */
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible);
 bool zdbg_overlay_visible(const ZdbgOverlay *o);
+/* What the entry Settings of the panels' menu bar does: the program opens its settings. Called while the
+ * overlay is built. Without it there is no entry. */
+void zdbg_overlay_set_settings(ZdbgOverlay *o, void (*open)(void *user), void *user);
 /* A page drawn in one window at the centre, opened and closed apart from the debug panels: the
- * in-game settings page. title is a key of the interface strings (zstr.h) or a plain title.
- * The menu bar of the debug panels gets an entry that opens it. */
+ * tester's bug note. title is a key of the interface strings (zstr.h) or a plain title. */
 void zdbg_overlay_set_page(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user);
 void zdbg_overlay_set_page_open(ZdbgOverlay *o, bool open);
 bool zdbg_overlay_page_open(const ZdbgOverlay *o);
@@ -57,7 +59,7 @@ void zdbg_overlay_set_marks(ZdbgOverlay *o, bool allowed);
 /* Whether zdbg_overlay_build draws anything now: the overlay is active, or a notice or a mark is
  * shown. The program keeps the render thread idle while it builds such a frame. */
 bool zdbg_overlay_drawn(const ZdbgOverlay *o);
-/* Whether the overlay takes the keyboard and the gamepad from the game: while the settings page
+/* Whether the overlay takes the keyboard and the gamepad from the game: while the page
  * or a single panel is open, or a text field of a debug panel is being typed into. The debug
  * panels alone leave them with the game and are worked with the mouse. */
 bool zdbg_overlay_takes_input(const ZdbgOverlay *o);

@@ -8,7 +8,9 @@
  * pose. x3_freecam_restore, called where the field's, the battle's and the minigame's camera updates begin, puts the
  * game's travel back first, so that the game's own code reads its camera as without the free camera.
  *
- * A cut scene whose camera another path moves (the event camera's own xglCameraMove) is not replaced.
+ * The event player (x3_eventViewerRunEvent) moves the studio camera itself, without those updates. There the camera is
+ * replaced where the pictures of a logic frame get theirs (x3_xglStudioStepShow), which gives the game its own camera
+ * back after each picture (x3_xglStudioStepRestore).
  *
  * The model library enters its models for the camera it draws with, so its view rule (the clip test of each model and
  * part, the culling volumes of a map) runs for the free pose. The drawing switches of the controller apply while the
@@ -26,6 +28,14 @@ struct XglCamera;
 
 /* Registers the game with the controller. */
 void x3_freecam_register(void);
+/* In an event scene, each logic frame: the pose the scene's camera shows, kept as the game camera's. */
+void x3_freecam_scene_pose(struct XglCamera *camera, const float position[3], const float rotation[3], float fov);
+/* In an event scene, for a picture: true with the pose to draw with while the free camera is on and not attached. The
+ * caller moves the camera to it and calls x3_freecam_scene_end when it gives the game's camera back. */
+int x3_freecam_scene_begin(float position[3], float rotation[3], float *fov);
+void x3_freecam_scene_end(void);
+/* Where a full-screen movie starts: the game shows no world until its camera moves again. */
+void x3_freecam_movie(void);
 /* Right after the game moved studio camera 0 for the frame (cameraSyncMove): keeps its pose as the game camera's and,
  * while the free camera is on, draws with the controller's pose instead. */
 void x3_freecam_apply(struct XglCamera *camera);
@@ -38,6 +48,9 @@ int x3_freecam_replacing(void);
 int x3_freecam_game_camera(struct CameraTravel *out);
 /* The controller's drawing switches while the drawing runs with the free camera's pose, 0 otherwise. */
 unsigned x3_freecam_draw_switches(void);
+/* True while the free camera is on with its switch "no cut scene bars": the camera update draws a window narrowed to
+ * a band over the whole picture, with the band's centre (xgl_camera.c). */
+int x3_freecam_hide_bars(void);
 /* True when the view rule keeps every model and part for camera: the free camera replaces it and its switch
  * "no culling" is on. */
 int x3_freecam_draws_all(const struct XglCamera *camera);

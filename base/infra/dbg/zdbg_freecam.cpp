@@ -26,6 +26,7 @@ enum : int {
     kKeyA = 4,
     kKeyD = 7,
     kKeyE = 8,
+    kKeyK = 14,
     kKeyP = 19,
     kKeyQ = 20,
     kKeyS = 22,
@@ -33,8 +34,15 @@ enum : int {
     kKeySpace = 44,
     kKeyLeftBracket = 47,
     kKeyRightBracket = 48,
+    kKeyComma = 54,
+    kKeyPeriod = 55,
+    kKeySlash = 56,
     kKeyF10 = 67,
     kKeyHome = 74,
+    kKeyRight = 79,
+    kKeyLeft = 80,
+    kKeyDown = 81,
+    kKeyUp = 82,
     kKeyLeftCtrl = 224,
     kKeyLeftShift = 225,
     kKeyLeftAlt = 226,
@@ -66,6 +74,8 @@ const float kFovStep = 2.5f * kDegree; /* per wheel notch with Alt, and per [ or
 const float kPitchLimit = 89.0f * kDegree;
 const float kMouseTurn = 0.0022f; /* radians per pixel of motion */
 const float kPadTurn = 2.4f;      /* radians per second with a stick pushed fully */
+/* Radians per second that a held arrow key turns or tilts the view, and a roll key leans it. */
+const float kKeyTurn = 30.0f * kDegree;
 const float kPadDeadZone = 0.15f;
 /* Movement reaches the speed of the keys held with this time constant, and stops with it: short
  * enough to feel direct, long enough that a tap does not jerk the view. Looking is not eased. */
@@ -80,6 +90,8 @@ struct State {
     bool has_game = false;
     ZpWindow *window = nullptr;
     void (*game_input)(const ZpEvent *) = nullptr;
+    ZdbgFreecamSave save = nullptr;
+    void *save_user = nullptr;
     /* The pose and its view. */
     bool attached = true;
     ZdbgFreecamPose pose = {};
@@ -217,6 +229,13 @@ void set_fov_locked(State &s, float fov) {
     changed(s);
 }
 
+void set_roll_locked(State &s, float roll) {
+    if (!detach(s))
+        return;
+    s.pose.roll = std::remainder(roll, 2.0f * kPi);
+    changed(s);
+}
+
 void turn_view(State &s, float yaw_delta, float pitch_delta) {
     if (!detach(s))
         return;
@@ -287,6 +306,14 @@ bool camera_key(int code) {
     case kKeyQ:
     case kKeyE:
     case kKeySpace:
+    case kKeyRight:
+    case kKeyLeft:
+    case kKeyDown:
+    case kKeyUp:
+    case kKeyComma:
+    case kKeyPeriod:
+    case kKeySlash:
+    case kKeyK:
     case kKeyP:
     case kKeyHome:
     case kKeyLeftBracket:
@@ -381,6 +408,27 @@ int run_player(void *, const int *, const char *const *, char *result, size_t si
     return Z_OK;
 }
 
+int run_save(void *, const int *, const char *const *, char *result, size_t size) {
+    State &s = g();
+    ZdbgFreecamSave save;
+    void *user;
+    ZdbgFreecamPose pose;
+    bool world;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s.mutex);
+        save = s.save;
+        user = s.save_user;
+        /* A camera left where it stood keeps its pose through a movie: the game says if it draws a world. */
+        world = s.has_game && s.game.game_pose && s.game.game_pose(s.game.user, &pose) &&
+                zdbg_freecam_current_pose(&pose);
+    }
+    if (!save) {
+        std::snprintf(result, size, "nothing keeps camera shots here");
+        return Z_ERROR_NOT_FOUND;
+    }
+    return save(user, world ? &pose : nullptr, result, size);
+}
+
 int run_set(void *, const int *values, const char *const *texts, char *result, size_t size) {
     if (!zdbg_freecam_active()) {
         char why[160] = "";
@@ -434,6 +482,8 @@ const SwitchAction kSwitchActions[] = {
     {"freecam.no_filters", "freecam.action.no_filters", "freecam.action.no_filters.help", "no screen filters",
      ZDBG_FREECAM_NO_FILTERS},
     {"freecam.no_fog", "freecam.action.no_fog", "freecam.action.no_fog.help", "no fog", ZDBG_FREECAM_NO_FOG},
+    {"freecam.no_bars", "freecam.action.no_bars", "freecam.action.no_bars.help", "no cut scene bars",
+     ZDBG_FREECAM_NO_BARS},
 };
 
 int run_switch(void *user, const int *values, const char *const *, char *result, size_t size) {
@@ -472,6 +522,43 @@ const char *text(const char *key) {
     return zstr_get(key);
 }
 
+bool has_save() {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    return s.save != nullptr;
+}
+
+bool game_pose_now(ZdbgFreecamPose *out) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    ZdbgFreecamPose pose;
+    if (!s.has_game || !s.game.game_pose || !s.game.game_pose(s.game.user, &pose))
+        return false;
+    *out = pose;
+    return true;
+}
+
+/* A slider in degrees for an angle in radians, and a button that resets it. Ctrl and a click on the slider take a
+ * typed number, which the limits hold too. True with the new angle in out when the reader changed it. */
+bool angle_row(int id, const char *label_key, const char *tip_key, float now, float reset, float lo, float hi,
+               float *out) {
+    float degrees = now / kDegree;
+    bool set = false;
+    zdbg_push_id(id);
+    if (zdbg_slider_float(text(label_key), &degrees, lo / kDegree, hi / kDegree, "%.2f°")) {
+        *out = clampf(degrees * kDegree, lo, hi);
+        set = true;
+    }
+    zdbg_tooltip(text(tip_key));
+    zdbg_same_line();
+    if (zdbg_button(text("freecam.button.reset"))) {
+        *out = reset;
+        set = true;
+    }
+    zdbg_pop_id();
+    return set;
+}
+
 void draw_panel(void *) {
     const bool on = zdbg_freecam_active();
     const char *refusal = zdbg_freecam_refusal();
@@ -497,6 +584,11 @@ void draw_panel(void *) {
         if (zdbg_button(text("freecam.button.player")))
             zdbg_action_request("freecam.player");
         zdbg_tooltip(text("freecam.tip.player"));
+        if (has_save()) {
+            if (zdbg_button(text("freecam.button.save")))
+                zdbg_action_request("freecam.save");
+            zdbg_tooltip(text("freecam.tip.save"));
+        }
         ZdbgFreecamPose pose;
         if (zdbg_freecam_current_pose(&pose)) {
             char value[96];
@@ -513,9 +605,20 @@ void draw_panel(void *) {
                 zdbg_value_row(text("freecam.speed"), value, ZDBG_STATE_PLAIN);
                 zdbg_end_table();
             }
-            float fov = pose.fov / kDegree;
-            if (zdbg_slider_float(text("freecam.fov"), &fov, kMinFov / kDegree, kMaxFov / kDegree, "%.1f°"))
-                zdbg_freecam_set_fov(fov * kDegree);
+            /* Reset gives the turn, the tilt and the field of view of the game camera, and no roll. */
+            ZdbgFreecamPose reset = pose;
+            game_pose_now(&reset);
+            reset.roll = 0.0f;
+            const float yaw = std::remainder(pose.yaw, 2.0f * kPi);
+            const float roll = std::remainder(pose.roll, 2.0f * kPi);
+            bool set = angle_row(0, "freecam.yaw", "freecam.tip.yaw", yaw, reset.yaw, -kPi, kPi, &pose.yaw);
+            set = angle_row(1, "freecam.pitch", "freecam.tip.pitch", pose.pitch, reset.pitch, -kPitchLimit, kPitchLimit,
+                            &pose.pitch) ||
+                  set;
+            set = angle_row(2, "freecam.roll", "freecam.tip.roll", roll, reset.roll, -kPi, kPi, &pose.roll) || set;
+            set = angle_row(3, "freecam.fov", "freecam.tip.fov", pose.fov, reset.fov, kMinFov, kMaxFov, &pose.fov) || set;
+            if (set)
+                zdbg_freecam_set_pose(&pose);
         } else {
             zdbg_text_wrapped("%s", text("freecam.no_world"));
         }
@@ -770,6 +873,10 @@ bool zdbg_freecam_event(const ZpEvent *event, int phase) {
                 zdbg_freecam_home();
             else if (event->a == kKeyP)
                 to_player_locked(s);
+            else if (event->a == kKeySlash)
+                set_roll_locked(s, 0.0f);
+            else if (event->a == kKeyK)
+                zdbg_action_request("freecam.save");
             else if (event->a == kKeyLeftBracket || event->a == kKeyRightBracket) {
                 ZdbgFreecamPose pose;
                 if (zdbg_freecam_current_pose(&pose))
@@ -836,16 +943,21 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
     ask[0] = (key(s, kKeyD) ? 1.0f : 0.0f) - (key(s, kKeyA) ? 1.0f : 0.0f);
     ask[1] = (key(s, kKeyE) || key(s, kKeySpace) ? 1.0f : 0.0f) - (key(s, kKeyQ) ? 1.0f : 0.0f);
     ask[2] = (key(s, kKeyW) ? 1.0f : 0.0f) - (key(s, kKeyS) ? 1.0f : 0.0f);
-    float look_yaw = 0.0f, look_pitch = 0.0f;
+    const float turn = kKeyTurn * dt * (shift(s) ? kFastFactor : 1.0f) * (ctrl(s) ? kSlowFactor : 1.0f);
+    float look_yaw = ((key(s, kKeyLeft) ? 1.0f : 0.0f) - (key(s, kKeyRight) ? 1.0f : 0.0f)) * turn;
+    float look_pitch = ((key(s, kKeyUp) ? 1.0f : 0.0f) - (key(s, kKeyDown) ? 1.0f : 0.0f)) * turn;
     if (s.pad) {
         ask[0] += axis_value(s, kAxisLeftX);
         ask[2] -= axis_value(s, kAxisLeftY);
         ask[1] += std::fmax(0.0f, axis_value(s, kAxisRightTrigger)) - std::fmax(0.0f, axis_value(s, kAxisLeftTrigger));
-        look_yaw = -axis_value(s, kAxisRightX) * kPadTurn * dt;
-        look_pitch = -axis_value(s, kAxisRightY) * kPadTurn * dt;
+        look_yaw -= axis_value(s, kAxisRightX) * kPadTurn * dt;
+        look_pitch -= axis_value(s, kAxisRightY) * kPadTurn * dt;
     }
     if (look_yaw != 0.0f || look_pitch != 0.0f)
         turn_view(s, look_yaw, look_pitch);
+    const float roll = (key(s, kKeyComma) ? 1.0f : 0.0f) - (key(s, kKeyPeriod) ? 1.0f : 0.0f);
+    if (roll != 0.0f && detach(s))
+        set_roll_locked(s, s.pose.roll + roll * turn);
     float length = std::sqrt(ask[0] * ask[0] + ask[1] * ask[1] + ask[2] * ask[2]);
     if (length > 1.0f)
         for (float &a : ask)
@@ -899,6 +1011,13 @@ void zdbg_freecam_set_platform(ZpWindow *window, void (*game_input)(const ZpEven
     s.game_input = game_input;
 }
 
+void zdbg_freecam_set_save(ZdbgFreecamSave save, void *user) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    s.save = save;
+    s.save_user = user;
+}
+
 bool zdbg_freecam_mouse_held(void) {
     State &s = g();
     std::lock_guard<std::recursive_mutex> lock(s.mutex);
@@ -944,6 +1063,11 @@ void zdbg_freecam_register(bool with_panel) {
     action.label_key = "freecam.action.player";
     action.help_key = "freecam.action.player.help";
     action.run = run_player;
+    zdbg_add_action(&action);
+    action.id = "freecam.save";
+    action.label_key = "freecam.action.save";
+    action.help_key = "freecam.action.save.help";
+    action.run = run_save;
     zdbg_add_action(&action);
     action.unavailable = nullptr;
     static const ZdbgParam kSetParams[] = {
@@ -1000,6 +1124,8 @@ void zdbg_freecam_reset(void) {
     s.game = {};
     s.window = nullptr;
     s.game_input = nullptr;
+    s.save = nullptr;
+    s.save_user = nullptr;
     s.attached = true;
     s.pose = {};
     s.speed = kDefaultSpeed;

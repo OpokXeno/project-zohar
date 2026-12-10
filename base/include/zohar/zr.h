@@ -175,6 +175,7 @@ typedef struct ZrContextDesc {
     int window_width, window_height;
     int backend;   /* ZR_GPU_BACKEND_ */
     bool threaded; /* execute frames on a render thread */
+    bool menus_only; /* shows menus and no game: without what only a game's drawing needs (zr_gpu_create_for_menus) */
 } ZrContextDesc;
 
 /* Presentation. The game target is 512 x 448 pixels meant for a 4:3 display, so its pixels are
@@ -303,6 +304,9 @@ ZrContext *zr_context_create(const ZrContextDesc *desc);
 void zr_context_destroy(ZrContext *c);
 ZrGpuDevice *zr_context_gpu(ZrContext *c);
 void zr_context_resize(ZrContext *c, int window_width, int window_height);
+/* The same without showing the last picture again at the new size, for a caller that submits a frame for
+ * that size at once. */
+void zr_context_resize_quietly(ZrContext *c, int window_width, int window_height);
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options);
 /* Sets the HDR / wide-color presentation mode (ZR_HDR_), whether the window's display has HDR
  * enabled, and the SDR paper-white reference luminance in nits (80..480). Applies at the next
@@ -321,6 +325,10 @@ void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *heig
  * zr_context_finish, with no frame submitted meanwhile), so that a present never sees a
  * texture of an overlay change half done. */
 void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list);
+/* The player's menus (zui.h) drawn over the next presented frames, under the overlay, or null for
+ * none. Copied, and waits for the submitted frames, as zr_context_set_overlay does; their textures
+ * follow the same rule. */
+void zr_context_set_interface(ZrContext *c, const ZrGpuStyledList *list);
 /* Shows the picture on screen again with the overlay set last, while the game submits no frame
  * (a paused game whose overlay still changes). Waits for the submitted frames first. Nothing
  * happens before the first picture or in a context without a window. */

@@ -18,6 +18,7 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_cd_arena.h"
 #include "main/res_get_path.h"
+#include "x2_freecam.h"
 #include "x2_release.h"
 #include "x2_text.h"
 
@@ -265,6 +266,7 @@ void x2_GameMpeg2Play(const char *name) {
 
     x2_fadeClear();
     skip_hidden = 0;
+    x2_freecam_movie(); /* PORT: no world for the free camera (x2_freecam.h) */
     x2_GameMovieFrameCopy0To1();
     /* PORT: keep active skip confirmation SFX (0x2000011) playing across fast PC ZPK loads into FMVs. */
     x2_soundRestartKeepSkipSe();

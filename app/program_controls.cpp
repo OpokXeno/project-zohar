@@ -15,7 +15,8 @@ namespace {
 /* The sources are the platform's: F1, Escape, F5 to F9, F11 by scancode name. See the header for how to add one. */
 const ProgramControlDef kProgramControls[] = {
     {"overlay", "key:F1", PROGRAM_CONTROL_ALWAYS},
-    {"settings", "key:Escape pad:guide", PROGRAM_CONTROL_ALWAYS | PROGRAM_CONTROL_YIELDS},
+    /* The combination beside the guide button, which the system or Steam may keep for itself. */
+    {"settings", "key:Escape pad:guide pad:rightshoulder&pad:start", PROGRAM_CONTROL_ALWAYS | PROGRAM_CONTROL_YIELDS},
     {"window_mode", "key:F11", PROGRAM_CONTROL_ALWAYS},
     /* The speed keys of the tester tools: they act only while those are on. */
     {"pause", "key:F5", PROGRAM_CONTROL_ALWAYS},
@@ -91,6 +92,16 @@ bool held(const ProgramControls &pc, int source, int code, const Pad *pad) {
 
 bool pad_source(int source) {
     return source == ZI_SOURCE_PAD_BUTTON || source == ZI_SOURCE_PAD_AXIS_PLUS || source == ZI_SOURCE_PAD_AXIS_MINUS;
+}
+
+/* Whether a press completes a combination of two gamepad buttons and nothing else on that gamepad is held: the
+ * button held first was down before, so the game has not been given the other one, and a longer combination of
+ * the game's own (its soft reset) stays the game's. */
+bool completes_alone(const ProgramControls &pc, const ZiBinding &b, const ZpEvent &event) {
+    const auto pad = pc.pads.find(event.a);
+    return event.type == ZP_EVENT_GAMEPAD_BUTTON && b.source == ZI_SOURCE_PAD_BUTTON && event.b == b.code &&
+           pad != pc.pads.end() && pad->second.buttons.size() == 2 &&
+           !held(pc, ZI_SOURCE_PAD_AXIS_PLUS, 4, &pad->second) && !held(pc, ZI_SOURCE_PAD_AXIS_PLUS, 5, &pad->second);
 }
 
 /* The gamepad that holds the whole source (both parts on the same one), or -2 when none does, -1 for the keyboard
@@ -262,6 +273,9 @@ bool program_controls_event(ProgramControls *pc, const ZpEvent *event, bool over
             bool was = e->down[i];
             if (b.source != ZI_SOURCE_MOUSE_WHEEL)
                 e->down[i] = now;
+            if (now && !was && press_event && (e->def->flags & PROGRAM_CONTROL_YIELDS) && device >= 0 && b.source2 &&
+                b.source2 == ZI_SOURCE_PAD_BUTTON && !completes_alone(*pc, b, *event))
+                continue;
             if (now && !was && press_event)
                 found.push_back({e.get(), 1 + (b.source2 ? 1 : 0), device});
         }
@@ -276,7 +290,7 @@ bool program_controls_event(ProgramControls *pc, const ZpEvent *event, bool over
             continue;
         if (overlay_used && !(e.def->flags & PROGRAM_CONTROL_ALWAYS))
             continue;
-        if ((e.def->flags & PROGRAM_CONTROL_YIELDS) && pc->yield && c.device >= 0 && event->type == ZP_EVENT_GAMEPAD_BUTTON) {
+        if ((e.def->flags & PROGRAM_CONTROL_YIELDS) && c.specificity == 1 && pc->yield && c.device >= 0 && event->type == ZP_EVENT_GAMEPAD_BUTTON) {
             ZiBinding pressed = {};
             pressed.source = ZI_SOURCE_PAD_BUTTON;
             pressed.code = static_cast<uint16_t>(event->b);

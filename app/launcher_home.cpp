@@ -1,0 +1,1393 @@
+#include "launcher_home.h"
+
+#include "launcher_list.h"
+#include "launcher_mods.h"
+#include "launcher_settings.h"
+#include "ui_glow.h"
+#include "ui_art.h"
+#include "ui_plate.h"
+#include "ui_strings.h"
+#include "zohar/zi.h"
+#include "zohar/zlog.h"
+#include "zohar/zui.h"
+
+#include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
+
+#include <algorithm>
+#include <cmath>
+#include <random>
+
+namespace {
+
+using Move = HomeMove;
+
+/* RmlUi keeps the letters of every text size it has drawn, and each size of the window has its own. They
+ * are freed when the window has kept its size for this long, not while its size is dragged, which freeing
+ * them would hold up; only after this many sizes in one go, which no drag reaches, are they freed at once. */
+const int kMostSizes = 2000;
+const uint64_t kSizeKeptNs = 300000000ull;
+/* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. Along a long scale of the
+ * settings it goes on every 0.05 s, by 5 after a second and a half and by 10 after three. */
+const uint64_t kRepeatFirstNs = 400000000ull, kRepeatNextNs = 120000000ull, kRepeatLongNs = 50000000ull;
+const uint64_t kRepeatBy5Ns = 1500000000ull, kRepeatBy10Ns = 3000000000ull;
+/* A chosen menu entry dips for a moment (.is-pressed). */
+const uint64_t kPressNs = 120000000ull;
+/* The left stick counts as a direction past half its travel. */
+const int kStickPress = 16384;
+
+int source_code(const char *text) {
+    ZiBinding b = {};
+    return zi_source_parse(text, &b) == Z_OK ? b.code : -1;
+}
+
+struct Codes {
+    int up, down, left, right, enter, keypad_enter, space, escape, backspace, data, reset, prev, next;
+    int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east, pad_west, pad_prev, pad_next;
+    int axis_x, axis_y;
+    int remove, home, end;
+    int pad_start, pad_select;
+};
+
+Codes read_codes() {
+    Codes c = {};
+    c.up = source_code("key:Up");
+    c.down = source_code("key:Down");
+    c.remove = source_code("key:Delete");
+    c.home = source_code("key:Home");
+    c.end = source_code("key:End");
+    c.left = source_code("key:Left");
+    c.right = source_code("key:Right");
+    c.enter = source_code("key:Return");
+    c.keypad_enter = source_code("key:KeypadEnter");
+    c.space = source_code("key:Space");
+    c.escape = source_code("key:Escape");
+    c.backspace = source_code("key:Backspace");
+    c.data = source_code("key:Tab");
+    c.reset = source_code("key:X");
+    c.prev = source_code("key:Q");
+    c.next = source_code("key:E");
+    c.pad_up = source_code("pad:dpup");
+    c.pad_down = source_code("pad:dpdown");
+    c.pad_left = source_code("pad:dpleft");
+    c.pad_right = source_code("pad:dpright");
+    c.pad_south = source_code("pad:south");
+    c.pad_east = source_code("pad:east");
+    c.pad_west = source_code("pad:west");
+    c.pad_prev = source_code("pad:leftshoulder");
+    c.pad_next = source_code("pad:rightshoulder");
+    c.pad_start = source_code("pad:start");
+    c.pad_select = source_code("pad:back");
+    c.axis_x = source_code("axis:leftx+");
+    c.axis_y = source_code("axis:lefty+");
+    return c;
+}
+
+/* The fonts of ui/launcher.rcss: file, family, weight. Questrial also gives the symbols. */
+struct FontFile {
+    const char *file, *family;
+    int weight;
+    bool fallback;
+};
+const FontFile kFonts[] = {
+    {"Orbitron-Bold.ttf", "Orbitron", 700, false},
+    {"Orbitron-Black.ttf", "Orbitron", 900, false},
+    {"Questrial-Regular.ttf", "Questrial", 400, true},
+    {"SairaSemiCondensed-Medium.ttf", "Saira", 500, false},
+    {"SairaSemiCondensed-SemiBold.ttf", "Saira", 600, false},
+    {"SairaSemiCondensed-Bold.ttf", "Saira", 700, false},
+};
+
+const char *const kMenuIds[] = {"play", "settings", "mods", "quit"};
+
+} // namespace
+
+struct LauncherHome;
+
+namespace {
+
+enum Screen { SCREEN_MAIN = 0, SCREEN_SETTINGS, SCREEN_MODS };
+
+/* The pointer: pointing at a menu entry focuses it, a click chooses it; pointing at an episode moves
+ * the violet plate to it, a click selects it. */
+class PointerListener : public Rml::EventListener {
+  public:
+    explicit PointerListener(LauncherHome *home) : home_(home) {}
+    void ProcessEvent(Rml::Event &event) override;
+
+  private:
+    LauncherHome *home_;
+};
+
+} // namespace
+
+struct LauncherHome {
+    Zui *ui = nullptr;
+    Rml::Context *context = nullptr;
+    Rml::ElementDocument *document = nullptr;
+    PointerListener *listener = nullptr;
+    int log = 0;
+    Codes codes = {};
+    LauncherSettings *settings = nullptr; /* its settings screen, or null */
+    LauncherMods *mods = nullptr;         /* its Mods screen, or null */
+    Screen screen = SCREEN_MAIN;          /* the one that shows */
+    bool in_game = false;                 /* a window over a running game */
+    bool on_quit = false;                 /* its button under the list has the focus */
+
+    std::vector<HomeEpisode> episodes;
+    int selected = 0;
+    int pointed = -1; /* the episode under the pointer, which has the plate, or -1 */
+    std::string art_path;   /* the picture the art layer holds, "" for none */
+    uint64_t art_stamp = 0; /* and its stamp */
+    bool art_instant = false; /* the layer shows without its fade for this frame */
+    int art_frames = 0;       /* the frames built: the picture of the first ones shows at once */
+    bool art_reading = false; /* the picture is read again at the window's settled size */
+    int art_trim = 0;         /* the steps after it: the old sizes' textures are freed, then its pixels */
+    /* The selected episode's pictures change in turn: the layer "art" and above it "art-next", one of them
+     * holding the picture shown. A new picture comes on the other one, which fades in over it or, below it,
+     * shows while the one above fades out; then the old one lets its picture go. */
+    int art_layer = 0;            /* 0: "art" holds the picture shown, 1: "art-next" */
+    bool art_paused = false;      /* nothing of the window shows */
+    uint64_t art_next_ns = 0;     /* when the next picture comes, 0 when not counted */
+    uint64_t art_fade_end_ns = 0; /* the fade between two pictures ends, 0 when none runs */
+    bool art_loading = false;     /* the next picture is read ahead */
+    HomeArt art_coming;           /* and it */
+    std::string art_order_id;     /* the episode whose order of pictures this is */
+    std::vector<std::string> art_order; /* the pictures still to come, shuffled; each comes once a round */
+    std::string status, texts_language;
+    HomeAction action = HOME_NONE;
+    bool has_data = false; /* the prompt for the data shows */
+
+    bool dialog_open = false;
+    HomeDialog dialog;       /* what the document shows of it */
+    std::string dialog_rows; /* and its rows, as the document's text */
+    int dialog_choice = HOME_DIALOG_NONE;
+    int dialog_focused = 0; /* the index of the button that had the focus last */
+    std::string menu_focus = "play"; /* the menu entry that gets the focus back */
+
+    Move held = MOVE_NONE; /* a held key or button, repeated */
+    uint64_t repeat_ns = 0, held_ns = 0; /* when it goes on, and since when it is held */
+    bool held_pointer = false;           /* it is an arrow under the mouse */
+    int held_row = -1;                   /* the row of the settings whose value it changes */
+    Move stick = MOVE_NONE;
+    int stick_x = 0, stick_y = 0;
+    bool stick_waits = false; /* the stick was bound: it does nothing until it is let go */
+    Rml::Element *pressed = nullptr;
+    uint64_t pressed_until = 0;
+    int pad_family = -1; /* the last gamepad used, -1 the keyboard */
+
+    int sizes = 0; /* of the window since the letters of other sizes were freed */
+    uint64_t resized_ns = 0;
+};
+
+namespace {
+
+void set_text(Rml::ElementDocument *d, const char *id, const std::string &text) {
+    if (Rml::Element *e = d->GetElementById(id)) {
+        const Rml::String escaped = Rml::StringUtilities::EncodeRml(text);
+        if (e->GetInnerRML() != escaped)
+            e->SetInnerRML(escaped);
+    }
+}
+
+/* 1rem is 1% of the width at 16:9, less when the window is taller. Font effects and letter
+ * spacing take whole pixels only, so their sizes are worked out here as variables: --fx-0-6 is
+ * 0.6rem in pixels, and --ls-title the spacing of the episodes' titles. */
+void apply_scale(LauncherHome *h, int width, int height) {
+    const float unit = std::min(static_cast<float>(width) / 100.0f, static_cast<float>(height) * 1.778f / 100.0f);
+    h->document->SetProperty("font-size", Rml::CreateString("%.3fpx", static_cast<double>(unit)));
+    const struct {
+        const char *name;
+        float rem;
+    } kEffects[] = {{"--fx-0-15", 0.15f},  {"--fx-0-2", 0.2f},     {"--fx-0-3", 0.3f},    {"--fx-0-6", 0.6f},
+                    {"--fx-0-9", 0.9f},    {"--fx-1-3", 1.3f},     {"--fx-1-9", 1.9f},    {"--ls-title", 0.18f},
+                    {"--ls-menu", 0.128f}, {"--ls-brand", 0.31f},  {"--ls-button", 0.096f}, {"--ls-head", 0.14f},
+                    {"--ls-tab", 0.046f},  {"--ls-row", 0.034f},   {"--ls-row-small", 0.03f}};
+    for (const auto &e : kEffects) {
+        const int least = e.rem < 0.05f ? 0 : 1; /* a spacing this small is none in a small window */
+        h->document->SetProperty(
+            e.name, Rml::CreateString("%dpx", std::max(least, static_cast<int>(std::lround(e.rem * unit)))));
+    }
+}
+
+/* The selected episode glows. The plate is under the one pointed at, else under the selected one. */
+void mark_episodes(LauncherHome *h) {
+    Rml::Element *list = h->document->GetElementById("episodes");
+    for (int i = 0; i < list->GetNumChildren(); i++) {
+        list->GetChild(i)->SetClass("is-selected", i == h->selected);
+        list->GetChild(i)->SetClass("has-plate", i == (h->pointed >= 0 ? h->pointed : h->selected));
+    }
+}
+
+/* How long a picture shows before the next one comes, and the fade between them. */
+constexpr uint64_t kArtHoldNs = 15000000000ull;
+constexpr uint64_t kArtFadeNs = 1500000000ull; /* the transition of #art-next in launcher.rcss */
+constexpr uint64_t kArtReadAheadNs = 1000000000ull;
+
+Rml::Element *art_layer(LauncherHome *h, int layer) {
+    return h->document->GetElementById(layer == 0 ? "art" : "art-next");
+}
+
+/* Ends a fade between two pictures, or one cut short: the layer not shown lets its picture go. */
+void end_art_fade(LauncherHome *h) {
+    Rml::Element *other = art_layer(h, 1 - h->art_layer);
+    if (other) {
+        other->SetClass("is-instant", true);
+        other->SetClass("is-shown", false);
+        other->RemoveProperty("decorator");
+    }
+    if (h->art_fade_end_ns)
+        h->art_trim = std::max(h->art_trim, 3);
+    h->art_fade_end_ns = 0;
+}
+
+/* The selected episode's picture behind the screen. The layer keeps the last picture while it fades
+ * out, so a picture is read only when another episode's or a new one is shown. */
+void show_art(LauncherHome *h) {
+    Rml::Element *art = art_layer(h, h->art_layer);
+    if (!art)
+        return;
+    if (h->art_fade_end_ns || h->art_loading) {
+        end_art_fade(h);
+        h->art_loading = false;
+    }
+    h->art_next_ns = 0;
+    const bool listed = h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size());
+    const HomeEpisode *episode = listed ? &h->episodes[static_cast<size_t>(h->selected)] : nullptr;
+    const bool shown = episode && !episode->art.empty() ;
+    if (shown && (episode->art != h->art_path || episode->art_stamp != h->art_stamp)) {
+        h->art_path = episode->art;
+        h->art_stamp = episode->art_stamp;
+        const int number = ui_art_set(episode->art, episode->art_shift, episode->art_keep);
+        art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+    }
+    /* At the start the picture is simply there: it fades only when it changes later. */
+    if (shown && !art->IsClassSet("is-shown") && h->art_frames < 2) {
+        art->SetClass("is-instant", true);
+        h->art_instant = true;
+    }
+    art->SetClass("is-shown", shown);
+}
+
+void mark_selected(LauncherHome *h) {
+    h->pointed = -1;
+    mark_episodes(h);
+    show_art(h);
+}
+
+/* The pointer moved: puts the plate under its episode. Between two episodes the plate stays where it was. */
+void follow_pointer(LauncherHome *h) {
+    /* Not from the mouseover events: those come for every element under the pointer, in no fixed order. */
+    Rml::Element *target = h->document->GetContext()->GetHoverElement();
+    Rml::Element *list = h->document->GetElementById("episodes");
+    if (target == list)
+        return;
+    int pointed = -1;
+    Rml::Element *episode = launcher_with_class(target, "episode");
+    for (int i = 0; episode && !h->dialog_open && i < list->GetNumChildren(); i++)
+        if (list->GetChild(i) == episode && h->episodes[static_cast<size_t>(i)].selectable)
+            pointed = i;
+    if (pointed != h->pointed) {
+        h->pointed = pointed;
+        mark_episodes(h);
+    }
+}
+
+void select_step(LauncherHome *h, int step) {
+    const int count = static_cast<int>(h->episodes.size());
+    for (int next = h->selected + step; next >= 0 && next < count; next += step) {
+        if (h->episodes[static_cast<size_t>(next)].selectable) {
+            h->selected = next;
+            mark_selected(h);
+            return;
+        }
+    }
+}
+
+void choose(LauncherHome *h, Rml::Element *item) {
+    for (int i = 0; i < 4; i++) {
+        if (item && item->GetId() == kMenuIds[i]) {
+            if (h->pressed)
+                h->pressed->SetClass("is-pressed", false);
+            item->SetClass("is-pressed", true);
+            h->pressed = item;
+            h->pressed_until = zp_time_ns() + kPressNs;
+            const std::string &id = item->GetId();
+            if (id == "settings")
+                home_show_settings(h, 0);
+            else if (id == "mods")
+                home_show_mods(h, std::max(0, h->selected));
+            else
+                h->action = id == "play" ? HOME_PLAY : HOME_QUIT;
+        }
+    }
+}
+
+void press_key(Rml::Context *c, Rml::Input::KeyIdentifier key) {
+    c->ProcessKeyDown(key, 0);
+    c->ProcessKeyUp(key, 0);
+}
+
+/* The dialog's line to type in, null when the dialog has none. */
+Rml::ElementFormControlInput *dialog_field(const LauncherHome *h) {
+    return h->dialog_open && h->dialog.has_field
+               ? rmlui_dynamic_cast<Rml::ElementFormControlInput *>(h->document->GetElementById("dialog-field"))
+               : nullptr;
+}
+
+bool field_focused(const LauncherHome *h) {
+    return dialog_field(h) && h->context->GetFocusElement() == dialog_field(h);
+}
+
+Rml::Element *dialog_buttons(LauncherHome *h) {
+    return h->document->GetElementById("dialog-actions");
+}
+
+/* The index of the focused button of the dialog, -1 for none. */
+int dialog_focus(LauncherHome *h) {
+    Rml::Element *row = dialog_buttons(h), *focused = h->context->GetFocusElement();
+    for (int i = 0; i < row->GetNumChildren(); i++)
+        if (row->GetChild(i) == focused)
+            return i;
+    return -1;
+}
+
+void dialog_choose(LauncherHome *h, int index) {
+    if (index >= 0 && index < static_cast<int>(h->dialog.buttons.size()))
+        h->dialog_choice = h->dialog.buttons[static_cast<size_t>(index)].id;
+}
+
+/* The dialog's own moves: nothing behind it is reached. */
+void dialog_move(LauncherHome *h, Move move) {
+    Rml::Element *row = dialog_buttons(h);
+    const int focus = dialog_focus(h), count = row->GetNumChildren();
+    if (move == MOVE_BACK)
+        h->dialog_choice = HOME_DIALOG_BACK;
+    else if (move == MOVE_SELECT)
+        dialog_choose(h, field_focused(h) ? 0 : focus);
+    else if (dialog_field(h) && move == MOVE_UP)
+        dialog_field(h)->Focus();
+    else if (field_focused(h) && count > 0 && (move == MOVE_DOWN || move == MOVE_DATA))
+        row->GetChild(0)->Focus();
+    else if (field_focused(h))
+        return;
+    else if ((move == MOVE_LEFT || move == MOVE_RIGHT) && count > 0)
+        row->GetChild(std::clamp(focus + (move == MOVE_LEFT ? -1 : 1), 0, count - 1))->Focus();
+}
+
+/* The focus of the Settings and Mods screens goes back to its row. */
+void keep_screen_focus(LauncherHome *h) {
+    if (h->on_quit)
+        h->document->GetElementById("quit-row")->Focus();
+    else if (h->screen == SCREEN_SETTINGS)
+        launcher_settings_keep_focus(h->settings);
+    else if (h->screen == SCREEN_MODS)
+        launcher_mods_keep_focus(h->mods);
+}
+
+/* A click beside the entries takes the focus from them: it goes back to the entry that had it, so that
+ * the keys and the gamepad always have one to act on. */
+void keep_focus(LauncherHome *h) {
+    if (field_focused(h))
+        return;
+    if (h->dialog_open) {
+        Rml::Element *row = dialog_buttons(h);
+        const int focus = dialog_focus(h), count = row->GetNumChildren();
+        if (focus >= 0)
+            h->dialog_focused = focus;
+        else if (count > 0)
+            row->GetChild(std::clamp(h->dialog_focused, 0, count - 1))->Focus();
+        return;
+    }
+    if (h->screen != SCREEN_MAIN) {
+        keep_screen_focus(h);
+        return;
+    }
+    Rml::Element *focused = h->context->GetFocusElement();
+    if (focused && focused->IsClassSet("menu-item"))
+        h->menu_focus = focused->GetId();
+    else if (Rml::Element *item = h->document->GetElementById(h->menu_focus))
+        item->Focus();
+}
+
+/* Over a game: the focus goes to the button under the list, or back to the list. */
+void set_on_quit(LauncherHome *h, bool on) {
+    if (h->on_quit == on)
+        return;
+    h->on_quit = on;
+    launcher_settings_leave(h->settings, on);
+    keep_screen_focus(h);
+}
+
+void move_in_settings(LauncherHome *h, Move move, int size = 1) {
+    LauncherSettings *s = h->settings;
+    if (launcher_settings_live(s, nullptr, nullptr)) {
+        if (move == MOVE_LEFT || move == MOVE_RIGHT || move == MOVE_RESET)
+            launcher_settings_move(s, move, size);
+        else if (move == MOVE_SELECT || move == MOVE_BACK || move == MOVE_MENU)
+            launcher_settings_end_live(s);
+        return;
+    }
+    if (move == MOVE_MENU) {
+        h->action = HOME_RESUME;
+        return;
+    }
+    if (h->on_quit) {
+        if (move == MOVE_SELECT)
+            h->action = HOME_QUIT;
+        if (move == MOVE_UP) {
+            h->on_quit = false;
+            launcher_settings_to_end(s);
+        }
+        if (move != MOVE_PREV && move != MOVE_NEXT && move != MOVE_BACK)
+            return;
+        set_on_quit(h, false);
+    } else if (h->in_game && move == MOVE_DOWN && launcher_settings_at_end(s)) {
+        set_on_quit(h, true);
+        return;
+    }
+    if (move != MOVE_BACK) {
+        launcher_settings_move(s, move, size);
+    } else if (!launcher_settings_back(s)) {
+        if (h->in_game)
+            h->action = HOME_RESUME;
+        else
+            home_show_settings(h, -1);
+    }
+}
+
+void do_move(LauncherHome *h, Move move, int size = 1) {
+    keep_focus(h);
+    if (h->dialog_open) {
+        dialog_move(h, move);
+        return;
+    }
+    if (h->screen == SCREEN_SETTINGS) {
+        move_in_settings(h, move, size);
+        return;
+    }
+    if (h->screen == SCREEN_MODS) {
+        if (!launcher_mods_move(h->mods, move))
+            home_show_mods(h, -1);
+        return;
+    }
+    switch (move) {
+    case MOVE_UP: select_step(h, -1); break;
+    case MOVE_DOWN: select_step(h, 1); break;
+    /* Left and right move the focus along the menu (nav: horizontal in the style sheet). */
+    case MOVE_LEFT: press_key(h->context, Rml::Input::KI_LEFT); break;
+    case MOVE_RIGHT: press_key(h->context, Rml::Input::KI_RIGHT); break;
+    case MOVE_SELECT: choose(h, h->context->GetFocusElement()); break;
+    case MOVE_DATA:
+        if (h->has_data)
+            h->action = HOME_DATA;
+        break;
+    default: break;
+    }
+}
+
+/* A held direction goes on. The others act once, however long they are held: a held Enter must not run
+ * through the steps of the dialog. */
+bool repeats(Move move) {
+    return move == MOVE_UP || move == MOVE_DOWN || move == MOVE_LEFT || move == MOVE_RIGHT;
+}
+
+void start_held(LauncherHome *h, Move move) {
+    do_move(h, move);
+    if (!repeats(move))
+        return;
+    h->held = move;
+    h->held_row = h->screen == SCREEN_SETTINGS ? launcher_settings_row(h->settings) : -1;
+    h->held_pointer = false;
+    h->held_ns = zp_time_ns();
+    h->repeat_ns = h->held_ns + kRepeatFirstNs;
+}
+
+/* An arrow of a value is pressed with the mouse. */
+void hold_arrow(LauncherHome *h, Move move) {
+    start_held(h, move);
+    h->held_pointer = true;
+}
+
+void let_go_arrow(LauncherHome *h) {
+    if (h->held_pointer)
+        h->held = MOVE_NONE;
+    h->held_pointer = false;
+}
+
+/* The held direction goes on. */
+void repeat_held(LauncherHome *h, uint64_t now) {
+    const bool sideways = h->held == MOVE_LEFT || h->held == MOVE_RIGHT;
+    /* Another row got the focus meanwhile: its value is not the one that was being changed. */
+    if (sideways && h->screen == SCREEN_SETTINGS && launcher_settings_row(h->settings) != h->held_row) {
+        h->held = MOVE_NONE;
+        return;
+    }
+    const bool fast = sideways && h->screen == SCREEN_SETTINGS && !h->dialog_open && launcher_settings_long(h->settings);
+    const uint64_t held = now - h->held_ns;
+    h->repeat_ns = now + (fast ? kRepeatLongNs : kRepeatNextNs);
+    do_move(h, h->held, !fast || held < kRepeatBy5Ns ? 1 : held < kRepeatBy10Ns ? 5 : 10);
+}
+
+void stop_held(LauncherHome *h, Move move) {
+    if (h->held == move)
+        h->held = MOVE_NONE;
+}
+
+/* A key of the field that is typed in. Returns false for one that moves on: Enter, Escape, Up, Down, Tab. */
+bool field_key(LauncherHome *h, int code) {
+    const Codes &c = h->codes;
+    if (code == c.enter || code == c.keypad_enter || code == c.escape || code == c.up || code == c.down ||
+        code == c.data)
+        return false;
+    const struct {
+        int code;
+        Rml::Input::KeyIdentifier key;
+    } kKeys[] = {{c.left, Rml::Input::KI_LEFT}, {c.right, Rml::Input::KI_RIGHT}, {c.backspace, Rml::Input::KI_BACK},
+                 {c.remove, Rml::Input::KI_DELETE}, {c.home, Rml::Input::KI_HOME}, {c.end, Rml::Input::KI_END}};
+    for (const auto &k : kKeys)
+        if (code == k.code)
+            press_key(h->context, k.key);
+    return true;
+}
+
+Move key_move(const Codes &c, int code) {
+    if (code == c.up)
+        return MOVE_UP;
+    if (code == c.down)
+        return MOVE_DOWN;
+    if (code == c.left)
+        return MOVE_LEFT;
+    if (code == c.right)
+        return MOVE_RIGHT;
+    if (code == c.enter || code == c.keypad_enter || code == c.space)
+        return MOVE_SELECT;
+    if (code == c.escape || code == c.backspace)
+        return MOVE_BACK;
+    if (code == c.data)
+        return MOVE_DATA;
+    if (code == c.reset)
+        return MOVE_RESET;
+    if (code == c.prev)
+        return MOVE_PREV;
+    if (code == c.next)
+        return MOVE_NEXT;
+    return MOVE_NONE;
+}
+
+/* The left face button is the game data on the main screen, the default in the settings and Remove among
+ * the mods. */
+Move pad_move(const Codes &c, int code, Screen screen) {
+    if (code == c.pad_up)
+        return MOVE_UP;
+    if (code == c.pad_down)
+        return MOVE_DOWN;
+    if (code == c.pad_left)
+        return MOVE_LEFT;
+    if (code == c.pad_right)
+        return MOVE_RIGHT;
+    if (code == c.pad_south)
+        return MOVE_SELECT;
+    if (code == c.pad_east)
+        return MOVE_BACK;
+    if (code == c.pad_west)
+        return screen == SCREEN_MAIN ? MOVE_DATA : MOVE_RESET;
+    if (code == c.pad_prev)
+        return MOVE_PREV;
+    if (code == c.pad_next)
+        return MOVE_NEXT;
+    if (screen == SCREEN_SETTINGS && (code == c.pad_start || code == c.pad_select))
+        return MOVE_MENU;
+    return MOVE_NONE;
+}
+
+/* The name of the choosing button in the bar, for the device used last. */
+const char *select_key(int family) {
+    switch (family) {
+    case -1: return "Enter";
+    case ZP_GAMEPAD_SHAPES: return "\xE2\x9C\x95"; /* the cross */
+    case ZP_GAMEPAD_NINTENDO: return "B";
+    default: return "A";
+    }
+}
+
+/* And of the others of the settings screen. */
+const char *back_key(int family) {
+    switch (family) {
+    case -1: return "Esc";
+    case ZP_GAMEPAD_SHAPES: return "\xE2\x97\x8B"; /* the circle */
+    case ZP_GAMEPAD_NINTENDO: return "A";
+    default: return "B";
+    }
+}
+
+const char *reset_key(int family) {
+    switch (family) {
+    case -1: return "X";
+    case ZP_GAMEPAD_SHAPES: return "\xE2\x96\xA1"; /* the square */
+    case ZP_GAMEPAD_NINTENDO: return "Y";
+    default: return "X";
+    }
+}
+
+const char *category_key(int family, bool next) {
+    switch (family) {
+    case -1: return next ? "E" : "Q";
+    case ZP_GAMEPAD_XBOX: return next ? "RB" : "LB";
+    case ZP_GAMEPAD_NINTENDO: return next ? "R" : "L";
+    default: return next ? "R1" : "L1";
+    }
+}
+
+/* And of the button for the game data. */
+const char *data_key(int family) {
+    switch (family) {
+    case -1: return "Tab";
+    case ZP_GAMEPAD_SHAPES: return "\xE2\x96\xA1"; /* the square */
+    case ZP_GAMEPAD_NINTENDO: return "Y";
+    default: return "X";
+    }
+}
+
+/* The pointer over a game, for what the launcher's settings screen does not have: the button under the list, and
+ * the strip of the one setting that is adjusted. Returns true when the event was for them. */
+bool pointer_in_game(LauncherHome *h, Rml::Event &event) {
+    Rml::Element *target = event.GetTargetElement();
+    const bool click = event.GetId() == Rml::EventId::Click;
+    if (launcher_settings_live(h->settings, nullptr, nullptr)) {
+        Rml::Element *arrow = launcher_with_class(target, "arrow");
+        if (event.GetId() == Rml::EventId::Mousedown && arrow && event.GetParameter("button", 0) == 0)
+            hold_arrow(h, arrow->IsClassSet("arrow-left") ? MOVE_LEFT : MOVE_RIGHT);
+        else if (click && !launcher_with_class(target, "live-strip"))
+            launcher_settings_end_live(h->settings); /* a click beside the strip */
+        return true;
+    }
+    if (launcher_with_class(target, "bar-button")) {
+        if (event.GetId() == Rml::EventId::Mousemove || click)
+            set_on_quit(h, true);
+        if (click)
+            h->action = HOME_QUIT;
+        return true;
+    }
+    Rml::Element *row = launcher_with_class(target, "row");
+    if (h->on_quit && ((row && !row->IsClassSet("disabled")) || (click && launcher_with_class(target, "category"))))
+        set_on_quit(h, false);
+    return false;
+}
+
+void PointerListener::ProcessEvent(Rml::Event &event) {
+    if (home_->screen != SCREEN_MAIN && !home_->dialog_open) {
+        if (home_->in_game && pointer_in_game(home_, event))
+            return;
+        if (home_->screen == SCREEN_MODS) {
+            launcher_mods_pointer(home_->mods, event);
+            return;
+        }
+        const Move arrow = launcher_settings_pointer(home_->settings, event);
+        if (arrow != MOVE_NONE)
+            hold_arrow(home_, arrow);
+        return;
+    }
+    Rml::Element *target = event.GetTargetElement();
+    while (target && !target->IsClassSet("menu-item") && !target->IsClassSet("episode") &&
+           !target->IsClassSet("dialog-button") && target->GetId() != "prompt-data-box")
+        target = target->GetParentNode();
+    if (!target)
+        return;
+    if (target->IsClassSet("dialog-button")) {
+        if (event.GetId() == Rml::EventId::Mouseover)
+            target->Focus();
+        else if (event.GetId() == Rml::EventId::Click)
+            for (int i = 0; i < target->GetParentNode()->GetNumChildren(); i++)
+                if (target->GetParentNode()->GetChild(i) == target)
+                    dialog_choose(home_, i);
+        return;
+    }
+    /* The dialog's backdrop covers the rest; a click that still gets here is not for it. */
+    if (home_->dialog_open)
+        return;
+    if (target->GetId() == "prompt-data-box") {
+        if (event.GetId() == Rml::EventId::Click)
+            do_move(home_, MOVE_DATA);
+        return;
+    }
+    if (target->IsClassSet("menu-item")) {
+        if (event.GetId() == Rml::EventId::Mouseover)
+            target->Focus();
+        else if (event.GetId() == Rml::EventId::Click)
+            choose(home_, target);
+        return;
+    }
+    if (event.GetId() != Rml::EventId::Click)
+        return;
+    Rml::Element *list = target->GetParentNode();
+    for (int i = 0; list && i < list->GetNumChildren(); i++) {
+        if (list->GetChild(i) == target && home_->episodes[static_cast<size_t>(i)].selectable) {
+            home_->selected = i;
+            mark_selected(home_);
+            home_->action = HOME_EPISODE;
+        }
+    }
+}
+
+void rebuild_list(LauncherHome *h) {
+    Rml::Element *list = h->document->GetElementById("episodes");
+    while (list->GetNumChildren() > 0)
+        list->RemoveChild(list->GetChild(0));
+    for (const HomeEpisode &e : h->episodes) {
+        Rml::ElementPtr item = h->document->CreateElement("div");
+        item->SetClass("episode", true);
+        item->SetClass("disabled", !e.selectable);
+        item->SetClass("greyed", e.greyed);
+        item->SetInnerRML("<div class=\"rim\"/><div class=\"plate\"/><span class=\"episode-title\">" +
+                          Rml::StringUtilities::EncodeRml(e.title) + "</span><span class=\"episode-sub\">" +
+                          Rml::StringUtilities::EncodeRml(e.subtitle) + "</span>");
+        list->AppendChild(std::move(item));
+    }
+}
+
+} // namespace
+
+LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log, bool in_game) {
+    char folder[1024];
+    if (zp_path(ZP_PATH_EXECUTABLE, folder, sizeof(folder)) != Z_OK)
+        return nullptr;
+    const std::string base = folder;
+    Zui *ui = zui_create(gpu, width, height);
+    if (!ui)
+        return nullptr;
+    ui_glow_register();
+    ui_plate_register();
+    ui_art_register();
+    for (const FontFile &f : kFonts) {
+        const std::string path = base + "ui/fonts/" + f.file;
+        if (zui_load_font(path.c_str(), f.family, f.weight, f.fallback) != Z_OK)
+            zlog_write(log, ZLOG_WARN, "the font %s could not be loaded", path.c_str());
+    }
+    Rml::Context *context = static_cast<Rml::Context *>(zui_rml_context(ui));
+    Rml::ElementDocument *document = context->LoadDocument(base + "ui/launcher.rml");
+    if (!document) {
+        zlog_write(log, ZLOG_WARN, "ui/launcher.rml could not be loaded: the launcher shows its pages only");
+        zui_destroy(ui);
+        return nullptr;
+    }
+    LauncherHome *h = new LauncherHome;
+    h->ui = ui;
+    h->context = context;
+    h->document = document;
+    h->log = log;
+    h->codes = read_codes();
+    h->in_game = in_game;
+    document->GetElementById("body")->SetClass("in-game", in_game);
+    h->listener = new PointerListener(h);
+    document->AddEventListener(Rml::EventId::Mouseover, h->listener);
+    document->AddEventListener(Rml::EventId::Click, h->listener);
+    document->AddEventListener(Rml::EventId::Mousemove, h->listener);
+    document->AddEventListener(Rml::EventId::Mousedown, h->listener);
+    set_text(document, "version", ZOHAR_VERSION);
+    apply_scale(h, width, height);
+    document->Show();
+    home_reset_focus(h);
+    return h;
+}
+
+void home_destroy(LauncherHome *h) {
+    if (!h)
+        return;
+    h->document->RemoveEventListener(Rml::EventId::Mouseover, h->listener);
+    h->document->RemoveEventListener(Rml::EventId::Click, h->listener);
+    h->document->RemoveEventListener(Rml::EventId::Mousemove, h->listener);
+    h->document->RemoveEventListener(Rml::EventId::Mousedown, h->listener);
+    launcher_settings_destroy(h->settings);
+    launcher_mods_destroy(h->mods);
+    h->document->Close();
+    zui_destroy(h->ui);
+    delete h->listener;
+    delete h;
+}
+
+void home_set_settings(LauncherHome *h, const SettingsRows &rows) {
+    if (!h->settings)
+        h->settings = launcher_settings_create(h->document, rows);
+}
+
+void home_set_mods(LauncherHome *h, const ModsSource &source) {
+    if (!h->mods)
+        h->mods = launcher_mods_create(h->document, source);
+}
+
+/* Shows one of the screens. Its content fades in; the bar under it stays. Back on the main screen the focus
+ * is on the menu entry that had it. */
+static void show_screen(LauncherHome *h, Screen screen) {
+    h->held = MOVE_NONE;
+    h->on_quit = false;
+    if (h->in_game) {
+        /* A closed window sees no events: it opens with the stick at rest. */
+        h->stick_x = h->stick_y = 0;
+        h->stick = MOVE_NONE;
+    } else if (screen == h->screen) {
+        return;
+    }
+    h->screen = screen;
+    Rml::Element *body = h->document->GetElementById("body");
+    Rml::Element *shown = h->document->GetElementById(screen == SCREEN_SETTINGS ? "settings-screen"
+                                                      : screen == SCREEN_MODS   ? "mods-screen"
+                                                                                : "launcher-screen");
+    body->SetClass("in-settings", screen == SCREEN_SETTINGS);
+    body->SetClass("in-mods", screen == SCREEN_MODS);
+    if (h->in_game)
+        shown = body; /* the window over a game fades in whole, with its bar */
+    shown->SetClass("is-entering", true);
+    h->document->UpdateDocument();
+    shown->SetClass("is-entering", false);
+    Rml::Element *item = h->document->GetElementById(h->menu_focus);
+    if (screen == SCREEN_MAIN && item)
+        item->Focus();
+}
+
+void home_show_settings(LauncherHome *h, int category) {
+    if (!h->settings)
+        return;
+    show_screen(h, category >= 0 ? SCREEN_SETTINGS : SCREEN_MAIN);
+    if (category >= 0)
+        launcher_settings_show(h->settings, category);
+}
+
+void home_show_mods(LauncherHome *h, int game) {
+    if (!h->mods)
+        return;
+    show_screen(h, game >= 0 ? SCREEN_MODS : SCREEN_MAIN);
+    if (game >= 0)
+        launcher_mods_show(h->mods, game);
+}
+
+void home_open_page(LauncherHome *h, const SettingsPage &page) {
+    if (h->screen == SCREEN_SETTINGS)
+        launcher_settings_open(h->settings, page);
+}
+
+void home_reload_settings(LauncherHome *h) {
+    if (h->screen == SCREEN_SETTINGS)
+        launcher_settings_reload(h->settings);
+}
+
+bool home_settings_shown(const LauncherHome *h) {
+    return h->screen == SCREEN_SETTINGS;
+}
+
+LauncherMods *home_mods(const LauncherHome *h) {
+    return h->screen == SCREEN_MODS ? h->mods : nullptr;
+}
+
+bool home_capturing(const LauncherHome *h) {
+    return h->screen == SCREEN_SETTINGS && launcher_settings_capturing(h->settings);
+}
+
+bool home_settings_question(LauncherHome *h, HomeDialog *dialog) {
+    return h->screen == SCREEN_SETTINGS && launcher_settings_question(h->settings, dialog);
+}
+
+void home_settings_answer(LauncherHome *h, int choice, const std::string &text) {
+    if (h->screen == SCREEN_SETTINGS && choice != HOME_DIALOG_NONE)
+        launcher_settings_answer(h->settings, choice, text);
+}
+
+int home_take_link(LauncherHome *h, SettingsRow *row) {
+    return h->settings ? launcher_settings_take_link(h->settings, row) : 0;
+}
+
+/* Frees the letters of every text size; those of the size in use are made again. */
+static void free_letters(LauncherHome *h) {
+    Rml::ReleaseFontResources();
+    h->sizes = 0;
+}
+
+void home_set_gpu(LauncherHome *h, ZrGpuDevice *gpu) {
+    zui_set_gpu(h->ui, gpu);
+}
+
+void home_resize(LauncherHome *h, int width, int height) {
+    zui_resize(h->ui, width, height);
+    apply_scale(h, width, height);
+    ui_art_hold(true);
+    h->resized_ns = zp_time_ns();
+    if (++h->sizes >= kMostSizes)
+        free_letters(h);
+    if (h->screen == SCREEN_SETTINGS)
+        launcher_settings_refresh(h->settings);
+    else if (h->screen == SCREEN_MODS)
+        launcher_mods_resize(h->mods);
+}
+
+void home_menu(LauncherHome *h) {
+    if (h->screen == SCREEN_SETTINGS && !h->dialog_open)
+        move_in_settings(h, MOVE_MENU);
+}
+
+bool home_event(LauncherHome *h, const ZpEvent *event) {
+    const Codes &c = h->codes;
+    switch (event->type) {
+    case ZP_EVENT_TEXT:
+        if (field_focused(h))
+            zui_event(h->ui, event);
+        return true;
+    case ZP_EVENT_KEY_DOWN: {
+        if (field_focused(h) && field_key(h, event->a))
+            return true;
+        const Move move = key_move(c, event->a);
+        if (move == MOVE_NONE)
+            return false;
+        h->pad_family = -1;
+        /* A value of the settings goes on at its own pace, until the key is let go. */
+        if (h->screen == SCREEN_SETTINGS && !h->dialog_open && (move == MOVE_LEFT || move == MOVE_RIGHT)) {
+            if (!event->b)
+                start_held(h, move);
+            return true;
+        }
+        /* The system repeats a held key itself. */
+        if (event->b && !repeats(move))
+            return true;
+        do_move(h, move);
+        return true;
+    }
+    case ZP_EVENT_KEY_UP: {
+        const Move move = key_move(c, event->a);
+        if (move == MOVE_LEFT || move == MOVE_RIGHT)
+            stop_held(h, move);
+        return false;
+    }
+    case ZP_EVENT_GAMEPAD_BUTTON: {
+        const Move move = pad_move(c, event->b, h->screen);
+        if (move == MOVE_NONE || (move == MOVE_MENU && !h->in_game))
+            return false;
+        h->pad_family = zp_gamepad_family(event->a);
+        if (event->c)
+            start_held(h, move);
+        else
+            stop_held(h, move);
+        return true;
+    }
+    case ZP_EVENT_GAMEPAD_AXIS: {
+        if (event->b != c.axis_x && event->b != c.axis_y)
+            return false;
+        /* The stick's direction is the axis pushed furthest; only a change of direction acts. */
+        (event->b == c.axis_x ? h->stick_x : h->stick_y) = event->c;
+        const int x = h->stick_x, y = h->stick_y;
+        Move now = MOVE_NONE;
+        if (std::abs(x) > kStickPress || std::abs(y) > kStickPress)
+            now = std::abs(x) > std::abs(y) ? (x < 0 ? MOVE_LEFT : MOVE_RIGHT) : (y < 0 ? MOVE_UP : MOVE_DOWN);
+        /* True only for a change of direction: a stick at rest reports its travel all the time. */
+        if (h->stick_waits) {
+            h->stick_waits = now != MOVE_NONE;
+            return !h->stick_waits;
+        }
+        if (now == h->stick)
+            return false;
+        stop_held(h, h->stick);
+        h->stick = now;
+        if (now != MOVE_NONE) {
+            h->pad_family = zp_gamepad_family(event->a);
+            start_held(h, now);
+        }
+        return true;
+    }
+    case ZP_EVENT_MOUSE_MOVE:
+        zui_event(h->ui, event);
+        follow_pointer(h);
+        if (!launcher_with_class(h->context->GetHoverElement(), "arrow"))
+            let_go_arrow(h);
+        return true;
+    case ZP_EVENT_MOUSE_BUTTON:
+        if (!event->b)
+            let_go_arrow(h);
+        zui_event(h->ui, event);
+        return true;
+    case ZP_EVENT_MOUSE_WHEEL: zui_event(h->ui, event); return true;
+    case ZP_EVENT_FOCUS_LOST:
+    case ZP_EVENT_GAMEPAD_REMOVED:
+        /* What was held may never say that it was let go. */
+        h->held = h->stick = MOVE_NONE;
+        h->stick_x = h->stick_y = 0;
+        return false;
+    case ZP_EVENT_FOCUS_GAINED:
+        /* Back from the folder: a mod may have been put into it. */
+        if (h->screen == SCREEN_MODS && !h->dialog_open)
+            launcher_mods_reload(h->mods, "");
+        /* Or from a game that saved. */
+        if (h->screen == SCREEN_SETTINGS && !h->dialog_open)
+            launcher_settings_returned(h->settings);
+        return false;
+    default: return false;
+    }
+}
+
+void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, const std::string &status,
+                 bool has_data) {
+    bool layout = episodes.size() != h->episodes.size();
+    for (size_t i = 0; !layout && i < episodes.size(); i++)
+        layout = episodes[i].title != h->episodes[i].title || episodes[i].subtitle != h->episodes[i].subtitle ||
+                 episodes[i].selectable != h->episodes[i].selectable || episodes[i].greyed != h->episodes[i].greyed ||
+                 episodes[i].id != h->episodes[i].id;
+    if (layout) {
+        h->episodes = episodes;
+        rebuild_list(h);
+        if (h->selected >= static_cast<int>(episodes.size()) ||
+            (h->selected >= 0 && !episodes[static_cast<size_t>(h->selected)].selectable)) {
+            h->selected = -1;
+            select_step(h, 1);
+        }
+        mark_selected(h);
+    }
+    bool art_changed = false;
+    for (size_t i = 0; i < episodes.size() && i < h->episodes.size(); i++) {
+        HomeEpisode &e = h->episodes[i];
+        /* While the same pictures are drawn, the one the turn brought stays. */
+        bool same = e.arts.size() == episodes[i].arts.size() && !e.art.empty();
+        for (size_t k = 0; same && k < e.arts.size(); k++)
+            same = e.arts[k].path == episodes[i].arts[k].path;
+        if (same && e.art_stamp == episodes[i].art_stamp)
+            continue;
+        art_changed |= e.art != episodes[i].art || e.art_stamp != episodes[i].art_stamp;
+        e.art = episodes[i].art;
+        e.art_stamp = episodes[i].art_stamp;
+        e.art_shift = episodes[i].art_shift;
+        e.art_keep = episodes[i].art_keep;
+        e.arts = episodes[i].arts;
+    }
+    if (art_changed)
+        show_art(h);
+    set_text(h->document, "play-text", ui_text("launcher.play"));
+    set_text(h->document, "settings-text", ui_text("launcher.settings"));
+    set_text(h->document, "mods-text", ui_text("launcher.mods"));
+    set_text(h->document, "quit-text", ui_text("launcher.quit"));
+    set_text(h->document, "prompt-episode", ui_text("launcher.home.change_episode"));
+    set_text(h->document, "prompt-select", ui_text("launcher.home.select"));
+    set_text(h->document, "select-key", select_key(h->pad_family));
+    set_text(h->document, "prompt-data", ui_text("launcher.home.data"));
+    set_text(h->document, "data-key", data_key(h->pad_family));
+    h->has_data = has_data;
+    h->document->GetElementById("prompt-data-box")->SetClass("is-shown", has_data);
+    set_text(h->document, "status", status);
+    if (h->screen == SCREEN_SETTINGS) {
+        set_text(h->document, "select-key-2", select_key(h->pad_family));
+        set_text(h->document, "reset-key", reset_key(h->pad_family));
+        set_text(h->document, "back-key", back_key(h->pad_family));
+        set_text(h->document, "prev-key", category_key(h->pad_family, false));
+        set_text(h->document, "next-key", category_key(h->pad_family, true));
+        const std::string reset = launcher_settings_reset_text(h->settings);
+        set_text(h->document, "prompt-select-2", launcher_settings_select_text(h->settings));
+        if (!reset.empty())
+            set_text(h->document, "prompt-reset", reset);
+        h->document->GetElementById("prompt-reset-box")->SetClass("is-hidden", reset.empty());
+        const bool resumes = h->in_game && !launcher_settings_on_page(h->settings);
+        set_text(h->document, "prompt-back", ui_text(resumes ? "launcher.game.resume" : "launcher.options.back"));
+        if (h->in_game) {
+            std::string name, value;
+            const bool live = launcher_settings_live(h->settings, &name, &value);
+            h->document->GetElementById("body")->SetClass("is-live", live);
+            if (live) {
+                set_text(h->document, "live-name", name);
+                set_text(h->document, "live-value", value);
+                launcher_mark_arrows(h->document->GetElementById("live-value")->GetParentNode(),
+                                     launcher_settings_can_step(h->settings, -1),
+                                     launcher_settings_can_step(h->settings, 1));
+                set_text(h->document, "live-key", back_key(h->pad_family));
+                set_text(h->document, "live-done", ui_text("launcher.game.done"));
+            }
+            set_text(h->document, "quit-row-text", ui_text("launcher.game.quit"));
+        }
+    } else if (h->screen == SCREEN_MODS) {
+        set_text(h->document, "move-key", select_key(h->pad_family));
+        set_text(h->document, "remove-key", reset_key(h->pad_family));
+        set_text(h->document, "back-key-2", back_key(h->pad_family));
+        set_text(h->document, "mods-prev-key", category_key(h->pad_family, false));
+        set_text(h->document, "mods-next-key", category_key(h->pad_family, true));
+        set_text(h->document, "prompt-move", ui_text("launcher.mods.move"));
+        set_text(h->document, "prompt-remove", ui_text("launcher.mods.remove"));
+        set_text(h->document, "prompt-back-2", ui_text("launcher.options.back"));
+        set_text(h->document, "mods-folder-text", ui_text("launcher.mods.open"));
+        set_text(h->document, "mods-note", ui_text("launcher.mods.restart_note"));
+    }
+}
+
+bool home_resizing(const LauncherHome *h) {
+    return h->resized_ns != 0 && zp_time_ns() - h->resized_ns < kSizeKeptNs;
+}
+
+int home_selected(const LauncherHome *h) {
+    return h->selected;
+}
+
+void home_select(LauncherHome *h, int index) {
+    if (index < 0 || index >= static_cast<int>(h->episodes.size()) || index == h->selected)
+        return;
+    h->selected = index;
+    mark_selected(h);
+}
+
+void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
+    Rml::ElementDocument *d = h->document;
+    if (!dialog) {
+        if (!h->dialog_open)
+            return;
+        h->dialog_open = false;
+        h->dialog = HomeDialog();
+        h->dialog_choice = HOME_DIALOG_NONE;
+        h->held = MOVE_NONE;
+        d->GetElementById("dialog")->SetClass("is-open", false);
+        if (h->screen != SCREEN_MAIN)
+            keep_screen_focus(h);
+        else if (Rml::Element *item = d->GetElementById(h->menu_focus))
+            item->Focus();
+        return;
+    }
+    const bool opened = !h->dialog_open;
+    if (opened) {
+        keep_focus(h);
+        h->dialog_open = true;
+        h->held = MOVE_NONE;
+        h->dialog_choice = HOME_DIALOG_NONE;
+        d->GetElementById("dialog")->SetClass("is-open", true);
+    }
+    const auto show = [d](const char *id, bool shown) { d->GetElementById(id)->SetClass("is-shown", shown); };
+    set_text(d, "dialog-title", dialog->title);
+    set_text(d, "dialog-text", dialog->text);
+    set_text(d, "dialog-message", dialog->message);
+    set_text(d, "dialog-step", dialog->step);
+    d->GetElementById("dialog-message")->SetClass("is-good", dialog->message_good);
+    d->GetElementById("dialog")->SetClass("is-small", dialog->small);
+    show("dialog-text", !dialog->text.empty());
+    show("dialog-message", !dialog->message.empty());
+    show("dialog-progress", dialog->progress >= 0.0f);
+    if (dialog->progress >= 0.0f)
+        d->GetElementById("dialog-fill")
+            ->SetProperty("width", Rml::CreateString("%.1f%%", static_cast<double>(dialog->progress) * 100.0));
+
+    std::string rows;
+    for (const HomeDialogRow &row : dialog->rows)
+        rows += "<div class=\"dialog-row\"><span class=\"dialog-name\">" + Rml::StringUtilities::EncodeRml(row.name) +
+                "</span><span class=\"dialog-value" + (row.good ? " is-good" : "") + "\">" +
+                Rml::StringUtilities::EncodeRml(row.value) + "</span></div>";
+    show("dialog-rows", !rows.empty());
+    if (rows != h->dialog_rows) {
+        h->dialog_rows = rows;
+        d->GetElementById("dialog-rows")->SetInnerRML(rows);
+    }
+
+    /* The field keeps what is typed while the dialog asks for the same. */
+    const bool field_shown = dialog->has_field && (opened || !h->dialog.has_field || dialog->field != h->dialog.field);
+    show("dialog-field-box", dialog->has_field);
+    bool same = !opened && dialog->buttons.size() == h->dialog.buttons.size();
+    for (size_t i = 0; same && i < dialog->buttons.size(); i++)
+        same =
+            dialog->buttons[i].id == h->dialog.buttons[i].id && dialog->buttons[i].label == h->dialog.buttons[i].label;
+    if (!same) {
+        const int focus = opened ? -1 : dialog_focus(h);
+        const int focused_id = focus >= 0 ? h->dialog.buttons[static_cast<size_t>(focus)].id : HOME_DIALOG_NONE;
+        Rml::Element *actions = dialog_buttons(h), *next = nullptr;
+        while (actions->GetNumChildren() > 0)
+            actions->RemoveChild(actions->GetChild(0));
+        for (const HomeDialogButton &button : dialog->buttons) {
+            Rml::ElementPtr item = d->CreateElement("div");
+            item->SetClass("dialog-button", true);
+            item->SetInnerRML("<div class=\"halo\"/><div class=\"fill\"/><span>" + Rml::StringUtilities::EncodeRml(button.label) +
+                              "</span>");
+            Rml::Element *added = actions->AppendChild(std::move(item));
+            if (!next || button.id == focused_id ||
+                (opened && actions->GetNumChildren() - 1 == dialog->focus))
+                next = added;
+        }
+        if (next)
+            next->Focus();
+    }
+    h->dialog = *dialog;
+    if (field_shown) {
+        d->UpdateDocument();
+        Rml::ElementFormControlInput *field = dialog_field(h);
+        field->SetValue(dialog->field);
+        field->Focus();
+        /* The text can be selected only once it is laid out. */
+        d->UpdateDocument();
+        field->Select();
+    }
+}
+
+std::string home_dialog_text(const LauncherHome *h) {
+    const Rml::ElementFormControlInput *field = dialog_field(h);
+    return field ? field->GetValue() : "";
+}
+
+bool home_typing(const LauncherHome *h) {
+    return dialog_field(h) != nullptr;
+}
+
+int home_take_dialog(LauncherHome *h) {
+    const int choice = h->dialog_choice;
+    h->dialog_choice = HOME_DIALOG_NONE;
+    return choice;
+}
+
+HomeAction home_take_action(LauncherHome *h) {
+    const HomeAction action = h->action;
+    h->action = HOME_NONE;
+    return action;
+}
+
+void home_reset_focus(LauncherHome *h) {
+    h->held = MOVE_NONE;
+    h->stick = MOVE_NONE;
+    if (h->screen == SCREEN_SETTINGS) {
+        launcher_settings_refresh(h->settings);
+        launcher_settings_keep_focus(h->settings);
+        return;
+    }
+    if (h->screen == SCREEN_MODS) {
+        launcher_mods_reload(h->mods, "");
+        return;
+    }
+    h->menu_focus = "play";
+    if (Rml::Element *play = h->document->GetElementById("play"))
+        play->Focus();
+}
+
+/* The selected episode's next picture, in a shuffled order that brings each once a round. */
+void cycle_art(LauncherHome *h, uint64_t now) {
+    if (h->art_fade_end_ns) {
+        if (now >= h->art_fade_end_ns)
+            end_art_fade(h);
+        return;
+    }
+    const bool listed = h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size());
+    HomeEpisode *episode = listed ? &h->episodes[static_cast<size_t>(h->selected)] : nullptr;
+    if (!episode || episode->arts.size() < 2 || episode->art.empty() || episode->art != h->art_path ||
+        h->art_paused || h->sizes > 0 || h->art_reading) {
+        h->art_next_ns = 0;
+        h->art_loading = false;
+        return;
+    }
+    if (h->art_next_ns == 0) {
+        h->art_next_ns = now + kArtHoldNs;
+        return;
+    }
+    if (!h->art_loading && now + kArtReadAheadNs >= h->art_next_ns) {
+        if (h->art_order_id != episode->id)
+            h->art_order.clear();
+        h->art_order_id = episode->id;
+        std::erase_if(h->art_order, [episode](const std::string &p) {
+            return p == episode->art ||
+                   std::none_of(episode->arts.begin(), episode->arts.end(), [&p](const HomeArt &a) { return a.path == p; });
+        });
+        if (h->art_order.empty()) {
+            for (const HomeArt &a : episode->arts)
+                if (a.path != episode->art)
+                    h->art_order.push_back(a.path);
+            std::shuffle(h->art_order.begin(), h->art_order.end(), std::mt19937(static_cast<unsigned>(now)));
+        }
+        const std::string next = h->art_order.back();
+        h->art_order.pop_back();
+        for (const HomeArt &a : episode->arts)
+            if (a.path == next)
+                h->art_coming = a;
+        ui_art_preload(next);
+        h->art_loading = true;
+    }
+    if (!h->art_loading || now < h->art_next_ns || !ui_art_ready())
+        return;
+    h->art_loading = false;
+    Rml::Element *shown = art_layer(h, h->art_layer), *other = art_layer(h, 1 - h->art_layer);
+    if (!shown || !other)
+        return;
+    const HomeArt next = h->art_coming;
+    const int number = ui_art_set(next.path, next.shift, next.keep);
+    other->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+    if (h->art_layer == 0) {
+        /* The new picture fades in above. */
+        other->SetClass("is-instant", false);
+        other->SetClass("is-shown", true);
+    } else {
+        /* The new picture is below: it shows at once, and the one above fades out. */
+        other->SetClass("is-instant", true);
+        other->SetClass("is-shown", true);
+        h->art_instant = true;
+        shown->SetClass("is-instant", false);
+        shown->SetClass("is-shown", false);
+    }
+    h->art_layer = 1 - h->art_layer;
+    h->art_fade_end_ns = now + kArtFadeNs + 100000000ull;
+    h->art_next_ns = h->art_fade_end_ns + kArtHoldNs;
+    episode->art = next.path;
+    episode->art_shift = next.shift;
+    episode->art_keep = next.keep;
+    h->art_path = next.path;
+}
+
+void home_pause_art(LauncherHome *h, bool paused) {
+    h->art_paused = paused;
+}
+
+bool home_moving(const LauncherHome *h) {
+    return h->held != MOVE_NONE || h->pressed || h->sizes > 0 || h->art_reading || h->art_trim > 0 ||
+           (h->screen == SCREEN_SETTINGS && launcher_settings_moving(h->settings)) ||
+           (h->screen == SCREEN_MODS && launcher_mods_moving(h->mods)) || h->context->GetNextUpdateDelay() <= 0.0;
+}
+
+const ZrGpuStyledList *home_build(LauncherHome *h) {
+    keep_focus(h);
+    if (h->art_frames < 2)
+        h->art_frames++;
+    else if (h->art_instant) {
+        h->art_instant = false;
+        for (int layer = 0; layer < 2; layer++)
+            if (Rml::Element *art = art_layer(h, layer); art && art->IsClassSet("is-shown"))
+                art->SetClass("is-instant", false);
+    }
+    const uint64_t now = zp_time_ns();
+    /* Once the size settles the letters and textures of the other sizes are freed. The picture of the
+     * main screen is first read again at the new size, on a thread of its own: the old size's texture
+     * stays in use meanwhile, and the new one is made from the pixels read, so no frame waits for it. */
+    if (h->sizes > 0 && now - h->resized_ns >= kSizeKeptNs) {
+        h->sizes = 0;
+        if (!h->art_path.empty()) {
+            ui_art_preload(h->art_path);
+            h->art_reading = true;
+        } else {
+            zui_trim(h->ui);
+            ui_art_hold(false);
+        }
+    }
+    if (h->art_trim > 0 && --h->art_trim == 1)
+        zui_trim(h->ui);
+    else if (h->art_trim == 0 && !h->art_reading)
+        ui_art_drop();
+    if (h->art_reading && ui_art_ready() && !home_resizing(h)) {
+        h->art_reading = false;
+        h->art_trim = 3;
+        ui_art_hold(false);
+        const HomeEpisode *episode = h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size())
+                                         ? &h->episodes[static_cast<size_t>(h->selected)]
+                                         : nullptr;
+        if (Rml::Element *art = art_layer(h, h->art_layer); art && episode && episode->art == h->art_path) {
+            const int number = ui_art_set(episode->art, episode->art_shift, episode->art_keep);
+            art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+        }
+    }
+    cycle_art(h, now);
+    if (h->held != MOVE_NONE && now >= h->repeat_ns)
+        repeat_held(h, now);
+    if (h->pressed && now >= h->pressed_until) {
+        h->pressed->SetClass("is-pressed", false);
+        h->pressed = nullptr;
+    }
+    if (h->screen == SCREEN_SETTINGS) {
+        const bool captured = launcher_settings_capturing(h->settings);
+        launcher_settings_update(h->settings, now);
+        if (captured && !launcher_settings_capturing(h->settings)) {
+            /* What was pressed for it is still held. */
+            h->stick_waits = true;
+            h->stick = h->held = MOVE_NONE;
+        }
+    } else if (h->screen == SCREEN_MODS) {
+        launcher_mods_update(h->mods, now);
+    }
+    return zui_build(h->ui);
+}

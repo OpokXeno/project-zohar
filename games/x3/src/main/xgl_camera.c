@@ -10,6 +10,7 @@
 #include "main/xgl_studio.h"
 #include "engine/zgs_console_float.h"
 #include "x3_frame.h"
+#include "x3_freecam.h"
 #include "zohar/zr_scene.h"
 #include <math.h>
 #include <string.h>
@@ -534,6 +535,33 @@ const unsigned char x3_gXglCameraZeroRecord28[28] = {0};
 
 const AlignedVector4 x3_gDefaultSpringOffset = {0.0f, 0.0f, 0.0f, 1.0f};
 
+/* PORT: the free camera's switch "no cut scene bars". A window across the whole width but not the whole height (the
+ * band of a cut scene) is widened to the whole picture while the switch is on, and its band is kept: the projection
+ * keeps the band's centre, so the scene camera frames as before and the picture shows more above and below. The
+ * band comes back when the switch goes off. A window the game sets drops the kept band. */
+static XglCamera *sBarsCamera;
+static float sBarsTop, sBarsBottom;
+
+static void cameraBarsWindow(XglCamera *camera) {
+    Vector4 *window = &camera->screen.window.vector;
+    const float height = (float)x3_gRenderStateBlock.frame_height;
+
+    if (x3_freecam_hide_bars()) {
+        if (sBarsCamera != camera && window->x <= 0.0f && window->z >= (float)ZR_GAME_WIDTH &&
+            (window->y > 0.0f || window->w < height) && window->w > window->y) {
+            sBarsCamera = camera;
+            sBarsTop = window->y;
+            sBarsBottom = window->w;
+            window->y = 0.0f;
+            window->w = height;
+        }
+    } else if (sBarsCamera == camera) {
+        window->y = sBarsTop;
+        window->w = sBarsBottom;
+        sBarsCamera = 0;
+    }
+}
+
 /* Derives the screen offset and scale, the clip range and the projection from the window, resolution and
  * port effect of the camera screen. */
 void x3_xglCameraViewScreen(XglCamera *camera, const Vector4 *cameraShift) {
@@ -545,7 +573,10 @@ void x3_xglCameraViewScreen(XglCamera *camera, const Vector4 *cameraShift) {
     float offsetY;
 
     offsetX = (screen->window.vector.z + screen->window.vector.x) * 0.5f - screen->resolution.vector.x * 0.5f;
+    cameraBarsWindow(camera);
     offsetY = (screen->window.vector.w + screen->window.vector.y) * 0.5f - screen->resolution.vector.y * 0.5f;
+    if (sBarsCamera == camera)
+        offsetY = (sBarsBottom + sBarsTop) * 0.5f - screen->resolution.vector.y * 0.5f;
     scale = CAMERA_PROJECTION_SCALE;
     depth.minimum = (float)screen->depthMin;
     depth.extent = (float)(screen->depthMax - screen->depthMin);
@@ -765,6 +796,8 @@ void x3_xglCameraSetWindow(XglCamera *camera, int left, int top, int right, int 
     screen->window.vector.y = top;
     screen->window.vector.z = right;
     screen->window.vector.w = bottom;
+    if (sBarsCamera == camera)
+        sBarsCamera = 0;
 }
 
 /* Sets the clip range to its defaults: near 0.08 in x and far 12000 in y. */

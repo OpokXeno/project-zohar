@@ -285,6 +285,7 @@ struct InputRuntime {
     std::string capture_id; /* a device profile, or a program control's name */
     int capture_control = 0;
     bool capture_replace = false;
+    bool capture_either = false; /* a source of any device, in place of those of its kind of device */
     uint64_t capture_deadline = 0;
     bool pending_valid = false;
     InputPending pending;
@@ -1305,6 +1306,15 @@ int input_program_bind(InputRuntime *rt, const std::string &name, const ZiBindin
     return write_program(rt, name, sources);
 }
 
+/* The program control's sources of one kind of device, or those of the other kind. */
+static std::vector<ZiBinding> program_sources_of(InputRuntime *rt, const std::string &name, bool keyboard) {
+    std::vector<ZiBinding> sources = input_program_sources(rt, name);
+    sources.erase(std::remove_if(sources.begin(), sources.end(),
+                                 [&](const ZiBinding &x) { return is_keyboard_source(x.source) != keyboard; }),
+                  sources.end());
+    return sources;
+}
+
 int input_program_unbind(InputRuntime *rt, const std::string &name, int which) {
     std::vector<ZiBinding> sources = input_program_sources(rt, name);
     if (which < 0 || which >= static_cast<int>(sources.size()))
@@ -1394,7 +1404,16 @@ void forget_pending(InputRuntime *rt) {
     rt->pending = InputPending();
 }
 
-int bind_target(InputRuntime *rt, bool program, const std::string &id, int control, const ZiBinding &b, bool replace) {
+int bind_target(InputRuntime *rt, bool program, const std::string &id, int control, const ZiBinding &b, bool replace,
+                bool either) {
+    if (program && replace && either) {
+        /* Only the sources of the same kind of device make room. */
+        const std::vector<ZiBinding> kept = program_sources_of(rt, id, !is_keyboard_source(b.source));
+        int result = input_program_bind(rt, id, b, true);
+        for (const ZiBinding &x : kept)
+            input_program_bind(rt, id, x, false);
+        return result;
+    }
     return program ? input_program_bind(rt, id, b, replace) : input_bind(rt, id, control, b, replace);
 }
 
@@ -1413,6 +1432,7 @@ int input_capture_begin(InputRuntime *rt, const std::string &id, int control, bo
     rt->capture_id = id;
     rt->capture_control = control;
     rt->capture_replace = replace;
+    rt->capture_either = false;
     rt->capture_deadline = now_ns + kInputCaptureNs;
     return Z_OK;
 }
@@ -1430,6 +1450,26 @@ int input_capture_begin_program(InputRuntime *rt, const std::string &name, bool 
     rt->capture_id = name;
     rt->capture_control = -1;
     rt->capture_replace = replace;
+    rt->capture_either = false;
+    rt->capture_deadline = now_ns + kInputCaptureNs;
+    return Z_OK;
+}
+
+int input_capture_begin_either(InputRuntime *rt, int control, const std::string &program, uint64_t now_ns) {
+    if (program.empty() && (control < 0 || control >= ZI_CONTROL_COUNT))
+        return Z_ERROR_INVALID_ARGUMENT;
+    if (!program.empty() && program_control_index(program) < 0)
+        return Z_ERROR_INVALID_ARGUMENT;
+    forget_pending(rt);
+    int result = zi_capture_begin_ex(ZI_PROFILE_ANY, now_ns + kInputCaptureNs, 0);
+    if (result != Z_OK)
+        return result;
+    rt->capturing = true;
+    rt->capture_program = !program.empty();
+    rt->capture_id = program.empty() ? ZI_PROFILE_GAMEPAD : program; /* the profile follows from the press */
+    rt->capture_control = program.empty() ? control : -1;
+    rt->capture_replace = true;
+    rt->capture_either = true;
     rt->capture_deadline = now_ns + kInputCaptureNs;
     return Z_OK;
 }
@@ -1444,6 +1484,8 @@ int input_capture_update(InputRuntime *rt, uint64_t now_ns) {
     rt->capturing = false;
     if (state != ZI_CAPTURE_DONE)
         return state;
+    if (rt->capture_either && !rt->capture_program)
+        rt->capture_id = is_keyboard_source(b.source) ? ZI_PROFILE_KEYBOARD : ZI_PROFILE_GAMEPAD;
     std::vector<InputOwner> others = find_owners(rt, rt->capture_program, rt->capture_id, rt->capture_control, b);
     if (!others.empty()) {
         rt->pending_valid = true;
@@ -1452,10 +1494,12 @@ int input_capture_update(InputRuntime *rt, uint64_t now_ns) {
         rt->pending.control = rt->capture_control;
         rt->pending.source = b;
         rt->pending.replace = rt->capture_replace;
+        rt->pending.either = rt->capture_either;
         rt->pending.others = others;
         return state;
     }
-    int result = bind_target(rt, rt->capture_program, rt->capture_id, rt->capture_control, b, rt->capture_replace);
+    int result = bind_target(rt, rt->capture_program, rt->capture_id, rt->capture_control, b, rt->capture_replace,
+                             rt->capture_either);
     if (result != Z_OK)
         zlog_write(rt->log, ZLOG_WARN, "the captured source cannot be bound (%d)", result);
     return state;
@@ -1520,7 +1564,8 @@ int input_resolve(InputRuntime *rt, int choice) {
     std::vector<ZiBinding> before;
     if (choice == INPUT_SWAP && p.replace) {
         if (p.program)
-            before = input_program_sources(rt, p.id);
+            before = p.either ? program_sources_of(rt, p.id, is_keyboard_source(p.source.source))
+                              : input_program_sources(rt, p.id);
         else {
             for (const ZiBinding &b : effective_bindings(rt, p.id)) {
                 if (b.control == p.control)
@@ -1532,7 +1577,7 @@ int input_resolve(InputRuntime *rt, int choice) {
         for (const InputOwner &w : p.others)
             remove_from(rt, w, p.source);
     }
-    int result = bind_target(rt, p.program, p.id, p.control, p.source, p.replace);
+    int result = bind_target(rt, p.program, p.id, p.control, p.source, p.replace, p.either);
     if (choice == INPUT_SWAP && !p.others.empty()) {
         const InputOwner &w = p.others.front();
         for (const ZiBinding &b : before) {

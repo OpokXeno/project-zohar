@@ -2609,6 +2609,10 @@ int game_convert_disc(ZdDisc *disc, ZGameConvertJob *job) {
     return result;
 }
 
+uint64_t game_bytes_done(ZdDisc *, const char *folder) {
+    return zgc::pack_file_bytes(std::string(folder) + "/main.zpk.part");
+}
+
 int game_build_render_pack(ZGameConvertJob *job) {
     ConvertOptions options;
     job_options(job, options, "render");
@@ -2666,5 +2670,5 @@ bool game_render_pack_current(const char *folder) {
 
 extern "C" const ZGameConverter x1_game_converter = {
     x1::game_identify,      x1::game_convert_disc, x1::game_build_render_pack, x1::game_render_pack_current,
-    x1::game_data_identity,
+    x1::game_data_identity, x1::game_bytes_done,
 };

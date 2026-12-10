@@ -41,7 +41,7 @@ All enhancements are off by default, so out of the box the games look and play l
 2. In the launcher, pick your disc image and click **Convert**. For Episode II & III, you can convert Disc 1 and Disc 2 in any order, or start playing with Disc 1 and add Disc 2 later.
 3. Click **Play**.
 
-In-game shortcuts: `Escape` (or Guide) opens Settings, `Tab` (or Share/Touchpad) toggles or holds fast forward, `F11` cycles fullscreen, and `F1` toggles the debug overlay. See [From a disc to a running game](docs/guide/getting-started.md) for default keyboard controls, save paths on Windows/macOS, and troubleshooting.
+In-game shortcuts: `Escape` (or Guide, or R1 + Start) opens Settings, `Tab` (or Share/Touchpad) toggles or holds fast forward, `F11` cycles fullscreen, and `F1` toggles the debug overlay. See [From a disc to a running game](docs/guide/getting-started.md) for default keyboard controls, save paths on Windows/macOS, and troubleshooting.
 
 ## Building from source
 

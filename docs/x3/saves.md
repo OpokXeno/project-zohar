@@ -115,7 +115,7 @@ Before the credit slides and title screen, `x3_mc_check` in `games/x3/src/ov01/l
 
 ## Importing and exporting console saves
 
-The launcher's Saves page imports Episode III saves from console memory card formats and exports them back through the base's transfer layer ([where import and export happen](../base/saves.md#where-import-and-export-happen)). `games/x3/port/x3_save_card.c` supplies the Episode III descriptor (`x3_save_transfer`).
+The launcher's page Import and export saves imports Episode III saves from console memory card formats and exports them back through the base's transfer layer ([where import and export happen](../base/saves.md#where-import-and-export-happen)). `games/x3/port/x3_save_card.c` supplies the Episode III descriptor (`x3_save_transfer`).
 
 On a console card, each save lives in a folder named `BASLUS-21389Xeno3NN`, where `NN` is the two-digit save number `00` to `49` (displayed as 1 to 50 on the save screen, matching store slots `0` to `49`). Inside the folder, the file with the folder's own name holds the `0x130B0`-byte save image. The create request writes `system.ico`, `copy.ico`, `delete.ico`, and `dummy.bin`, and the save request writes the image and `icon.sys`.
 

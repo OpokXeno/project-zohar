@@ -4,6 +4,7 @@
 #include "main/xgl_studio.h"
 #include "main/sefGeometry.h"
 #include "engine/zgs_console_float.h"
+#include "x3_freecam.h"
 #include "x3_step_audit.h"
 
 #include <math.h>
@@ -440,6 +441,15 @@ int x3_xglStudioStepCuts(const float before[7], const float from[7], const float
              move.fov <= 2.0f * last.fov + STUDIO_STEP_FOV);
 }
 
+/* An event scene runs: its camera takes the debug tools' free pose here (x3_freecam.h). */
+static int studioStepScene;
+
+void x3_xglStudioStepScene(int on) {
+    if (on)
+        x3_freecam_restore();
+    studioStepScene = on;
+}
+
 void x3_xglStudioStepKeep(unsigned long long logic) {
     int studio_index;
 
@@ -479,6 +489,8 @@ void x3_xglStudioStepKeep(unsigned long long logic) {
         studioStep[studio_index].now = pose;
         studioStep[studio_index].move = move;
         studioStep[studio_index].pair = pair;
+        if (studio_index == 0 && studioStepScene)
+            x3_freecam_scene_pose(camera, pose.position, pose.rotation, pose.fov);
     }
     studioStepLogic = logic;
 }
@@ -492,15 +504,20 @@ int x3_xglStudioStepCut(int studio_index) {
 void x3_xglStudioStepShow(float r) {
     int studio_index;
 
-    if (r >= 1.0f)
+    if (r >= 1.0f && !studioStepScene)
         return;
     for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
         XglCamera *camera = studioStep[studio_index].camera;
         StudioPose pose;
         int index;
+        int freePose;
 
-        if (studioStep[studio_index].shown || !studioStep[studio_index].pair || camera == 0 ||
+        if (studioStep[studio_index].shown || camera == 0 ||
             x3_xglStudioSelectGetActiveCamera(studio_index) != camera)
+            continue;
+        freePose =
+            studioStepScene && studio_index == 0 && x3_freecam_scene_begin(pose.position, pose.rotation, &pose.fov);
+        if (!freePose && (r >= 1.0f || !studioStep[studio_index].pair))
             continue;
         index = studioCameraIndex(camera);
         if (!studioStepShowing) {
@@ -510,7 +527,8 @@ void x3_xglStudioStepShow(float r) {
         studioStep[studio_index].logic = *camera;
         studioStep[studio_index].movedLogic = studioMovedPose[index];
         studioStep[studio_index].shown = 1;
-        pose = studioPoseAt(&studioStep[studio_index].before, &studioStep[studio_index].now, r);
+        if (!freePose)
+            pose = studioPoseAt(&studioStep[studio_index].before, &studioStep[studio_index].now, r);
         camera->travel.position.x = pose.position[0];
         camera->travel.position.y = pose.position[1];
         camera->travel.position.z = pose.position[2];
@@ -535,6 +553,7 @@ XglCamera *x3_xglStudioStepLogicCamera(XglCamera *camera) {
 void x3_xglStudioStepRestore(void) {
     int studio_index;
 
+    x3_freecam_scene_end();
     for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
         XglCamera *camera = studioStep[studio_index].camera;
 

@@ -208,3 +208,42 @@ FetchContent_Declare(stb
 FetchContent_MakeAvailable(stb)
 add_library(zohar_stb INTERFACE)
 target_include_directories(zohar_stb SYSTEM INTERFACE "${stb_SOURCE_DIR}")
+
+# ---- FreeType (the font engine of RmlUi) ------------------------------------
+# Under the FreeType License (its FTL choice of FTL or GPL-2.0). Only the font formats the menus
+# load: no compressed fonts, no PNG glyphs, no shaping library.
+set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+FetchContent_Declare(freetype
+    GIT_REPOSITORY https://github.com/freetype/freetype.git
+    GIT_TAG 0a0221a1347e2f1e07c395263540026e9a0aa7c7 # VER-2-14-3
+    SYSTEM
+    EXCLUDE_FROM_ALL
+    OVERRIDE_FIND_PACKAGE)
+FetchContent_MakeAvailable(freetype)
+if(NOT TARGET Freetype::Freetype)
+    add_library(Freetype::Freetype ALIAS freetype)
+endif()
+
+# ---- RmlUi (the player's menus, zui.h) ----------------------------------------
+# A static library with its FreeType font engine. RmlUi's own render backends are not used: the
+# menus record their drawing (base/infra/ui) and base/render/gpu draws it.
+set(RMLUI_FONT_ENGINE "freetype" CACHE STRING "" FORCE)
+set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
+set(RMLUI_LUA_BINDINGS OFF CACHE BOOL "" FORCE)
+set(RMLUI_PRECOMPILED_HEADERS OFF CACHE BOOL "" FORCE)
+set(RMLUI_INSTALL_LICENSES_AND_BUILD_INFO OFF CACHE BOOL "" FORCE)
+set(_zohar_shared_libs ${BUILD_SHARED_LIBS})
+set(BUILD_SHARED_LIBS OFF)
+FetchContent_Declare(rmlui
+    GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
+    GIT_TAG ba95ffe8bfb6370efb2cdcca927eaad4710c5413 # 6.3
+    SYSTEM
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(rmlui)
+set(BUILD_SHARED_LIBS ${_zohar_shared_libs})
+add_library(zohar_rmlui INTERFACE)
+target_link_libraries(zohar_rmlui INTERFACE RmlUi::RmlUi)

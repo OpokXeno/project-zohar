@@ -4,6 +4,8 @@ The program `zohar` has two roles. Started without options it opens the launcher
 
 Both roles read the same settings, from the same user folder, and both take options on the command line. [From a disc to a running game](getting-started.md) covers the first conversion and start, and [Building](building.md) the build.
 
+On Windows the program opens no console window. Started from a terminal it writes its messages there, but the terminal does not wait for it to end: `start /wait zohar.exe ...` does in the Command Prompt, and `zohar.exe ... | Out-Default` in PowerShell.
+
 [← Back to the index](../README.md)
 
 ## Options
@@ -47,7 +49,7 @@ These options are short forms of `--set` for the display settings described [bel
 | --- | --- |
 | `--overlay` | Opens the session with the debug panels shown. The code calls them the overlay (`zdbg_overlay`) |
 | `--overlay-panels LIST` | Opens the panels whose names contain a word of the comma separated list, and shows them |
-| `--overlay-settings LIST` | Opens the settings page at the start at the first category listed (`display`, `graphics`, `audio`, `input`, `game`, `ui`, `mods`, `advanced`, an older word as in [Opening sections from the command line](#opening-sections-from-the-command-line), or `-` for none) |
+| `--overlay-settings LIST` | Opens the settings page at the start at the first category listed (`display`, `graphics`, `sound`, `controls`, `gameplay`, `saves`, `advanced`, an older word (`audio`, `input`, `game`, `game.ID`, `speed`, `ui`, `video`, `debug`, `files`, `mods`) for the category that now holds those settings, or `-` for the first) |
 | `--debug-layout FILE` | Keeps the places of the debug panels, and which are open, in `FILE`. Also works in a hidden run |
 | `--debug-action LINE` | Queues a debug action as the panels' console takes it. `@N` first waits for logic frame `N`, `@ready` until the action can run. May repeat |
 | `--script-break NAME` | Stops the game's script machine in the method `NAME` or `Class.NAME` |
@@ -81,7 +83,7 @@ These options are short forms of `--set` for the display settings described [bel
 
 | Option | What it does |
 | --- | --- |
-| `--launcher-open LIST` | Opens launcher sections at the start, or runs a conversion and quits. The words are listed [below](#opening-sections-from-the-command-line) |
+| `--launcher-open LIST` | Opens a screen of the launcher at the start, or runs a conversion and quits. The words are listed [below](#opening-screens-from-the-command-line) |
 | `--launcher-frames N` | Shows the launcher for `N` frames and quits. With `--capture FILE.png` its window is written at the end |
 | `--strings` | Prints every interface string with its English text, as a language file to start a translation from, and quits |
 | `--check-language FILE` | Lists the problems of a language file and quits, with status 1 when there is any |
@@ -98,52 +100,74 @@ These options are short forms of `--set` for the display settings described [bel
 
 ## The launcher
 
-The launcher is one window of 900 x 600 pixels. A bar at its left names five pages and holds the Quit entry. While the Settings page is shown, the bar also lists its categories under it. Each page has a title at its top, and its one main action (Play, Convert, Import, Export) is the only button filled with the accent colour. The other buttons are quieter, and fields are dark wells with a thin edge, so that a field and a button are told apart at a glance.
+The launcher opens on its main screen: the list of games, the menu (Play, Settings, Mods, Quit) and a bar with the state of the selected game. The arrow keys, the D-pad or the left stick move, Enter or the bottom face button chooses, and the mouse works throughout. Play starts a game that is ready and otherwise opens a dialog for the next step, as does a click on that game:
 
-| Page | What it shows |
-| --- | --- |
-| Play | For each game linked into the program, its name as a title and the state of that game's data: a request for the disc with the labelled disc field and the Convert button when there is none, a button "Prepare the graphics" that builds the render pack when only that is missing or old, or a Play button when the game can start, with one line under it that names the disc when its release is untested. A game of several discs lists each disc with its product code and whether it is converted while one is missing, and names the discs still missing. Its one disc field takes any of them and the program recognises which disc it is. A conversion shows its progress and a Stop button in the section of its game, and a refused disc (of the other game, of no known game, or missing files the game needs) is said there, as are untested data and data of a release whose program the game's code does not play, for which no Play button is offered (unless the program was started with `--start-unsupported`). With every disc's data in place the disc field sits under a closed "Game data" fold |
-| Saves | A tab for each game, once its data is there. The import of saves from the console's memory card comes first: Import from a file (a card image, a `.psu` or a `.max` file) and Import a card folder open the system's chooser, and the import runs once a file is chosen, keeping occupied slots unless the box that replaces them is ticked. Below, the saves on this computer: the autosave and each used slot with the date it was saved, in the computer's time zone, and an Export button on each valid slot that asks for a file to write. The kind of file chosen in that dialog, or the name's extension, decides between a `.psu` file and a card image (`.mcd`, `.mc2` or `.bin`), which gets the save added or is made as a new 8 MB card. The slots are read again each time the page opens |
-| Mods | The mods of each game: the manager described [below](#the-mods-page) |
-| Settings | The settings view described [below](#the-settings-page) |
-| About | The program's version and the third-party components with their licenses |
+- A game with no data and no chosen disc is greyed. The dialog asks for your copy, a file or a folder, and says why when it cannot use it.
+- A chosen disc that is not converted is named in the dialog with a Convert button, and the bar says "Disc not converted". The choice is kept in `data/<game>/discs.txt`, so it is still there at the next start. While its drive has not answered, as when it wakes up or is disconnected, the bar says "Checking the disc" and the launcher goes on working.
+- A conversion shows its progress. Hide leaves it running, with its progress in the bar, and Stop keeps what was done for the next one. It does not start when the drive has too little free space for the disc.
+
+Tab, the left face button or a click on "Game data" in the bar opens the data of a game that has some: their size and the free space, Check data, which reads every file back and says whether one is damaged, Open folder, and Delete data, which asks first. Deleting removes the converted packs and what a stopped conversion left. The saves, the mods and the disc image stay. It is not offered while the game plays.
+
+Settings and Mods open [the Settings screen](#the-settings-screen) and [the Mods screen](#the-mods-screen). Escape or the right face button goes back, one step at a time. The bar at the bottom names the keys or buttons that act on what is chosen.
+
+The launcher opens as a window of 900 x 600 pixels, and its screens grow with the window. F11 (the program control Window mode) or Alt+Enter makes it cover the display and back, and so does Launcher window on the Display tab. The choice is kept in `ui.launcher_window`. The launcher opens on the display that Display chooses and moves there when the setting changes. On Wayland, where the system places the windows, only the full screen follows it. Inside gamescope, as in the Steam Deck's Game Mode, it always covers the display. Its files are in the folder `ui/` beside the program. Without them it says so and quits.
 
 The launcher draws only when something can have changed: for its first second, for a few frames after each event, and all the time while a conversion runs. Otherwise it sleeps until an event comes and draws twice a second.
 
-Play starts the game in a new process, and the launcher stays usable beside it with the Play buttons off while the game plays, so that a disc can be converted in it while the game waits for that disc (Episode II shows a line under its request for the disc, looks for the disc's pack about once a second and goes on by itself when the pack is whole). A launcher started with `--frames` or `--hidden` waits for the game. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--mod`, and nothing else. Before it starts the game, Play prepares the generated layer of the game's mods when the cache has none for them, with its progress in the game's section. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
+Play starts the game in a new process. The launcher's window hides when the game's window is there, and comes back to the front when the game ends, with a message when it crashed. While a disc of the game is not converted, or a conversion runs, the launcher stays open and usable beside the game, so that a disc can be converted in it while the game waits for that disc (Episode II shows a line under its request for the disc, looks for the disc's pack about once a second and goes on by itself when the pack is whole). A launcher started with `--frames` or `--hidden` waits for the game. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--mod`, and nothing else. Before it starts the game, Play prepares the generated layer of the game's mods when the cache has none for them, with its progress in the bar. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
 
-### The Mods page
+### The Settings screen
 
-The Mods page has one tab for each game. A tab manages the mods of that game, which live in the folder `mods/<game id>/` of the user folder. A mod is a folder or a `.zpk` pack with a `mod.toml` ([Mods](../base/mods.md) describes the layout). The page reads the folder when it opens and when Rescan is pressed.
+A tab for each category is at the top. Q and E, the shoulder buttons or a click change the tab. Up and Down choose a setting, Left and Right change it, and X or the left face button puts it back to its default. A panel at the right describes a setting whose name does not say enough. A setting that does nothing under the present choice of another is greyed. Every change is saved at once and holds for the next start of a game.
 
-- **Add mod folder...** and **Add mod pack (.zpk)...** come first on the tab. Under them the page says when a change applies and where the mods folder is, with two small buttons, Open folder and Rescan.
-- **Open folder** opens the game's mods folder in the system's file manager, creating it first when it does not exist. A mod put there by hand shows after Rescan.
-- The two add buttons open the system's chooser for a mod folder or for a `.zpk` file, and copy the mod into the game's mods folder, so the original can be deleted afterwards. The program first reads the `mod.toml` of the folder or the pack and refuses, with a line on the page saying why, a source without a sound `mod.toml`, a mod made for the other game, a folder that holds the mods folder, and a mod whose place in the folder is held by something else. The mod is copied as `<id>/` for a folder and `<id>.zpk` for a pack, with the id of its `mod.toml` whatever the source was called. When a mod with that id is installed, a window shows both versions (the installed one, the new one, and whether the new one is newer, older or the same) and asks Replace or Cancel. The copy runs on a thread of its own with a progress bar, the size done and a Cancel button, so a mod with gigabytes of movies does not block the page. It goes to a temporary place beside the mods folder and is renamed into the folder when it is complete, so a failed or cancelled copy leaves nothing half-written, and a mod it replaces is deleted only after the new one is in place. When the copy ends the page is read again and the mod is enabled at the end of the list, the highest, with the setting written as for any change. A replaced mod that was enabled keeps its place.
-- **Remove**, at the right end of each mod's row in both lists, asks for confirmation and then deletes the mod from the mods folder (a folder with everything in it, or the pack) and its id from the list of enabled mods. Remove is disabled while a mod is being copied.
-- **Enabled mods** lists the active mods in their order, the first applied first and the last winning where two mods change the same thing. Each row has its number, the arrow buttons that move the mod one place earlier or later, a check box that disables it, and the mod's name with its version and author, its description and its id. An id in the setting that no mod of the folder has, or whose mod is no longer sound, is shown with its reason in the warning colour, and its check box takes the id off the list.
-- **Conflicts** shows, under the enabled mods and in the warning colour, how many conflicts they have, with the details under a fold that opens. Each line names the file, the container member or the picture that two mods change, and the mod that wins over the other. With no conflicts the page says so.
-- **Other mods** lists the rest. A check box enables a sound mod and puts it last, the highest. A mod whose manifest has an error is greyed with the error under it and cannot be enabled. A mod without a name or an id is named by its folder. A sound mod that names the other game is greyed with a line that says which game it is made for.
+| Tab | What it holds |
+| --- | --- |
+| Display | The window, the frame rate and sync, how the picture fills the window, and the language and font of the interface |
+| Graphics | The internal resolution, the anti-aliasing and the textures, then the lighting and effects |
+| Sound | The volumes and the output, as described in [Sound](#sound) |
+| Controls | The control profile for all games and its keys and buttons, the tuning of the sticks, and More control settings, described in [Remapping](#remapping) |
+| Gameplay | The fast forward and the battle speed, the quick heal in the field, and a section for each game with its options |
+| Saves | The automatic save, save anywhere, and Import and export saves |
+| Advanced | The graphics backend, the tester tools, the folder for the dumped pictures, each game's debugging options, and the licenses of the program and its third-party components. Choosing a component opens the folder of its licenses |
+
+**Import and export saves** lists the saves of each game whose data is there, the autosave and each used slot with the date it was saved, in the computer's time zone. Import saves asks for a file (a memory card image, a `.psu` or a `.max` file) or a card folder, and imports every save of that game into the slots of the same numbers. When some of those slots are in use, it asks before it replaces them. Choosing a save exports it: the kind of file chosen in the system's dialog, or the name's extension, decides between a `.psu` file and a card image (`.mcd`, `.mc2` or `.bin`), which gets the save added or is made as a new 8 MB card.
+
+### The Mods screen
+
+The Mods screen has one tab for each game. A tab manages the mods of that game, which live in the folder `mods/<game id>/` of the user folder. A mod is a folder or a `.zpk` pack with a `mod.toml` ([Mods](../base/mods.md) describes the layout). The folder is read each time the screen opens or the launcher's window gets the focus.
+
+- **Enabled** lists the active mods in their order, the first applied first and the last winning where two mods change the same thing. Left or Right turns a mod off. Enter picks a mod up, Up and Down then move it, and Enter or Escape puts it down. An id in the setting that no mod of the folder has, or whose mod is no longer sound, is listed with its reason.
+- **Conflicts**, under the enabled mods when there are any, is their number. With it chosen, the panel at the right has a line for each: the file, the container member or the picture that two mods change, and the mod that wins over the other.
+- **Other mods** lists the rest. Left or Right turns a sound mod on and puts it last, the highest. A mod whose manifest has an error or that is made for another game cannot be turned on, and the panel says why.
+- **Add a mod** asks for a mod folder or a `.zpk` file and copies it into the game's mods folder, so the original can be deleted afterwards. The program first reads the `mod.toml` and refuses, saying why, a source without a sound `mod.toml`, a mod made for another game, a folder that holds the mods folder, and a mod whose place in the folder is held by something else. The mod is copied as `<id>/` for a folder and `<id>.zpk` for a pack, with the id of its `mod.toml` whatever the source was called. When a mod with that id is installed, a dialog names both versions, says whether the new one is newer, older or the same, and asks Replace or Cancel. The copy runs on a thread of its own with a progress bar and a Cancel button. It goes to a temporary place beside the mods folder and is renamed into the folder when it is complete, so a failed or cancelled copy leaves nothing half-written, and a mod it replaces is deleted only after the new one is in place. The new mod is then enabled at the end of the list. A replaced mod that was enabled keeps its place.
+- **Remove**, with X or the left face button, asks first and then deletes the chosen mod from the mods folder (a folder with everything in it, or the pack) and its id from the list of enabled mods.
+- **Open mods folder**, in the bar, opens the game's mods folder in the system's file manager, creating it first when it does not exist. A mod put there by hand shows when you come back to the launcher.
 
 Every change is written to the setting `files.mods.<game id>` at once, as for any setting, and applies the next time the game starts. The generated files of the mods are built when Play starts the game, once for each set of mods, as described [above](#the-launcher).
 
-### Opening sections from the command line
+### Opening screens from the command line
 
 The words of `--launcher-open` are separated by commas.
 
 | Word | What it opens or does |
 | --- | --- |
-| `saves`, `mods`, `settings`, `about` | That page |
-| `display`, `graphics`, `audio`, `game`, `ui`, `advanced` | That category of the settings. The first category named is the one shown. `mods` names the Mods category beside `settings`, and the Mods page alone |
-| `input`, `input=PROFILE` | The Controls category, showing the profile `keyboard`, `gamepad` or a gamepad model |
-| `capture=ACTION` | A capture of a new binding for that action of the profile shown, waiting from the start |
-| `video`, `files`, `debug`, `speed`, `game.ID` | The older words of the settings' groups, which open the category that now holds them: Display, Mods, Advanced, Gameplay. `saves` opens the Gameplay category beside `settings`, and the Saves page alone |
-| `window=WxH` | Opens the launcher's window at that size, to see the pages in a small window |
-| `convert=DISC` | Converts that disc at once into the data of the game it belongs to, then quits with the outcome as the exit status, also with `--hidden` |
-| `add=PATH`, `remove=ID`, `yes` | For tests of the Mods page, which a hidden run cannot drive by clicking: `add=PATH` adds that mod folder or pack to the game of `game=ID` (the first game by default) as if the system's chooser had returned it, `remove=ID` asks to remove the mod with that id, and `yes` answers the question that follows (Replace, Remove) at once. They go with `mods` |
-| `game=ID` | With `convert=DISC`: converts from the section of that game, as a person would, so that a disc of another game is refused. With `mods` or `saves`: the game whose tab of that page is shown first |
-| `import=PATH`, `export=SLOT:PATH` | For tests of the Saves page: they import that source, or export that slot to that file, for the game of `game=ID` (the first game by default) as if the system's chooser had returned the path. They go with `saves` |
-| `mouse=XxY` | For pictures of a hidden run: holds the pointer at that point of the window, in its own units, so that the picture shows what hovering there does |
+| `settings`, `settings=CATEGORY` | The Settings screen, at the tab `display`, `graphics`, `sound`, `controls`, `gameplay`, `saves` or `advanced` |
+| `saves`, `controls`, `about` | The pages Import and export saves, More control settings and the licenses of the Settings screen |
+| `mods`, `mods=ID` | The Mods screen, at the tab of that game |
+| `setup=ID` | The dialog of the main screen that sets that game up. With `data` it shows the game's data instead |
+| `window=WxH` | Opens the launcher's window at that size |
+| `convert=DISC` | Converts that disc at once into the data of the game it belongs to, then quits with the outcome as the exit status, also with `--hidden`. With `game=ID` it converts for that game, as a person would, so that a disc of another game is refused |
 | `render`, `render=ID` | Builds the render pack of that game, or of the first game whose main pack is there, from the packs that are there, then quits the same way |
+
+These words are for tests and pictures of a hidden run, which cannot be driven by hand:
+
+| Word | What it does |
+| --- | --- |
+| `down=N` | Moves N rows down on the screen that the other words open |
+| `mouse=XxY`, `click=XxY` | Holds the pointer at that point of the window, or clicks there once |
+| `add=PATH`, `remove=ID`, `yes` | With `mods`: adds that mod folder or pack as if the system's chooser had returned it, or asks to remove the mod with that id. `yes` answers the question that follows (Replace, Remove) at once |
+| `import=PATH`, `export=SLOT:PATH` | With `saves=ID`, the game: imports that source, or exports that slot to that file, as if the system's chooser had returned the path |
+| `disc=PATH`, `free=BYTES` | With `setup=ID`: acts as if the system's chooser had returned that disc. `free=BYTES` is the free space a conversion finds |
 
 ## Settings
 
@@ -165,20 +189,16 @@ The program writes the file as soon as a setting changes, from the launcher, the
 
 ### The settings page
 
-In a game, Escape or a gamepad's guide button opens the settings page over the picture. It is the same view as the launcher's Settings page. The settings are placed in eight categories, by what a player looks for rather than by the first word of their keys, which the settings file keeps:
+In a game, Escape, a gamepad's guide button, or its right shoulder button held with Start opens the settings page: the tabs and rows of the launcher's [Settings screen](#the-settings-screen) in a window over the picture. The game keeps running behind it and sees its pads at rest. The keys, the buttons and the mouse work as in the launcher, and every change is saved at once. These things differ:
 
-| Category | What it holds |
-| --- | --- |
-| Display | Window: the window mode (and the exclusive mode's resolution while that mode is chosen) and the pause in the background. Picture: the aspect ratio and the interface width. Frame rate and sync: the frame rate and vsync |
-| Graphics | Quality: the internal resolution, the anti-aliasing (and its level while it is on), the texture levels, the anisotropic filtering and the dithering. Lighting and effects: the lighting, the shadows, the ambient occlusion, the glow, the reflections and the bounce light, each with its own amounts while it is on. A folded Advanced section holds the filter, the line blend, the field rate, the model vertices and the graphics backend, and any other `video.` setting |
-| Sound | Volume and Output, as described in [Sound](#sound) |
-| Controls | The remapping screen of [Input and remapping](#input-and-remapping) |
-| Gameplay | Speed (the fast forward and the battle speed), Saves (the automatic save and save anywhere), and a section for each game, named after it, with that game's options |
-| Interface | The language and the font size |
-| Mods | The lists of active mods as text (`files.mods.<game id>`), folded, since the Mods page edits them, and the folder for the dumped pictures where it is registered |
-| Advanced | Tools (the tester tools), each game's debugging options under the game's name, and the settings of any namespace the view does not know, under that namespace's name |
+- A setting whose change waits says so in its description: for the next start of the game, or for the next scene.
+- On a setting of the picture that applies at once, Enter or the bottom face button puts the window away and leaves a strip with that one setting, so that the whole picture is in view while it is changed. Enter, Escape or the same button goes back to the window.
+- Import and export saves and the licenses are in the launcher only.
+- Quit to launcher, at the bottom left, asks first, since progress that is not saved is lost. It ends the game and brings the launcher to the front, or starts it when it is not running.
 
-The launcher lists the categories in its bar under Settings, and the page shows the chosen one with its name as the title and a search field at the right of the title. The settings page in a game shows them as tabs. A category lists one setting per row under the headings of its sections, the label at the left and the control beside it, in a column no wider than a comfortable line so that a label stays near its control in a wide window. A setting that only acts under a choice of another, such as the shadow detail under dynamic shadows, is indented under that setting and shown only while it acts. The view leaves out the settings the program keeps by itself (the window's size and place and the display it was on) and the way the picture fills the window (`video.scale`, `video.integer_aspect`): the settings file and `--set` change those. A strip under the rows holds the setting pointed at or chosen with the keyboard or a gamepad: its label, its key in the settings file, a note when the change waits for the next start or the next scene, its description, and a Back to the default button when the value is changed. The Controls category has tooltips of its own and no strip. A search field lists the settings of every category that match by key, label or description, with the folded sections open and the waiting settings shown greyed, and each category has a small button that puts its settings back to their defaults. The game keeps running behind the page and sees its pads at rest while the page is open.
+Escape, the right face button or Resume closes the page, and so do the buttons that opened it.
+
+The screens leave out the settings the program keeps by itself (the window's size and place and the display it was on). The settings file and `--set` change those.
 
 ### The settings
 
@@ -189,7 +209,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.window_mode` | `windowed` | `windowed`, `borderless` (the whole display, no mode change) or `exclusive` (the display alone, in the mode of `video.exclusive_resolution`, where the system offers it) |
 | `video.window_width`, `video.window_height` | 1280, 960 | Size of the window in the windowed mode. Kept at exit |
 | `video.window_x`, `video.window_y` | -32768 | Place of the window in the windowed mode. -32768 centres it |
-| `video.display` | -1 | The display by its number in the system's list. -1 for the primary |
+| `video.display` | -1 | The display of the game and of the launcher, by its number in the system's list. -1 for the primary |
 | `video.display_name` | empty | A display found by this name first, so the choice survives displays being added or removed |
 | `video.exclusive_resolution` | `desktop` | `desktop`, `WxH` or `WxH@HZ` for the exclusive mode. The closest mode is taken |
 | `video.backend` | `default` | `default`, `vulkan`, `metal` or `dx12`. Read at start |
@@ -234,8 +254,9 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `audio.latency` | `normal` | The output buffer: `normal`, `low` (512 frames) or `high` (4096 frames) |
 | `audio.mute_unfocused` | `false` | Silence the sound while the window does not have the focus and the game keeps running. It acts only while `video.pause_unfocused` is off |
 | `ui.language` | `auto` | The interface language by the code of its file, `en` for English, `auto` for the system's language |
-| `ui.font` | empty | A TrueType or OpenType font file for the launcher and the panels. Empty for the built-in font. Not shown in the settings view |
-| `ui.font_size` | 0 | Pixels added to the size of the interface's letters, 0 to 12. 0 for the built-in size of 13 |
+| `ui.launcher_window` | `windowed` | The launcher's own window: `windowed` or `fullscreen` (the whole display, no mode change). The game's window has `video.window_mode` |
+| `ui.font` | empty | A TrueType or OpenType font file for the debug tools and the messages over a game. Empty for the built-in font |
+| `ui.font_size` | 0 | Pixels added to the size of those letters, 0 to 12. 0 for the built-in size of 13 |
 | `speed.fast_forward.factor` | `2` | How much faster the game runs while the fast forward is on: `1.5`, `2`, `3` or `4` |
 | `speed.fast_forward.mode` | `hold` | `hold` (faster for as long as the control is held) or `toggle` (one press on, the next off) |
 | `speed.fast_forward.indicator` | `true` | Show a small mark at the top right of the picture while a speed-up is on |
@@ -243,7 +264,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `saves.autosave` | `true` | Saves the game by itself after every few minutes of play into the autosave slot, at the first moment the game could save |
 | `saves.autosave_minutes` | `10` | The minutes of play between two automatic saves: `5`, `10`, `15` or `30` |
 | `saves.autosave_notice` | `true` | A short note after each automatic save |
-| `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown in the settings view |
+| `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown on the settings page |
 | `saves.save_anywhere` | `false` | The game's own menu offers its save screen wherever the menu can be opened. A save made this way loads where the party stood |
 | `field.quick_heal` | `false` | Pressing R3 (`F` on keyboard by default) in the field heals every party member to maximum HP using medicinal items and healing skills |
 | `field.quick_heal_priority` | `items` | Which resource quick heal tries first: `items` (medicinal items first, then healing skills) or `skills` (healing skills first, then medicinal items). Shown while `field.quick_heal` is on |
@@ -269,7 +290,8 @@ The program keeps its files in the user folder, whose place [From a disc to a ru
 | `config/lang/` | Interface language files of the player's own |
 | `data/logs/` | The log of the last runs of the game (`zohar.log`) and of the launcher (`launcher.log`) |
 | `data/problem_reports/` | One folder per problem report |
-| `data/<game>/saves/autosave.zsav` | The automatic save of a game, with its backup `autosave.zsav.bak`, beside the slot files. The launcher's saves screen lists it first |
+| `data/<game>/discs.txt` | The discs chosen for a game on the launcher's main screen, a line `N=PATH` for each |
+| `data/<game>/saves/autosave.zsav` | The automatic save of a game, with its backup `autosave.zsav.bak`, beside the slot files. The launcher's list of saves has it first |
 
 Beside the program the folder `lang/` holds the interface languages that come with it, and each game's project data pack holds its text tables.
 
@@ -355,7 +377,7 @@ On GNOME under Wayland the window's title bar is drawn by the GTK plugin of the 
 
 ## Sound
 
-The Sound category of the launcher's settings and of the settings page (`--launcher-open audio` opens it) has two sections. Volume has five sliders, 0 to 100 percent, all at 100 by default: Master, Music, Sound effects, Voices and Movies. Each game tags its sounds with these groups, so a slider changes only its own kind of sound, and Master changes everything. A change is heard at once, without a click, and the levels multiply with the game's own volume options. At 100 the sound is exactly what the game makes. Output has the output device, the output buffer and mute in the background.
+The Sound tab of the launcher's settings and of the settings page (`--launcher-open settings=sound` opens it) has two sections. Volume has five sliders, 0 to 100 percent, all at 100 by default: Master, Music, Sound effects, Voices and Movies. Each game tags its sounds with these groups, so a slider changes only its own kind of sound, and Master changes everything. A change is heard at once, without a click, and the levels multiply with the game's own volume options. At 100 the sound is exactly what the game makes. Output has the output device, the output buffer and mute in the background.
 
 `audio.device` names the device the sound plays on, as the system names it. Empty is the system's default device, and the game follows it when the system changes it. A change applies while the game plays. When the chosen device is unplugged the sound moves to the default device with a notice at the top of the window, and a second notice says when it is back and the sound returns to it. A device with more than two channels plays the stereo mix on its front left and right channels. `audio.latency` sets the buffer the sound is handed to the system in: `normal` leaves it to the sound library, `low` is 512 frames (about 11 ms), which can make the sound break up on a slow computer, and `high` is 4096 frames (about 85 ms). `audio.mute_unfocused` silences the sound while the window is in the background and the game keeps running, which only happens while `video.pause_unfocused` is off. While the game is paused in the background nothing plays either way.
 
@@ -414,26 +436,26 @@ Model profiles that the settings file names are registered when it is loaded. Th
 
 A bindings value is a list of `ACTION=SOURCE SOURCE` entries joined by `; `. A keyboard source is `key:NAME` (such as `key:Z`, `key:Space`, `key:Up`), `mouse:left` and the other mouse buttons, or a wheel direction such as `mouse:wheelup`. A gamepad source is `pad:BUTTON` (`south`, `east`, `west`, `north`, `start`, the shoulders, the d-pad and so on) or `axis:AXIS+` and `axis:AXIS-`, optionally with `/threshold=N` or `/dead_zone=N`. `A&B` is a combination of two sources held together, the held one first (`key:LeftShift&key:Z`), and `/toggle` or `/turbo` after a source gives its mode. Several sources may drive one control and one source may drive several. The default layouts are in [From a disc to a running game](getting-started.md#controls).
 
-### The remapping screen
+### Remapping
 
-The Controls category of the launcher and of the settings page (Escape in a game) names the control profile in effect, keeps the Control profiles section and the pads and their gamepads under a fold, Profiles and gamepads, and then shows the bindings: a tab per device profile and the program controls, with each control's sources and their conflicts.
+The Controls tab of the Settings screen, in the launcher and over a game, lists each control with its key and its gamepad button. Choose one and press the new key or button. **More control settings** has the rest: a profile for each game, the profile being edited, Manage profiles (New, Copy, Rename, Delete, and Restore for the default one), the pads and their gamepads, the bindings of each device with its sticks, and the program controls. Choosing a control there lists its keys and buttons, each with its mode (Held, Toggle or Turbo), and adds, removes or restores them. The parts in detail:
 
-- **Managing profiles.** New, Copy, Rename and Delete work on the player's profiles, and Restore Default puts the default profile back as the program made it. The default profile cannot be deleted or renamed. A combo chooses the profile for all games, and one row per game chooses that game's profile, which is "as for all games" until it is set. The running game's row is marked. A separate combo, Profile being edited, chooses what the bindings below belong to and does not switch any game. Choosing a profile for a game applies at once, in play too.
+- **Managing profiles.** New, Copy, Rename and Delete work on the player's profiles, and Restore Default puts the default profile back as the program made it. The default profile cannot be deleted or renamed. One row chooses the profile for all games, and one row per game chooses that game's profile, which is "as for all games" until it is set. A separate row, Profile being edited, chooses what the bindings below belong to and does not switch any game. Choosing a profile for a game applies at once, in play too.
 - **The next profile key.** The program control Next control profile is unbound by default. When it is bound, it switches the running game to the next profile and shows "Control profile: NAME" over the picture.
-- **Binding.** Every control has Set and More, which holds Add, Combo, Clear and Reset. A new binding is made by capture: choose the control, then press the key, button or stick within five seconds. Escape cancels a capture. While a capture waits, it takes the presses before anything else. Combo takes a combination: hold a key or button and press a second one. A first press let go alone is a single source. Combinations work for a modifier and a key, for two pad buttons, and for a button and a trigger. Reset puts one control back to the program's own layout. Clicking a source opens a popup where its mode is set (Held, Toggle or Turbo) or the source is removed. Held presses the control while the source is held, Toggle switches it on and off with each press, and Turbo repeats it while the source is held at the profile's turbo speed.
+- **Binding.** On the Controls tab, choosing a control waits for its new key or button, which replaces the old one. In More control settings, a control has a page with its keys and buttons, and rows that add one, add a combination, clear the control or put it back to the program's own layout. A new binding is made by capture: press the key, button or stick within five seconds. Escape cancels a capture. While a capture waits, it takes the presses before anything else. For a combination, hold a key or button and press a second one. A first press let go alone is a single source. Combinations work for a modifier and a key, for two pad buttons, and for a button and a trigger. Left and Right on a source change its mode, and X or the left face button removes it. Held presses the control while the source is held, Toggle switches it on and off with each press, and Turbo repeats it while the source is held at the profile's turbo speed.
 - **Conflicts.** When a captured source already drives another control of the game or of the program, the screen asks what it should do for the new one: Swap, Keep both or Cancel.
-- **Sticks.** The gamepad tabs have a Sticks section: swap the two sticks, invert each stick axis, the round dead zone of each stick and the profile's turbo speed. One-handed or left-handed layouts are made from a rebind, Swap and Toggle.
+- **Sticks.** The bindings of a gamepad have the settings of its sticks: swap the two sticks, invert each stick axis, the round dead zone of each stick and the profile's turbo speed. One-handed or left-handed layouts are made from a rebind, Swap and Toggle.
 - **Gamepads.** The button names follow the pad's make: "A button" and "LB" for an Xbox layout, "Cross button" and "L1" for a cross and circle layout, "B button" and "ZL" for a Nintendo layout. A notice such as "Gamepad connected: NAME (pad 2)" appears when a gamepad connects or leaves, and the pad list shows each one's make.
 
 The names of the controls come from the game module, which gives each a name for the file and a label for the screen. Episode I names the console pad's controls: `cross`, `circle`, `square`, `triangle`, the directions, `l1` to `r3`, `start`, `select` and the stick directions such as `left_stick_up`. A keyboard binding then reads, for example, `cross=key:Z key:Space`.
 
 ### Program controls
 
-The Program controls tab lists the keys and buttons that belong to the program and not to a game. They are shared by every profile, and each one is rebound like a pad control, with Set, the Add and Combo of More and the conflict question, and has no modes. The tab has a button that restores every program control. [Keys of the program](#keys-of-the-program) lists them with their defaults. A press that a program control uses is not passed on to the game.
+Program controls, in More control settings, lists the keys and buttons that belong to the program and not to a game. They are shared by every profile, and each one is rebound like a pad control, combinations and the conflict question included, and has no modes. A row restores every program control. [Keys of the program](#keys-of-the-program) lists them with their defaults. A press that a program control uses is not passed on to the game.
 
 ## Fast forward and battle speed
 
-Fast forward speeds the game up while a key or button is held, so that long stretches such as text, walking and menus pass quickly. It is a program control, `fast_forward`, and by default it is Tab, the share button of a gamepad and the touchpad click of a gamepad, buttons that no game uses. It is bound in the Program controls tab like the other program controls. The Speed section of the Gameplay settings has the factor (×1.5, ×2, ×3 or ×4, default ×2), the mode (`hold`, the default, or `toggle`), the mark and the battle speed.
+Fast forward speeds the game up while a key or button is held, so that long stretches such as text, walking and menus pass quickly. It is a program control, `fast_forward`, and by default it is Tab, the share button of a gamepad and the touchpad click of a gamepad, buttons that no game uses. It is bound like the other program controls. The Speed section of the Gameplay settings has the factor (×1.5, ×2, ×3 or ×4, default ×2), the mode (`hold`, the default, or `toggle`), the mark and the battle speed.
 
 `speed.battle` is a speed that applies by itself from the start of a battle to its end, the result screens included, so that battles go faster without holding anything. It is `off` by default. The fast forward still works in a battle, and the faster of the two counts. A small mark at the top right of the picture, "Fast forward ×2" or "Battle speed ×2", says that a speed-up is on, and `speed.fast_forward.indicator` turns it off.
 
@@ -441,11 +463,11 @@ Menus and text boxes speed up like the rest of the game. The music keeps its tem
 
 ## Saves
 
-The Saves section of the Gameplay settings has the automatic save and save anywhere.
+The Saves tab of the settings has the automatic save and save anywhere.
 
 The automatic save writes the game by itself, into a slot of its own, after the chosen minutes of play: `saves.autosave` (on by default), `saves.autosave_minutes` (5, 10, 15 or 30, default 10) and `saves.autosave_notice` (on by default, a short note "Game autosaved" when it is done). The interval and the notice are shown under the automatic save only while it is on. Time while the game is paused or the window is in the background does not count. When the time has passed, the save is made at the first moment the game itself could save: a field with the party in the player's control, never in a battle, an event, a movie, a menu, a fade, a change of place or a disc read. The game must have been in that state for one second of play before the save is made. A save that fails is tried again after a minute of play. The write takes a few milliseconds on the game's thread, once per interval.
 
-The autosave is the first entry of the game's save and load screens, above slot 1, marked AUTOSAVE with its age. It loads like any other slot, with the party where it stood, and cannot be chosen when saving. The load screen opens with the cursor on the newest save, and the title's Continue is offered when only an autosave exists. With `saves.autosave` off nothing is written, and the entry stays visible while an autosave exists so that it can still be loaded. Your own slots are never touched by it. It is the file `autosave.zsav` with its backup in the game's save folder of the user folder, `data/x1/saves/` or `data/x2/saves/`, beside the slot files. The launcher's saves screen and `zconv saves slots` list it, an import never writes over it, and an export does not offer it.
+The autosave is the first entry of the game's save and load screens, above slot 1, marked AUTOSAVE with its age. It loads like any other slot, with the party where it stood, and cannot be chosen when saving. The load screen opens with the cursor on the newest save, and the title's Continue is offered when only an autosave exists. With `saves.autosave` off nothing is written, and the entry stays visible while an autosave exists so that it can still be loaded. Your own slots are never touched by it. It is the file `autosave.zsav` with its backup in the game's save folder of the user folder, `data/x1/saves/` or `data/x2/saves/`, beside the slot files. The launcher's list of saves and `zconv saves slots` list it, an import never writes over it, and an export does not offer it.
 
 `saves.save_anywhere` is off by default, so that a game saves at its save points as in the original. When it is on, the game's own menu offers its save screen wherever the menu can be opened: Episode I's main menu gets a Save row (its tenth row, which the original leaves empty), and Episode II's main menu gets a Save card. A save made this way loads with the party where it stood, and a save made at a save point is the same as without the option.
 
@@ -463,7 +485,7 @@ The interface language does not apply inside the games: their screens, the autos
 
 The launcher, the settings and the debug panels are translated through language files. A language file is `CODE.toml` in `config/lang/` of the user folder or in `lang/` beside the program, and the player's own file of a code wins over the one that comes with the program. `ui.language` chooses the code. `auto` takes the first of the system's languages that has a file, trying each with and without its region, and English otherwise. The program comes with a Spanish file.
 
-`zohar --strings` prints every interface string with its English text as a template to start a translation from, and `zohar --check-language FILE` lists the keys a file lacks, the keys the program does not have and the texts it cannot use. The built-in font has the Latin letters with accents only, so a language in another script needs `ui.font`.
+`zohar --strings` prints every interface string with its English text as a template to start a translation from, and `zohar --check-language FILE` lists the keys a file lacks, the keys the program does not have and the texts it cannot use. The built-in fonts have the Latin letters with accents only. `ui.font` gives the settings page and the panels in a game another font. The launcher keeps its own.
 
 The game's own text does not change with `ui.language`. A translation of the game is a mod.
 
@@ -481,12 +503,12 @@ A replacement must be an 8-bit RGBA PNG whose width and height are those of the 
 
 ## Keys of the program
 
-These keys belong to the program in a session. The game never sees them. They are the program controls of the input screen's Program controls tab, so each one can be rebound or have more sources added, except F10, which belongs to the free camera. The table gives the defaults.
+These keys belong to the program in a session. The game never sees them. They are the program controls of the Controls settings, so each one can be rebound or have more sources added, except F10, which belongs to the free camera. The table gives the defaults.
 
 | Key | What it does |
 | --- | --- |
 | F1 | Shows and hides the debug panels |
-| Escape, or a gamepad's guide button | Opens and closes the settings page. The guide button goes to the game instead when the profile in effect binds it |
+| Escape, a gamepad's guide button, or its right shoulder button held with Start | Opens and closes the settings page. The guide button goes to the game instead when the profile in effect binds it |
 | F5 | Pauses and resumes the game, while the tester tools are on |
 | F6 | Runs one frame while paused, while the tester tools are on |
 | F7, F8 | Slows the game down and speeds it up, while the tester tools are on |

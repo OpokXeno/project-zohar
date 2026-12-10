@@ -60,7 +60,7 @@ enum {
     ZP_EVENT_FOCUS_LOST,
     ZP_EVENT_RESIZED,         /* a = drawable width, b = drawable height */
     ZP_EVENT_DISPLAY_CHANGED, /* the window moved to another display or displays changed */
-    ZP_EVENT_KEY_DOWN,        /* a = scancode, b = repeat flag */
+    ZP_EVENT_KEY_DOWN,        /* a = scancode, b = repeat flag, c = 1 while an Alt key is held */
     ZP_EVENT_KEY_UP,          /* a = scancode */
     ZP_EVENT_TEXT,            /* text holds UTF-8 */
     ZP_EVENT_MOUSE_MOVE,      /* x, y in drawable pixels, dx, dy the motion since the last one */
@@ -96,6 +96,10 @@ enum {
     ZP_PATH_MODS = 4        /* the user's mods, a folder per game id below it */
 };
 
+/* First in main. Windows gives a program without a console no output, also when it was started from a
+ * terminal: this connects the standard output and the error stream to that terminal. Output that was
+ * sent to a file or a pipe stays there. Nothing on other systems, or without a terminal. */
+void zp_attach_console(void);
 /* Starts the platform library. Portable mode is on when the file
  * "portable.txt" sits next to the executable: every folder is then
  * a subfolder of the executable's folder. */
@@ -111,6 +115,10 @@ void zp_window_destroy(ZpWindow *w);
  * falls back to borderless when the platform refuses it. Returns the mode set. */
 int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height, int refresh_millihertz);
 int zp_window_get_mode(ZpWindow *w);
+/* Moves the window to a display of zp_display_list, the primary one for an index that is not there, and keeps
+ * its mode, and its size where it fits. A window that is on that display already stays where it is. Wayland
+ * places a window itself: only a full screen moves there. */
+void zp_window_move_to_display(ZpWindow *w, int display);
 void zp_window_get_drawable(ZpWindow *w, int *width, int *height, float *scale);
 int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out);
 int zp_window_display(ZpWindow *w); /* index into zp_display_list */
@@ -124,6 +132,13 @@ bool zp_window_hdr_enabled(const ZpWindow *w, float *sdr_white_nits, float *max_
 void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height);
 void zp_window_set_title(ZpWindow *w, const char *title);
 void zp_window_show(ZpWindow *w);
+/* Takes the window off the screen and the task bar until zp_window_show, which brings it back in its mode. */
+void zp_window_hide(ZpWindow *w);
+/* Brings the window in front of the others, also from the task bar, as far as the system lets a program. */
+void zp_window_raise(ZpWindow *w);
+/* Whether the program runs inside gamescope, as in the Steam Deck's Game Mode, where there is no desktop and each
+ * window has the whole display. */
+bool zp_in_gamescope(void);
 /* False while nothing of the window can be seen: it is minimised, hidden or wholly covered. A
  * program has no picture to draw then. */
 bool zp_window_shown(ZpWindow *w);
@@ -165,6 +180,14 @@ int zp_poll_event(ZpEvent *out);
  * never call it. Null removes the callback. */
 typedef void (*ZpWindowHoldFn)(void *user, bool held);
 void zp_set_window_hold_callback(ZpWindowHoldFn fn, void *user);
+/* For a program that draws on the thread of the window: the callback is called on that thread, from
+ * inside the event functions, as soon as the window has a new size in pixels, and again and again while
+ * the system's own loop above holds the thread. It draws a frame at the size the window has then
+ * (zp_window_get_drawable), so that the window never shows an old picture while it is dragged. It must
+ * not call the event functions, and is not called again before it returns. Null removes it; it is
+ * removed before the window is destroyed. */
+typedef void (*ZpWindowRedrawFn)(void *user);
+void zp_set_window_redraw_callback(ZpWindow *w, ZpWindowRedrawFn fn, void *user);
 /* Sleeps until an event of the platform is waiting or the time has gone by, without taking the
  * event (zp_poll_event takes it). Returns 1 when an event is waiting. */
 int zp_wait_event(uint64_t timeout_ns);
@@ -201,7 +224,18 @@ int zp_spawn_self(const char *const *argv, int *exit_code);
 typedef struct ZpProcess ZpProcess;
 ZpProcess *zp_spawn_self_start(const char *const *argv);
 bool zp_process_finished(ZpProcess *process, int *exit_code);
+/* Ends the process at once, for a job that was stopped. The handle stays to be freed. */
+void zp_process_kill(ZpProcess *process);
+/* Lets the process have the processor only when nothing else wants it, for work in the background. */
+void zp_process_lower(ZpProcess *process);
+/* The computer runs on its battery. */
+bool zp_on_battery(void);
 void zp_process_free(ZpProcess *process);
+/* For a process started by zp_spawn_self_start: zp_parent_watch, at its start, remembers the process that started
+ * it, and zp_parent_running says whether that one still runs. On Windows the latter also lets it bring its window
+ * to the front (zp_window_raise). False without a watch. */
+void zp_parent_watch(void);
+bool zp_parent_running(void);
 
 /* Opens the system's file chooser for one existing file. The callback runs later, on the
  * main thread during event handling, with the chosen path or null when the user cancelled. */

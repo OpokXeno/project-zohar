@@ -1,5 +1,5 @@
-/* The settings view's model and the program's interface strings: the widget of each kind of
- * option, the groups, the save at each change, the run's command line settings that a save keeps
+/* The settings lists and the program's interface strings: the category and section of each kind of
+ * option, the options left out or without effect, the save at each change, the run's command line settings that a save keeps
  * out of the file, the language files (the shipped Spanish file is complete and switches the
  * strings), and every key the program's sources look up has an English text. */
 #include "autosave.h"
@@ -8,7 +8,7 @@
 #include "field_options.h"
 #include "input_options.h"
 #include "mods.h"
-#include "settings_view.h"
+#include "settings_autosave.h"
 #include "speed_control.h"
 #include "ui_strings.h"
 
@@ -44,12 +44,11 @@ bool contains(const std::string &text, const char *part) {
     return text.find(part) != std::string::npos;
 }
 
-const SettingsGroup *find_group(const std::vector<SettingsGroup> &groups, const char *id) {
-    for (const SettingsGroup &g : groups) {
-        if (g.id == id)
-            return &g;
-    }
-    return nullptr;
+/* The category and the section of an option, "graphics/quality". */
+std::string place(const ZcfgOption *o) {
+    char section[128];
+    const std::string group = zsettings_group(o, section, sizeof(section));
+    return group + "/" + section;
 }
 
 /* The file also carries the texts of the options that a game module registers. This test links
@@ -67,7 +66,7 @@ void count_problem(void *user, int, const char *key, int, const char *message) {
 int main(int argc, char **argv) {
     std::string build = argc > 1 ? argv[1] : ".";
     std::string source = argc > 2 ? argv[2] : "..";
-    std::string root = build + "/test_settings_view_root/";
+    std::string root = build + "/test_settings_root/";
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
     std::filesystem::create_directories(root, ec);
@@ -98,143 +97,100 @@ int main(int argc, char **argv) {
     (void)game_bool;
     zstr_add("settings.game.test.fix.a", "A fix of the test game.");
     ZcfgOption *game_float = zcfg_register_float(r, "game.test.limit.b", 1.0f, 0.0f, 4.0f, nullptr);
-    ZcfgOption *game_wide = zcfg_register_float(r, "game.test.limit.c", 0.0f, -1e6f, 1e6f, nullptr);
     ZcfgOption *odd = zcfg_register_int(r, "zz.other", 5, 0, 10, nullptr);
     ui_register_option_strings(r);
 
-    /* ---- Which widget for which option ---- */
-    ZTEST_CHECK_EQ(settings_widget_for(display.pause_unfocused), SETTINGS_WIDGET_CHECKBOX);
-    /* Dependency enable rules for hdr_paper_white and materials. */
-    ZTEST_CHECK(zsettings_dependent(display.hdr_paper_white));
-    ZTEST_CHECK(!settings_option_enabled(r, display.hdr_paper_white));
-    zcfg_set_int(display.hdr, ZR_HDR_AUTO);
-    ZTEST_CHECK(settings_option_enabled(r, display.hdr_paper_white));
-    zcfg_set_int(display.hdr, ZR_HDR_ON);
-    ZTEST_CHECK(settings_option_enabled(r, display.hdr_paper_white));
-    zcfg_reset(display.hdr);
-    ZTEST_CHECK(!settings_option_enabled(r, display.hdr_paper_white));
-    ZTEST_CHECK(zsettings_dependent(display.materials));
-    ZTEST_CHECK(!settings_option_enabled(r, display.materials));
-    zcfg_set_int(display.lighting, ZR_LIGHTING_PIXEL);
-    ZTEST_CHECK(settings_option_enabled(r, display.materials));
-    zcfg_reset(display.lighting);
-    ZTEST_CHECK(!settings_option_enabled(r, display.materials));
-    ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
-    ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */
-    ZTEST_CHECK_EQ(settings_widget_for(display.display_name), SETTINGS_WIDGET_TEXT);
-    ZTEST_CHECK_EQ(settings_widget_for(display.display), SETTINGS_WIDGET_DISPLAY);
-    ZTEST_CHECK_EQ(settings_widget_for(ui.language), SETTINGS_WIDGET_LANGUAGE);
-    ZTEST_CHECK_EQ(settings_widget_for(ui.font), SETTINGS_WIDGET_TEXT);
-    ZTEST_CHECK_EQ(settings_widget_for(input.keyboard_pad), SETTINGS_WIDGET_REMAPPING);
-    ZTEST_CHECK_EQ(settings_widget_for(input.pad_gamepad[1]), SETTINGS_WIDGET_REMAPPING);
-    ZTEST_CHECK_EQ(settings_widget_for(game_bool), SETTINGS_WIDGET_CHECKBOX);
-    ZTEST_CHECK_EQ(settings_widget_for(game_float), SETTINGS_WIDGET_SLIDER_FLOAT);
-    ZTEST_CHECK_EQ(settings_widget_for(game_wide), SETTINGS_WIDGET_INPUT_FLOAT);
-    ZTEST_CHECK_EQ(settings_widget_for(odd), SETTINGS_WIDGET_SLIDER_INT);
-
-    /* ---- The categories: in order, every option in exactly one ---- */
-    settings_set_game_label("test", "Test game");
-    std::vector<SettingsGroup> groups = settings_groups(r);
-    ZTEST_CHECK(groups.size() == 7); /* no sound options in this test */
-    if (groups.size() == 7) {
-        ZTEST_CHECK_STR(groups[0].id.c_str(), "display");
-        ZTEST_CHECK_STR(groups[1].id.c_str(), "graphics");
-        ZTEST_CHECK_STR(groups[2].id.c_str(), "input");
-        ZTEST_CHECK_STR(groups[3].id.c_str(), "game");
-        ZTEST_CHECK_STR(groups[4].id.c_str(), "ui");
-        ZTEST_CHECK_STR(groups[5].id.c_str(), "mods");
-        ZTEST_CHECK_STR(groups[6].id.c_str(), "advanced");
-        ZTEST_CHECK(groups[2].remapping && !groups[0].remapping && groups[2].sections.empty());
-        ZTEST_CHECK_STR(groups[0].title.c_str(), "Display");
-        ZTEST_CHECK_STR(groups[1].title.c_str(), "Graphics");
-        ZTEST_CHECK_STR(groups[3].title.c_str(), "Gameplay");
-        /* The older key and button settings of the fast forward are not listed: the program control is. */
-        ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.key")));
-        ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.pad")));
-        /* Gameplay: the speed (the fast forward's three and the battle speed), the saves (five),
-         * the field conveniences (three), then the test game's fix and limits under its name. */
-        const SettingsGroup &game = groups[3];
-        ZTEST_CHECK_EQ(game.options.size(), 15u);
-        ZTEST_CHECK(game.sections.size() == 4);
-        if (game.sections.size() == 4) {
-            ZTEST_CHECK_STR(game.sections[0].id.c_str(), "speed");
-            ZTEST_CHECK_EQ(game.sections[0].options.size(), 4u);
-            ZTEST_CHECK_STR(game.sections[1].id.c_str(), "saves");
-            ZTEST_CHECK_EQ(game.sections[1].options.size(), 5u);
-            ZTEST_CHECK_STR(game.sections[1].title.c_str(), "Saves");
-            ZTEST_CHECK_STR(game.sections[2].id.c_str(), "field");
-            ZTEST_CHECK_EQ(game.sections[2].options.size(), 3u);
-            ZTEST_CHECK_STR(game.sections[2].title.c_str(), "Field");
-            ZTEST_CHECK_STR(game.sections[3].id.c_str(), "game.test");
-            ZTEST_CHECK_STR(game.sections[3].title.c_str(), "Test game");
-            ZTEST_CHECK_EQ(game.sections[3].options.size(), 3u);
-        }
-        /* Graphics: quality and effects open, the expert options folded. */
-        const SettingsGroup &graphics = groups[1];
-        ZTEST_CHECK(!graphics.sections.empty() && graphics.sections.back().id == "advanced" &&
-                    graphics.sections.back().folded);
-        ZTEST_CHECK(!graphics.sections.empty() && graphics.sections.front().id == "quality" &&
-                    !graphics.sections.front().folded);
-        /* Mods: the lists of the Mods page as text, folded. */
-        ZTEST_CHECK(!groups[5].sections.empty() && groups[5].sections[0].id == "mod_lists" &&
-                    groups[5].sections[0].folded);
-        /* Advanced: the tester tools, then a namespace the view does not know under its own name. */
-        const SettingsGroup &advanced = groups[6];
-        ZTEST_CHECK(advanced.sections.size() == 2);
-        if (advanced.sections.size() == 2) {
-            ZTEST_CHECK_STR(advanced.sections[0].id.c_str(), "tools");
-            ZTEST_CHECK_STR(advanced.sections[1].id.c_str(), "other.zz");
-            ZTEST_CHECK_STR(advanced.sections[1].title.c_str(), "Other (zz)");
-        }
-    }
-    /* Every option of a category is in one of its sections. */
-    for (const SettingsGroup &g : groups) {
-        size_t in_sections = 0;
-        for (const SettingsSection &s : g.sections)
-            in_sections += s.options.size();
-        ZTEST_CHECK(g.remapping || in_sections == g.options.size());
-    }
-    /* The words of the command line: the categories, and the namespaces they replace. */
-    ZTEST_CHECK_STR(settings_group_of_word("video").c_str(), "display");
-    ZTEST_CHECK_STR(settings_group_of_word("graphics").c_str(), "graphics");
-    ZTEST_CHECK_STR(settings_group_of_word("files").c_str(), "mods");
-    ZTEST_CHECK_STR(settings_group_of_word("debug").c_str(), "advanced");
-    ZTEST_CHECK_STR(settings_group_of_word("speed").c_str(), "game");
-    ZTEST_CHECK_STR(settings_group_of_word("field").c_str(), "game");
-    ZTEST_CHECK_STR(settings_group_of_word("game.x1").c_str(), "game");
-    ZTEST_CHECK(settings_group_of_word("nothing").empty());
-    /* A game's debugging tools go with the other tools. */
+    /* ---- The category and section of each option ---- */
+    const char *const order[] = {"display", "graphics", "audio", "input", "game", "ui", "mods", "advanced"};
+    for (int i = 0; i < 8; i++)
+        ZTEST_CHECK_STR(zsettings_group_id(i), order[i]);
+    ZTEST_CHECK(zsettings_group_id(8) == nullptr);
+    /* The texture levels and the anisotropy: choices beside the other graphics options, both off by default. */
+    ZTEST_CHECK_STR(place(display.mipmaps).c_str(), "graphics/quality");
+    ZTEST_CHECK_STR(place(display.anisotropy).c_str(), "graphics/quality");
+    ZTEST_CHECK_EQ(zcfg_get_int(display.mipmaps), 0);
+    ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, zcfg_get_int(display.anisotropy)), "off");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.mipmaps, 1), "scenery");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, 4), "16x");
+    ZTEST_CHECK_STR(place(display.vsync).c_str(), "display/frames");
+    ZTEST_CHECK_STR(place(display.aspect).c_str(), "display/picture");
+    ZTEST_CHECK_STR(place(input.keyboard_pad).c_str(), "input/");
+    ZTEST_CHECK_STR(place(ui.font).c_str(), "ui/");
+    ZTEST_CHECK_STR(place(autosave_options.minutes).c_str(), "game/saves");
+    /* A game's options are under its id, its debugging tools with the other tools, and the options of
+     * a namespace the lists do not know in a section of their own. */
     ZcfgOption *game_debug = zcfg_register_bool(r, "game.test.debug.menus", false, nullptr);
-    ZTEST_CHECK_STR(settings_group_for(game_debug), "advanced");
-    ZTEST_CHECK_STR(settings_group_for(game_bool), "game");
-    groups = settings_groups(r);
-    /* The test-only autosave interval is unlisted; dependent field options follow quick_heal. */
-    ZTEST_CHECK(!settings_option_listed(autosave_options.test_seconds));
-    ZTEST_CHECK(zsettings_dependent(field_options.quick_heal_priority));
-    ZTEST_CHECK(zsettings_dependent(field_options.quick_heal_notice));
-    ZTEST_CHECK(!settings_option_enabled(r, field_options.quick_heal_priority));
-    ZTEST_CHECK(!settings_option_enabled(r, field_options.quick_heal_notice));
-    zcfg_set_bool(field_options.quick_heal, true);
-    ZTEST_CHECK(settings_option_enabled(r, field_options.quick_heal_priority));
-    ZTEST_CHECK(settings_option_enabled(r, field_options.quick_heal_notice));
-    /* In-game options screen Gameplay tab includes field options (and dependent ones while on),
-     * excluding game-specific options. */
+    ZTEST_CHECK_STR(place(game_bool).c_str(), "game/game.test");
+    ZTEST_CHECK(place(game_debug).rfind("advanced/", 0) == 0);
+    ZTEST_CHECK_STR(place(odd).c_str(), "advanced/other.zz");
+    /* Every option is in a category that the lists have. */
+    for (int i = 0; i < zcfg_count(r); i++) {
+        char section[128];
+        const std::string group = zsettings_group(zcfg_at(r, i), section, sizeof(section));
+        bool known = false;
+        for (const char *id : order)
+            known = known || group == id;
+        ZTEST_CHECK(known);
+    }
+
+    /* ---- Options left out of the lists, and options that wait for another's choice ---- */
+    /* The older key and button settings of the fast forward are not listed: the program control is. */
+    ZTEST_CHECK(!zsettings_listed(zcfg_find(r, "input.fast_forward.key")));
+    ZTEST_CHECK(!zsettings_listed(zcfg_find(r, "input.fast_forward.pad")));
+    /* The automatic save: on every 10 minutes by default, its interval and notice without effect while
+     * it is off, the interval for tests not shown. */
+    ZTEST_CHECK(zcfg_get_bool(autosave_options.enabled));
+    ZTEST_CHECK_STR(zcfg_enum_name(autosave_options.minutes, zcfg_get_int(autosave_options.minutes)), "10");
+    ZTEST_CHECK(!zsettings_listed(autosave_options.test_seconds));
+    ZTEST_CHECK(!zcfg_get_bool(autosave_options.save_anywhere)); /* saving at the save points only, as the original */
+    ZTEST_CHECK(zsettings_listed(autosave_options.save_anywhere));
+    ZTEST_CHECK(zsettings_listed(autosave_options.minutes));
+    ZTEST_CHECK(zsettings_enabled(r, autosave_options.minutes));
+    ZTEST_CHECK(!zcfg_get_bool(field_options.quick_heal)); /* off by default, as the original */
+    ZTEST_CHECK(zcfg_get_bool(field_options.quick_heal_notice));
+    ZTEST_CHECK_STR(zcfg_enum_name(field_options.quick_heal_priority, zcfg_get_int(field_options.quick_heal_priority)),
+                    "items");
+    for (ZcfgOption *o : {field_options.quick_heal, field_options.quick_heal_priority, field_options.quick_heal_notice}) {
+        ZTEST_CHECK(zsettings_listed(o));
+        ZTEST_CHECK_STR(place(o).c_str(), "game/field");
+    }
+    for (ZcfgOption *o : {field_options.quick_heal_priority, field_options.quick_heal_notice}) {
+        ZTEST_CHECK(zsettings_dependent(o) && !zsettings_enabled(r, o));
+        zcfg_set_bool(field_options.quick_heal, true);
+        ZTEST_CHECK(zsettings_enabled(r, o));
+        zcfg_reset(field_options.quick_heal);
+    }
+    /* The dependent options of the HDR output and the materials (from main). */
+    ZTEST_CHECK(zsettings_dependent(display.hdr_paper_white));
+    ZTEST_CHECK(!zsettings_enabled(r, display.hdr_paper_white));
+    zcfg_set_int(display.hdr, ZR_HDR_AUTO);
+    ZTEST_CHECK(zsettings_enabled(r, display.hdr_paper_white));
+    zcfg_set_int(display.hdr, ZR_HDR_ON);
+    ZTEST_CHECK(zsettings_enabled(r, display.hdr_paper_white));
+    zcfg_reset(display.hdr);
+    ZTEST_CHECK(!zsettings_enabled(r, display.hdr_paper_white));
+    ZTEST_CHECK(zsettings_dependent(display.materials));
+    ZTEST_CHECK(!zsettings_enabled(r, display.materials));
+    zcfg_set_int(display.lighting, ZR_LIGHTING_PIXEL);
+    ZTEST_CHECK(zsettings_enabled(r, display.materials));
+    zcfg_reset(display.lighting);
+    ZTEST_CHECK(!zsettings_enabled(r, display.materials));
+    /* The game's own options screen: its Gameplay tab has the field options (the dependent ones while
+     * they act), and no option of a game. */
     {
         ZcfgOption *rows[64];
         auto has_row = [](ZcfgOption *const *list, int n, const ZcfgOption *target) {
-            for (int i = 0; i < n; i++) {
+            for (int i = 0; i < n; i++)
                 if (list[i] == target)
                     return true;
-            }
             return false;
         };
         int gameplay_tab = -1;
-        for (int t = 0; t < ZSETTINGS_PAGE_TAB_COUNT; t++) {
+        for (int t = 0; t < ZSETTINGS_PAGE_TAB_COUNT; t++)
             if (!std::strcmp(zsettings_page_tab_name(t), "Gameplay"))
                 gameplay_tab = t;
-        }
         ZTEST_CHECK(gameplay_tab > ZSETTINGS_PAGE_TAB_GAME);
+        zcfg_set_bool(field_options.quick_heal, true);
         int n = zsettings_page_rows(r, gameplay_tab, rows, 64);
         ZTEST_CHECK(has_row(rows, n, field_options.quick_heal));
         ZTEST_CHECK(has_row(rows, n, field_options.quick_heal_priority));
@@ -246,21 +202,9 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(!has_row(rows, n, field_options.quick_heal_priority));
         ZTEST_CHECK(!has_row(rows, n, field_options.quick_heal_notice));
     }
-    ZTEST_CHECK(settings_option_listed(autosave_options.minutes));
-    ZTEST_CHECK(settings_option_enabled(r, autosave_options.minutes));
     zcfg_set_bool(autosave_options.enabled, false);
-    ZTEST_CHECK(!settings_option_enabled(r, autosave_options.minutes) && !settings_option_enabled(r, autosave_options.notice));
+    ZTEST_CHECK(!zsettings_enabled(r, autosave_options.minutes) && !zsettings_enabled(r, autosave_options.notice));
     zcfg_reset(autosave_options.enabled);
-    size_t grouped = 0;
-    for (const SettingsGroup &g : groups)
-        grouped += g.options.size();
-    ZTEST_CHECK_EQ(grouped, static_cast<size_t>(zcfg_count(r)));
-
-    /* ---- Notes for what waits ---- */
-    ZTEST_CHECK_STR(settings_apply_note(display.backend, true), "settings.note.restart");
-    ZTEST_CHECK_STR(settings_apply_note(game_bool, true), "settings.note.next_scene");
-    ZTEST_CHECK(settings_apply_note(display.vsync, true) == nullptr);
-    ZTEST_CHECK(settings_apply_note(display.backend, false) == nullptr);
 
     /* ---- Labels, descriptions and choices in English ---- */
     ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "VSync");
@@ -270,28 +214,20 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptive");
     ZTEST_CHECK_STR(ui_option_text_key(game_float).c_str(), "settings.game.test.limit.b");
 
-    /* ---- Sections of a tab, and options that wait for another's choice ---- */
-    ZTEST_CHECK_STR(settings_section_for(display.vsync), "frames");
-    ZTEST_CHECK_STR(settings_section_for(display.aspect), "picture");
-    ZTEST_CHECK_STR(settings_section_for(display.display_name), "advanced"); /* not listed: the last section */
-    ZTEST_CHECK(settings_section_for(ui.font) == nullptr);
-    ZTEST_CHECK(zstr_known("settings.section.picture") && zstr_known("settings.section.advanced"));
-    for (const char *section : {"window", "frames", "quality", "effects", "volume", "output", "speed", "saves", "field",
-                                "mod_lists", "tools"})
-        ZTEST_CHECK(zstr_known((std::string("settings.section.") + section).c_str()));
-    ZTEST_CHECK(!settings_option_listed(display.window_x) && !settings_option_listed(display.scale));
-    ZTEST_CHECK(settings_option_listed(display.vsync));
+    /* ---- The picture additions of a game ---- */
+    ZTEST_CHECK(!zsettings_listed(display.window_x) && !zsettings_listed(display.scale));
+    ZTEST_CHECK(zsettings_listed(display.vsync));
     /* A game that does not call for a picture addition does not list its options. */
-    ZTEST_CHECK(settings_option_listed(display.reflections) && settings_option_listed(display.glow_light));
+    ZTEST_CHECK(zsettings_listed(display.reflections) && zsettings_listed(display.glow_light));
     zsettings_set_picture_additions(ZGAME_PICTURE_GLOW);
-    ZTEST_CHECK(!settings_option_listed(display.reflections) && !settings_option_listed(display.reflection_strength));
-    ZTEST_CHECK(settings_option_listed(display.glow) && settings_option_listed(display.glow_bloom));
+    ZTEST_CHECK(!zsettings_listed(display.reflections) && !zsettings_listed(display.reflection_strength));
+    ZTEST_CHECK(zsettings_listed(display.glow) && zsettings_listed(display.glow_bloom));
     zsettings_set_picture_additions(0);
-    ZTEST_CHECK(!settings_option_listed(display.glow) && settings_option_listed(display.occlusion));
+    ZTEST_CHECK(!zsettings_listed(display.glow) && zsettings_listed(display.occlusion));
     zsettings_set_picture_additions(~0u);
     ZcfgOption *exclusive = zcfg_find(r, "video.exclusive_resolution");
-    ZTEST_CHECK(exclusive && !settings_option_enabled(r, exclusive));
-    ZTEST_CHECK(settings_option_enabled(r, display.vsync));
+    ZTEST_CHECK(exclusive && !zsettings_enabled(r, exclusive));
+    ZTEST_CHECK(zsettings_enabled(r, display.vsync));
 
     /* ---- Save at each change, at the next flush ---- */
     char config[1024];
@@ -315,6 +251,10 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(settings_autosave_flush(autosave));
     ZTEST_CHECK(contains(read_file(settings_path), "input.profiles.default.model.pad-1234-abcd.dead_zone = 12"));
     ZTEST_CHECK_EQ(settings_autosave_writes(autosave), 2);
+    /* One that has a value before that flush, as a new control profile has its name, is written by it. */
+    zcfg_set_string(zcfg_register_string(r, "input.profiles.later.name", "", nullptr), "Later");
+    ZTEST_CHECK(settings_autosave_flush(autosave));
+    ZTEST_CHECK(contains(read_file(settings_path), "input.profiles.later.name = \"Later\""));
 
     /* ---- The run's command line settings never reach a file written during the run ---- */
     DisplayOverrides overridden;
@@ -388,9 +328,8 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_format("launcher.data_summary", {"SLUS-20469", "12"}).c_str(), "Tu disco: SLUS-20469.");
     ZTEST_CHECK_STR(input_profile_label(nullptr, ZI_PROFILE_KEYBOARD).c_str(), "Teclado y ratón");
     ZTEST_CHECK_STR(ui_option_description(game_bool).c_str(), "A fix of the test game.");
-    groups = settings_groups(r);
-    ZTEST_CHECK(find_group(groups, "display") && find_group(groups, "display")->title == "Pantalla");
-    ZTEST_CHECK(find_group(groups, "graphics") && find_group(groups, "graphics")->title == "Gráficos");
+    ZTEST_CHECK_STR(ui_text("settings.group.display"), "Pantalla");
+    ZTEST_CHECK_STR(ui_text("settings.group.graphics"), "Gráficos");
     zcfg_set_string(language, "en");
     ZTEST_CHECK_STR(ui_text("launcher.play"), "Play");
     /* A language file of the user's with a damaged line: English stays. */
@@ -403,8 +342,10 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_text("launcher.play"), "Play");
 
     /* ---- Every key the program's sources look up has an English text ---- */
-    const char *const sources[] = {"launcher.cpp", "session.cpp", "settings_view.cpp", "input_screen.cpp",
-                                   "input_options.cpp", "autosave.cpp", "debug_wiring.cpp", "perf_stats.cpp"};
+    const char *const sources[] = {"launcher.cpp", "session.cpp", "game_menu.cpp", "launcher_mods.cpp",
+                                   "input_options.cpp", "autosave.cpp", "debug_wiring.cpp", "perf_stats.cpp",
+                                   "settings_rows.cpp", "launcher_settings.cpp", "launcher_home.cpp",
+                                   "mods_rows.cpp", "save_files.cpp"};
     std::regex lookup(R"re((?:ui_text|ui_format|ui_label|zstr_get|text)\(\s*"([a-z0-9_.]+)")re");
     std::regex choice(R"re(\?\s*"((?:launcher|settings|input)\.[a-z0-9_.]+)"\s*:)re");
     int looked_up = 0;

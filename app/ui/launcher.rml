@@ -1,0 +1,111 @@
+<rml>
+<head>
+  <title>launcher</title>
+  <link type="text/rcss" href="launcher.rcss"/>
+</head>
+<!-- The launcher's main screen, its settings screen and its Mods screen. app/launcher_home.cpp fills in the episodes and the
+     words of the menu and of the bar in the interface language, app/launcher_settings.cpp the settings and
+     app/launcher_mods.cpp the mods. The settings screen is also the window over a running game
+     (app/game_menu.cpp): the body then has the class in-game. -->
+<body id="body">
+  <div id="backdrop"/>
+
+  <div class="launcher screen" id="launcher-screen">
+    <div id="art"/>
+    <div id="art-next"/>
+    <div class="episodes" id="episodes"/>
+
+    <div class="menu">
+      <div class="menu-item" id="play"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="play-text"/></div>
+      <div class="menu-item" id="settings"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="settings-text"/></div>
+      <div class="menu-item" id="mods"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="mods-text"/></div>
+      <div class="menu-item" id="quit"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="quit-text"/></div>
+    </div>
+
+    <div class="brand">
+      <span class="brand-name">Project Zohar</span>
+      <span class="brand-version" id="version"/>
+    </div>
+  </div>
+
+  <div class="settings screen" id="settings-screen">
+    <div class="settings-head">
+      <span class="key" id="prev-key">L1</span>
+      <div class="categories" id="categories"/>
+      <span class="key" id="next-key">R1</span>
+    </div>
+    <div class="settings-body">
+      <div class="rows-box" id="rows-box">
+        <div class="rows" id="rows"/>
+        <div class="edge edge-above"/>
+        <div class="edge edge-below"/>
+      </div>
+      <div class="pane" id="pane">
+        <div class="pane-title" id="pane-title"/>
+        <div class="pane-text" id="pane-text"/>
+      </div>
+    </div>
+  </div>
+
+  <div class="settings screen" id="mods-screen">
+    <div class="settings-head">
+      <span class="key" id="mods-prev-key">L1</span>
+      <div class="categories" id="mods-games"/>
+      <span class="key" id="mods-next-key">R1</span>
+    </div>
+    <div class="settings-body">
+      <div class="rows-box" id="mods-box">
+        <div class="rows" id="mods-rows"/>
+        <div class="edge edge-above"/>
+        <div class="edge edge-below"/>
+      </div>
+      <div class="pane" id="mods-pane"/>
+    </div>
+  </div>
+
+  <div class="bar">
+    <div class="dialog-button bar-button mods-only" id="mods-folder"><div class="halo"/><div class="fill"/><span id="mods-folder-text"/></div>
+    <span class="mods-only" id="mods-note-box"><span id="mods-note"/></span>
+    <div class="prompts mods-only">
+      <span class="prompt-remove" id="prompt-remove-box"><span class="key" id="remove-key">X</span><span id="prompt-remove"/></span>
+      <span><span class="key" id="move-key">A</span><span id="prompt-move"/></span>
+      <span><span class="key" id="back-key-2">B</span><span id="prompt-back-2"/></span>
+    </div>
+    <div class="dialog-button bar-button game-only" id="quit-row"><div class="halo"/><div class="fill"/><span id="quit-row-text"/></div>
+    <span class="status home-only" id="status"/>
+    <div class="prompts settings-only">
+      <span><span class="key" id="select-key-2">A</span><span id="prompt-select-2"/></span>
+      <span id="prompt-reset-box"><span class="key" id="reset-key">X</span><span id="prompt-reset"/></span>
+      <span><span class="key" id="back-key">B</span><span id="prompt-back"/></span>
+    </div>
+    <div class="prompts home-only">
+      <span id="prompt-data-box"><span class="key" id="data-key">Tab</span><span id="prompt-data"/></span>
+      <span><span class="key">▲▼</span><span id="prompt-episode"/></span>
+      <span><span class="key" id="select-key">A</span><span id="prompt-select"/></span>
+    </div>
+  </div>
+
+  <!-- Over a game: the one setting that is adjusted while the game shows. -->
+  <div class="live-strip">
+    <span class="live-name" id="live-name"/>
+    <div class="value"><span class="arrow arrow-left">◀</span><span class="value-text" id="live-value"/><span class="arrow arrow-right">▶</span></div>
+    <div class="prompts"><span><span class="key" id="live-key">B</span><span id="live-done"/></span></div>
+  </div>
+
+  <!-- The steps of setting a game up: choosing the disc, converting it, what went wrong. -->
+  <div id="dialog">
+    <div class="confirm">
+      <div class="dialog-title" id="dialog-title"/>
+      <div class="dialog-part" id="dialog-text"/>
+      <div class="dialog-part" id="dialog-field-box"><input type="text" id="dialog-field" maxlength="48"/></div>
+      <div class="dialog-part" id="dialog-rows"/>
+      <div class="dialog-part" id="dialog-progress">
+        <div class="convert-track"><div class="convert-fill" id="dialog-fill"/></div>
+        <span class="convert-step" id="dialog-step"/>
+      </div>
+      <div class="dialog-part" id="dialog-message"/>
+      <div class="confirm-actions" id="dialog-actions"/>
+    </div>
+  </div>
+</body>
+</rml>

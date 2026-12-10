@@ -45,10 +45,14 @@ void ui_register_option_strings(ZcfgRegistry *r);
 
 /* ---- The interface options ---- */
 
+/* How the launcher's own window is shown. The game's has video.window_mode. */
+enum { UI_LAUNCHER_WINDOWED = 0, UI_LAUNCHER_FULLSCREEN = 1 };
+
 struct UiOptions {
     ZcfgOption *language = nullptr;  /* "auto", "en" or the code of a language file */
     ZcfgOption *font = nullptr;      /* a font file for the overlay, "" for the built-in font */
     ZcfgOption *font_size = nullptr; /* pixels above the built-in size */
+    ZcfgOption *launcher_window = nullptr; /* UI_LAUNCHER_ */
 };
 void ui_register_options(ZcfgRegistry *r, UiOptions *out);
 

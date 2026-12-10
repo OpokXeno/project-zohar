@@ -26,6 +26,13 @@ beside the program.
 | `smaa` | SMAA, its area and search textures | commit 71c806a | MIT | The two textures compiled into the programs from the pinned source; the shaders are a port in `base/render/gpu/shaders/picture.wgsl` | zohar |
 | `dxc` | DirectX Shader Compiler, `dxcompiler.dll` | v1.9.2609 | Microsoft Software License Terms for the prebuilt binary (`LICENSE-MS.txt`, distributable code, use on Windows only). The source is under LLVM's license with the University of Illinois/NCSA terms and MIT (`LICENSE-LLVM.txt`, `LICENCE-MIT.txt`) | Prebuilt DLL from Microsoft's release, fetched by SHA-256, beside the program in the Windows archive only | zohar (Direct3D 12) |
 | `dav1d` | dav1d | 1.5.4 (54706fc) | BSD-2-Clause | Static, inside libavcodec | libavcodec |
+| `rmlui` | RmlUi, the Core library, with its bundled robin_hood and itlib containers | 6.3 (ba95ffe) | MIT. The containers under MIT (`LICENSE-containers.txt`). `base/render/gpu/zr_gpu_styled.cpp` and `base/infra/ui/zui.cpp` adapt the shaders and filter logic of its GL3 renderer, under the same license | Static library from the pinned source | zohar |
+| `freetype` | FreeType | 2.14.3 (VER-2-14-3, 0a0221a) | FreeType License (the FTL choice of its FTL or GPL-2.0 dual license). The BDF and PCF drivers, `fthash.c`, the bundled zlib and the HarfBuzz-derived autofit files under the notices in `NOTICES.txt` | Static library from the pinned source, inside RmlUi | zohar |
+| `aurora` | Aurora, its RmlUi WebGPU renderer (`lib/rmlui`) | main branch as read on 2026-12-07, not built | MIT | No code of it is built as is: `base/render/gpu/zr_gpu_styled.cpp` follows its approach and adapts its WGSL gradient and blur shaders | zohar |
+| `fonts` | Orbitron, Saira Semi Condensed, Questrial | Google Fonts releases | SIL Open Font License 1.1 | Font files in `ui/fonts/` beside the program, unmodified | zohar (launcher) |
+
+Portions of this software are copyright © 2026 The FreeType Project
+(https://freetype.org). All rights reserved. (This is the credit the FreeType License asks for.)
 
 The C and C++ runtime libraries of the system (glibc and libstdc++ on Linux,
 the system libraries on macOS, the C runtime of Windows) are not part of the

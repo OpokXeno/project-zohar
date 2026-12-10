@@ -50,18 +50,48 @@ zohar_test(test_zdbg_detectors test_zdbg_detectors.cpp)
 # The world drawing: projection, clipping at the near plane, the layers and their actions.
 zohar_test(test_zdbg_world test_zdbg_world.cpp)
 zohar_test(test_zdbg_freecam test_zdbg_freecam.cpp)
-# The settings view of the launcher and the in-game page, and the program's interface strings,
-# built from the program's own source. It reads the shipped language files and the sources.
-add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
-               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/ui_widgets.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
+# Where the settings lists show each option, the settings autosave and the program's interface
+# strings, built from the program's own source. It reads the shipped language files and the sources.
+add_executable(test_settings test_settings.cpp ${PROJECT_SOURCE_DIR}/app/settings_autosave.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
                ${PROJECT_SOURCE_DIR}/app/autosave.cpp ${PROJECT_SOURCE_DIR}/app/field_options.cpp)
-target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
-target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
-add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
+target_link_libraries(test_settings PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
+target_include_directories(test_settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
+add_test(NAME test_settings COMMAND test_settings ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
+add_executable(test_settings_rows test_settings_rows.cpp ${PROJECT_SOURCE_DIR}/app/settings_rows.cpp ${PROJECT_SOURCE_DIR}/app/save_files.cpp
+               ${PROJECT_SOURCE_DIR}/app/settings_autosave.cpp ${PROJECT_SOURCE_DIR}/app/texture_dump.cpp
+               ${PROJECT_SOURCE_DIR}/app/audio_options.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp
+               ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
+               ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
+               ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
+               ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
+               ${PROJECT_SOURCE_DIR}/app/autosave.cpp ${PROJECT_SOURCE_DIR}/app/field_options.cpp)
+target_link_libraries(test_settings_rows PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
+target_include_directories(test_settings_rows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
+target_compile_definitions(test_settings_rows PRIVATE ZOHAR_VERSION="test")
+add_test(NAME test_settings_rows COMMAND test_settings_rows ${CMAKE_CURRENT_BINARY_DIR})
+add_executable(test_mods_rows test_mods_rows.cpp ${PROJECT_SOURCE_DIR}/app/mods_rows.cpp
+               ${PROJECT_SOURCE_DIR}/app/settings_autosave.cpp ${PROJECT_SOURCE_DIR}/app/texture_dump.cpp
+               ${PROJECT_SOURCE_DIR}/app/audio_options.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp
+               ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
+               ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
+               ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
+               ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
+               ${PROJECT_SOURCE_DIR}/app/autosave.cpp ${PROJECT_SOURCE_DIR}/app/field_options.cpp)
+target_link_libraries(test_mods_rows PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
+target_include_directories(test_mods_rows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
+target_compile_definitions(test_mods_rows PRIVATE ZOHAR_VERSION="test")
+add_test(NAME test_mods_rows COMMAND test_mods_rows ${CMAKE_CURRENT_BINARY_DIR})
+add_executable(test_save_files test_save_files.cpp ${PROJECT_SOURCE_DIR}/app/save_files.cpp ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp)
+target_link_libraries(test_save_files PRIVATE zohar_base zohar_lang zohar_imgui zohar_warnings)
+target_include_directories(test_save_files PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
+add_test(NAME test_save_files COMMAND test_save_files ${CMAKE_CURRENT_BINARY_DIR})
 # The mod module: manifests, discovery, the active list, conflicts, mounting and the generated
 # layer with a small game of its own.
 zohar_test(test_zmod test_zmod.cpp)
@@ -426,6 +456,17 @@ set_tests_properties(test_model_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180
 # that is absent, being written or cut is not.
 zohar_test(test_disc_packs test_disc_packs.cpp)
 target_link_libraries(test_disc_packs PRIVATE zohar_app_convert)
+
+# The window drawn while Windows holds its thread, as during a resize by its edge.
+if(WIN32)
+    zohar_test(test_window_redraw test_window_redraw.cpp)
+endif()
+
+# The player's chosen discs, remembered in discs.txt, and the files of a game's converted data: their
+# size, the room a disc needs, and deleting them without the saves. In folders whose names have letters
+# of several languages.
+zohar_test(test_game_files test_game_files.cpp)
+target_link_libraries(test_game_files PRIVATE zohar_app_convert zohar_utf8)
 
 # Game code. Each test links the game's unit libraries it needs, with stand-ins for what it does not link.
 if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
@@ -1511,11 +1552,14 @@ zohar_test(test_x3_save_card test_x3_save_card.c)
 target_link_libraries(test_x3_save_card PRIVATE zohar_x3_saves)
 
 if(TARGET zohar_x3_port)
-    # The sound system of Episode III on a voice bank of the test, rendered offline.
-    zohar_test(test_x3_sound test_x3_sound.c)
-    target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
-    zohar_test(test_x3_boot test_x3_boot.c)
-    target_link_libraries(test_x3_boot PRIVATE zohar_x3_port)
+    # The sound system of Episode III on a voice bank of the test, rendered offline. The linker of Windows wants
+    # every function that the port's files name, also those of the game, which these tests do not link.
+    if(NOT WIN32)
+        zohar_test(test_x3_sound test_x3_sound.c)
+        target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
+        zohar_test(test_x3_boot test_x3_boot.c)
+        target_link_libraries(test_x3_boot PRIVATE zohar_x3_port)
+    endif()
 
     if(TARGET zohar_x3_main AND TARGET zohar_x3_ov01 AND TARGET zohar_x3_ov02 AND TARGET zohar_x3_ov04 AND ZOHAR_GAME_LINK_TESTS)
         # The Xbox button symbols: the names of the buttons in the texts, the symbols of the font that name a button

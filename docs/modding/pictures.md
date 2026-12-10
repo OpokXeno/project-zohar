@@ -40,7 +40,7 @@ A refused picture is left out with a warning in the game's log ([The log](troubl
 
 ## Larger pictures
 
-A larger picture is drawn in the place of the original. Its extra detail shows only when the game is drawn with more pixels than the console's: choose a higher internal resolution in the Display settings of the launcher's Settings page (the setting `video.resolution`). A picture enlarged by repeating each pixel looks the same as the original, so an upscaler or careful painting decides what the extra pixels add.
+A larger picture is drawn in the place of the original. Its extra detail shows only when the game is drawn with more pixels than the console's: choose a higher internal resolution in the Graphics settings of the launcher (the setting `video.resolution`). A picture enlarged by repeating each pixel looks the same as the original, so an upscaler or careful painting decides what the extra pixels add.
 
 ## PBR material maps
 

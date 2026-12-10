@@ -71,7 +71,7 @@ The code is built as its own library, `zohar_x1_saves`, which both the program a
 
 ### Where import and export are offered
 
-The launcher's Saves page imports and exports through `x1_save_transfer`, in the tab of Episode I (`app/launcher.cpp`). The converter gives them a command line in `tools/zconv/saves.cpp`, where `<dir>` is the root of the user folders, as for the program's `--data-dir`:
+The launcher imports and exports through `x1_save_transfer` (Settings, Saves, Import and export saves; `app/save_files.cpp`). The converter gives them a command line in `tools/zconv/saves.cpp`, where `<dir>` is the root of the user folders, as for the program's `--data-dir`:
 
 | Command | What it does |
 | --- | --- |

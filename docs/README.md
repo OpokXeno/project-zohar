@@ -78,7 +78,7 @@ The modding pages are written for players and modders. They explain in plain wor
 | Page | Subjects |
 | --- | --- |
 | [Modding](modding/README.md) | What a mod is, what it can change, the four steps of making one |
-| [Installing and using mods](modding/installing-mods.md) | The launcher's Mods page: adding, enabling, ordering, conflicts, removing |
+| [Installing and using mods](modding/installing-mods.md) | The launcher's Mods screen: adding, enabling, ordering, conflicts, removing |
 | [Getting the game's files](modding/getting-the-files.md) | `zmod extract`, the folders it writes, patterns, raw files |
 | [Making your first mod](modding/first-mod.md) | The whole loop on one picture: extract, edit, `zmod diff`, `zmod check`, enable, `zmod pack` |
 | [Pictures](modding/pictures.md) | PNG rules, larger pictures, transparency, finding a picture with the texture dump |

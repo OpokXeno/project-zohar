@@ -18,9 +18,10 @@ struct AppArgs {
     bool hidden = false;         /* do not show the window (automated runs) */
     bool no_present = false;     /* draw every frame but present none (measuring the throughput) */
     int launcher_frames = 0;     /* show the launcher for this many frames, then check and quit */
-    std::string launcher_open;   /* launcher sections open at the start, by name (--launcher-open) */
-    bool settings_page = false;  /* open the in-game settings page at the start (--overlay-settings) */
-    std::string settings_groups; /* its groups open at the start, comma separated ids */
+    std::string launcher_open;   /* the launcher's screen at the start, by name (--launcher-open) */
+    bool settings_page = false;    /* open the settings over the game at the start (--overlay-settings) */
+    std::string settings_category; /* at this category */
+    bool from_launcher = false;    /* the launcher started this session (--from-launcher) */
     /* Captures of the game target, PPM or PNG by the extension. A %d in the path (or %05d and
      * the like) becomes the frame number. */
     std::string capture_path;

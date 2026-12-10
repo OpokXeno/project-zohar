@@ -501,7 +501,7 @@ static void pick_turn() {
     zdbg_freecam_set_orbit_point(zdbg_pick_world_point(point) ? point : nullptr);
 }
 
-void debug_turn(DebugWiring *d, bool deterministic, bool unfocused) {
+void debug_turn(DebugWiring *d, bool deterministic, bool unfocused, bool settings_open) {
     if (d->options.tester_tools)
         zdbg_set_game_changes_allowed(zcfg_get_bool(d->options.tester_tools));
     speed_turn(d);
@@ -510,7 +510,7 @@ void debug_turn(DebugWiring *d, bool deterministic, bool unfocused) {
     context.frame = zrt_clock_frame_count();
     context.now_ns = zp_time_ns();
     context.deterministic = deterministic;
-    context.settings_page_open = d->overlay && zdbg_overlay_page_open(d->overlay);
+    context.settings_page_open = settings_open || (d->overlay && zdbg_overlay_page_open(d->overlay));
     context.unfocused = unfocused;
     zdbg_detectors_run(&context);
     float_trap_turn();

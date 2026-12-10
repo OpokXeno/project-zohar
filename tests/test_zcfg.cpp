@@ -105,6 +105,39 @@ int main(int argc, char **argv) {
     std::remove(path.c_str());
     ZTEST_CHECK_EQ(zcfg_load(r3, path.c_str()), Z_ERROR_NOT_FOUND);
 
+    /* Two programs with one file: each writes its own changes alone, and takes over the other's. */
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "video.scale = 3\ngame.b.name = \"\"\ngame.b.level = 7\ngame.b.on = false\ngame.b.part = 0.5\nold.key = 1\n";
+    }
+    const char *const kept[] = {"game.", nullptr};
+    ZcfgRegistry *a = make_registry(), *b = make_registry();
+    ZTEST_CHECK_EQ(zcfg_load(a, path.c_str()), Z_OK);
+    ZTEST_CHECK_EQ(zcfg_load(b, path.c_str()), Z_OK);
+    zcfg_set_bool(zcfg_find(a, "video.vsync"), false);
+    zcfg_reset(zcfg_find(a, "video.scale"));
+    ZTEST_CHECK_EQ(zcfg_save_shared(a, path.c_str(), kept), Z_OK);
+    zcfg_set_string(zcfg_find(b, "paths.pack"), "p");
+    ZTEST_CHECK_EQ(zcfg_save_shared(b, path.c_str(), kept), Z_OK);
+    text = read_file(path.c_str());
+    for (const char *line : {"video.vsync = false\n", "paths.pack = \"p\"\n", "game.b.name = \"\"\n", "game.b.level = 7\n",
+                             "game.b.on = false\n", "game.b.part = 0.5\n"})
+        ZTEST_CHECK(text.find(line) != std::string::npos);
+    ZTEST_CHECK(text.find("video.scale") == std::string::npos && text.find("old.key") == std::string::npos);
+    ZTEST_CHECK_EQ(zcfg_get_int(zcfg_find(b, "video.scale")), 3); /* a running program is left alone */
+    zcfg_set_string(zcfg_find(b, "paths.pack"), "q");
+    ZTEST_CHECK_EQ(zcfg_refresh(b, path.c_str()), Z_OK);
+    ZTEST_CHECK_EQ(zcfg_get_int(zcfg_find(b, "video.scale")), 2);
+    ZTEST_CHECK(!zcfg_get_bool(zcfg_find(b, "video.vsync")));
+    ZTEST_CHECK_STR(zcfg_get_string(zcfg_find(b, "paths.pack")), "q"); /* its own unsaved change */
+    std::remove(path.c_str());
+    ZTEST_CHECK_EQ(zcfg_refresh(b, path.c_str()), Z_ERROR_NOT_FOUND);
+    ZTEST_CHECK_EQ(zcfg_save_shared(b, path.c_str(), kept), Z_OK);
+    ZTEST_CHECK(read_file(path.c_str()).find("video.vsync = false") != std::string::npos);
+    std::remove(path.c_str());
+    zcfg_registry_destroy(a);
+    zcfg_registry_destroy(b);
+
     zcfg_registry_destroy(r);
     zcfg_registry_destroy(r2);
     zcfg_registry_destroy(r3);

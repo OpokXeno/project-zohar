@@ -250,12 +250,16 @@ void display_field_period(int field_rate_millihertz, int rate, uint64_t *num, ui
     }
 }
 
+int display_chosen(const DisplayOptions &o) {
+    const int display = zp_display_find(zcfg_get_string(o.display_name));
+    return display >= 0 ? display : zcfg_get_int(o.display);
+}
+
 void display_window_desc(const DisplayOptions &o, ZpWindowDesc *desc) {
     desc->width = zcfg_get_int(o.window_width);
     desc->height = zcfg_get_int(o.window_height);
     desc->mode = zcfg_get_int(o.window_mode);
-    int display = zp_display_find(zcfg_get_string(o.display_name));
-    desc->display = display >= 0 ? display : zcfg_get_int(o.display);
+    desc->display = display_chosen(o);
     int x = zcfg_get_int(o.window_x), y = zcfg_get_int(o.window_y);
     desc->positioned = x != DISPLAY_CENTERED && y != DISPLAY_CENTERED;
     desc->x = desc->positioned ? x : 0;
@@ -595,9 +599,7 @@ void apply_window(void *user) {
         zlog_write(d->log, ZLOG_WARN, "the exclusive resolution '%s' is not WIDTHxHEIGHT[@HZ], the desktop's is used",
                    resolution);
     int asked = zcfg_get_int(d->options.window_mode);
-    int display = zp_display_find(zcfg_get_string(d->options.display_name));
-    if (display < 0)
-        display = zcfg_get_int(d->options.display);
+    int display = display_chosen(d->options);
     int set = zp_window_set_mode(d->window, asked, display, width, height, refresh);
     if (set != asked)
         zlog_write(d->log, ZLOG_INFO, "window mode asked %s, set %s", kWindowModes[asked], kWindowModes[set]);

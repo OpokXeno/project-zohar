@@ -12,6 +12,7 @@
 #       x2.project.zpk
 #       x3.project.zpk
 #       lang/                   interface language files
+#       ui/                     the launcher's main screen: its document, style sheet and fonts
 #       lib/                    shared libraries (beside the program on Windows)
 #       LICENSE.txt, README.txt
 #       licenses/               one folder per third-party component, and its index README.md
@@ -120,6 +121,8 @@ endforeach()
 
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/app/lang/" DESTINATION lang COMPONENT ${ZOHAR_PACKAGE_COMPONENT}
     FILES_MATCHING PATTERN "*.toml")
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/app/ui/" DESTINATION ui COMPONENT ${ZOHAR_PACKAGE_COMPONENT}
+    FILES_MATCHING PATTERN "*.rml" PATTERN "*.rcss" PATTERN "*.ttf")
 
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION . RENAME LICENSE.txt COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
 configure_file("${PROJECT_SOURCE_DIR}/app/package/README.txt.in" "${CMAKE_BINARY_DIR}/package-files/README.txt" @ONLY)

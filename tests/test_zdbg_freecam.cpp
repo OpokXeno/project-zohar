@@ -232,6 +232,7 @@ int main() {
     feed(key(ZP_EVENT_KEY_UP, 20));
     feed(key(ZP_EVENT_KEY_UP, 225));
     ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, 29))); /* Z: the game's cross */
+    ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, 6)));  /* C: the game's square */
     ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, 40))); /* Return */
     ZTEST_CHECK(!feed(button(1, true)));            /* the left button without Alt */
     feed(button(1, false));
@@ -262,6 +263,40 @@ int main() {
     ZTEST_CHECK(near(pose().fov, 42.5f * kPi / 180.0f));
     zdbg_freecam_set_fov(3.0f);
     ZTEST_CHECK(near(pose().fov, 100.0f * kPi / 180.0f));
+    /* Comma and period held lean the camera left and right, 30 degrees a second, / levels it. */
+    {
+        uint64_t t = 1000000000000ull;
+        zdbg_freecam_turn(t, false);
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 54)));
+        t = run(t, 1.0f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 54));
+        ZTEST_CHECK(near(pose().roll, 30.0f * kPi / 180.0f));
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 55)));
+        t = run(t, 2.0f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 55));
+        ZTEST_CHECK(near(pose().roll, -30.0f * kPi / 180.0f));
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 56)));
+        feed(key(ZP_EVENT_KEY_UP, 56));
+        ZTEST_CHECK(near(pose().roll, 0.0f));
+        /* The arrow keys turn and tilt, with Ctrl at a fifth of the speed. */
+        const ZdbgFreecamPose from = pose();
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 80))); /* Left */
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 82))); /* Up */
+        t = run(t, 0.5f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 80));
+        feed(key(ZP_EVENT_KEY_UP, 82));
+        ZTEST_CHECK(near(pose().yaw, from.yaw + 15.0f * kPi / 180.0f));
+        ZTEST_CHECK(near(pose().pitch, from.pitch + 15.0f * kPi / 180.0f));
+        feed(key(ZP_EVENT_KEY_DOWN, 224)); /* Ctrl */
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 79))); /* Right */
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 81))); /* Down */
+        t = run(t, 0.5f, 60);
+        feed(key(ZP_EVENT_KEY_UP, 79));
+        feed(key(ZP_EVENT_KEY_UP, 81));
+        feed(key(ZP_EVENT_KEY_UP, 224));
+        ZTEST_CHECK(near(pose().yaw, from.yaw + 12.0f * kPi / 180.0f));
+        ZTEST_CHECK(near(pose().pitch, from.pitch + 12.0f * kPi / 180.0f));
+    }
     /* The keys that the program uses for itself are not the camera's. */
     ZTEST_CHECK(!feed(key(ZP_EVENT_KEY_DOWN, ZDBG_FREECAM_TOGGLE_SCANCODE)));
     ZTEST_CHECK(g_game_input.empty());
@@ -434,6 +469,21 @@ int main() {
     ZTEST_CHECK(near(p.position[0], 4) && near(p.position[1], 5) && near(p.position[2], 6));
     ZTEST_CHECK(near(p.yaw, kPi / 2) && near(p.pitch, -10 * kPi / 180) && near(p.fov, 50 * kPi / 180));
     ZTEST_CHECK_EQ(zdbg_freecam_switches(), ZDBG_FREECAM_NO_CULLING);
+    /* K gives the pose to what keeps the shots. */
+    ZdbgFreecamPose kept = {};
+    zdbg_freecam_set_save(
+        [](void *user, const ZdbgFreecamPose *drawn, char *, size_t) {
+            *static_cast<ZdbgFreecamPose *>(user) = *drawn;
+            return static_cast<int>(Z_OK);
+        },
+        &kept);
+    ZpEvent press = {};
+    press.type = ZP_EVENT_KEY_DOWN;
+    press.a = 14;
+    ZTEST_CHECK(zdbg_freecam_event(&press, ZDBG_FREECAM_AFTER_OVERLAY));
+    zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    ZTEST_CHECK(near(kept.position[0], 4) && near(kept.yaw, kPi / 2) && near(kept.fov, 50 * kPi / 180));
+    zdbg_freecam_set_save(nullptr, nullptr);
     zdbg_action_submit("freecam.home", ZDBG_FROM_OVERLAY, error, sizeof(error));
     zdbg_action_submit("freecam.off", ZDBG_FROM_OVERLAY, error, sizeof(error));
     zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);

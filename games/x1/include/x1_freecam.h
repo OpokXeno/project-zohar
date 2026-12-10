@@ -42,6 +42,8 @@ void x1_freecam_frame_end(void);
  * the debug copy built for it, or the copy of the frame before when none is built yet. Null
  * while the free camera is off or has drawn nothing. For the world layers, main thread. */
 const StudioCamera *x1_freecam_view_camera(void);
+/* Each frame of a full-screen movie: the game shows no world (x1_freecam_game.c). */
+void x1_freecam_movie_frame(void);
 /* Registers the game with the controller (x1_freecam_game.c). */
 void x1_freecam_register(void);
 /* The game's getter of a studio's active camera, used outside a scope, and its camera move, which

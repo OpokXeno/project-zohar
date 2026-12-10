@@ -62,7 +62,8 @@ bool zdbg_freecam_view(ZdbgFreecamView *out);
 enum {
     ZDBG_FREECAM_NO_CULLING = 1u << 0, /* draw what the game left out for its own view */
     ZDBG_FREECAM_NO_FILTERS = 1u << 1, /* no screen filters (motion trails, blurs, captures) */
-    ZDBG_FREECAM_NO_FOG = 1u << 2      /* no fog */
+    ZDBG_FREECAM_NO_FOG = 1u << 2,     /* no fog */
+    ZDBG_FREECAM_NO_BARS = 1u << 3     /* no cut scene bars: the whole picture where a game narrows its window */
 };
 /* The switches in effect: 0 while the free camera is off. Any thread. */
 unsigned zdbg_freecam_switches(void);
@@ -113,7 +114,7 @@ bool zdbg_freecam_game_keys(void);
  * it (ZDBG_FREECAM_AFTER_OVERLAY). True means the event was taken and goes no further: neither to
  * the overlay nor to the game's input. Releases (a key up, a mouse button up) always go on to the
  * game's input too, so that nothing it saw pressed stays pressed. While the camera is on it
- * takes W, A, S, D, Q, E, Shift, Ctrl, Alt, Home, P, [ and ], the right mouse button, the left
+ * takes W, A, S, D, Q, E, Shift, Ctrl, Alt, Home, P, K, [ and ], the right mouse button, the left
  * one with Alt, the wheel, and with the gamepad mode the sticks and triggers. */
 enum { ZDBG_FREECAM_BEFORE_OVERLAY = 0, ZDBG_FREECAM_AFTER_OVERLAY = 1 };
 bool zdbg_freecam_event(const ZpEvent *event, int phase);
@@ -128,6 +129,10 @@ void zdbg_freecam_release_input(void);
 /* The window for the relative mouse, and where events go that the game's input must see when
  * the camera takes or gives back the gamepad's sticks (the program gives zi_handle_event). */
 void zdbg_freecam_set_platform(ZpWindow *window, void (*game_input)(const ZpEvent *event));
+/* What keeps a shot: the action freecam.save, its button and the key K give it the pose drawn now, null
+ * when the game shows no world (a movie). result gets one sentence. Null for none: the panel then has no button. */
+typedef int (*ZdbgFreecamSave)(void *user, const ZdbgFreecamPose *pose, char *result, size_t size);
+void zdbg_freecam_set_save(ZdbgFreecamSave save, void *user);
 /* Whether the mouse is held for looking or orbiting. */
 bool zdbg_freecam_mouse_held(void);
 

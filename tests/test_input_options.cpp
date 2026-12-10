@@ -185,6 +185,17 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(input_capture_update(rt, kInputCaptureNs), ZI_CAPTURE_TIMED_OUT);
     CHECK_TEXT(std::string(zcfg_get_string(o.schemes[0]->profiles[0]->bindings)), before);
 
+    /* A capture of either kind of device: a key takes the place of the control's keys alone. */
+    const int pad_sources = count_of(rt, ZI_PROFILE_GAMEPAD, kCircle);
+    ZTEST_CHECK_EQ(input_capture_begin_either(rt, kCircle, "", 0), Z_OK);
+    event(ZP_EVENT_KEY_DOWN, KEY_Z); /* free since cross lost it */
+    ZTEST_CHECK_EQ(input_capture_update(rt, 10), ZI_CAPTURE_DONE);
+    event(ZP_EVENT_KEY_UP, KEY_Z);
+    ZTEST_CHECK(!input_pending(rt, nullptr));
+    ZTEST_CHECK(count_of(rt, ZI_PROFILE_KEYBOARD, kCircle) == 1 && count_of(rt, ZI_PROFILE_GAMEPAD, kCircle) == pad_sources);
+    ZTEST_CHECK(contains(read_file(path), "circle=key:Z"));
+    ZTEST_CHECK_EQ(zcfg_set_string(o.schemes[0]->profiles[0]->bindings, before.c_str()), Z_OK);
+
     /* ---- Gamepads: tuning, a model's own profile, hot plug ---- */
     pad_added(5, kModel);
     pad_added(6, "pad-045e-028e");
@@ -522,7 +533,8 @@ int main(int argc, char **argv) {
         input_register_options(r3, nullptr, &p);
         InputRuntime *prt = input_start(&p, log);
         CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F1");
-        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")), "key:Escape pad:guide");
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")),
+                   "key:Escape pad:guide pad:rightshoulder&pad:start");
         ZTEST_CHECK(input_program_sources(prt, "next_profile").empty());
         ZTEST_CHECK_EQ(input_program_bind(prt, "nothing", source(ZI_SOURCE_KEY, 1), false), Z_ERROR_NOT_FOUND);
         /* A capture for a program control takes any device, and a source that the game uses asks first. */
@@ -634,6 +646,31 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(n.settings, 1);
         button.c = 0;
         program_controls_event(pc, &button, false);
+        /* Right shoulder and start, also while the game uses both: in that order and alone, so that the game gets no
+         * start from it and keeps its own longer combinations. */
+        auto pad_button = [&](const char *name, bool down) {
+            ZiBinding b = {};
+            zi_source_parse(name, &b);
+            button.b = b.code;
+            button.c = down;
+            return program_controls_event(pc, &button, false);
+        };
+        n = Counts();
+        n.yield = true;
+        ZTEST_CHECK(!pad_button("pad:rightshoulder", true));
+        ZTEST_CHECK(pad_button("pad:start", true));
+        ZTEST_CHECK_EQ(n.settings, 1);
+        pad_button("pad:start", false);
+        pad_button("pad:rightshoulder", false);
+        ZTEST_CHECK(!pad_button("pad:start", true));
+        ZTEST_CHECK(!pad_button("pad:rightshoulder", true));
+        pad_button("pad:start", false);
+        ZTEST_CHECK(!pad_button("pad:leftshoulder", true));
+        ZTEST_CHECK(!pad_button("pad:back", true));
+        ZTEST_CHECK(!pad_button("pad:start", true));
+        ZTEST_CHECK_EQ(n.settings, 1);
+        for (const char *name : {"pad:start", "pad:back", "pad:leftshoulder", "pad:rightshoulder"})
+            pad_button(name, false);
         ZTEST_CHECK(program_controls_trigger(pc, "overlay", true));
         ZTEST_CHECK(!program_controls_trigger(pc, "faster", true)); /* no handler */
         input_stop(prt);

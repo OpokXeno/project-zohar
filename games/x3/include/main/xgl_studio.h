@@ -46,6 +46,8 @@ int x3_xglStudioStepCut(int studio_index);
  * after its move from `before` to `from`, by the rule of x3_xglStudioStepKeep. */
 int x3_xglStudioStepCuts(const float before[7], const float from[7], const float to[7]);
 void x3_xglStudioStepRestore(void);
+/* Around the event player's loop: the free camera may draw the scene (x3_freecam.h). */
+void x3_xglStudioStepScene(int on);
 /* The logic frame's copy of a camera that the picture shows elsewhere, or the camera itself. */
 struct XglCamera *x3_xglStudioStepLogicCamera(struct XglCamera *camera);
 void x3_xglStudioStepAudit(unsigned long long logic, float reached);

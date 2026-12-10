@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -19,9 +20,12 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <tlhelp32.h>
+#else
+#include <sys/resource.h>
+#include <unistd.h>
 #endif
 #if defined(__linux__)
-#include <unistd.h>
 #if defined(__linux__)
 #include <pthread.h>
 #endif
@@ -50,9 +54,27 @@ struct State {
     ZpWindowHoldFn hold_fn = nullptr;
     void *hold_user = nullptr;
     bool held = false;
+    /* zp_set_window_redraw_callback */
+    ZpWindowRedrawFn redraw_fn = nullptr;
+    void *redraw_user = nullptr;
+    SDL_WindowID redraw_window = 0;
+    bool redrawing = false;
 };
 
 State g;
+
+/* Sees the library's events as they are made, also inside the system's loop, where the program cannot
+ * poll them. The library sends an exposure with data1 set for each turn of its timer in that loop. */
+bool SDLCALL redraw_watch(void *, SDL_Event *e) {
+    const bool wanted = e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+                        (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1);
+    if (!wanted || !g.redraw_fn || g.redrawing || e->window.windowID != g.redraw_window || !SDL_IsMainThread())
+        return true;
+    g.redrawing = true;
+    g.redraw_fn(g.redraw_user);
+    g.redrawing = false;
+    return true;
+}
 
 /* The thread of the window is back in the program's own code: a hold of the system's loop, if
  * one began, is over. */
@@ -284,6 +306,12 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
         int want_h = height > 0 ? height : (desktop ? desktop->h : 0);
         float want_rate = refresh_millihertz > 0 ? static_cast<float>(refresh_millihertz) / 1000.0f
                                                  : (desktop ? desktop->refresh_rate : 0.0f);
+        /* From the borderless mode the window leaves fullscreen first: some systems (X11, Wayland) do not
+         * change a fullscreen window's mode in place and the exclusive mode was then refused. */
+        if (w->mode == ZP_BORDERLESS) {
+            SDL_SetWindowFullscreen(w->window, false);
+            SDL_SyncWindow(w->window);
+        }
         SDL_DisplayMode closest;
         bool ok = SDL_GetClosestFullscreenDisplayMode(id, want_w, want_h, want_rate, true, &closest) &&
                   SDL_SetWindowFullscreenMode(w->window, &closest) && SDL_SetWindowFullscreen(w->window, true) &&
@@ -300,6 +328,49 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
     SDL_SyncWindow(w->window);
     w->mode = ZP_BORDERLESS;
     return w->mode;
+}
+
+void zp_window_move_to_display(ZpWindow *w, int display) {
+    const SDL_DisplayID id = display_id_at(display);
+    if (!id || SDL_GetDisplayForWindow(w->window) == id)
+        return;
+    const int centered = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(id));
+    SDL_Rect room = {};
+    const bool known = SDL_GetDisplayUsableBounds(id, &room);
+    if (w->mode != ZP_WINDOWED) {
+        SDL_SetWindowPosition(w->window, centered, centered);
+        SDL_SyncWindow(w->window);
+        /* The windowed mode comes back on the new display too. */
+        if (known) {
+            w->windowed_width = std::min(w->windowed_width, room.w);
+            w->windowed_height = std::min(w->windowed_height, room.h);
+            w->windowed_x = room.x + (room.w - w->windowed_width) / 2;
+            w->windowed_y = room.y + (room.h - w->windowed_height) / 2;
+            w->windowed_placed = true;
+        }
+        return;
+    }
+    /* The system does not move a maximised window. */
+    const bool maximized = (SDL_GetWindowFlags(w->window) & SDL_WINDOW_MAXIMIZED) != 0;
+    if (maximized) {
+        SDL_RestoreWindow(w->window);
+        SDL_SyncWindow(w->window);
+    }
+    int width = 0, height = 0, top = 0, left = 0, bottom = 0, right = 0;
+    SDL_GetWindowSize(w->window, &width, &height);
+    SDL_GetWindowBordersSize(w->window, &top, &left, &bottom, &right);
+    if (known) {
+        const int across = std::min(width, room.w - left - right), down = std::min(height, room.h - top - bottom);
+        if (across != width || down != height)
+            SDL_SetWindowSize(w->window, across, down);
+        SDL_SetWindowPosition(w->window, room.x + left + (room.w - left - right - across) / 2,
+                              room.y + top + (room.h - top - bottom - down) / 2);
+    } else {
+        SDL_SetWindowPosition(w->window, centered, centered);
+    }
+    SDL_SyncWindow(w->window);
+    if (maximized)
+        SDL_MaximizeWindow(w->window);
 }
 
 int zp_window_get_mode(ZpWindow *w) {
@@ -418,6 +489,22 @@ void zp_window_show(ZpWindow *w) {
     SDL_ShowWindow(w->window);
 }
 
+void zp_window_hide(ZpWindow *w) {
+    SDL_HideWindow(w->window);
+}
+
+void zp_window_raise(ZpWindow *w) {
+    if (SDL_GetWindowFlags(w->window) & SDL_WINDOW_MINIMIZED)
+        SDL_RestoreWindow(w->window);
+    SDL_RaiseWindow(w->window);
+}
+
+bool zp_in_gamescope(void) {
+    const char *desktop = SDL_getenv("XDG_CURRENT_DESKTOP");
+    const char *display = SDL_getenv("GAMESCOPE_WAYLAND_DISPLAY");
+    return (desktop && !SDL_strcasecmp(desktop, "gamescope")) || (display && *display);
+}
+
 bool zp_window_shown(ZpWindow *w) {
     return (SDL_GetWindowFlags(w->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED)) == 0;
 }
@@ -507,6 +594,15 @@ void zp_set_window_hold_callback(ZpWindowHoldFn fn, void *user) {
 #endif
 }
 
+void zp_set_window_redraw_callback(ZpWindow *w, ZpWindowRedrawFn fn, void *user) {
+    SDL_RemoveEventWatch(redraw_watch, nullptr);
+    g.redraw_fn = fn;
+    g.redraw_user = user;
+    g.redraw_window = w ? SDL_GetWindowID(w->window) : 0;
+    if (fn && !SDL_AddEventWatch(redraw_watch, nullptr))
+        zlog_write(log_channel(), ZLOG_WARN, "the window is not drawn while it is resized: %s", SDL_GetError());
+}
+
 int zp_wait_event(uint64_t timeout_ns) {
     uint64_t ms = (timeout_ns + 999999) / 1000000;
     const bool waiting = SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(ms > 0x7fffffff ? 0x7fffffff : ms));
@@ -544,6 +640,7 @@ int zp_poll_event(ZpEvent *out) {
             out->type = ZP_EVENT_KEY_DOWN;
             out->a = static_cast<int>(e.key.scancode);
             out->b = e.key.repeat ? 1 : 0;
+            out->c = (e.key.mod & SDL_KMOD_ALT) ? 1 : 0;
             return 1;
         case SDL_EVENT_KEY_UP:
             out->type = ZP_EVENT_KEY_UP;
@@ -773,6 +870,23 @@ int zp_preferred_languages(char *out, size_t size) {
     return copy_path(list, out, size);
 }
 
+void zp_attach_console(void) {
+#ifdef _WIN32
+    const auto has = [](DWORD which) {
+        const HANDLE handle = GetStdHandle(which);
+        return handle && handle != INVALID_HANDLE_VALUE && GetFileType(handle) != FILE_TYPE_UNKNOWN;
+    };
+    const bool out = has(STD_OUTPUT_HANDLE), err = has(STD_ERROR_HANDLE);
+    if ((out && err) || !AttachConsole(ATTACH_PARENT_PROCESS))
+        return;
+    FILE *opened = nullptr;
+    if (!out)
+        freopen_s(&opened, "CONOUT$", "w", stdout);
+    if (!err)
+        freopen_s(&opened, "CONOUT$", "w", stderr);
+#endif
+}
+
 ZpProcess *zp_spawn_self_start(const char *const *argv) {
     const char *base = SDL_GetBasePath();
     if (!base)
@@ -825,9 +939,72 @@ bool zp_process_finished(ZpProcess *process, int *exit_code) {
     return true;
 }
 
+void zp_process_kill(ZpProcess *process) {
+    SDL_KillProcess(reinterpret_cast<SDL_Process *>(process), true);
+}
+
+void zp_process_lower(ZpProcess *process) {
+    const Sint64 pid = SDL_GetNumberProperty(SDL_GetProcessProperties(reinterpret_cast<SDL_Process *>(process)),
+                                             SDL_PROP_PROCESS_PID_NUMBER, 0);
+    if (pid <= 0)
+        return;
+#ifdef _WIN32
+    HANDLE handle = OpenProcess(PROCESS_SET_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (handle) {
+        SetPriorityClass(handle, IDLE_PRIORITY_CLASS);
+        CloseHandle(handle);
+    }
+#else
+    setpriority(PRIO_PROCESS, static_cast<id_t>(pid), 19);
+#endif
+}
+
+bool zp_on_battery(void) {
+    return SDL_GetPowerInfo(nullptr, nullptr) == SDL_POWERSTATE_ON_BATTERY;
+}
+
 void zp_process_free(ZpProcess *process) {
     SDL_DestroyProcess(reinterpret_cast<SDL_Process *>(process));
 }
+
+#ifdef _WIN32
+static HANDLE g_parent = nullptr;
+
+void zp_parent_watch(void) {
+    if (g_parent)
+        return;
+    HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (list == INVALID_HANDLE_VALUE)
+        return;
+    PROCESSENTRY32W entry = {};
+    entry.dwSize = sizeof(entry);
+    DWORD parent = 0;
+    for (BOOL more = Process32FirstW(list, &entry); more && !parent; more = Process32NextW(list, &entry))
+        if (entry.th32ProcessID == GetCurrentProcessId())
+            parent = entry.th32ParentProcessID;
+    CloseHandle(list);
+    /* The open handle keeps the id from going to another process. */
+    if (parent)
+        g_parent = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent);
+}
+
+bool zp_parent_running(void) {
+    if (!g_parent || WaitForSingleObject(g_parent, 0) != WAIT_TIMEOUT)
+        return false;
+    AllowSetForegroundWindow(GetProcessId(g_parent));
+    return true;
+}
+#else
+static pid_t g_parent = 0;
+
+void zp_parent_watch(void) {
+    g_parent = getppid();
+}
+
+bool zp_parent_running(void) {
+    return g_parent > 1 && getppid() == g_parent;
+}
+#endif
 
 int zp_spawn_self(const char *const *argv, int *exit_code) {
     ZpProcess *process = zp_spawn_self_start(argv);

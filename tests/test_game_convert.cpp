@@ -747,6 +747,51 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(state.render && !state.render_current && !state.can_start());
     }
 
+    {
+        /* Too little room on the drive: nothing is written. */
+        const std::filesystem::path folder = dir / "data" / "x1_no_room";
+        DiscMatch m;
+        match_disc((dir / "x1_japan").string(), games, m);
+        ConvertControl control;
+        control.test_free_bytes = 1000;
+        ConvertResult result = convert_game_disc(m, &x1_game_converter, folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::NoSpace);
+        ZTEST_CHECK(result.bytes_needed > 1000 && result.bytes_free == 1000);
+        ZTEST_CHECK(!std::filesystem::exists(folder / "main.zpk") && !std::filesystem::exists(folder / "main.zpk.part"));
+    }
+
+    /* ---- The room a conversion still needs ---- */
+    for (const bool third : {false, true}) {
+        /* Disc 2 stopped in its own pack: that counts for disc 2. Disc 1 is spared the common pack alone. */
+        const ZGameConverter *game = third ? &x3_game_converter : &x2_game_converter;
+        const std::string name = third ? "x3" : "x2";
+        const std::filesystem::path folder = dir / "data" / (name + "_room");
+        std::filesystem::create_directories(folder);
+        DiscMatch one, two;
+        match_disc((dir / (name + "_disc1")).string(), games, one);
+        match_disc((dir / (name + "_disc2")).string(), games, two);
+        ZTEST_CHECK(one.disc && two.disc);
+        ZTEST_CHECK_EQ(game->bytes_done(two.disc, folder.string().c_str()), 0);
+        write_file(folder / "main.zpk.part", std::vector<uint8_t>(500));
+        write_file(folder / "disc2.zpk.part", std::vector<uint8_t>(70));
+        write_file(folder / "other.part", std::vector<uint8_t>(9000));
+        ZTEST_CHECK_EQ(game->bytes_done(one.disc, folder.string().c_str()), 500);
+        ZTEST_CHECK_EQ(game->bytes_done(two.disc, folder.string().c_str()), 570);
+        std::filesystem::remove(folder / "main.zpk.part");
+        std::filesystem::copy_file((third ? x3_folder : x2_folder) / "main.zpk", folder / "main.zpk");
+        const uint64_t common = std::filesystem::file_size(folder / "main.zpk");
+        ZTEST_CHECK_EQ(game->bytes_done(one.disc, folder.string().c_str()), common);
+        ZTEST_CHECK_EQ(game->bytes_done(two.disc, folder.string().c_str()), common + 70);
+        /* A common pack of other data is written again, beside the old one. */
+        std::filesystem::copy_file(x1_folder / "main.zpk", folder / "main.zpk",
+                                   std::filesystem::copy_options::overwrite_existing);
+        ZTEST_CHECK_EQ(game->bytes_done(one.disc, folder.string().c_str()), 0);
+        ConvertControl control;
+        control.test_free_bytes = 0;
+        ConvertResult result = convert_game_disc(one, game, folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::NoSpace);
+    }
+
     /* ---- The check of a written pack ---- */
     {
         ConvertControl control;

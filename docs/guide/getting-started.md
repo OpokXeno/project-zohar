@@ -69,6 +69,7 @@ Inside the user folder, Episode I uses these places:
 | --- | --- |
 | `data/x1/main.zpk` | The main pack: the files of your disc, converted |
 | `data/x1/render.zpk` | The render pack: pictures, fonts and models of the disc decoded for drawing |
+| `data/x1/discs.txt` | The disc you chose in the launcher |
 | `data/x1/saves/` | Your save slots |
 | `data/logs/` | The log of the last runs |
 | `data/problem_reports/` | Problem reports, when you save one |
@@ -85,11 +86,13 @@ The conversion takes a while, and both ways of running it show progress and can 
 
 ### With the launcher
 
-Start `zohar` without options and the launcher opens. For a game without data it shows a sentence that asks for your disc, a field for the disc's path with a button that opens a file dialog, and a Convert button. Press Convert and the launcher runs the conversion on a thread of its own, with a progress bar and a Stop button. It first checks that the disc is one of this game's, then reads it into the game's packs, verifies each pack it wrote by reading every entry back, and then builds the render pack.
+Start `zohar` without options, choose the game and press Play. The launcher asks for your disc, then offers to convert it, and then plays. [The launcher](running.md#the-launcher) describes each step, and how to check or delete the converted data later.
 
-A disc of the other game, a disc of no game the program knows, or a disc that misses files the game needs is refused with a sentence that says which it is, and nothing is written. A disc whose data the program was not tested with is converted with a sentence that says so, and a disc of another release with a sentence that says the game does not start from it. Under the Play button the launcher names the data, such as "Data of SLUS-20469 (Undub v1.0b)." When the conversion ends the launcher says how it went. A stopped conversion continues where it stopped when you press Convert again. A stopped build of the render pack leaves no file, and the next build starts from its beginning. When the data read from the disc is there and only the render pack is missing or was built by another version of the program, the launcher says so and offers a button that builds the render pack alone.
+The conversion runs on a thread of its own, with a progress bar and a Stop button. It first checks that the disc is one of this game's, then reads it into the game's packs, verifies each pack it wrote by reading every entry back, and then builds the render pack.
 
-A game of two discs, such as Episode II, lists its discs with their product codes and whether each is converted. Its one field takes either disc: the program recognises which disc it is and converts it beside the other, in any order. The disc read second leaves the shared files and the render pack as they are and adds its own pack. The game can be played as soon as one disc is converted. Until the other one is, the launcher names it: the game plays without it until the story reaches it, and then waits at the screen that asks for that disc.
+A disc of the other game, a disc of no game the program knows, or a disc that misses files the game needs is refused with a sentence that says which it is, and nothing is written. A disc whose data the program was not tested with is converted with a sentence that says so, and a disc of another release with a sentence that says the game does not start from it. When the conversion ends the launcher says how it went. A stopped conversion continues where it stopped when you press Convert again. A stopped build of the render pack leaves no file, and the next build starts from its beginning. When the data read from the disc is there and only the render pack is missing or was built by another version of the program, the launcher says so and offers a button that builds the render pack alone.
+
+A game of two discs, such as Episode II, lists its discs and whether each is converted. Choose either disc: the program recognises which one it is and converts it beside the other, in any order. The disc read second leaves the shared files and the render pack as they are and adds its own pack. The game can be played as soon as one disc is converted. Until the other one is, the launcher names it: the game plays without it until the story reaches it, and then waits at the screen that asks for that disc.
 
 The same conversion runs without a person at the window: `zohar --launcher-open convert=DISC` converts the disc into the data of the game it belongs to, quits when it ends and gives the outcome as the exit status. `--launcher-open render=ID` builds the render pack of a game alone from the packs that are there.
 
@@ -114,7 +117,7 @@ It finds the game and the disc, writes the disc's packs (`main.zpk` for Episode 
 
 ## Starting the game
 
-When both packs are in place, the launcher shows how many files the game data holds and a Play button. Play starts the game in a new process of the same program, and the launcher's window waits behind it until the game ends. `zohar --game x1` skips the launcher and starts the game at once.
+When both packs are in place, the launcher says Ready, and Play starts the game in a new process of the same program. The launcher hides while the game runs and comes back when it ends. It stays open beside a game that has a disc left to convert. `zohar --game x1` skips the launcher and starts the game at once.
 
 At the start the program mounts three packs into one file system: the main pack, the render pack beside it, and the project data pack beside the program. A missing main pack ends the start with a message that asks for the disc. A missing or damaged project data pack ends the start too: the log has an error line with the path, and a person sees the message that a file that comes with the program is missing. A missing render pack is a warning in the log, and the game then runs without its textures and the text it holds. If you see a game with missing text or blank surfaces, look at the log first ([Reporting a problem](reporting-problems.md) says where it is).
 
@@ -135,13 +138,13 @@ The game sees the console's pad. A gamepad drives it by the position of its butt
 | Left stick | W, A, S, D |
 | Right stick | I, J, K, L |
 
-Every binding can be changed in the launcher's input screen or in the game's settings page. A layout is a named control profile, which can be chosen for all games or for one game, and each gamepad model can have settings of its own inside it. [Running the program](running.md#input-and-remapping) explains the profiles.
+Every binding can be changed in the launcher's settings or on the settings page in a game. A layout is a named control profile, which can be chosen for all games or for one game, and each gamepad model can have settings of its own inside it. [Running the program](running.md#input-and-remapping) explains the profiles.
 
-A few keys belong to the program, not to the game. They can be changed in the Program controls tab of the input screen:
+A few keys belong to the program, not to the game. They can be changed under Program controls in the same places:
 
 | Key | What it does |
 | --- | --- |
-| Escape, or a gamepad's guide button | Opens and closes the settings page over the game |
+| Escape, a gamepad's guide button, or its right shoulder button held with Start | Opens and closes the settings page over the game |
 | F11 | Switches the window between windowed, borderless and exclusive full screen |
 | F1 | Shows and hides the debug panels |
 | Tab, or a gamepad's share button or touchpad click | Fast forward, while held ([Running the program](running.md#fast-forward-and-battle-speed)) |
@@ -152,7 +155,7 @@ The settings page and the launcher show the same settings. Every setting starts 
 
 The game saves into slots of the program, numbered 0 to 98 as the folders of the console's memory card were. They live in `data/x1/saves/` and need no memory card. Beside them the program keeps an automatic save, which every game's save and load screens list first ([Running the program](running.md#saves)).
 
-Saves made on the console can come along. The launcher's Saves page has a tab for each game, shown once its data is ready. It imports every save of that game from a memory card image, a folder that holds save folders, a `.psu` file or a `.max` file into the slots of the same numbers. It checks each save as the game's own save screen does before it lets a save load, and keeps occupied slots unless you tick the box that replaces them. Each slot's Export button writes it as a `.psu` file or into a card image. For Episode I, `zconv saves import <source> --game x1 --data-dir <user folder>` and `zconv saves export` do the same from a terminal. [Saves of Episode I](../x1/saves.md) and [of Episode II](../x2/saves.md) describe the slots and the formats.
+Saves made on the console can come along. In the launcher, open Settings, Saves, Import and export saves, which lists each game once its data is ready. It imports every save of that game from a memory card image, a folder that holds save folders, a `.psu` file or a `.max` file into the slots of the same numbers. It checks each save as the game's own save screen does before it lets a save load, and asks before it replaces occupied slots. Choosing a save exports it as a `.psu` file or into a card image. For Episode I, `zconv saves import <source> --game x1 --data-dir <user folder>` and `zconv saves export` do the same from a terminal. [Saves of Episode I](../x1/saves.md) and [of Episode II](../x2/saves.md) describe the slots and the formats.
 
 ## When something goes wrong
 
