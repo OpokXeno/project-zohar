@@ -104,19 +104,21 @@ void x1_detect_heap_step(int heap, double used, double limit);
 void x1_detect_pool_step(int pool, int event_id, int in_use, int limit);
 
 /* A position or a matrix row of a character (kind 0, index its slot) or a camera (kind 1, index
- * studio * 8 + camera). positions: the values are a position, checked for a runaway too.
- * Returns 1 when the values are sound. */
-int x1_detect_values(int kind, int index, const char *member, const float *values, int count, int event_id,
-                     int positions);
+ * studio * 8 + camera) at a turn of logic frame frame. positions: the values are a position,
+ * checked for a runaway too. Returns 1 when the values are sound. */
+int x1_detect_values(uint64_t frame, int kind, int index, const char *member, const float *values, int count,
+                     int event_id, int positions);
 /* Called once per turn after the values of every character and camera. */
 void x1_detect_values_end_turn(void);
 
 /* The fall: whether the player is in control in the field, the player's height and the height
  * of the last floor under the player. */
-void x1_detect_fall_step(int in_control, int event_id, float height, float ground);
+void x1_detect_fall_step(uint64_t frame, int in_control, int event_id, float height, float ground);
 
 /* The soft lock: whether the field is waiting for the player, the buttons and the directions
- * newly pressed this frame, and a signature of everything that moves or changes. */
+ * newly pressed in a read of the game's pad record, and a signature of everything that moves or
+ * changes. The record keeps a read for the turns after it: the presses are handed on the first of
+ * them only, and every press handed counts. */
 void x1_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
                              uint64_t signature);
 

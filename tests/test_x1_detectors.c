@@ -405,7 +405,8 @@ static void test_limits_and_values(void) {
     float far[3] = {2.0e6f, 0.0f, 0.0f};
     float bad[3] = {1.0f, 0.0f, 0.0f};
     float largest[4] = {3.4e38f, 0.0f, 0.0f, 1.0f};
-    int frame;
+    uint64_t logic = 0; /* the logic frame of each turn */
+    int frame, i;
 
     fresh();
     x1_detect_heap_step(X1_HEAP_SCRIPT, 400000.0, 524288.0);
@@ -421,42 +422,78 @@ static void test_limits_and_values(void) {
     x1_detect_pool_step(X1_POOL_ACTORS, 0x230, 64, 64);
     CHECK(count_of("x1.pool.full") == 2);
 
-    CHECK(x1_detect_values(0, 3, "position", sound, 3, 0x210, 1) == 1);
+    CHECK(x1_detect_values(++logic, 0, 3, "position", sound, 3, 0x210, 1) == 1);
     /* The console's largest number in a matrix is no runaway. */
     for (frame = 0; frame < 60; frame++) {
-        x1_detect_values(1, 0, "view matrix", largest, 4, 0x210, 0);
+        x1_detect_values(++logic, 1, 0, "view matrix", largest, 4, 0x210, 0);
         x1_detect_values_end_turn();
     }
     CHECK(count_of("x1.runaway") == 0);
     /* Far for less than a second, then for a second. */
     for (frame = 0; frame < 20; frame++) {
-        x1_detect_values(0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values(++logic, 0, 5, "position", far, 3, 0x210, 1);
         x1_detect_values_end_turn();
     }
     x1_detect_values_end_turn();
     CHECK(count_of("x1.runaway") == 0);
     for (frame = 0; frame < 40; frame++) {
-        x1_detect_values(0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values(++logic, 0, 5, "position", far, 3, 0x210, 1);
         x1_detect_values_end_turn();
     }
     CHECK(count_of("x1.runaway") == 1);
     bad[1] = nanf("");
-    CHECK(x1_detect_values(0, 7, "velocity", bad, 3, 0x210, 0) == 0);
-    CHECK(x1_detect_values(0, 7, "velocity", bad, 3, 0x210, 0) == 0);
+    CHECK(x1_detect_values(logic, 0, 7, "velocity", bad, 3, 0x210, 0) == 0);
+    CHECK(x1_detect_values(logic, 0, 7, "velocity", bad, 3, 0x210, 0) == 0);
     CHECK(count_of("x1.nan") == 1);
     bad[1] = INFINITY;
-    CHECK(x1_detect_values(1, 0, "position", bad, 3, 0x210, 1) == 0);
+    CHECK(x1_detect_values(logic, 1, 0, "position", bad, 3, 0x210, 1) == 0);
     CHECK(count_of("x1.nan") == 2);
 
     /* The fall: an event moves the player freely, a jump comes back, a fall goes on. */
     for (frame = 0; frame < 200; frame++)
-        x1_detect_fall_step(0, 0x210, -100.0f * (float)frame, 0.0f);
+        x1_detect_fall_step(++logic, 0, 0x210, -100.0f * (float)frame, 0.0f);
     for (frame = 0; frame < 60; frame++)
-        x1_detect_fall_step(1, 0x210, (float)(frame < 30 ? frame : 60 - frame) * 20.0f, 0.0f);
+        x1_detect_fall_step(++logic, 1, 0x210, (float)(frame < 30 ? frame : 60 - frame) * 20.0f, 0.0f);
     CHECK(count_of("x1.fell") == 0);
     for (frame = 0; frame < 120; frame++)
-        x1_detect_fall_step(1, 0x210, -50.0f * (float)frame, 0.0f);
+        x1_detect_fall_step(++logic, 1, 0x210, -50.0f * (float)frame, 0.0f);
     CHECK(count_of("x1.fell") == 1);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): a runaway is still 30 logic frames far away, and a fall 90 logic frames of moving
+     * away, also when the turns between show the player part of the way along a logic frame. */
+    fresh();
+    for (logic = 1; logic < 30; logic++) {
+        for (i = 0; i < 4; i++) {
+            x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+            x1_detect_values_end_turn();
+        }
+    }
+    CHECK(count_of("x1.runaway") == 0);
+    x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+    CHECK(count_of("x1.runaway") == 1);
+    for (logic = 1; logic < 90; logic++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_fall_step(logic, 1, 0x210, -50.0f * ((float)logic + 0.25f * (float)i), 0.0f);
+    }
+    CHECK(count_of("x1.fell") == 0);
+    x1_detect_fall_step(logic, 1, 0x210, -50.0f * (float)logic, 0.0f);
+    CHECK(count_of("x1.fell") == 1);
+    /* A turn that checks no values (no scene runs) neither counts a far position nor ends its
+     * count, as at 30 frames a second: 20 logic frames far, 100 unchecked, and far again reports
+     * on the thirtieth logic frame far. */
+    fresh();
+    for (logic = 1; logic <= 20; logic++) {
+        x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values_end_turn();
+    }
+    for (logic = 121; logic < 130; logic++) {
+        x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values_end_turn();
+    }
+    CHECK(count_of("x1.runaway") == 0);
+    x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+    CHECK(count_of("x1.runaway") == 1);
 }
 
 static void test_softlock_and_voices(void) {
@@ -481,6 +518,28 @@ static void test_softlock_and_voices(void) {
     for (; frame <= 6000; frame++)
         x1_detect_softlock_step(frame, 1, frame % 30 == 0 ? 0x20 : 0, frame % 40 == 0 ? 0x1 : 0, 10);
     CHECK(count_of("x1.softlock") == 1);
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): 30 s are still 900 logic frames. The check hands a read of the pad once, on the turn
+     * after it, which at 120 frames a second is the last turn before the count of logic frames
+     * moves on: its presses count there, and six presses are not ten. */
+    fresh();
+    x1_detect_softlock_step(0, 1, 0, 0, 11);
+    for (frame = 1; frame < 900; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_softlock_step(frame, 1, i == 3 && frame % 100 == 0 ? 0x20 : 0,
+                                    i == 3 && frame % 150 == 0 ? 0x1 : 0, 11);
+    }
+    CHECK(count_of("x1.softlock") == 0);
+    x1_detect_softlock_step(frame, 1, 0, 0, 11);
+    CHECK(count_of("x1.softlock") == 1);
+    fresh();
+    x1_detect_softlock_step(0, 1, 0, 0, 12);
+    for (frame = 1; frame <= 1200; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_softlock_step(frame, 1, i == 3 && frame % 300 == 0 ? 0x20 : 0,
+                                    i == 3 && frame % 500 == 0 ? 0x1 : 0, 12);
+    }
+    CHECK(count_of("x1.softlock") == 0);
 
     /* Voices: a few notes take a sounding voice, then very many in one second. */
     for (frame = 1; frame <= 90; frame++) {
