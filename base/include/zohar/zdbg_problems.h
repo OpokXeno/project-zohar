@@ -123,8 +123,12 @@ void zdbg_problems_bridge_log(bool on);
 /* Starts keeping the last 5000 lines of the log for the Log panel of the debug overlay, as early
  * as the program wants them. The overlay starts it too. */
 void zdbg_log_ring_start(void);
-/* Forgets every problem: for tests. */
+/* Forgets every problem and when the hub started: for tests. */
 void zdbg_problems_clear(void);
+/* For tests: the clock, in nanoseconds, from which the hub takes the time of each occurrence
+ * instead of zp_time_ns; null for zp_time_ns again. It should start from zp_time_ns() and only go
+ * forward, and the hub should be cleared before zp_time_ns, which is then behind it, comes back. */
+void zdbg_problems_set_clock(uint64_t (*now_ns)(void));
 
 /* Called by zdbg_assert_fail (zlog.cpp) for each assertion report. */
 void zdbg_problem_from_assert(int kind, const char *file, int line, const char *text);

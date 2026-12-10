@@ -8,6 +8,7 @@
 #include "zdbg_problems_internal.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
 #include "zohar/zrt.h"
 #include "ztest.h"
 
@@ -25,6 +26,8 @@ const ZdbgProblem kWarning = {"test.warning", ZDBG_WARNING, "problem.test", null
 const ZdbgProblem kNote = {"test.note", ZDBG_NOTE, "problem.test", nullptr, 0};
 const ZdbgProblem kDeveloper = {"test.developer", ZDBG_ERROR, "problem.test", nullptr, ZDBG_PROBLEM_DEVELOPER};
 const ZdbgProblem kChurn = {"test.churn", ZDBG_NOTE, "problem.test", nullptr, 0};
+const ZdbgProblem kLogged = {"test.logged", ZDBG_NOTE, "problem.test", nullptr, 0};
+const ZdbgProblem kOther = {"test.other", ZDBG_NOTE, "problem.test", nullptr, 0};
 
 int find(const char *id) {
     for (int i = 0; i < zdbg_problem_id_count(); i++) {
@@ -48,6 +51,25 @@ bool has_detail(const char *id, const char *text) {
             return true;
     }
     return false;
+}
+
+/* Counts the lines of the log channel "problem" about one id. */
+struct LogLines {
+    const char *id;
+    int count;
+};
+void count_logged(void *user, int channel, int, const char *text) {
+    LogLines *lines = static_cast<LogLines *>(user);
+    size_t length = std::strlen(lines->id);
+    if (!std::strcmp(zlog_channel_name(channel), "problem") && !std::strncmp(text, lines->id, length) &&
+        text[length] == ' ')
+        lines->count++;
+}
+
+/* The hub's clock while the log is tested, moved by hand. */
+uint64_t g_clock_ns = 0;
+uint64_t test_clock(void) {
+    return g_clock_ns;
 }
 
 int g_where_calls = 0;
@@ -269,6 +291,42 @@ int main(int argc, char **argv) {
         thread.join();
     ZTEST_CHECK_EQ(info_of("test.note").count, 4000);
     ZTEST_CHECK_EQ(info_of("test.note").detail_count, 4);
+
+    /* ---- The log: the first details of an id as they come, then a line a minute ---- */
+    /* Past its first details a problem that keeps coming writes a line when its id has had none
+     * for a minute of the hub's clock, here the test's. */
+    const uint64_t kSecond = 1000000000ull;
+    g_clock_ns = zp_time_ns();
+    zdbg_problems_set_clock(test_clock);
+    LogLines logged_lines = {"test.logged", 0}, other_lines = {"test.other", 0};
+    int logged_sink = zlog_add_sink(count_logged, &logged_lines);
+    int other_sink = zlog_add_sink(count_logged, &other_lines);
+    for (int i = 0; i < 40; i++)
+        zdbg_problem(&kLogged, "logged %d", i);
+    zdbg_problem(&kLogged, "logged 39");
+    zdbg_problem(&kLogged, "logged 0");
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT); /* a burst adds none */
+    zdbg_problem(&kOther, "other");
+    ZTEST_CHECK_EQ(other_lines.count, 1);
+    g_clock_ns += 59 * kSecond;
+    zdbg_problem(&kLogged, "logged 39"); /* a repeat */
+    zdbg_problem(&kLogged, "logged 40"); /* a new detail past the first ones */
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT);
+    g_clock_ns += kSecond;
+    zdbg_problem(&kLogged, "logged 39");
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT + 1);
+    g_clock_ns += 10 * kSecond;
+    zdbg_problem(&kLogged, "logged 41"); /* the minute starts again at each line */
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT + 1);
+    zdbg_problem(&kOther, "other"); /* another id has its own minute: its line was 70 s ago */
+    ZTEST_CHECK_EQ(other_lines.count, 2);
+    g_clock_ns += 50 * kSecond;
+    zdbg_problem(&kLogged, "logged 42");
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT + 2);
+    zlog_remove_sink(logged_sink);
+    zlog_remove_sink(other_sink);
+    zdbg_problems_clear(); /* zp_time_ns is behind the test's clock: nothing outlives it */
+    zdbg_problems_set_clock(nullptr);
 
     /* ---- The log file of each run, and levels from text ---- */
     std::string folder = std::string(argc > 1 ? argv[1] : ".") + "/problems_logs/";

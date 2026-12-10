@@ -32,7 +32,7 @@ A person sees problems in three places:
 - A short notice at the top of the window, always shown for the failures that cost the player their progress or their changes: a save that failed, a script that stopped and a settings file that could not be written.
 - A small mark in a corner of the window, shown while the tester tools are on (`debug.tester_tools`).
 
-Every problem also goes to the log, on the channel `problem`. Reporting a problem never changes the game.
+Every problem also goes to the log, on the channel `problem`: its first details as they come, and about one line a minute while it keeps coming. Reporting a problem never changes the game.
 
 ## What the program watches
 

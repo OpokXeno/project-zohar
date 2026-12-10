@@ -28,6 +28,9 @@ namespace {
  * problem before it shrinks to a dot. */
 const uint64_t kNoticeNs = 6000000000ull;
 const uint64_t kMarkNs = 8000000000ull;
+/* Apart from its first distinct details, a problem that keeps coming writes a line in the log at
+ * most this often: the log shows that it still comes without filling up. */
+const uint64_t kLogGapNs = 60000000000ull;
 const char *const kReportAction = "base.problem_report";
 
 struct Detail {
@@ -51,6 +54,7 @@ struct Entry {
     std::string where;
     bool where_due = false; /* the last occurrence's place is asked for at the next turn */
     uint64_t order = 0;
+    uint64_t logged_ns = 0; /* when its last line in the log was written */
 };
 
 struct Notice {
@@ -64,6 +68,7 @@ struct Hub {
     std::vector<Entry> entries;
     std::set<std::string> keys; /* the copied title and advice keys, which live as long as the process */
     uint64_t start_ns = 0;
+    uint64_t (*test_clock)(void) = nullptr; /* read instead of zp_time_ns when a test sets one */
     uint64_t order = 0;
     bool where_due = false;
     void (*where)(void *, char *, size_t) = nullptr;
@@ -83,7 +88,7 @@ Hub &hub() {
 }
 
 uint64_t now_ns(Hub &h) {
-    uint64_t now = zp_time_ns();
+    uint64_t now = h.test_clock ? h.test_clock() : zp_time_ns();
     if (h.start_ns == 0)
         h.start_ns = now;
     return now - h.start_ns;
@@ -107,8 +112,8 @@ const char *severity_name(ZdbgSeverity s) {
     return s == ZDBG_ERROR ? "error" : s == ZDBG_WARNING ? "warning" : "note";
 }
 
-/* Records one occurrence. Returns true when its detail is new and among the first
- * ZDBG_PROBLEM_DETAILS_KEPT of its id, which is worth a line in the log. */
+/* Records one occurrence. Returns true when it is worth a line in the log: its detail is new and
+ * among the first ZDBG_PROBLEM_DETAILS_KEPT of its id, or the id has had no line for kLogGapNs. */
 bool record(const ZdbgProblem *problem, const char *detail) {
     if (!problem || !problem->id)
         return false;
@@ -168,6 +173,9 @@ bool record(const ZdbgProblem *problem, const char *detail) {
     found->count++;
     found->last = e->count;
     found->last_frame = frame;
+    const bool line = fresh || ns - e->logged_ns >= kLogGapNs;
+    if (line)
+        e->logged_ns = ns;
     if (!(e->flags & ZDBG_PROBLEM_DEVELOPER) && e->severity >= ZDBG_WARNING) {
         h.unseen++;
         h.unseen_worst = std::max(h.unseen_worst, e->severity);
@@ -179,7 +187,7 @@ bool record(const ZdbgProblem *problem, const char *detail) {
         h.notice.title_key = e->title_key;
         h.notice.shown = false; /* starts again at its next drawing */
     }
-    return fresh;
+    return line;
 }
 
 void report(const ZdbgProblem *problem, bool log, const char *format, va_list args) {
@@ -479,6 +487,7 @@ void zdbg_problems_clear(void) {
     Hub &h = hub();
     std::lock_guard<std::mutex> lock(h.mutex);
     h.entries.clear();
+    h.start_ns = 0; /* the next occurrence starts the hub's time again, from the clock in use then */
     h.order = 0;
     h.where_due = false;
     h.unseen = 0;
@@ -486,6 +495,12 @@ void zdbg_problems_clear(void) {
     h.unseen_ns = 0;
     h.notice = Notice();
     h.notices_waiting = 0;
+}
+
+void zdbg_problems_set_clock(uint64_t (*clock_ns)(void)) {
+    Hub &h = hub();
+    std::lock_guard<std::mutex> lock(h.mutex);
+    h.test_clock = clock_ns;
 }
 
 /* ---- The mark and the notice ---- */
