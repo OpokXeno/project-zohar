@@ -3,8 +3,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <system_error>
 #include <thread>
+#include <unordered_map>
 
 namespace {
 
@@ -63,6 +65,18 @@ bool disc_choice_present(const std::string &path) {
     return !path.empty() && std::filesystem::exists(to_path(path), ec);
 }
 
+/* Tracks at most one in-flight filesystem probe per path across switches so hung drives never
+ * accumulate duplicate detached threads. */
+struct InFlightDiscs {
+    std::mutex mutex;
+    std::unordered_map<std::string, std::shared_ptr<std::atomic<int>>> active;
+};
+
+InFlightDiscs &in_flight_discs() {
+    static InFlightDiscs *state = new InFlightDiscs();
+    return *state;
+}
+
 void DiscLook::ask(const std::string &chosen, bool (*present)(const std::string &)) {
     if (chosen != path) {
         path = chosen;
@@ -73,8 +87,32 @@ void DiscLook::ask(const std::string &chosen, bool (*present)(const std::string 
     if (path.empty() || answer)
         return;
     asked = std::chrono::steady_clock::now();
-    answer = std::make_shared<std::atomic<int>>(DISC_CHECKING);
-    std::thread([to = answer, chosen, present]() { to->store(present(chosen) ? DISC_THERE : DISC_ABSENT); }).detach();
+    InFlightDiscs &flight = in_flight_discs();
+    std::shared_ptr<std::atomic<int>> slot;
+    bool spawn = false;
+    {
+        std::lock_guard<std::mutex> lock(flight.mutex);
+        auto it = flight.active.find(chosen);
+        if (it != flight.active.end() && it->second->load() == DISC_CHECKING) {
+            slot = it->second;
+        } else {
+            slot = std::make_shared<std::atomic<int>>(DISC_CHECKING);
+            flight.active[chosen] = slot;
+            spawn = true;
+        }
+    }
+    answer = slot;
+    if (spawn) {
+        std::thread([to = slot, chosen, present]() {
+            const int res = present(chosen) ? DISC_THERE : DISC_ABSENT;
+            to->store(res);
+            InFlightDiscs &f = in_flight_discs();
+            std::lock_guard<std::mutex> lock(f.mutex);
+            auto it = f.active.find(chosen);
+            if (it != f.active.end() && it->second == to)
+                f.active.erase(it);
+        }).detach();
+    }
 }
 
 void DiscLook::found(const std::string &chosen) {

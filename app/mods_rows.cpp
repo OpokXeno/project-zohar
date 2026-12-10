@@ -34,6 +34,15 @@ ModsRow mod_row(const ZmodInfo &mod, const std::string &other) {
     return row;
 }
 
+std::string other_game_label(const ModsFound &found, const ZmodInfo *mod,
+                             const std::function<std::string(const char *)> &game_label) {
+    for (int i = 0; i < zmod_list_count(found.list); i++) {
+        if (zmod_list_at(found.list, i) == mod)
+            return found.other_game[static_cast<size_t>(i)] ? game_label(mod->manifest.game) : "";
+    }
+    return "";
+}
+
 } // namespace
 
 std::string mods_manifest_name(const ZmodManifest &m) {
@@ -67,7 +76,7 @@ std::vector<ModsRow> mods_rows_list(const ModsFound &found, const std::vector<st
         /* A mod that is gone stays in the list until it is switched off. */
         ModsRow row = line(MODS_ROW_MOD, ids[i]);
         if (mod) {
-            row = mod_row(*mod, "");
+            row = mod_row(*mod, other_game_label(found, mod, game_label));
             enabled.push_back(mod);
         } else {
             row.problem = ui_format("launcher.mods.missing", {ids[i]});

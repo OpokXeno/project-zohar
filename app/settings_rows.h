@@ -114,6 +114,7 @@ struct SettingsRows {
     std::vector<std::string> devices;
     bool devices_read = false;
     bool in_game = false; /* shown over a running game: a change that waits says so */
+    std::string running_game; /* id of the running game when in_game is true */
 };
 
 /* The categories in their order: the ids, null past the last. */

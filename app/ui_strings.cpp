@@ -89,8 +89,9 @@ const char *ui_text(const char *key) {
     return zstr_get(key);
 }
 
-std::string ui_format(const char *key, std::initializer_list<std::string> args) {
+std::string ui_format(const char *key, const std::vector<std::string> &args) {
     std::vector<const char *> pointers;
+    pointers.reserve(args.size());
     for (const std::string &a : args)
         pointers.push_back(a.c_str());
     std::string out(256, '\0');
@@ -101,6 +102,10 @@ std::string ui_format(const char *key, std::initializer_list<std::string> args) 
     }
     out.resize(n);
     return out;
+}
+
+std::string ui_format(const char *key, std::initializer_list<std::string> args) {
+    return ui_format(key, std::vector<std::string>(args));
 }
 
 namespace {
@@ -228,9 +233,19 @@ std::vector<UiLanguage> ui_languages() {
 
 UiLanguage ui_resolve_language(const char *setting, const char *system_languages) {
     std::vector<UiLanguage> languages = ui_languages();
+    auto normalize = [](std::string code) {
+        for (char &c : code) {
+            if (c == '-')
+                c = '_';
+            else if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c - 'A' + 'a');
+        }
+        return code;
+    };
     auto find = [&](const std::string &code) -> const UiLanguage * {
+        const std::string want = normalize(code);
         for (const UiLanguage &l : languages) {
-            if (l.code == code)
+            if (normalize(l.code) == want)
                 return &l;
         }
         return nullptr;

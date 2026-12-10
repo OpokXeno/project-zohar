@@ -5,6 +5,7 @@
 #include "zohar/zfs.h"
 
 #include <cstdlib>
+#include <filesystem>
 
 DiscMatch::~DiscMatch() {
     if (disc)
@@ -102,6 +103,13 @@ ConvertResult convert_game_disc(const DiscMatch &match, const ZGameConverter *ga
         std::string error;
         status = verify_pack(job.packs[i], control, error);
         if (status != Z_OK) {
+            /* Do not leave unverified or damaged packs at their final names where pack_present()
+             * would treat them as valid converted data. */
+            std::error_code ec;
+            for (int j = i; j < job.pack_count; j++) {
+                const std::string p = job.packs[j];
+                std::filesystem::remove(std::filesystem::path(std::u8string(p.begin(), p.end())), ec);
+            }
             result.outcome = status == Z_ERROR_BUSY ? ConvertOutcome::Stopped : ConvertOutcome::NotVerified;
             result.detail = error;
             return result;

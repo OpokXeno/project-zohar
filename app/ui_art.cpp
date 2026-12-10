@@ -42,9 +42,18 @@ const float kBottomWhole = 0.30f;               /* of the height from the bottom
 const float kBrightness = 0.8f;
 const float kEdgeFade = 0.12f; /* of the width: a picture edge right of where the fade starts fades in */
 
-std::string g_path;
-float g_shift = 0.0f, g_keep = 0.0f;
-int g_number = 0;
+/* Four reusable decorator slots (zohar-art(0..3)) so RmlUi's StyleSheet::decorator_cache stays
+ * bounded forever even across thousands of episode switches and artwork cycles. */
+const int kArtSlots = 4;
+struct ArtSlot {
+    std::string path;
+    float shift = 0.0f, keep = 0.0f;
+    uint64_t version = 0;
+};
+ArtSlot g_slots[kArtSlots];
+int g_next_slot = 0;
+class ArtDecorator;
+ArtDecorator *g_slot_decorators[kArtSlots] = {};
 bool g_hold = false; /* the window's size changes: no picture is read */
 
 /* The pixels of the texture last made, kept for a moment: RmlUi asks for a texture again after it let
@@ -249,27 +258,28 @@ struct ArtData {
 
 class ArtDecorator : public Rml::Decorator {
   public:
-    ArtDecorator(std::string path, float shift, float keep) : path_(std::move(path)), shift_(shift), keep_(keep) {
-        int channels = 0;
-        std::FILE *file = nullptr;
-#ifdef _WIN32
-        std::wstring wide(path_.size() + 1, L'\0');
-        if (MultiByteToWideChar(CP_UTF8, 0, path_.c_str(), -1, wide.data(), static_cast<int>(wide.size())) > 0)
-            file = _wfopen(wide.c_str(), L"rb");
-#else
-        file = std::fopen(path_.c_str(), "rb");
-#endif
-        if (file) {
-            if (!stbi_info_from_file(file, &width_, &height_, &channels))
-                width_ = height_ = 0;
-            std::fclose(file);
-        }
+    explicit ArtDecorator(int slot) : slot_(slot) {
+        if (slot_ >= 0 && slot_ < kArtSlots)
+            g_slot_decorators[slot_] = this;
+        sync_slot();
+    }
+
+    ~ArtDecorator() override {
+        if (slot_ >= 0 && slot_ < kArtSlots && g_slot_decorators[slot_] == this)
+            g_slot_decorators[slot_] = nullptr;
+    }
+
+    void release_texture() const {
+        texture_ = {};
+        texture_loaded_ = false;
+        loaded_ = {};
     }
 
     Rml::DecoratorDataHandle GenerateElementData(Rml::Element *element, Rml::BoxArea) const override {
+        sync_slot();
         Rml::RenderManager *render = element->GetRenderManager();
         const Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
-        if (!render || width_ <= 0 || height_ <= 0 || size.x <= 0 || size.y <= 0)
+        if (!render || width_ < 4 || height_ < 4 || size.x <= 0 || size.y <= 0)
             return INVALID_DECORATORDATAHANDLE;
         /* The picture is drawn wider than 16:9 (launcher_art.h). Its middle 16:9 part fills the height
          * with its left edge at shift of the width, as the design shows it; what is left of that part is
@@ -288,13 +298,16 @@ class ArtDecorator : public Rml::Decorator {
          * there: from where the fade starts, or from the picture's own edge, which then fades in. */
         const float xl = std::min(x0, std::max({x0 - anchor * scale, kFadeFrom * W, 0.0f}));
         const float edge_fade = std::max(1.0f, kEdgeFade * W);
-        /* The picture is read at about the window's size. */
+        /* The picture is read at about the window's size, keeping at least one 4x4 block. */
         Crop need;
-        need.step = std::max(1, static_cast<int>(1.0f / scale));
+        const int max_step = std::max(1, std::min(width_, height_) / 4);
+        need.step = std::clamp(static_cast<int>(1.0f / scale), 1, max_step);
         /* The whole picture, so that a window of another shape never needs another reading: while
          * its size changes, the texture there is only placed and scaled anew. */
         need.w = width_ / need.step / 4 * 4 * need.step; /* whole blocks of 4 (ui_art_compress) */
         need.h = height_ / need.step / 4 * 4 * need.step;
+        if (need.w <= 0 || need.h <= 0)
+            return INVALID_DECORATORDATAHANDLE;
         const bool fits = texture_loaded_ && loaded_.holds(need);
         if (texture_loaded_ && !fits && g_hold) {
             /* While the window's size changes the texture there is drawn, scaled by the graphics card
@@ -335,6 +348,8 @@ class ArtDecorator : public Rml::Decorator {
         const float tu0 = static_cast<float>(loaded_.x), tv0 = static_cast<float>(loaded_.y);
         const float tw = static_cast<float>(loaded_.w / loaded_.step * loaded_.step);
         const float th = static_cast<float>(loaded_.h / loaded_.step * loaded_.step);
+        if (tw <= 0.0f || th <= 0.0f)
+            return INVALID_DECORATORDATAHANDLE;
         Rml::ElementDocument *document = element->GetOwnerDocument();
         const float rem = document ? document->GetComputedValues().font_size() : 16.0f;
         const float opacity = element->GetComputedValues().opacity();
@@ -391,9 +406,33 @@ class ArtDecorator : public Rml::Decorator {
     }
 
   private:
-    std::string path_;
-    float shift_, keep_;
-    int width_ = 0, height_ = 0;
+    void sync_slot() const {
+        if (slot_ < 0 || slot_ >= kArtSlots)
+            return;
+        const ArtSlot &s = g_slots[slot_];
+        if (s.version == version_)
+            return;
+        version_ = s.version;
+        path_ = s.path;
+        shift_ = s.shift;
+        keep_ = s.keep;
+        width_ = height_ = 0;
+        release_texture();
+        if (path_.empty())
+            return;
+        int channels = 0;
+        if (std::FILE *file = open_file(path_, "rb")) {
+            if (!stbi_info_from_file(file, &width_, &height_, &channels))
+                width_ = height_ = 0;
+            std::fclose(file);
+        }
+    }
+
+    int slot_ = -1;
+    mutable uint64_t version_ = 0;
+    mutable std::string path_;
+    mutable float shift_ = 0.0f, keep_ = 0.0f;
+    mutable int width_ = 0, height_ = 0;
     mutable Rml::CallbackTexture texture_;
     mutable bool texture_loaded_ = false;
     mutable Crop loaded_;
@@ -405,11 +444,13 @@ class ArtInstancer : public Rml::DecoratorInstancer {
         number_ = RegisterProperty("number", "0").AddParser("number").GetId();
         RegisterShorthand("decorator", "number", Rml::ShorthandType::FallThrough);
     }
-    Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String &, const Rml::PropertyDictionary &,
+    Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String &, const Rml::PropertyDictionary &properties,
                                                      const Rml::DecoratorInstancerInterface &) override {
-        if (g_path.empty())
+        const Rml::Property *prop = properties.GetProperty(number_);
+        const int slot = prop ? prop->Get<int>() : 0;
+        if (slot < 0 || slot >= kArtSlots || g_slots[slot].path.empty())
             return nullptr;
-        return Rml::MakeShared<ArtDecorator>(g_path, g_shift, g_keep);
+        return Rml::MakeShared<ArtDecorator>(slot);
     }
 
   private:
@@ -435,9 +476,9 @@ void ui_art_preload(const std::string &path) {
     p.blocks.clear();
     p.path = path;
     p.done.store(false);
-    p.thread = std::thread([path]() {
+    p.thread = std::thread([path, use_bc7 = zui_takes_bc7()]() {
         Preload &q = preload();
-        if (!read_bc7(path, q.blocks, q.blocks_w, q.blocks_h))
+        if (!use_bc7 || !read_bc7(path, q.blocks, q.blocks_w, q.blocks_h))
             q.decoded = decode(path);
         q.done.store(true);
     });
@@ -456,10 +497,20 @@ bool ui_art_ready() {
 }
 
 int ui_art_set(const std::string &path, float shift, float keep) {
-    g_path = path;
-    g_shift = shift;
-    g_keep = keep;
-    return ++g_number;
+    const int slot = g_next_slot;
+    g_next_slot = (g_next_slot + 1) % kArtSlots;
+    g_slots[slot].path = path;
+    g_slots[slot].shift = shift;
+    g_slots[slot].keep = keep;
+    g_slots[slot].version++;
+    return slot;
+}
+
+void ui_art_keep(int keep_a, int keep_b) {
+    for (int i = 0; i < kArtSlots; i++) {
+        if (i != keep_a && i != keep_b && g_slot_decorators[i])
+            g_slot_decorators[i]->release_texture();
+    }
 }
 
 bool ui_art_compress(const std::string &path) {

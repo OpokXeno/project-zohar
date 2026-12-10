@@ -233,7 +233,11 @@ ArtOutcome run_batch(const std::vector<Shot> &shots, const std::string &folder, 
             if (!stopped)
                 zlog_write(log, ZLOG_WARN, "artwork: the hidden run took too long and was ended");
             zp_process_kill(process);
-            zp_process_finished(process, &exit_code);
+            /* Reap the killed child so POSIX does not leak a zombie and Windows releases open file
+             * handles before we delete the temporary work folder or game packs. */
+            const uint64_t kill_start = zp_time_ns();
+            while (!zp_process_finished(process, &exit_code) && zp_time_ns() - kill_start < 2000000000ull)
+                zp_sleep_until_ns(zp_time_ns() + 10000000ull);
             outcome = stopped ? ArtOutcome::Stopped : ArtOutcome::Failed;
             break;
         }
@@ -361,24 +365,40 @@ ArtOutcome art_draw_batch(const ZGameModule *game, const std::string &folder, co
     if (outcome == ArtOutcome::Done) {
         for (const Shot &shot : shots) {
             ec.clear();
-            fs::rename(to_path(shot.temp_picture), to_path(art_picture_path(folder, shot.index)), ec);
-            std::ofstream note(to_path(note_path(folder, shot.index)), std::ios::binary);
-            note << recipe_note(*shot.recipe) << "\n";
-            note.close();
-            if (ec || !note) {
+            const std::string target = art_picture_path(folder, shot.index);
+            fs::rename(to_path(shot.temp_picture), to_path(target), ec);
+            if (ec) {
                 outcome = ArtOutcome::Failed;
                 if (error)
                     *error = "the picture could not be written";
-            } else if (!ui_art_compress(art_picture_path(folder, shot.index))) {
+                break;
+            }
+            if (!ui_art_compress(target))
                 zlog_write(log, ZLOG_WARN, "artwork: the compressed copy could not be written");
+        }
+        if (outcome == ArtOutcome::Done) {
+            for (const Shot &shot : shots) {
+                std::ofstream note(to_path(note_path(folder, shot.index)), std::ios::binary);
+                note << recipe_note(*shot.recipe) << "\n";
+                note.close();
+                if (!note) {
+                    outcome = ArtOutcome::Failed;
+                    if (error)
+                        *error = "the picture could not be written";
+                }
             }
         }
     }
     fs::remove_all(to_path(work_folder(folder)), ec);
     if (outcome != ArtOutcome::Done) {
         for (const Shot &shot : shots) {
-            fs::remove(to_path(art_picture_path(folder, shot.index)), ec);
+            const std::string png = art_picture_path(folder, shot.index);
+            fs::remove(to_path(png), ec);
             fs::remove(to_path(note_path(folder, shot.index)), ec);
+            const size_t dot = png.rfind('.');
+            const std::string bc7 = (dot == std::string::npos ? png : png.substr(0, dot)) + ".bc7";
+            fs::remove(to_path(bc7), ec);
+            fs::remove(to_path(bc7 + ".part"), ec);
         }
     }
     zlog_write(log, outcome == ArtOutcome::Done ? ZLOG_INFO : ZLOG_WARN, "artwork: %s after %.1f s",

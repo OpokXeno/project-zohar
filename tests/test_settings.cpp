@@ -325,7 +325,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptativo");
     ZTEST_CHECK(contains(ui_option_description(display.scale), "Cómo llena la imagen la ventana"));
     ZTEST_CHECK_STR(ui_format("launcher.disc_number", {"12"}).c_str(), "Disco 12");
-    ZTEST_CHECK_STR(ui_format("launcher.data_summary", {"SLUS-20469", "12"}).c_str(), "Tu disco: SLUS-20469.");
+    ZTEST_CHECK_STR(ui_format("launcher.saves.slot_name", {"3", "12"}).c_str(), "Ranura 3");
     ZTEST_CHECK_STR(input_profile_label(nullptr, ZI_PROFILE_KEYBOARD).c_str(), "Teclado y ratón");
     ZTEST_CHECK_STR(ui_option_description(game_bool).c_str(), "A fix of the test game.");
     ZTEST_CHECK_STR(ui_text("settings.group.display"), "Pantalla");

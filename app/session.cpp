@@ -588,8 +588,10 @@ bool handle_event(Session *s, ZpEvent &event) {
     /* A row of the settings that waits for a new binding takes the presses first. */
     if (game_menu_capturing(s->menu) &&
         (press || event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_MOUSE_BUTTON ||
-         event.type == ZP_EVENT_GAMEPAD_BUTTON || event.type == ZP_EVENT_GAMEPAD_AXIS)) {
-        zi_handle_event(&event);
+         event.type == ZP_EVENT_MOUSE_MOVE || event.type == ZP_EVENT_GAMEPAD_BUTTON ||
+         event.type == ZP_EVENT_GAMEPAD_AXIS)) {
+        if (event.type != ZP_EVENT_MOUSE_MOVE)
+            zi_handle_event(&event);
         return true;
     }
     /* The free camera's mouse look and orbit keep the mouse until the button is let go. */
@@ -1557,6 +1559,7 @@ int app_run_session(const AppArgs &args) {
         SettingsRows rows;
         rows.registry = settings;
         rows.input = input;
+        rows.running_game = game->id;
         for (const ZGameModule *each : app_games())
             rows.games.push_back({each->id, each->label});
         s.menu = game_menu_create(s.window, s.render, rows, s.log);

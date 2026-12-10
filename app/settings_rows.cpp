@@ -44,6 +44,8 @@ const char *const kDisplay[] = {"#settings.section.window",
                                 "video.interface_width",
                                 "video.filter",
                                 "video.line_blend",
+                                "video.hdr",
+                                "video.hdr_paper_white",
                                 "#settings.group.ui",
                                 "ui.language",
                                 "ui.font",
@@ -203,8 +205,12 @@ void add_layout(SettingsRows *s, std::vector<SettingsRow> *rows, const char *con
     for (; *layout; layout++) {
         if (**layout == '#')
             rows->push_back(named_row(SETTINGS_ROW_HEAD, *layout + 1));
-        else if (ZcfgOption *o = zcfg_find(s->registry, *layout))
+        else if (ZcfgOption *o = zcfg_find(s->registry, *layout)) {
+            /* Respect game-specific picture additions (e.g. hide glow options in Episode I in-game). */
+            if (layout == kGraphics && !zsettings_listed(o))
+                continue;
             rows->push_back(option_row(o));
+        }
     }
 }
 
@@ -471,7 +477,7 @@ Choices choices_of(SettingsRows *s, const SettingsRow &row) {
         c.first = ZI_PROFILE_KEYBOARD;
         break;
     case SETTINGS_CONTROL_TURBO:
-        for (int frames = 1; frames <= 30; frames++)
+        for (int frames = 1; frames <= 60; frames++)
             add(std::to_string(frames), std::to_string(frames));
         c.now = std::to_string(input_turbo_frames(rt));
         c.first = "2";
@@ -718,18 +724,27 @@ std::string option_value(const SettingsRows *s, const ZcfgOption *o) {
     case ZCFG_INT: return std::to_string(zcfg_get_int(o)) + (starts_with(zcfg_key(o), "audio.volume.") ? "%" : "");
     case ZCFG_FLOAT: {
         char number[64];
-        std::snprintf(number, sizeof(number), "%.2f", static_cast<double>(zcfg_get_float(o)));
+        if (is(o, "video.hdr_paper_white"))
+            std::snprintf(number, sizeof(number), "%.0f", static_cast<double>(zcfg_get_float(o)));
+        else
+            std::snprintf(number, sizeof(number), "%.2f", static_cast<double>(zcfg_get_float(o)));
         return number;
     }
     default: return text;
     }
 }
 
+double float_step(const ZcfgOption *o) {
+    return is(o, "video.hdr_paper_white") ? 5.0 : kFraction;
+}
+
 void step_display(SettingsRows *s, ZcfgOption *o, int direction) {
     read_displays(s);
-    /* -1 is the primary display, whichever that is. */
-    const int index = std::max(-1, zcfg_get_int(o)) + direction;
-    if (index < -1 || index >= static_cast<int>(s->displays.size()))
+    /* -1 is the primary display, whichever that is. Clamp an absent/unplugged index so Left can recover. */
+    const int count = static_cast<int>(s->displays.size());
+    const int current = std::min(std::max(-1, zcfg_get_int(o)), count);
+    const int index = current + direction;
+    if (index < -1 || index >= count)
         return;
     /* The name first, then the number, as display_set_display does: one change of the window. */
     if (ZcfgOption *name = zcfg_find(s->registry, "video.display_name"))
@@ -753,10 +768,11 @@ bool next_number(const ZcfgOption *o, int direction, int size, double *next) {
     zcfg_range(o, &min, &max);
     if (zcfg_type(o) == ZCFG_INT)
         return next_step(zcfg_get_int(o), min, max, size, direction, next);
+    const double step = float_step(o);
     const double value = static_cast<double>(zcfg_get_float(o));
-    if (!next_step(value / kFraction, min / kFraction, max / kFraction, size, direction, next))
+    if (!next_step(value / step, min / step, max / step, size, direction, next))
         return false;
-    *next = std::clamp(*next * kFraction, min, max);
+    *next = std::clamp(*next * step, min, max);
     return true;
 }
 
@@ -764,8 +780,10 @@ bool option_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
     const ZcfgOption *o = row.option;
     double next = 0;
     if (is(o, "video.display")) {
-        const int index = std::max(-1, zcfg_get_int(o)) + direction;
-        return index >= -1 && index < static_cast<int>(s->displays.size());
+        const int count = static_cast<int>(s->displays.size());
+        const int current = std::min(std::max(-1, zcfg_get_int(o)), count);
+        const int index = current + direction;
+        return index >= -1 && index < count;
     }
     const std::vector<std::string> list = list_of(s, o);
     if (!list.empty())
@@ -940,7 +958,8 @@ std::string settings_row_description(const SettingsRows *s, const SettingsRow &r
 bool settings_row_live(const SettingsRow &row) {
     if (row.kind != SETTINGS_ROW_VALUE || !row.option || zcfg_apply(row.option) != ZCFG_APPLY_NOW)
         return false;
-    for (const char *key : {"video.scale", "video.aspect", "video.interface_width", "video.filter", "video.line_blend"})
+    for (const char *key : {"video.scale", "video.aspect", "video.interface_width", "video.filter", "video.line_blend",
+                            "video.hdr", "video.hdr_paper_white"})
         if (is(row.option, key))
             return true;
     char section[64] = "";
@@ -967,8 +986,11 @@ std::string settings_row_value(SettingsRows *s, const SettingsRow &row) {
     }
     if (row.option)
         return option_value(s, row.option);
-    if (row.profile)
-        return input_scheme_label(s->input, input_scheme_global(s->input));
+    if (row.profile) {
+        const bool per_game =
+            s->in_game && !s->running_game.empty() && !input_scheme_of_game(s->input, s->running_game).empty();
+        return input_scheme_label(s->input, per_game ? input_scheme_active(s->input) : input_scheme_global(s->input));
+    }
     if (const Tuning *t = tuning_of(row.tuning)) {
         const int value = input_tuning_value(s->input, tuned(row), t->field);
         return t->step ? std::to_string(value) + "%" : on_off(value != 0);
@@ -1010,7 +1032,9 @@ bool settings_row_can_step(SettingsRows *s, const SettingsRow &row, int directio
         std::string now;
         if (row.profile) {
             ids = input_scheme_ids(s->input);
-            now = input_scheme_global(s->input);
+            const bool per_game =
+                s->in_game && !s->running_game.empty() && !input_scheme_of_game(s->input, s->running_game).empty();
+            now = per_game ? input_scheme_active(s->input) : input_scheme_global(s->input);
         } else {
             const Choices c = choices_of(s, row);
             for (const auto &choice : c.list)
@@ -1038,7 +1062,7 @@ bool settings_row_long(const SettingsRow &row) {
     double min = 0, max = 0;
     if (fraction || zcfg_type(o) == ZCFG_INT)
         zcfg_range(o, &min, &max);
-    return is(o, "video.exclusive_resolution") || (max - min) / (fraction ? kFraction : 1.0) > many;
+    return is(o, "video.exclusive_resolution") || (max - min) / (fraction ? float_step(o) : 1.0) > many;
 }
 
 int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
@@ -1066,10 +1090,17 @@ int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
     }
     if (row.profile) {
         const std::vector<std::string> ids = input_scheme_ids(s->input);
-        const auto at = std::find(ids.begin(), ids.end(), input_scheme_global(s->input));
+        const bool per_game =
+            s->in_game && !s->running_game.empty() && !input_scheme_of_game(s->input, s->running_game).empty();
+        const std::string current = per_game ? input_scheme_active(s->input) : input_scheme_global(s->input);
+        const auto at = std::find(ids.begin(), ids.end(), current);
         const int index = static_cast<int>(at - ids.begin()) + direction;
-        if (index >= 0 && index < static_cast<int>(ids.size()))
-            input_scheme_set_global(s->input, ids[static_cast<size_t>(index)]);
+        if (index >= 0 && index < static_cast<int>(ids.size())) {
+            if (per_game)
+                input_scheme_set_game(s->input, s->running_game, ids[static_cast<size_t>(index)]);
+            else
+                input_scheme_set_global(s->input, ids[static_cast<size_t>(index)]);
+        }
         input_scheme_edit(s->input, ""); /* the bindings shown are those of the profile chosen */
     } else if (const Tuning *t = tuning_of(row.tuning)) {
         double next = 0;
@@ -1093,7 +1124,10 @@ void settings_row_reset(SettingsRows *s, const SettingsRow &row) {
     } else if (row.option) {
         zcfg_reset(row.option);
     } else if (row.profile) {
-        input_scheme_set_global(s->input, INPUT_SCHEME_DEFAULT);
+        if (s->in_game && !s->running_game.empty() && !input_scheme_of_game(s->input, s->running_game).empty())
+            input_scheme_set_game(s->input, s->running_game, "");
+        else
+            input_scheme_set_global(s->input, INPUT_SCHEME_DEFAULT);
         input_scheme_edit(s->input, "");
     } else if (row.setting != SETTINGS_CONTROL_NONE && row.kind == SETTINGS_ROW_VALUE) {
         choose(s, row, choices_of(s, row).first);

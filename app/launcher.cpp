@@ -107,7 +107,8 @@ struct SavesScreen {
     int slot = 0;
     std::string source; /* what is imported */
     SaveFilesResult result;
-    SavesPick pick;
+    /* Heap-allocated so an async OS dialog callback never use-after-frees on launcher exit. */
+    SavesPick *pick = new SavesPick;
 };
 
 /* The settings screen: every option of the settings file, read when the launcher opens and
@@ -153,7 +154,8 @@ struct ModsScreen {
     std::vector<std::unique_ptr<ModsGame>> games; /* in the order of app_games() */
     std::string message;
     bool failed = false; /* the message says what went wrong: the Mods screen shows it in a dialog */
-    ModsDialog dialog;
+    /* Heap-allocated so an async OS dialog callback never use-after-frees on launcher exit. */
+    ModsDialog *dialog = new ModsDialog;
     int stage = MODS_STAGE_IDLE;
     size_t stage_game = 0; /* the game the stage is about */
     ModsAddPlan plan;      /* the mod being added */
@@ -202,7 +204,8 @@ struct SetupScreen {
     uint64_t bytes_free = 0;     /* on the drive of the dialog's game, 0 when not known */
     int64_t test_free = -1;      /* tests only, --launcher-open free=BYTES: the room a conversion finds */
     int waiting_before = 0; /* the discs that waited when the last one was started */
-    SetupPick pick;
+    /* Heap-allocated so an async OS dialog callback never use-after-frees on launcher exit. */
+    SetupPick *pick = new SetupPick;
     SetupCheck check;
 };
 
@@ -263,7 +266,8 @@ struct Launcher {
     /* The launcher's screens. Null only for an automatic conversion, when their files are missing. */
     LauncherHome *home = nullptr;
     SetupScreen setup;
-    PathPick path_pick;
+    /* Heap-allocated so an async OS dialog callback never use-after-frees on launcher exit. */
+    PathPick *path_pick = new PathPick;
     ProgramControls *controls = nullptr; /* only Window mode does something here */
     bool capturing = false;              /* the event being handled is one of a binding's capture */
     int open_episode = -1;               /* --launcher-open episode=ID: selected once the list is there */
@@ -293,13 +297,7 @@ std::string disc_name(int disc) {
 
 /* The text of a key with {1}, {2} and on replaced by the arguments. */
 std::string message_text(const std::string &key, const std::vector<std::string> &args) {
-    std::string text = ui_text(key.c_str());
-    for (size_t i = 0; i < args.size(); i++) {
-        std::string mark = "{" + std::to_string(i + 1) + "}";
-        for (size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + args[i].size()))
-            text.replace(at, mark.size(), args[i]);
-    }
-    return text;
+    return ui_format(key.c_str(), args);
 }
 
 /* Reads again what of each game's data is there: after a conversion, at the start and every few
@@ -508,8 +506,12 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             detail = result.detail;
     };
     if (disc_path.empty()) {
-        std::string folder = game_folder(game);
-        finish(build_game_render_pack(game->converter, folder, control), -1, nullptr);
+        if (!game) {
+            outcome = "launcher.convert.no_game";
+        } else {
+            std::string folder = game_folder(game);
+            finish(build_game_render_pack(game->converter, folder, control), -1, nullptr);
+        }
     } else {
         DiscMatch match;
         match_disc(disc_path, game_converters(), match);
@@ -527,7 +529,7 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
         } else if (owner != game) {
             /* A disc of another game is not converted from this game's section. */
             outcome = "launcher.convert.other_game";
-            args = {disc_name(match.identity.disc), owner->label, match.identity.release};
+            args = {disc_name(match.identity.disc), owner->label};
         } else {
             {
                 std::lock_guard<std::mutex> lock(c.mutex);
@@ -658,7 +660,12 @@ bool saves_pick_begin(SavesPick &pick) {
 }
 
 void saves_ask_import(Launcher *l, const ZGameModule *game) {
-    if (!game || l->saves.stage != SAVES_IDLE || l->saves.pick.open)
+    bool pick_open = false;
+    {
+        std::lock_guard<std::mutex> lock(l->saves.pick->mutex);
+        pick_open = l->saves.pick->open;
+    }
+    if (!game || l->saves.stage != SAVES_IDLE || pick_open)
         return;
     l->saves.game = game;
     l->saves.exporting = false;
@@ -667,7 +674,7 @@ void saves_ask_import(Launcher *l, const ZGameModule *game) {
 
 void saves_ask_export(Launcher *l, const ZGameModule *game, int slot) {
     SavesScreen &s = l->saves;
-    if (!game || s.stage != SAVES_IDLE || !saves_pick_begin(s.pick))
+    if (!game || s.stage != SAVES_IDLE || !saves_pick_begin(*s.pick))
         return;
     s.game = game;
     s.exporting = true;
@@ -677,7 +684,7 @@ void saves_ask_export(Launcher *l, const ZGameModule *game, int slot) {
     char folder[33];
     zsv_transfer_folder_name(game->save_transfer, slot, folder);
     zp_save_file_dialog(l->window, ui_text("launcher.saves.export_dialog"), (std::string(folder) + ".psu").c_str(),
-                        names, extensions, 2, saves_chosen, &s.pick);
+                        names, extensions, 2, saves_chosen, s.pick);
 }
 
 /* Imports the chosen source. Saves whose slots are in use are asked about after the others are in. */
@@ -698,12 +705,12 @@ void saves_poll(Launcher *l) {
     std::string path;
     int filter = 0;
     {
-        std::lock_guard<std::mutex> lock(s.pick.mutex);
-        if (!s.pick.ready)
+        std::lock_guard<std::mutex> lock(s.pick->mutex);
+        if (!s.pick->ready)
             return;
-        s.pick.ready = s.pick.open = false;
-        path.swap(s.pick.path);
-        filter = s.pick.filter;
+        s.pick->ready = s.pick->open = false;
+        path.swap(s.pick->path);
+        filter = s.pick->filter;
     }
     std::string program;
     if (path.empty() || !saves_program(l, s.game, &program))
@@ -754,12 +761,12 @@ void saves_answer(Launcher *l, int choice) {
     case SAVES_BUTTON_FILE:
     case SAVES_BUTTON_FOLDER:
         s.stage = SAVES_IDLE;
-        if (!saves_pick_begin(s.pick))
+        if (!saves_pick_begin(*s.pick))
             break;
         if (choice == SAVES_BUTTON_FILE)
-            zp_open_file_dialog(l->window, ui_text("launcher.saves.source_dialog"), saves_source_chosen, &s.pick);
+            zp_open_file_dialog(l->window, ui_text("launcher.saves.source_dialog"), saves_source_chosen, s.pick);
         else
-            zp_open_folder_dialog(l->window, ui_text("launcher.saves.source_dialog"), saves_source_chosen, &s.pick);
+            zp_open_folder_dialog(l->window, ui_text("launcher.saves.source_dialog"), saves_source_chosen, s.pick);
         break;
     case SAVES_BUTTON_REPLACE: saves_import(l, true); break;
     default:
@@ -858,7 +865,7 @@ size_t open_game(const Launcher *l, const char *word) {
 void apply_open_words(Launcher *l) {
     if (open_word(l->args.launcher_open, "add", &l->mods.test_add) ||
         open_word(l->args.launcher_open, "remove", &l->mods.test_remove)) {
-        l->mods.dialog.game = open_game(l, "mods");
+        l->mods.dialog->game = open_game(l, "mods");
         l->mods.test_yes = open_word(l->args.launcher_open, "yes", nullptr);
     }
     std::string mouse;
@@ -876,12 +883,12 @@ void apply_open_words(Launcher *l) {
         for (size_t i = 0; i < app_games().size(); i++) {
             if (setup_game == app_games()[i]->id) {
                 l->setup.open = true;
-                l->setup.game = l->setup.pick.game = i;
+                l->setup.game = l->setup.pick->game = i;
             }
         }
         if (open_word(l->args.launcher_open, "data", nullptr))
             l->setup.view = SETUP_VIEW_DATA;
-        l->setup.pick.ready = l->setup.pick.open = open_word(l->args.launcher_open, "disc", &l->setup.pick.path);
+        l->setup.pick->ready = l->setup.pick->open = open_word(l->args.launcher_open, "disc", &l->setup.pick->path);
     }
 }
 
@@ -1042,7 +1049,7 @@ void mods_dialog_chosen(void *user, const char *path) {
 
 /* Opens the system's chooser of a mod folder or of a .zpk pack for the game at index. */
 void mods_choose(Launcher *l, size_t index, bool pack) {
-    ModsDialog &dialog = l->mods.dialog;
+    ModsDialog &dialog = *l->mods.dialog;
     {
         std::lock_guard<std::mutex> lock(dialog.mutex);
         dialog.open = true;
@@ -1181,11 +1188,11 @@ void mods_poll(Launcher *l) {
     std::string chosen;
     bool have = false;
     {
-        std::lock_guard<std::mutex> lock(screen.dialog.mutex);
-        if (screen.dialog.ready) {
-            screen.dialog.ready = false;
-            screen.dialog.open = false;
-            chosen = std::move(screen.dialog.path);
+        std::lock_guard<std::mutex> lock(screen.dialog->mutex);
+        if (screen.dialog->ready) {
+            screen.dialog->ready = false;
+            screen.dialog->open = false;
+            chosen = std::move(screen.dialog->path);
             have = !chosen.empty();
         }
     }
@@ -1195,16 +1202,16 @@ void mods_poll(Launcher *l) {
         have = true;
     }
     if (have && screen.stage == MODS_STAGE_IDLE)
-        mods_begin_add(l, screen.dialog.game, chosen);
+        mods_begin_add(l, screen.dialog->game, chosen);
     if (!screen.test_remove.empty() && screen.stage == MODS_STAGE_IDLE) {
-        ModsGame &g = *screen.games[screen.dialog.game];
-        g.found.scan(app_games()[screen.dialog.game]);
+        ModsGame &g = *screen.games[screen.dialog->game];
+        g.found.scan(app_games()[screen.dialog->game]);
         g.scanned = true;
         g.conflicts_stale = true;
         const ZmodInfo *mod = g.found.find(screen.test_remove);
         screen.test_remove.clear();
         if (mod) {
-            mods_ask_remove(screen, screen.dialog.game, *mod);
+            mods_ask_remove(screen, screen.dialog->game, *mod);
             if (screen.test_yes) {
                 screen.stage = MODS_STAGE_IDLE;
                 mods_do_remove(l);
@@ -1259,8 +1266,10 @@ ModsSource mods_source(Launcher *l) {
     };
     source.enable = [option, enabled](int game, const std::string &id, bool on) {
         std::vector<std::string> ids = enabled(game);
-        if (mods_set_enabled(ids, id, on))
-            zcfg_set_string(option(game), mods_join_ids(ids).c_str());
+        if (!mods_set_enabled(ids, id, on))
+            return false;
+        zcfg_set_string(option(game), mods_join_ids(ids).c_str());
+        return true;
     };
     source.move = [option, enabled](int game, int order, int step) {
         std::vector<std::string> ids = enabled(game);
@@ -1358,10 +1367,10 @@ void mods_request(Launcher *l, LauncherMods *shown) {
     const ModsRequest request = launcher_mods_take_request(shown, &row);
     bool dialog_open;
     {
-        std::lock_guard<std::mutex> lock(screen.dialog.mutex);
-        dialog_open = screen.dialog.open;
+        std::lock_guard<std::mutex> lock(screen.dialog->mutex);
+        dialog_open = screen.dialog->open;
     }
-    if (request == MODS_REQUEST_NONE || dialog_open || screen.stage != MODS_STAGE_IDLE)
+    if (request == MODS_REQUEST_NONE || dialog_open || screen.stage != MODS_STAGE_IDLE || l->play_requested)
         return;
     const size_t index = static_cast<size_t>(launcher_mods_game(shown));
     if (request == MODS_REQUEST_ADD) {
@@ -1683,7 +1692,7 @@ void setup_chosen(void *user, const char *path) {
 }
 
 void setup_choose(Launcher *l, bool folder) {
-    SetupPick &pick = l->setup.pick;
+    SetupPick &pick = *l->setup.pick;
     {
         std::lock_guard<std::mutex> lock(pick.mutex);
         if (pick.open)
@@ -1773,7 +1782,7 @@ void setup_take_disc(Launcher *l) {
 void setup_convert(Launcher *l, size_t index) {
     SetupScreen &s = l->setup;
     const std::vector<int> waiting = setup_waiting_discs(l, index);
-    if (l->conversion.running.load() || waiting.empty())
+    if (l->conversion.running.load() || l->play_requested || waiting.empty())
         return;
     s.message.clear();
     s.converting = true;
@@ -1787,11 +1796,11 @@ void setup_poll(Launcher *l) {
     std::string path;
     size_t game = 0;
     {
-        std::lock_guard<std::mutex> lock(s.pick.mutex);
-        if (s.pick.ready && !s.check.started) {
-            s.pick.ready = s.pick.open = false;
-            path.swap(s.pick.path);
-            game = s.pick.game;
+        std::lock_guard<std::mutex> lock(s.pick->mutex);
+        if (s.pick->ready && !s.check.started) {
+            s.pick->ready = s.pick->open = false;
+            path.swap(s.pick->path);
+            game = s.pick->game;
         }
     }
     if (!path.empty())
@@ -2019,7 +2028,7 @@ void setup_play(Launcher *l, size_t index) {
 
 /* Play on the main screen: starts a game that is ready and opens the dialog of one that is not. */
 void setup_press_play(Launcher *l, size_t index) {
-    if (l->play_requested)
+    if (l->play_requested || l->mods.stage == MODS_STAGE_COPYING)
         return;
     const bool ready = setup_step(l, index) == SETUP_READY;
     if (ready && setup_missing_discs(l, index).empty()) {
@@ -2044,7 +2053,7 @@ void setup_button(Launcher *l, int id) {
         setup_convert(l, s.game);
         break;
     case SETUP_BUTTON_GRAPHICS:
-        if (l->conversion.running.load())
+        if (l->conversion.running.load() || l->play_requested)
             break;
         s.message.clear();
         s.converting = true;
@@ -2053,7 +2062,7 @@ void setup_button(Launcher *l, int id) {
         start_conversion(l, app_games()[s.game], std::string());
         break;
     case SETUP_BUTTON_PLAY:
-        if (!l->session && !l->play_requested && !l->conversion.running.load())
+        if (!l->session && !l->play_requested && !l->conversion.running.load() && l->mods.stage != MODS_STAGE_COPYING)
             setup_play(l, s.game);
         break;
     case SETUP_BUTTON_STOP: l->conversion.cancel.store(true); break;
@@ -2078,6 +2087,8 @@ void setup_button(Launcher *l, int id) {
     case SETUP_BUTTON_HIDE:
     case SETUP_BUTTON_CLOSE:
     case HOME_DIALOG_BACK:
+        if (id == HOME_DIALOG_BACK && s.check.started)
+            break;
         /* Back from the question goes to the data it was asked from. */
         if (id == HOME_DIALOG_BACK && s.view == SETUP_VIEW_DELETE)
             s.view = SETUP_VIEW_DATA;
@@ -2109,7 +2120,7 @@ void test_click(Launcher *l) {
 /* What a row of the settings screen asks for: a file or folder, a save to move, or a folder to
  * look at. */
 void follow_link(Launcher *l, int link, const SettingsRow &row) {
-    if (path_pick_open(&l->path_pick, link, l->settings.registry, l->window))
+    if (path_pick_open(l->path_pick, link, l->settings.registry, l->window))
         return;
     switch (link) {
     case SETTINGS_LINK_IMPORT: saves_ask_import(l, game_by_id(row.game)); return;
@@ -2164,8 +2175,8 @@ void home_frame(Launcher *l) {
 
     const int choice = home_take_dialog(l->home);
     const std::string typed = home_dialog_text(l->home);
-    mods_poll(l);
-    saves_poll(l);
+    /* Dispatch the user's answer to the dialog that was on screen before polling async OS dialogs,
+     * so a newly finished picker cannot hijack a button click meant for another dialog. */
     if (l->automatic) {
         if (choice == SETUP_BUTTON_STOP)
             l->conversion.cancel.store(true);
@@ -2181,13 +2192,17 @@ void home_frame(Launcher *l) {
         saves_answer(l, choice);
     else if (!l->notice.empty())
         l->notice = choice == HOME_DIALOG_NONE ? l->notice : "";
+    else if (l->mods.stage != MODS_STAGE_IDLE || l->mods.failed)
+        mods_answer(l, choice);
     else if (home_settings_shown(l->home))
         home_settings_answer(l->home, choice, typed);
     else if (home_mods(l->home))
         mods_answer(l, choice);
     else
         setup_button(l, choice);
-    path_pick_take(&l->path_pick);
+    mods_poll(l);
+    saves_poll(l);
+    path_pick_take(l->path_pick);
     SettingsRow row;
     const int link = home_take_link(l->home, &row);
     follow_link(l, link, row);
@@ -2231,10 +2246,12 @@ void home_frame(Launcher *l) {
         question.message = l->notice;
         question.buttons = {{1, ui_text("launcher.setup.close")}};
         home_set_dialog(l->home, &question);
+    } else if (mods_dialog(l, &question)) {
+        home_set_dialog(l->home, &question);
     } else if (home_settings_shown(l->home)) {
         home_set_dialog(l->home, home_settings_question(l->home, &question) ? &question : nullptr);
     } else if (home_mods(l->home)) {
-        home_set_dialog(l->home, mods_dialog(l, &question) ? &question : nullptr);
+        home_set_dialog(l->home, nullptr);
     } else if (l->setup.open) {
         home_select(l->home, static_cast<int>(l->setup.game));
         const HomeDialog dialog = setup_dialog(l);
@@ -2367,6 +2384,21 @@ void hide_for_game(Launcher *l, bool focus_lost) {
     const uint64_t kLongestWaitNs = 15000000000ull;
     if (!l->session || !l->hide_for_game || (!focus_lost && zp_time_ns() - l->session_ns < kLongestWaitNs))
         return;
+    bool picker_open = l->path_pick->option != nullptr;
+    if (!picker_open) {
+        std::lock_guard<std::mutex> lock(l->setup.pick->mutex);
+        picker_open = l->setup.pick->open;
+    }
+    if (!picker_open) {
+        std::lock_guard<std::mutex> lock(l->mods.dialog->mutex);
+        picker_open = l->mods.dialog->open;
+    }
+    if (!picker_open) {
+        std::lock_guard<std::mutex> lock(l->saves.pick->mutex);
+        picker_open = l->saves.pick->open;
+    }
+    if (picker_open)
+        return;
     l->hide_for_game = false;
     if (l->conversion.running.load() || l->mods.stage == MODS_STAGE_COPYING || l->setup.check.started)
         return;
@@ -2433,8 +2465,8 @@ void open_saves(Launcher *l) {
         s.slot = std::atoi(path.substr(0, colon).c_str());
         path = path.substr(colon + 1);
     }
-    saves_pick_begin(s.pick);
-    saves_source_chosen(&s.pick, path.c_str());
+    saves_pick_begin(*s.pick);
+    saves_source_chosen(s.pick, path.c_str());
 }
 
 /* The screen that --launcher-open names: settings=CATEGORY, mods=ID, or a page of the settings (saves, controls,
@@ -2629,8 +2661,11 @@ int app_run_launcher(const AppArgs &args) {
             l.capturing = l.home && home_capturing(l.home);
             zi_handle_event(&event);
             bool used = program_controls_event(l.controls, &event, false);
-            if (!l.capturing && alt_enter(event))
-                used = event.b || switch_fullscreen(&l, true);
+            if (!l.capturing && alt_enter(event)) {
+                if (!event.b)
+                    switch_fullscreen(&l, true);
+                used = true;
+            }
             if (l.home && !l.capturing && !used && !l.hidden_for_game)
                 home_event(l.home, &event);
         }
@@ -2679,12 +2714,28 @@ int app_run_launcher(const AppArgs &args) {
             } else {
                 l.layer_started = false;
                 l.play_requested = false;
+                bool layer_ok = true;
+                std::string layer_error;
+                {
+                    std::lock_guard<std::mutex> lock(l.conversion.mutex);
+                    layer_ok = l.conversion.succeeded;
+                    if (!layer_ok && !l.conversion.message.empty()) {
+                        layer_error = message_text(l.conversion.message, l.conversion.message_args);
+                        if (!l.conversion.detail.empty())
+                            layer_error += "\n" + l.conversion.detail;
+                    }
+                }
                 /* The launcher's window stays open beside the game and works: a disc that the game waits
-                 * for can be converted here, and the game goes on by itself. A stopped build of the
+                 * for can be converted here, and the game goes on by itself. A stopped or failed build of the
                  * layer starts no game. */
-                if (!l.conversion.cancel.load() && start_session(&l, l.play_game, false) == Z_EXIT_ERROR) {
-                    l.notice_title = ui_text("launcher.start_failed.title");
-                    l.notice = ui_text("launcher.start_failed");
+                if (!l.conversion.cancel.load()) {
+                    if (!layer_ok) {
+                        l.notice_title = ui_text("launcher.mods");
+                        l.notice = layer_error.empty() ? ui_text("launcher.mods.failed") : layer_error;
+                    } else if (start_session(&l, l.play_game, false) == Z_EXIT_ERROR) {
+                        l.notice_title = ui_text("launcher.start_failed.title");
+                        l.notice = ui_text("launcher.start_failed");
+                    }
                 }
             }
         }
@@ -2707,6 +2758,37 @@ int app_run_launcher(const AppArgs &args) {
     if (l.render)
         zr_context_destroy(l.render);
     zp_window_destroy(l.window);
+    /* Async OS file dialogs that are still open write their answer into these structs on another thread:
+     * only free the ones that have no dialog open. */
+    {
+        bool open = false;
+        {
+            std::lock_guard<std::mutex> lock(l.setup.pick->mutex);
+            open = l.setup.pick->open;
+        }
+        if (!open)
+            delete l.setup.pick;
+    }
+    {
+        bool open = false;
+        {
+            std::lock_guard<std::mutex> lock(l.mods.dialog->mutex);
+            open = l.mods.dialog->open;
+        }
+        if (!open)
+            delete l.mods.dialog;
+    }
+    {
+        bool open = false;
+        {
+            std::lock_guard<std::mutex> lock(l.saves.pick->mutex);
+            open = l.saves.pick->open;
+        }
+        if (!open)
+            delete l.saves.pick;
+    }
+    if (!l.path_pick->option)
+        delete l.path_pick;
     zp_shutdown();
     return status;
 }

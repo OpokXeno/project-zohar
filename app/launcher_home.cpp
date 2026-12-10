@@ -147,6 +147,7 @@ struct LauncherHome {
      * holding the picture shown. A new picture comes on the other one, which fades in over it or, below it,
      * shows while the one above fades out; then the old one lets its picture go. */
     int art_layer = 0;            /* 0: "art" holds the picture shown, 1: "art-next" */
+    int art_slot[2] = {-1, -1};   /* zohar-art slot (0..3) held by each layer, -1 for none */
     bool art_paused = false;      /* nothing of the window shows */
     uint64_t art_next_ns = 0;     /* when the next picture comes, 0 when not counted */
     uint64_t art_fade_end_ns = 0; /* the fade between two pictures ends, 0 when none runs */
@@ -171,7 +172,9 @@ struct LauncherHome {
     int held_row = -1;                   /* the row of the settings whose value it changes */
     Move stick = MOVE_NONE;
     int stick_x = 0, stick_y = 0;
-    bool stick_waits = false; /* the stick was bound: it does nothing until it is let go */
+    bool stick_waits = false;      /* the stick was bound: it does nothing until it is let go */
+    bool stick_waits_seen = false; /* saw the stick still deflected right after capture ended */
+    uint64_t stick_waits_until_ns = 0;
     Rml::Element *pressed = nullptr;
     uint64_t pressed_until = 0;
     int pad_family = -1; /* the last gamepad used, -1 the keyboard */
@@ -232,7 +235,8 @@ Rml::Element *art_layer(LauncherHome *h, int layer) {
 void end_art_fade(LauncherHome *h) {
     if (Rml::Element *active = art_layer(h, h->art_layer))
         active->SetClass("is-cycling", false);
-    Rml::Element *other = art_layer(h, 1 - h->art_layer);
+    const int other_layer = 1 - h->art_layer;
+    Rml::Element *other = art_layer(h, other_layer);
     if (other) {
         other->SetClass("is-instant", true);
         other->SetClass("is-shown", false);
@@ -240,8 +244,8 @@ void end_art_fade(LauncherHome *h) {
         other->RemoveProperty("decorator");
         h->art_instant = true;
     }
-    if (h->art_fade_end_ns)
-        h->art_trim = std::max(h->art_trim, 3);
+    h->art_slot[other_layer] = -1;
+    ui_art_keep(h->art_slot[h->art_layer], -1);
     h->art_fade_end_ns = 0;
 }
 
@@ -263,7 +267,9 @@ void show_art(LauncherHome *h) {
         h->art_path = episode->art;
         h->art_stamp = episode->art_stamp;
         const int number = ui_art_set(episode->art, episode->art_shift, episode->art_keep);
+        h->art_slot[h->art_layer] = number;
         art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+        ui_art_keep(number, -1);
     }
     /* At the start the picture is simply there: it fades only when it changes later. */
     if (shown && !art->IsClassSet("is-shown") && h->art_frames < 2) {
@@ -721,7 +727,7 @@ void PointerListener::ProcessEvent(Rml::Event &event) {
     if (!target)
         return;
     if (target->IsClassSet("dialog-button")) {
-        if (event.GetId() == Rml::EventId::Mouseover)
+        if (event.GetId() == Rml::EventId::Mouseover && !field_focused(home_))
             target->Focus();
         else if (event.GetId() == Rml::EventId::Click)
             for (int i = 0; i < target->GetParentNode()->GetNumChildren(); i++)
@@ -896,8 +902,12 @@ void home_open_page(LauncherHome *h, const SettingsPage &page) {
 }
 
 void home_reload_settings(LauncherHome *h) {
-    if (h->screen == SCREEN_SETTINGS)
-        launcher_settings_reload(h->settings);
+    if (h->screen != SCREEN_SETTINGS)
+        return;
+    Rml::Element *had = h->dialog_open ? h->context->GetFocusElement() : nullptr;
+    launcher_settings_reload(h->settings);
+    if (had)
+        had->Focus();
 }
 
 bool home_settings_shown(const LauncherHome *h) {
@@ -940,8 +950,11 @@ void home_resize(LauncherHome *h, int width, int height) {
     apply_scale(h, width, height);
     ui_art_hold(true);
     h->resized_ns = zp_time_ns();
-    if (++h->sizes >= kMostSizes)
+    if (++h->sizes >= kMostSizes) {
         free_letters(h);
+        /* Keep sizes nonzero so home_build still releases ui_art_hold(false) once resizing settles. */
+        h->sizes = 1;
+    }
     if (h->screen == SCREEN_SETTINGS)
         launcher_settings_refresh(h->settings);
     else if (h->screen == SCREEN_MODS)
@@ -1007,8 +1020,14 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
             now = std::abs(x) > std::abs(y) ? (x < 0 ? MOVE_LEFT : MOVE_RIGHT) : (y < 0 ? MOVE_UP : MOVE_DOWN);
         /* True only for a change of direction: a stick at rest reports its travel all the time. */
         if (h->stick_waits) {
-            h->stick_waits = now != MOVE_NONE;
-            return !h->stick_waits;
+            if (!h->stick_waits_seen && zp_time_ns() >= h->stick_waits_until_ns) {
+                h->stick_waits = false;
+            } else {
+                if (now != MOVE_NONE)
+                    h->stick_waits_seen = true;
+                h->stick_waits = now != MOVE_NONE;
+                return !h->stick_waits;
+            }
         }
         if (now == h->stick)
             return false;
@@ -1164,6 +1183,7 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
         h->dialog_open = false;
         h->dialog = HomeDialog();
         h->dialog_choice = HOME_DIALOG_NONE;
+        h->dialog_focused = 0;
         h->held = MOVE_NONE;
         d->GetElementById("dialog")->SetClass("is-open", false);
         if (h->screen != SCREEN_MAIN)
@@ -1213,9 +1233,11 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
         same =
             dialog->buttons[i].id == h->dialog.buttons[i].id && dialog->buttons[i].label == h->dialog.buttons[i].label;
     if (!same) {
-        const int focus = opened ? -1 : dialog_focus(h);
+        const bool new_dialog = opened || dialog->title != h->dialog.title;
+        const int focus = new_dialog ? -1 : dialog_focus(h);
         const int focused_id = focus >= 0 ? h->dialog.buttons[static_cast<size_t>(focus)].id : HOME_DIALOG_NONE;
         Rml::Element *actions = dialog_buttons(h), *next = nullptr;
+        int next_index = 0;
         while (actions->GetNumChildren() > 0)
             actions->RemoveChild(actions->GetChild(0));
         for (const HomeDialogButton &button : dialog->buttons) {
@@ -1224,10 +1246,14 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
             item->SetInnerRML("<div class=\"halo\"/><div class=\"fill\"/><span>" + Rml::StringUtilities::EncodeRml(button.label) +
                               "</span>");
             Rml::Element *added = actions->AppendChild(std::move(item));
-            if (!next || button.id == focused_id ||
-                (opened && actions->GetNumChildren() - 1 == dialog->focus))
+            const int idx = actions->GetNumChildren() - 1;
+            if (!next || (!new_dialog && button.id == focused_id) ||
+                (new_dialog && idx == dialog->focus)) {
                 next = added;
+                next_index = idx;
+            }
         }
+        h->dialog_focused = next_index;
         if (next)
             next->Focus();
     }
@@ -1267,6 +1293,8 @@ HomeAction home_take_action(LauncherHome *h) {
 void home_reset_focus(LauncherHome *h) {
     h->held = MOVE_NONE;
     h->stick = MOVE_NONE;
+    if (h->dialog_open)
+        return;
     if (h->screen == SCREEN_SETTINGS) {
         launcher_settings_refresh(h->settings);
         launcher_settings_keep_focus(h->settings);
@@ -1329,8 +1357,11 @@ void cycle_art(LauncherHome *h, uint64_t now) {
     if (!shown || !other)
         return;
     const HomeArt next = h->art_coming;
+    const int other_layer = 1 - h->art_layer;
     const int number = ui_art_set(next.path, next.shift, next.keep);
+    h->art_slot[other_layer] = number;
     other->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+    ui_art_keep(h->art_slot[0], h->art_slot[1]);
     /* Both layers crossfade together so the outgoing picture fades smoothly to 0 even in feathered edges. */
     shown->SetClass("is-instant", false);
     shown->SetClass("is-cycling", true);
@@ -1395,7 +1426,9 @@ const ZrGpuStyledList *home_build(LauncherHome *h) {
                                          : nullptr;
         if (Rml::Element *art = art_layer(h, h->art_layer); art && episode && episode->art == h->art_path) {
             const int number = ui_art_set(episode->art, episode->art_shift, episode->art_keep);
+            h->art_slot[h->art_layer] = number;
             art->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
+            ui_art_keep(number, -1);
         }
     }
     cycle_art(h, now);
@@ -1409,8 +1442,10 @@ const ZrGpuStyledList *home_build(LauncherHome *h) {
         const bool captured = launcher_settings_capturing(h->settings);
         launcher_settings_update(h->settings, now);
         if (captured && !launcher_settings_capturing(h->settings)) {
-            /* What was pressed for it is still held. */
+            /* If the stick was bound and is still deflected right after capture, wait for release. */
             h->stick_waits = true;
+            h->stick_waits_seen = false;
+            h->stick_waits_until_ns = now + 200000000ull;
             h->stick = h->held = MOVE_NONE;
         }
     } else if (h->screen == SCREEN_MODS) {

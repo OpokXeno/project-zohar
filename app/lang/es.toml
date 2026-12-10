@@ -207,7 +207,6 @@
 "launcher.saves.import_none" = "El archivo no tiene partidas de este juego."
 "launcher.saves.import_busy" = "No copiadas, porque su ranura tiene una partida: {1}."
 "launcher.saves.import_damaged" = "Dañadas o ilegibles: {1}."
-"launcher.data_summary" = "Tu disco: {1}."
 "launcher.saves.slot_name" = "Ranura {1}"
 "launcher.saves.autosave_name" = "Autoguardado"
 "launcher.saves.backup" = "{1} (copia)"

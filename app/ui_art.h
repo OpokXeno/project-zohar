@@ -27,6 +27,8 @@ void ui_art_hold(bool hold);
 bool ui_art_ready();
 void ui_art_drop();
 int ui_art_set(const std::string &path, float shift, float keep);
+/* Releases GPU textures held by any art slot other than keep_a and keep_b (-1 for none). */
+void ui_art_keep(int keep_a, int keep_b);
 /* Writes the picture's compressed copy beside it (launcher-art.bc7 for launcher-art.png), which the
  * decorator uses at the picture's own size when the graphics card takes BC7: a quarter of the memory,
  * and read without decoding. Takes about a second: for a thread of its own. True when it is there. */

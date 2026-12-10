@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -24,6 +25,9 @@
 #else
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
 #endif
 #if defined(__linux__)
 #include <cstdlib>
@@ -959,6 +963,15 @@ ZpProcess *zp_spawn_self_start(const char *const *argv) {
             WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(length), exe.data(), bytes, nullptr, nullptr);
         }
     }
+#elif defined(__APPLE__)
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    if (size > 1) {
+        std::string buf(size, '\0');
+        if (_NSGetExecutablePath(buf.data(), &size) == 0) {
+            exe = buf.c_str();
+        }
+    }
 #endif
     if (exe.empty()) {
         const char *name = SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING);
@@ -1132,14 +1145,30 @@ void zp_open_folder_dialog(ZpWindow *w, const char *title, void (*chosen)(void *
 
 bool zp_open_folder(const char *path) {
     /* A file: URL, with the characters a URL does not carry as they are written as %XX. */
-    std::string url = "file://";
+    if (!path || !path[0])
+        return false;
     std::string folder = path;
+    {
+        std::error_code ec;
+        const std::filesystem::path abs =
+            std::filesystem::absolute(std::filesystem::path(std::u8string(folder.begin(), folder.end())), ec);
+        if (!ec) {
+            const std::u8string u8 = abs.u8string();
+            folder.assign(u8.begin(), u8.end());
+        }
+    }
     for (char &c : folder) {
         if (c == '\\')
             c = '/';
     }
-    if (folder.empty() || folder[0] != '/')
+    std::string url = "file://";
+    const bool is_unc = folder.size() >= 2 && folder[0] == '/' && folder[1] == '/';
+    if (is_unc) {
+        /* Windows UNC path //server/share/... -> file://server/share/... */
+        folder.erase(0, 2);
+    } else if (folder.empty() || folder[0] != '/') {
         url += "/";
+    }
     for (const char c : folder) {
         const unsigned char u = static_cast<unsigned char>(c);
         if (std::isalnum(u) || std::strchr("/-_.~:", c)) {

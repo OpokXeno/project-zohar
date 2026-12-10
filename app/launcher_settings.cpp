@@ -258,8 +258,9 @@ void build_rows(LauncherSettings *s) {
 
 /* What makes a row the same one after the list was read again. */
 bool same_row(const SettingsRow &a, const SettingsRow &b) {
-    return a.kind == b.kind && a.name == b.name && a.link == b.link && a.setting == b.setting && a.game == b.game &&
-           a.slot == b.slot && a.program == b.program && a.control == b.control;
+    return a.kind == b.kind && a.option == b.option && a.name == b.name && a.link == b.link &&
+           a.setting == b.setting && a.game == b.game && a.slot == b.slot && a.program == b.program &&
+           a.control == b.control;
 }
 
 /* Builds the rows of the page and puts the focus on the first one that can be chosen from index focus on,
@@ -397,7 +398,7 @@ void step_value(LauncherSettings *s, int direction) {
     }
     s->stale = true;
     /* Another profile or device has other rows under it. */
-    if (row.setting == SETTINGS_CONTROL_DEVICE)
+    if (row.setting == SETTINGS_CONTROL_DEVICE || row.setting == SETTINGS_CONTROL_EDIT)
         launcher_settings_reload(s);
 }
 
@@ -413,7 +414,7 @@ void reset_row(LauncherSettings *s) {
     }
     settings_row_reset(&s->rows, row);
     s->stale = true;
-    if (row.setting == SETTINGS_CONTROL_DEVICE)
+    if (row.setting == SETTINGS_CONTROL_DEVICE || row.setting == SETTINGS_CONTROL_EDIT)
         launcher_settings_reload(s);
 }
 
@@ -629,6 +630,8 @@ std::string launcher_settings_reset_text(const LauncherSettings *s) {
         return !zcfg_get_string(row->option)[0]       ? ""
                : row->link == SETTINGS_LINK_FONT ? ui_text("launcher.options.default")
                                                  : ui_text("launcher.controls.clear");
+    if (row && (row->kind == SETTINGS_ROW_LINK || row->link != SETTINGS_LINK_NONE))
+        return "";
     const bool defaults = s->page.kind != SETTINGS_PAGE_SAVES && s->page.kind != SETTINGS_PAGE_LICENSES;
     return defaults ? ui_text("launcher.options.default") : "";
 }

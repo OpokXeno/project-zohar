@@ -20,6 +20,7 @@ void ui_strings_register();
 /* The text of a key in the chosen language. */
 const char *ui_text(const char *key);
 /* The text of a key with {1}, {2} and on replaced by the arguments. */
+std::string ui_format(const char *key, const std::vector<std::string> &args);
 std::string ui_format(const char *key, std::initializer_list<std::string> args);
 /* The message for a machine whose graphics cannot run the renderer, from the reason zr_gpu_create
  * gave (zr_gpu_last_failure): in the interface language, or in English for the log and the error

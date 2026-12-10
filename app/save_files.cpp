@@ -17,10 +17,10 @@ std::string time_text(uint64_t write_time) {
     std::tm local = {};
 #ifdef _WIN32
     if (localtime_s(&local, &seconds) != 0)
-        return "â";
+        return "—";
 #else
     if (!localtime_r(&seconds, &local))
-        return "â";
+        return "—";
 #endif
     char when[32];
     std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M", &local);

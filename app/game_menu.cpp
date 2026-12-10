@@ -188,8 +188,11 @@ static void take_choices(GameMenu *m) {
 void game_menu_turn(GameMenu *m) {
     if (!m)
         return;
-    if (path_pick_take(m->pick))
+    if (path_pick_take(m->pick)) {
+        if (m->home)
+            home_reload_settings(m->home);
         m->settle = kSettleTurns;
+    }
     if (!m->open && m->home && zp_time_ns() - m->closed_ns > kKeepClosedNs) {
         zr_context_finish(m->render);
         home_destroy(m->home);

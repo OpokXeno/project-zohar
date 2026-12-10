@@ -208,7 +208,6 @@
 "launcher.saves.import_none" = "The file has no saves of this game."
 "launcher.saves.import_busy" = "Not copied, because the slot has a save: {1}."
 "launcher.saves.import_damaged" = "Damaged or not readable: {1}."
-"launcher.data_summary" = "Your disc: {1}."
 "launcher.saves.slot_name" = "Slot {1}"
 "launcher.saves.autosave_name" = "Autosave"
 "launcher.saves.backup" = "{1} (backup)"

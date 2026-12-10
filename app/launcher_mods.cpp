@@ -54,9 +54,17 @@ int pages(const ModsRow &row) {
     return (static_cast<int>(row.about.size()) + kConflictsPage - 1) / kConflictsPage;
 }
 
+bool id_enabled(const LauncherMods *m, const std::string &id) {
+    for (const Shown &s : m->shown)
+        if (s.row.kind == MODS_ROW_MOD && s.row.on && s.row.id == id)
+            return true;
+    return false;
+}
+
 /* Whether a row has a value between arrows. */
-bool has_value(const ModsRow &row) {
-    return (row.kind == MODS_ROW_MOD && (row.on || row.problem.empty())) ||
+bool has_value(const LauncherMods *m, const ModsRow &row) {
+    return (row.kind == MODS_ROW_MOD &&
+            (row.on || (row.problem.empty() && !row.id.empty() && !id_enabled(m, row.id)))) ||
            (row.kind == MODS_ROW_CONFLICTS && pages(row) > 1);
 }
 
@@ -81,7 +89,7 @@ void write_row(LauncherMods *m, size_t index) {
     element->SetClass("add", row.kind == MODS_ROW_ADD);
     element->SetClass("is-off", row.kind == MODS_ROW_MOD && !row.on);
     element->SetClass("is-held", m->held && static_cast<int>(index) == m->focus);
-    element->SetClass("no-value", !has_value(row));
+    element->SetClass("no-value", !has_value(m, row));
     const bool conflicts = row.kind == MODS_ROW_CONFLICTS;
     launcher_mark_arrows(element->GetChild(3), conflicts ? m->page > 0 : row.on,
                          conflicts ? m->page + 1 < pages(row) : !row.on);
@@ -253,14 +261,15 @@ void move_held(LauncherMods *m, int step) {
 
 void step_value(LauncherMods *m, int step) {
     const ModsRow *row = focused(m);
-    if (!row || !has_value(*row))
+    if (!row || !has_value(m, *row))
         return;
     if (row->kind == MODS_ROW_CONFLICTS) {
         m->page = std::clamp(m->page + step, 0, pages(*row) - 1);
         write_row(m, static_cast<size_t>(m->focus));
         write_pane(m);
     } else if (row->on != (step > 0)) {
-        m->source.enable(m->game, row->id, step > 0);
+        if (!m->source.enable(m->game, row->id, step > 0))
+            return;
         read_again(m);
         launcher_mods_changed(m);
     }
@@ -397,10 +406,23 @@ void launcher_mods_pointer(LauncherMods *m, Rml::Event &event) {
     if (m->held) {
         /* The mod in hand goes to the place of the enabled mod under the pointer; a click puts it down. */
         const ModsRow *over = index >= 0 && index < count(m) ? &m->shown[static_cast<size_t>(index)].row : nullptr;
-        if (click)
+        if (click) {
             drop(m);
-        else if (event == Rml::EventId::Mousemove && over && over->on && index != m->focus)
-            move_held(m, index < m->focus ? -1 : 1);
+        } else if (event == Rml::EventId::Mousemove && over && over->on && index != m->focus) {
+            const ModsRow *held_row = focused(m);
+            int order = held_row ? held_row->order : -1;
+            const int target_order = over->order;
+            const int step = target_order < order ? -1 : 1;
+            bool moved = false;
+            while (order >= 0 && order != target_order && m->source.move(m->game, order, step)) {
+                order += step;
+                moved = true;
+            }
+            if (moved) {
+                read_again(m);
+                launcher_mods_changed(m);
+            }
+        }
         return;
     }
     if (index < 0)

@@ -20,7 +20,8 @@ struct ModsSource {
     std::function<void()> scan;
     /* settled: false while a mod is being moved, when the conflicts may still be those from before. */
     std::function<std::vector<ModsRow>(int game, bool settled)> rows;
-    std::function<void(int game, const std::string &id, bool on)> enable;
+    /* Enables or disables a mod by id. Returns false when the enabled list did not change. */
+    std::function<bool(int game, const std::string &id, bool on)> enable;
     /* Moves the enabled mod at order one place, step -1 or 1. Returns false when it did not move. */
     std::function<bool(int game, int order, int step)> move;
 };
