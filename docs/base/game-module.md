@@ -23,7 +23,7 @@ The program finds a game's descriptor by its id. The list of descriptors is `app
 | `discs`, `disc_count` | The discs the game expects, as `ZGameDiscSpec` entries |
 | `main_pack` | The file name of the main pack inside the game's data folder, such as `"main.zpk"` |
 | `run` | Runs one session and returns an exit reason |
-| `register_options` | Registers the game's settings in the registry ([settings](settings.md)). May be null |
+| `register_options` | Registers the game's settings in the registry and retires the keys of the settings it removed ([settings](settings.md)). May be null |
 | `argument_help` | The lines that `--help` prints for the game's own arguments. May be null |
 | `input_actions`, `input_action_count` | The game's controls, with the names and labels of the remapping screen and the settings file. Null for the input module's table of the console pad ([input](input.md)) |
 | `stats_text` | Writes a short line of the game's own counters for the statistics line. May be null |

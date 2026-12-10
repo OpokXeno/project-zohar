@@ -58,6 +58,11 @@ static void register_system_options(ZcfgRegistry *registry) {
         registry, "game.x2.system.menu_controls", system_defaults.expert_menus, menu_control_names, 2, &meta);
     system_options[SYSTEM_CURSOR_MEMORY] =
         zcfg_register_bool(registry, "game.x2.system.cursor_memory", system_defaults.cursor_memory != 0, &meta);
+    /* The screen adjustment and the optical digital output were removed: the values that earlier versions wrote
+     * leave the settings file. */
+    zcfg_retire(registry, "game.x2.system.screen_x");
+    zcfg_retire(registry, "game.x2.system.screen_y");
+    zcfg_retire(registry, "game.x2.system.optical_output");
 }
 
 void x2_system_options_get(X2SystemOptions *values) {

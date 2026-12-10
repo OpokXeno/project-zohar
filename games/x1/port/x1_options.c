@@ -49,6 +49,10 @@ static void register_system_options(ZcfgRegistry *registry) {
         zcfg_register_bool(registry, "game.x1.system.vibration", system_defaults.vibration != 0, &meta);
     system_options[SYSTEM_RADAR] =
         zcfg_register_bool(registry, "game.x1.system.radar", system_defaults.radar != 0, &meta);
+    /* The screen position of the monitor settings was removed: the values that earlier versions wrote leave the
+     * settings file. */
+    zcfg_retire(registry, "game.x1.system.screen_x");
+    zcfg_retire(registry, "game.x1.system.screen_y");
 }
 
 void x1_system_options_get(X1SystemOptions *values) {

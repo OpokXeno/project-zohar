@@ -66,6 +66,9 @@ static void register_system_options(ZcfgRegistry *registry) {
         zcfg_register_bool(registry, "game.x3.system.cursor_memory", system_defaults.cursor_memory != 0, &meta);
     system_options[SYSTEM_MESSAGE_SKIP] =
         zcfg_register_bool(registry, "game.x3.system.message_skip", system_defaults.message_skip != 0, &meta);
+    /* The Display Adjustment was removed: the values that earlier versions wrote leave the settings file. */
+    zcfg_retire(registry, "game.x3.system.screen_x");
+    zcfg_retire(registry, "game.x3.system.screen_y");
 }
 
 /* The values of the settings, the defaults without a registry. */
