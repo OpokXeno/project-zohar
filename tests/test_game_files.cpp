@@ -82,8 +82,8 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(disc_choice_name("/a/b/long name.iso", 44).c_str(), "long name.iso");
 
     /* ---- The converted data ---- */
-    const ZGameDiscSpec discs[2] = {{"disc 1", "ONE.BIN", "ONE", 59940, "disc1.zpk", nullptr},
-                                    {"disc 2", "TWO.BIN", "TWO", 59940, "disc2.zpk", "render2.zpk"}};
+    const ZGameDiscSpec discs[2] = {{"disc 1", "ONE.BIN", "ONE", 59940, "disc1.zpk", nullptr, nullptr},
+                                    {"disc 2", "TWO.BIN", "TWO", 59940, "disc2.zpk", "render2.zpk", nullptr}};
     ZGameModule game = {};
     game.id = "test";
     game.main_pack = "main.zpk";
