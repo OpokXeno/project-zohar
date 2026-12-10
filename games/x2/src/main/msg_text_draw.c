@@ -260,10 +260,14 @@ int x2_textBoxXboxNarrowing(const char *text, int *font, const char *end) {
     size_t shown = 0;
     int width, xbox_width, height;
 
-    if (!x2_symbols_xbox() || end < text || length >= sizeof(shownText))
+    if ((!x2_symbols_xbox() && strstr(text, "analog controller") == 0) || end < text || length >= sizeof(shownText))
         return 0;
     x2_textBoxMeasure(&width, &height, text, font, end);
-    x2_symbols_words_shown(text, length, (size_t)(end - text) + 1, shownText, sizeof(shownText), &shown);
+    if (x2_symbols_xbox()) {
+        x2_symbols_words_shown(text, length, (size_t)(end - text) + 1, shownText, sizeof(shownText), &shown);
+    } else {
+        x2_symbols_controller_words_shown(text, length, (size_t)(end - text) + 1, shownText, sizeof(shownText), &shown);
+    }
     if (shown == 0)
         return 0;
     x2_textBoxMeasure(&xbox_width, &height, shownText, font, shownText + shown - 1);

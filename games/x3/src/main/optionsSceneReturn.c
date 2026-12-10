@@ -75,8 +75,8 @@ void x3_xglMcOptionsApply(void) {
     x3_gSaveImage.vibrationOff = !options.vibration;
     x3_gSaveImage.cursorMemoryOff = !options.cursor_memory;
     x3_gSaveImage.messageSkip = options.message_skip;
-    x3_gSaveImage.screenOffsetX = options.screen_x;
-    x3_gSaveImage.screenOffsetY = options.screen_y;
+    x3_gSaveImage.screenOffsetX = 0;
+    x3_gSaveImage.screenOffsetY = 0;
     if (x3_gVibrationOff[0] != 0) {
         x3_Vibration_Stop();
     }
@@ -93,8 +93,6 @@ void x3_xglMcOptionsStore(void) {
     options.vibration = x3_gSaveImage.vibrationOff == 0;
     options.cursor_memory = x3_gSaveImage.cursorMemoryOff == 0;
     options.message_skip = x3_gSaveImage.messageSkip != 0;
-    options.screen_x = x3_gSaveImage.screenOffsetX;
-    options.screen_y = x3_gSaveImage.screenOffsetY;
     x3_system_options_set(&options);
 }
 

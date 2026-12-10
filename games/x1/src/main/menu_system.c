@@ -189,9 +189,6 @@ extern void x1_subMenuSystemInit(unsigned char *workEnd);
 extern void x1_subMenuSystemMain(void);
 static void menuSystemOptionsStore(void);
 
-/* PORT: the screen runs from the title (x1_MenuSystemTitle), without the main menu. */
-static int menuSystemFromTitle;
-
 /*
  * PORT: the program's settings in tabs after the game's own list (zsettings_page_page.h). L1 and R1
  * change the tab, a program tab is a list of up to MENU_SYSTEM_TAB_ROWS rows at a time that
@@ -771,6 +768,25 @@ void x1_MenuSystemInfoMain(void) {
 #define MENU_SYSTEM_CONFIRM_X 321
 #define MENU_SYSTEM_CONFIRM_Y 216
 
+/* PORT: rows shown in the game's Options tab: omits Monitor Settings (CRT display centering, a no-op
+ * on PC) and the PS2 HDD option. */
+static const signed char menuSystemVisibleRows[] = {
+    MENU_SYSTEM_OPTION_SOUND_OUTPUT,
+    MENU_SYSTEM_OPTION_CURSOR_MEMORY,
+    MENU_SYSTEM_OPTION_VIBRATION,
+    MENU_SYSTEM_OPTION_RADAR,
+    MENU_SYSTEM_OPTION_DEFAULT,
+};
+#define MENU_SYSTEM_VISIBLE_COUNT ((int)(sizeof(menuSystemVisibleRows) / sizeof(menuSystemVisibleRows[0])))
+
+static int menuSystemVisibleSlot(int option) {
+    for (int i = 0; i < MENU_SYSTEM_VISIBLE_COUNT; i++) {
+        if (menuSystemVisibleRows[i] == option)
+            return i;
+    }
+    return 0;
+}
+
 static void menuSystemMenuDraw(void) {
     MenuSystemMenuBlock *menu = x1_MenuSystemMenu;
     short titleTarget;
@@ -963,34 +979,22 @@ static void menuSystemMenuDraw(void) {
     } else {
         MenuSystemOptionNames *settingLabels[MENU_SYSTEM_OPTION_COUNT];
         __builtin_memcpy(settingLabels, x1_settingLabelNames, sizeof(settingLabels));
-        /* PORT: the HDD row is grey again after a program tab took its colour. */
-        if (x1_MenuWork.hddMounted == 0) {
-            menu->label[MENU_SYSTEM_OPTION_HDD].color_r = menu->value[MENU_SYSTEM_OPTION_HDD].color_r =
-                MENU_SYSTEM_DISABLED_GRAY;
-            menu->label[MENU_SYSTEM_OPTION_HDD].color_g = menu->value[MENU_SYSTEM_OPTION_HDD].color_g =
-                MENU_SYSTEM_DISABLED_GRAY;
-            menu->label[MENU_SYSTEM_OPTION_HDD].color_b = menu->value[MENU_SYSTEM_OPTION_HDD].color_b =
-                MENU_SYSTEM_DISABLED_GRAY;
-        }
-        for (row = 0; row < MENU_SYSTEM_OPTION_COUNT; row++) {
-            if (row == MENU_SYSTEM_OPTION_HDD)
-                continue;
+        for (int slot = 0; slot < MENU_SYSTEM_VISIBLE_COUNT; slot++) {
+            row = menuSystemVisibleRows[slot];
             menu->label[row].x = menu->titleWindow.x + 19;
             menu->label[row].text = msg00_1_0036DD00[row];
-            menu->label[row].y = menu->titleWindow.y + row * MENU_SYSTEM_ROW_HEIGHT + 3;
+            menu->label[row].y = menu->titleWindow.y + slot * MENU_SYSTEM_ROW_HEIGHT + 3;
             x1_eMessageMain(&menu->label[row]);
-            if (row != MENU_SYSTEM_OPTION_MONITOR && row != MENU_SYSTEM_OPTION_DEFAULT) {
-                if (row == MENU_SYSTEM_OPTION_HDD && x1_MenuWork.hddMounted == 0)
-                    menu->value[MENU_SYSTEM_OPTION_HDD].text = msg02_3_0036DD28[1];
-                else
-                    menu->value[row].text = (*settingLabels[row])[x1_MenuWork.options[row]];
+            if (row != MENU_SYSTEM_OPTION_DEFAULT) {
+                menu->value[row].text = (*settingLabels[row])[x1_MenuWork.options[row]];
                 menu->value[row].x = menu->titleWindow.x + 303;
-                menu->value[row].y = menu->titleWindow.y + row * MENU_SYSTEM_ROW_HEIGHT + 3;
+                menu->value[row].y = menu->titleWindow.y + slot * MENU_SYSTEM_ROW_HEIGHT + 3;
                 x1_eMessageMain(&menu->value[row]);
             }
         }
         menu->labelCursor.x = menu->titleWindow.x + 3;
-        menu->labelCursor.y = menu->titleWindow.y + x1_MenuWork.messageIndex * MENU_SYSTEM_ROW_HEIGHT + 7;
+        menu->labelCursor.y =
+            menu->titleWindow.y + menuSystemVisibleSlot(x1_MenuWork.messageIndex) * MENU_SYSTEM_ROW_HEIGHT + 7;
         x1_eCursolMain(labelCursor);
     }
     menuSystemSlide(&choiceWindow->x, choiceTarget, &menuSystemChoiceParked);
@@ -1133,9 +1137,8 @@ void x1_MenuSystemOptionsApply(void) {
     x1_PadData[0].actuator_pending = vibration;
     x1_PadData[1].actuator_pending = vibration;
     x1_PartyRadarDispSet(values.radar ? 1 : 0);
-    screen = (short)values.screen_x;
+    screen = 0;
     memcpy(&x1_SaveData[X1_SAVE_DISPLAY_X], &screen, sizeof(screen));
-    screen = (short)values.screen_y;
     memcpy(&x1_SaveData[X1_SAVE_DISPLAY_Y], &screen, sizeof(screen));
     x1_tyaDisplaySetting(TYA_DISPLAY_APPLY);
 }
@@ -1143,16 +1146,11 @@ void x1_MenuSystemOptionsApply(void) {
 /* PORT: keeps the values the player chose on this screen as the program's settings. */
 static void menuSystemOptionsStore(void) {
     X1SystemOptions values;
-    short screen;
 
     values.stereo = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] != 0;
     values.cursor_memory = x1_SaveData[SAVE_DATA_CURSOR_MEMORY] == 0;
     values.vibration = x1_SaveData[SAVE_DATA_VIBRATION] == 0;
     values.radar = x1_PartyDataGet()->radar_disp != 0;
-    memcpy(&screen, &x1_SaveData[X1_SAVE_DISPLAY_X], sizeof(screen));
-    values.screen_x = screen;
-    memcpy(&screen, &x1_SaveData[X1_SAVE_DISPLAY_Y], sizeof(screen));
-    values.screen_y = screen;
     x1_system_options_set(&values);
 }
 
@@ -1187,24 +1185,12 @@ void x1_subMenuSystemMain(void) {
             if (x1_MenuWork.inputDelay == 0 && menuSystemTabInput())
                 break;
             if (x1_MenuWork.inputDelay == 0) {
-                signed char previousSelection = x1_MenuWork.messageIndex;
-                int selection = x1_MenuSelectMove(previousSelection, MENU_SYSTEM_OPTION_COUNT, 0);
-                x1_MenuWork.messageIndex = selection;
-                if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD)
-                    x1_MenuWork.messageIndex = selection + (selection - previousSelection);
+                int slot = menuSystemVisibleSlot(x1_MenuWork.messageIndex);
+                slot = x1_MenuSelectMove(slot, MENU_SYSTEM_VISIBLE_COUNT, 0);
+                x1_MenuWork.messageIndex = menuSystemVisibleRows[slot];
                 if (x1_PadData[0].pressed & PAD_CIRCLE) {
                     __builtin_memcpy(optionStates, x1_optionStateTable, sizeof(optionStates));
-                    if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_MONITOR) {
-                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-                        /* PORT: the title has no menu models whose memory the test picture takes. */
-                        if (!menuSystemFromTitle)
-                            x1_MenuModelMemorySet(0);
-                        x1_xglSleep();
-                        x1_tyaDisplaySetting(TYA_DISPLAY_ADJUST);
-                        menuSystemOptionsStore();
-                    } else if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD && x1_MenuWork.hddMounted == 0) {
-                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
-                    } else if (optionStates[x1_MenuWork.messageIndex] != 0) {
+                    if (optionStates[x1_MenuWork.messageIndex] != 0) {
                         x1_MenuWork.nextState = optionStates[x1_MenuWork.messageIndex];
                         x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                         x1_xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -1473,6 +1459,7 @@ void x1_subMenuSystemInit(unsigned char *workEnd) {
     x1_eCursolSet(&menuSystemTabMore[1], 2);
     menuSystemTabRefresh();
     x1_MenuWork.flags = 0;
+    x1_MenuWork.messageIndex = menuSystemVisibleRows[menuSystemVisibleSlot(x1_MenuWork.messageIndex)];
     x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_OPEN;
     x1_MenuWork.padMode = x1_SaveData[SAVE_DATA_CURSOR_MEMORY];
@@ -1565,7 +1552,6 @@ void x1_MenuSystemTitle(void) {
     x1_StepPassLeave(&pass);
     pass = (X1StepPass)X1_STEP_PASS_INIT;
 
-    menuSystemFromTitle = 1;
     x1_subMenuSystemInit(workEnd);
     x1_MenuWork.menuState = MENU_SYSTEM_TASK_RUN;
     /* One pass per logic frame, run at once for a press (main/step_loop.h). The frames between
@@ -1586,7 +1572,6 @@ void x1_MenuSystemTitle(void) {
         x1_StepPassEnd(&pass);
     }
     x1_StepPassLeave(&pass);
-    menuSystemFromTitle = 0;
     x1_MenuWork.menuState = MENU_SYSTEM_TASK_INIT;
     x1_MenuBgTaskBreak();
     x1_MenuCfTaikiPop();

@@ -30,7 +30,7 @@ The debug setting follows the same rule: the retail release offered no way into 
 
 ### System options
 
-On the console, Episode III stored the in-game Options settings inside each save file. The port promotes those seven settings into program settings under `game.x3.system.*` so they apply consistently across every save and to the title screen.
+On the console, Episode III stored the in-game Options settings inside each save file. The port promotes those five PC-relevant settings into program settings under `game.x3.system.*` so they apply consistently across every save and to the title screen (omitting the console CRT Display Adjustment, whose save offsets stay at `0`).
 
 | Key | Type | Default | Original option |
 | --- | --- | --- | --- |
@@ -39,12 +39,10 @@ On the console, Episode III stored the in-game Options settings inside each save
 | `game.x3.system.vibration` | bool | `true` | Vibration Function (`vibrationOff == 0`) |
 | `game.x3.system.cursor_memory` | bool | `false` | Cursor Memory (`cursorMemoryOff == 0`) |
 | `game.x3.system.message_skip` | bool | `false` | Message Skip (`messageSkip`) |
-| `game.x3.system.screen_x` | int (`-20..20`) | `0` | Display Adjustment, horizontal (`screenOffsetX`, no effect in a window) |
-| `game.x3.system.screen_y` | int (`-20..20`) | `0` | Display Adjustment, vertical (`screenOffsetY`, no effect in a window) |
 
-All seven apply immediately (`ZCFG_APPLY_NOW`) and match the original defaults in `x3_xglMcOptionsReset`. Keeping the game and the settings registry in sync runs across two functions in `games/x3/src/main/optionsSceneReturn.c` and three in `games/x3/port/x3_options.c`:
+All five apply immediately (`ZCFG_APPLY_NOW`) and match the original defaults in `x3_xglMcOptionsReset`. Keeping the game and the settings registry in sync runs across two functions in `games/x3/src/main/optionsSceneReturn.c` and three in `games/x3/port/x3_options.c`:
 
-- `x3_xglMcOptionsApply` reads `x3_system_options_get`, writes all seven values into `x3_gSaveImage`, and applies the sound stream mode and monitor setup. It runs on boot (`padStatus.c`, `mainMenu.c`), on every save load (`x3_xglMcImageUnpack`), and on any main turn where the player edited one of these settings outside the game.
+- `x3_xglMcOptionsApply` reads `x3_system_options_get`, writes all five values into `x3_gSaveImage` (leaving `screenOffsetX`/`screenOffsetY` at `0`), and applies the sound stream mode and monitor setup. It runs on boot (`padStatus.c`, `mainMenu.c`), on every save load (`x3_xglMcImageUnpack`), and on any main turn where the player edited one of these settings outside the game.
 - `x3_xglMcOptionsStore` copies the live fields of `x3_gSaveImage` into `x3_system_options_set` whenever the player changes an option inside the game (the Options page, Title `OPTIONS`, New Game setup, event message skip toggle, or battle test).
 - On the main thread between game frames (`main_turn` in `games/x3/port/x3_module.c`), `x3_system_options_main_turn` flushes pending in-game edits into the `ZcfgRegistry` (writing only values that changed) and returns `1` if the registry changed externally so `x3_xglMcOptionsApply` pushes the new values back into the game.
 
@@ -59,7 +57,7 @@ Both hosts open on tab 0 (`Game`, the game's own Options list) and place a tab b
 
 ### The interface in code
 
-`X3Option` (`games/x3/include/x3_options.h`) enumerates `X3_OPTION_DEBUG_MENUS` and `X3_OPTION_FIX_FIELD_FADE_PLANE`, ending with `X3_OPTION_COUNT`. `x3_options_register(registry)` is the module's `register_options` hook: it registers the seven `game.x3.system.*` options and each `X3Option` boolean, and passing null forgets the registry. `x3_option(option)` returns `0` or `1` (the default without a registry, and `0` out of range). `x3_option_key(option)` returns the settings key. The registry must outlive every `x3_option` call. Settings storage and command-line overrides (`settings.toml`, `--set KEY=VALUE`, and the Escape settings page) are described in [settings (zcfg)](../base/settings.md).
+`X3Option` (`games/x3/include/x3_options.h`) enumerates `X3_OPTION_DEBUG_MENUS` and `X3_OPTION_FIX_FIELD_FADE_PLANE`, ending with `X3_OPTION_COUNT`. `x3_options_register(registry)` is the module's `register_options` hook: it registers the five `game.x3.system.*` options and each `X3Option` boolean, and passing null forgets the registry. `x3_option(option)` returns `0` or `1` (the default without a registry, and `0` out of range). `x3_option_key(option)` returns the settings key. The registry must outlive every `x3_option` call. Settings storage and command-line overrides (`settings.toml`, `--set KEY=VALUE`, and the Escape settings page) are described in [settings (zcfg)](../base/settings.md).
 
 ## The register
 

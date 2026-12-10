@@ -35,14 +35,11 @@ const char *x2_option_key(X2Option option);
  * data when a game starts or is loaded and when the main menu opens, and what a save brought is not
  * used. The values are those the player sees, not the bytes of the save data. */
 typedef struct X2SystemOptions {
-    int sound;         /* audio output: 0 mono, 1 stereo, 2 Dolby Pro Logic II */
-    int dolby_digital; /* optical digital output: 0 two channels, 1 Dolby Digital 5.1 */
+    int sound;         /* audio output: 0 mono, 1 stereo */
     int subtitles;     /* the captions of the event movies */
     int vibration;
     int expert_menus;  /* menu controls: 0 basic, 1 expert */
     int cursor_memory; /* the menus keep their cursors */
-    int screen_x;      /* the screen adjustment, in the original's steps */
-    int screen_y;
 } X2SystemOptions;
 
 /* The present values: those the game set last, or the settings when it set none since the last

@@ -37,6 +37,7 @@
 #include "x3_frame.h"
 #include "x3_memory.h"
 #include "x3_picture.h"
+#include "x3_text.h"
 #include "x3_step_audit.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
@@ -405,6 +406,36 @@ void x3_LogoFirst(void) {
         for (entry = 0; entry < logoTextCount; entry++) {
             memcpy(&tableWord, file + entry * sizeof(u32), sizeof(tableWord));
             logoTexts[entry] = tableWord < (u32)fileSize ? (const char *)file + tableWord : 0;
+        }
+    }
+    /* PORT: replace console memory-card / controller-port start-up messages with PC save-folder /
+     * controller wording before the escape-expansion loop expands \31\3, \n and \button1 in place. */
+    {
+        static char logoPcTexts[6][192];
+        static const struct {
+            int index;
+            X3TextId text;
+        } overrides[6] = {
+            {LOGO_TEXT_NO_CARD, X3_TEXT_MAIN_LOGO_PC_FOLDER_UNUSABLE},
+            {LOGO_TEXT_FULL_SLOT1, X3_TEXT_MAIN_LOGO_PC_NO_SPACE},
+            {LOGO_TEXT_FULL_SLOT2, X3_TEXT_MAIN_LOGO_PC_NO_SPACE},
+            {LOGO_TEXT_FULL_BOTH, X3_TEXT_MAIN_LOGO_PC_NO_SPACE},
+            {LOGO_TEXT_INSERT_CARD, X3_TEXT_MAIN_LOGO_PC_CHECK_FOLDER},
+            {15, X3_TEXT_MAIN_LOGO_PC_NO_CONTROLLER},
+        };
+        int k;
+
+        for (k = 0; k < 6; k++) {
+            if (overrides[k].index < logoTextCount) {
+                const char *src = x3_text(overrides[k].text);
+                size_t len = strlen(src);
+                if (len >= sizeof(logoPcTexts[k])) {
+                    len = sizeof(logoPcTexts[k]) - 1;
+                }
+                memcpy(logoPcTexts[k], src, len);
+                logoPcTexts[k][len] = 0;
+                logoTexts[overrides[k].index] = logoPcTexts[k];
+            }
         }
     }
     callback = x3_xglFontRegisterExtFunc(x3_logoButtonIconDraw);

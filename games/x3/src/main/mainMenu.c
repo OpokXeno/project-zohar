@@ -520,7 +520,6 @@ void x3_mainMenuInit(s32 startOptions) {
     x3_pagedTableAppend(pageTable, (void *)1, 2);
     x3_pagedTableAppend(pageTable, (void *)2, 2);
     x3_pagedTableAppend(pageTable, (void *)3, 2);
-    x3_pagedTableAppend(pageTable, (void *)4, 2);
     x3_pagedTableAppend(pageTable, (void *)6, 2);
     x3_pagedTableSetTextBox(pageTable, 0, 0xC0, 0x16);
     pageTable->navOptions |= 0x80;

@@ -26,15 +26,13 @@ enum {
     SYSTEM_VIBRATION,
     SYSTEM_CURSOR_MEMORY,
     SYSTEM_MESSAGE_SKIP,
-    SYSTEM_SCREEN_X,
-    SYSTEM_SCREEN_Y,
     SYSTEM_COUNT
 };
 
 static const char *const audio_output_names[] = {"mono", "stereo"};
 static ZcfgOption *system_options[SYSTEM_COUNT];
 /* The original's defaults (xglMcOptionsReset). */
-static const X3SystemOptions system_defaults = {1, 1, 1, 0, 0, 0, 0};
+static const X3SystemOptions system_defaults = {1, 1, 1, 0, 0};
 /* What the game has: the values of its last get or set. */
 static X3SystemOptions system_seen;
 static int system_seen_set;
@@ -45,8 +43,7 @@ static int system_pending_set;
 
 static int same_values(const X3SystemOptions *a, const X3SystemOptions *b) {
     return a->stereo == b->stereo && a->subtitles == b->subtitles && a->vibration == b->vibration &&
-           a->cursor_memory == b->cursor_memory && a->message_skip == b->message_skip && a->screen_x == b->screen_x &&
-           a->screen_y == b->screen_y;
+           a->cursor_memory == b->cursor_memory && a->message_skip == b->message_skip;
 }
 
 static void register_system_options(ZcfgRegistry *registry) {
@@ -69,10 +66,6 @@ static void register_system_options(ZcfgRegistry *registry) {
         zcfg_register_bool(registry, "game.x3.system.cursor_memory", system_defaults.cursor_memory != 0, &meta);
     system_options[SYSTEM_MESSAGE_SKIP] =
         zcfg_register_bool(registry, "game.x3.system.message_skip", system_defaults.message_skip != 0, &meta);
-    system_options[SYSTEM_SCREEN_X] = zcfg_register_int(registry, "game.x3.system.screen_x", system_defaults.screen_x,
-                                                        -X3_SYSTEM_SCREEN_LIMIT, X3_SYSTEM_SCREEN_LIMIT, &meta);
-    system_options[SYSTEM_SCREEN_Y] = zcfg_register_int(registry, "game.x3.system.screen_y", system_defaults.screen_y,
-                                                        -X3_SYSTEM_SCREEN_LIMIT, X3_SYSTEM_SCREEN_LIMIT, &meta);
 }
 
 /* The values of the settings, the defaults without a registry. */
@@ -85,8 +78,6 @@ static void read_settings(X3SystemOptions *values) {
     values->vibration = zcfg_get_bool(system_options[SYSTEM_VIBRATION]) ? 1 : 0;
     values->cursor_memory = zcfg_get_bool(system_options[SYSTEM_CURSOR_MEMORY]) ? 1 : 0;
     values->message_skip = zcfg_get_bool(system_options[SYSTEM_MESSAGE_SKIP]) ? 1 : 0;
-    values->screen_x = zcfg_get_int(system_options[SYSTEM_SCREEN_X]);
-    values->screen_y = zcfg_get_int(system_options[SYSTEM_SCREEN_Y]);
 }
 
 void x3_system_options_get(X3SystemOptions *values) {
@@ -134,8 +125,6 @@ int x3_system_options_main_turn(void) {
         set_bool(SYSTEM_VIBRATION, v->vibration);
         set_bool(SYSTEM_CURSOR_MEMORY, v->cursor_memory);
         set_bool(SYSTEM_MESSAGE_SKIP, v->message_skip);
-        set_int(SYSTEM_SCREEN_X, v->screen_x);
-        set_int(SYSTEM_SCREEN_Y, v->screen_y);
         return 0;
     }
     if (!system_seen_set)

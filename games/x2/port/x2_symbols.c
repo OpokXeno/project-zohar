@@ -1391,7 +1391,7 @@ static size_t words_shown_part(const unsigned char *from, size_t from_length, co
  * text, and *out_shown receives the count of bytes of out that shows as much: a word that is
  * shown in part is shown in the same part. */
 static size_t words_apply(const unsigned char *text, size_t length, size_t shown, unsigned char *out, size_t size,
-                          size_t *out_shown) {
+                          size_t *out_shown, int controller_only) {
     size_t i = 0, o = 0;
     int mapped = 0;
 
@@ -1413,6 +1413,8 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
             continue;
         }
         for (k = 0; k < words.count && !matched; k++) {
+            if (controller_only && strncmp(words.pairs[k].from, "analog controller", 17) != 0)
+                continue;
             matched = pair_match(&words.pairs[k], text, length, i);
             if (matched) {
                 const WordPair *pair = &words.pairs[k];
@@ -1451,12 +1453,19 @@ size_t x2_symbols_words(const char *text, size_t length, char *out, size_t size)
     size_t shown;
     if (!text || !out || size == 0)
         return 0;
-    return words_apply((const unsigned char *)text, length, length, (unsigned char *)out, size, &shown);
+    return words_apply((const unsigned char *)text, length, length, (unsigned char *)out, size, &shown, 0);
 }
 
 size_t x2_symbols_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size,
                               size_t *out_shown) {
     if (!text || !out || size == 0 || !out_shown)
         return 0;
-    return words_apply((const unsigned char *)text, length, shown, (unsigned char *)out, size, out_shown);
+    return words_apply((const unsigned char *)text, length, shown, (unsigned char *)out, size, out_shown, 0);
+}
+
+size_t x2_symbols_controller_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size,
+                                         size_t *out_shown) {
+    if (!text || !out || size == 0 || !out_shown)
+        return 0;
+    return words_apply((const unsigned char *)text, length, shown, (unsigned char *)out, size, out_shown, 1);
 }

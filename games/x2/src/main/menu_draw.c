@@ -3305,7 +3305,8 @@ void x2_menuDrawSkillBoard(int x, int y, ListCursor *groupCursor, ListCursor *sl
 extern signed char x2_menuConfigLabelTable[];
 /* per option: value label group, 0 when it shows none */
 
-/* Option page: eight option rows (items holds their ids), the default row (index 8) and the cursor. */
+/* Option page: six option rows (items holds their ids; omits Optical Digital Output and Screen Adjustment),
+ * the Controller row (index 6) in the Instruction box below, and the cursor. */
 void x2_menuDrawConfig(int x, int y, ListCursor *cursor, unsigned char *items) {
     int rowY;
     int i;
@@ -3314,10 +3315,10 @@ void x2_menuDrawConfig(int x, int y, ListCursor *cursor, unsigned char *items) {
     int defaultY;
     int hiddenRow; /* cursor index for which this page draws no cursor */
 
-    x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0x28, y, 0x15E, 0xC4);
-    x2_menuDrawTitledFrame(x - 0x24, y + 5, 0x156, 0xBA, x2_text(X2_TEXT_MAIN_MENU_CONFIG_TITLE_TEXT));
-    x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0x28, y + 0xCE, 0x15E, 0x36);
-    x2_menuDrawTitledFrame(x - 0x24, y + 0xD3, 0x156, 0x2C, x2_text(X2_TEXT_MAIN_INSTRUCTION_TITLE_TEXT));
+    x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0x28, y, 0x15E, 0x9C);
+    x2_menuDrawTitledFrame(x - 0x24, y + 5, 0x156, 0x92, x2_text(X2_TEXT_MAIN_MENU_CONFIG_TITLE_TEXT));
+    x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0x28, y + 0xA6, 0x15E, 0x36);
+    x2_menuDrawTitledFrame(x - 0x24, y + 0xAB, 0x156, 0x2C, x2_text(X2_TEXT_MAIN_INSTRUCTION_TITLE_TEXT));
     configValueState[0] = x2_SaveData.cursor_memory;
     configValueState[1] = x2_SaveData.cursor_memory_alt;
     configValueState[2] = x2_SaveData.soundMode;
@@ -3329,7 +3330,7 @@ void x2_menuDrawConfig(int x, int y, ListCursor *cursor, unsigned char *items) {
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     rowY = y + 0x16;
     labelX = x - 0x10;
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < 6; i++) {
         selected = i == cursor->cursor;
         x2_textDrawSegment(labelX, rowY, x2_menuMainTxdEntry(items[i] + 0x156), selected);
         if (x2_menuConfigLabelTable[items[i]] != 0) {
@@ -3339,10 +3340,10 @@ void x2_menuDrawConfig(int x, int y, ListCursor *cursor, unsigned char *items) {
         }
         rowY += 0x14;
     }
-    defaultY = y + 0xE4;
-    selected = cursor->cursor == 8;
+    defaultY = y + 0xBC;
+    selected = cursor->cursor == 6;
     x2_textDrawSegment(labelX, defaultY, x2_menuMainTxdEntry(0x15E), selected);
-    hiddenRow = 9;
+    hiddenRow = 7;
     if (cursor->cursor != hiddenRow && (cursor->mode_flags & 1)) {
         if (selected) {
             x2_menuPlaceCursor(x - 0x22, defaultY, 0x152, 1);

@@ -61,6 +61,10 @@ size_t x2_symbols_words(const char *text, size_t length, char *out, size_t size)
  * bytes of out show as much of it. */
 size_t x2_symbols_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size,
                               size_t *out_shown);
+/* Rewrites only console controller phrases ("analog controller's" -> "controller's", etc.),
+ * leaving button names as they are when PlayStation symbols are active. */
+size_t x2_symbols_controller_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size,
+                                         size_t *out_shown);
 
 /* The buttons, in the order of the console's face buttons. */
 enum { X2_SYMBOL_CIRCLE, X2_SYMBOL_CROSS, X2_SYMBOL_SQUARE, X2_SYMBOL_TRIANGLE };

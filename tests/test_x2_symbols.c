@@ -77,6 +77,18 @@ static void test_words(void) {
     check_shown("SELECT button", 8, "BACK b");
     check_shown("the left analog stick.", 21, "the left stick");
     check_shown("the left analog stick.", 22, "the left stick.");
+
+    /* Controller-only rewrites strip "analog controller's" while keeping PlayStation button names. */
+    {
+        const char *ring = "Press L1 and set the analog controller's vibration function to ON.";
+        const char *expected = "Press L1 and set the controller's vibration function to ON.";
+        char out[256];
+        size_t out_shown = 0;
+
+        x2_symbols_controller_words_shown(ring, strlen(ring), strlen(ring), out, sizeof(out), &out_shown);
+        out[out_shown] = 0;
+        check(strcmp(out, expected) == 0, "controller-only rewrite strips analog controller's and keeps L1");
+    }
 }
 
 static void test_font_glyphs(void) {

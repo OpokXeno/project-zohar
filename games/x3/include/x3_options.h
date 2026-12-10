@@ -42,12 +42,7 @@ typedef struct X3SystemOptions {
     int vibration;     /* Vibration Function: 1 on */
     int cursor_memory; /* Cursor Memory: 1 on */
     int message_skip;  /* Message Skip: 1 on */
-    int screen_x;      /* Display Adjustment, in the original's steps */
-    int screen_y;
 } X3SystemOptions;
-
-/* The limit of the display adjustment, in steps each way. */
-#define X3_SYSTEM_SCREEN_LIMIT 20
 
 /* The values of the settings (the original's defaults when no registry was given). The game has
  * these values from here on. */

@@ -334,13 +334,13 @@ int x2_GameSynopsisCrossfadeWait(void) {
     }
 }
 
-u8 x2_gameDiskInsertText[48] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_INSERT_TEXT);
+u8 x2_gameDiskInsertText[96] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_INSERT_TEXT);
 
-u8 x2_gameDiskIncorrectText[64] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_INCORRECT_TEXT);
+u8 x2_gameDiskIncorrectText[96] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_INCORRECT_TEXT);
 
-u8 x2_gameDiskMissingText[80] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_MISSING_TEXT);
+u8 x2_gameDiskMissingText[96] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_MISSING_TEXT);
 
-u8 x2_gameDiskCheckingText[24] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_CHECKING_TEXT);
+u8 x2_gameDiskCheckingText[32] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_CHECKING_TEXT);
 
 char *x2_gameDiskStatusTexts[4] = {x2_gameDiskCheckingText, x2_gameDiskInsertText, x2_gameDiskIncorrectText, x2_gameDiskMissingText};
 

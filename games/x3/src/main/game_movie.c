@@ -20,6 +20,7 @@
 #include "main/control_entry.h"
 #include "main/messageRuntime.h"
 #include "main/screenMonitor.h"
+#include "x3_text.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
 #include "x3_memory.h"
@@ -1674,6 +1675,15 @@ s32 x3_discChangeScreenRun(s32 discMode) {
             break;
         }
         x3_screenTextTableLoad(workCursor, disc, discTexts, SCREEN_TEXT_MAX);
+        /* PORT: word the disc-wait prompts for converting the disc in the launcher. */
+        {
+            char *waitText = (char *)x3_text(disc == 2 ? X3_TEXT_MAIN_DISC_PC_WAIT_2 : X3_TEXT_MAIN_DISC_PC_WAIT_1);
+
+            discTexts[1] = waitText;
+            discTexts[2] = waitText;
+            discTexts[3] = waitText;
+            discTexts[4] = (char *)x3_text(X3_TEXT_MAIN_DISC_PC_CHECKING);
+        }
         workCursor += DISC_CHANGE_NAMES_BYTES;
         /* diskchg.bin: the size of its table of word offsets, then the other offsets, all from the 64-byte aligned end
          * of the table. Entry 0 (the size) stands for offset 0, the JPEG picture. The original turned the words into

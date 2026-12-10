@@ -2318,8 +2318,8 @@ void x2_configScreenDraw(void) {
     x2_panelDrawNineSlice(x2_menuPanelFrame, 0x20, 0x62, 0x1C0, 0xC4);
     x2_menuDrawShortOutlineFrame(0x24, 0x66, 0x1B8, 0xBC);
     x2_fontObjSetOpacity(configFadeStep);
-    x2_panelDrawNineSlice(x2_menuPanelFrame, 0x51, 0x96, 0x15E, 0x60);
-    x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x56, x2_text(X2_TEXT_MAIN_CONFIG_SCREEN_TITLE_TEXT));
+    x2_panelDrawNineSlice(x2_menuPanelFrame, 0x51, 0x96, 0x15E, 0x4C);
+    x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x42, x2_text(X2_TEXT_MAIN_CONFIG_SCREEN_TITLE_TEXT));
     /* PORT: the bar of the help text crosses the picture: from edge to edge of a wider picture. */
     x2_frame_anchor_set(ZR_ANCHOR_SPAN);
     x2_menuDrawScrollFrame(4);
@@ -2375,10 +2375,8 @@ void x2_configScreenDraw(void) {
         x2_textDrawSegment(0, 0, x2_configZoomText, 0);
         x2_textDrawSegment(0x69, 0xAC, x2_menuMainTxdEntry(0x15A), configCursor == 0);
         x2_textDrawSegment(0x69, 0xC0, x2_menuMainTxdEntry(0x158), configCursor == 1);
-        x2_textDrawSegment(0x69, 0xD4, x2_menuMainTxdEntry(0x15D), configCursor == 2);
         x2_textDrawSegment(0x10D, 0xAC, x2_menuMainTxdEntry(x2_SaveData.caption_all != 0 ? 0x16E : 0x16D), configCursor == 0);
         x2_textDrawSegment(0x10D, 0xC0, x2_menuMainTxdEntry(x2_SaveData.soundMode + 0x165), configCursor == 1);
-        x2_textDrawSegment(0x10D, 0xD4, x2_menuMainTxdEntry(x2_SaveData.dolby_digital + 0x16B), configCursor == 2);
         /* PORT: the help text is laid out from the left end of its bar. */
         x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_msgRangeDrawRevealed(saveMessageRange, 0x18, 0x188);
@@ -2482,7 +2480,6 @@ int x2_configOldDataCallback(int slot, unsigned char *data) {
 int x2_configScreenUpdate(void) {
     int result;
     int cardResult;
-    int nextOption;
     McRequestParam request;
 
     result = 0;
@@ -2699,40 +2696,16 @@ int x2_configScreenUpdate(void) {
         }
         if (x2_PadData[0].directionPressed & (PAD_UP | PAD_DOWN)) {
             x2_seVoiceStartDefault(SAVE_SE_CURSOR);
-            if (x2_PadData[0].directionPressed & PAD_UP) {
-                nextOption = (unsigned char)configCursor + 2;
-            } else {
-                nextOption = (unsigned char)configCursor + 1;
-            }
-            configCursor = (signed char)nextOption % 3;
+            configCursor ^= 1;
             switch (configCursor) {
             case 0: x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(382)); break;
             case 1: x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(380)); break;
-            case 2:
-                if (x2_SaveData.dolby_digital != 0) {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(391));
-                } else {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(385));
-                }
-                break;
             }
         } else if (x2_PadData[0].directionPressed & (PAD_LEFT | PAD_RIGHT)) {
-            if (configCursor == 2) {
+            if (configCursor == 1) {
                 x2_seVoiceStartDefault(SAVE_SE_CURSOR);
-                x2_SaveData.dolby_digital ^= 1;
-                if (x2_SaveData.dolby_digital != 0) {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(391));
-                } else {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(385));
-                }
-            } else if (configCursor == 1) {
-                x2_seVoiceStartDefault(SAVE_SE_CURSOR);
-                if (x2_PadData[0].directionPressed & PAD_LEFT) {
-                    x2_SaveData.soundMode += 2;
-                } else {
-                    x2_SaveData.soundMode += 1;
-                }
-                x2_SaveData.soundMode = x2_SaveData.soundMode % 3;
+                /* PORT: omits Dolby Pro Logic II (PS2-only); switches between Mono (0) and Stereo (1). */
+                x2_SaveData.soundMode = x2_SaveData.soundMode == 0 ? 1 : 0;
                 x2_soundStereoSet(x2_SaveData.soundMode != 0);
             } else {
                 {

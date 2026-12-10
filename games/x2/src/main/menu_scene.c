@@ -265,7 +265,7 @@ void x2_cursorBufferTablesInit(void) {
     x2_cursorBufferInit(&skillBoardCursorTable[1], 8, 8, 0);
     x2_cursorBufferInit(&skillBoardCursorTable[2], 4, 4, 0);
     x2_cursorBufferInit(mapChoiceCursor, 8, 8, 0);
-    x2_cursorBufferInit(menuConfigCursor, 0xA, 0xA, 0);
+    x2_cursorBufferInit(menuConfigCursor, 8, 8, 0);
     menuSavedSlotState = 0;
     x2_menuKeyCheckPending = 0;
 }
@@ -1471,7 +1471,7 @@ void x2_menuSceneInit(void) {
         x2_menuMapChoiceDefaultTable[0] = 2;
     }
 
-    x2_cursorBufferSetOrInit(menuConfigCursor, 9, 10, 0);
+    x2_cursorBufferSetOrInit(menuConfigCursor, 7, 8, 0);
     x2_menuPlaceCursor(0, 0, 0, 0);
     x2_menuSceneFlags = 0;
 
@@ -4534,9 +4534,6 @@ static unsigned char *menuConfigMessageText(void) {
     if (menuConfigTab != 0) {
         return menuConfigHelpShown[menuConfigHelpBuffer];
     }
-    if (x2_menuConfigRowKindTable[menuConfigCursor[0].cursor] == 7 && x2_SaveData.dolby_digital != 0) {
-        return x2_menuMainTxdEntry(391);
-    }
     return x2_menuMainTxdEntry(x2_menuConfigRowKindTable[menuConfigCursor[0].cursor] + 378);
 }
 
@@ -4865,12 +4862,8 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
                 break;
             case 2:
                 x2_seVoiceStartDefault(MENU_SE_CURSOR);
-                if ((x2_PadData[0].directionPressed & PAD_LEFT) != 0) {
-                    x2_SaveData.soundMode = x2_SaveData.soundMode + 2;
-                } else {
-                    x2_SaveData.soundMode = x2_SaveData.soundMode + 1;
-                }
-                x2_SaveData.soundMode %= 3;
+                /* PORT: omits Dolby Pro Logic II (PS2-only); switches between Mono (0) and Stereo (1). */
+                x2_SaveData.soundMode = x2_SaveData.soundMode == 0 ? 1 : 0;
                 x2_soundStereoSet(x2_SaveData.soundMode > 0);
                 break;
             case 3:
@@ -4905,10 +4898,6 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
                 x2_seVoiceStartDefault(MENU_SE_CURSOR);
                 break;
             }
-            case 7:
-                x2_seVoiceStartDefault(MENU_SE_CURSOR);
-                x2_SaveData.dolby_digital ^= 1;
-                break;
             }
             /* PORT: the options are settings of the program (x2_options.h). */
             x2_saveDataStoreOptions();
@@ -4918,20 +4907,6 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
             return 0;
         }
         switch (x2_menuConfigRowKindTable[menuConfigCursor[0].cursor]) {
-        case 5: {
-            void *displaySetting;
-            x2_seVoiceStartDefault(MENU_SE_CONFIRM);
-            x2_xglCdBufferRewind();
-            displaySetting = x2_xglCdBufferReserve(0x00100000);
-            x2_xglSleep();
-            x2_tyaDisplaySetting((u8 *)displaySetting);
-            x2_xglCdBufferRewind();
-            x2_fontObjLoadTexture(8);
-            x2_fontObjLoadTexture(9);
-            /* PORT: the screen adjustment is a setting of the program (x2_options.h). */
-            x2_saveDataStoreOptions();
-            break;
-        }
         case 6:
             x2_seVoiceStartDefault(MENU_SE_CONFIRM);
             x2_saveDataSetDefaults();
@@ -5023,7 +4998,7 @@ void x2_menuConfigTitleRun(void) {
     x2_menuCursorMemoryAlt = x2_SaveData.cursor_memory_alt;
     menuConfigFromTitle = 1;
     menuConfigTitleDone = 0;
-    x2_cursorBufferSetOrInit(menuConfigCursor, 9, 10, 0);
+    x2_cursorBufferSetOrInit(menuConfigCursor, 7, 8, 0);
     memset(&menuConfigTitleSlot, 0, sizeof(menuConfigTitleSlot));
     menuConfigTitleSlot.step = x2_menuConfigSlotStep;
     menuConfigTitleSlot.callback = x2_menuDrawConfigPage;
@@ -5689,7 +5664,8 @@ int x2_menuPendingSelection = -1;
 /* CD file names are string literals of the tables below (menuSkillModelFileNames, menuUmnImageFileNames). */
 
 /* .data of this file (0x3EB040-0x3EB210), address order. */
-unsigned char x2_menuConfigRowKindTable[16] = {2, 7, 4, 3, 1, 0, 5, 6, 8, 9, 0, 0, 0, 0, 0, 0};
+/* PORT: omits Optical Digital Output (7) and Screen Adjustment (5), both PS2-hardware-only. */
+unsigned char x2_menuConfigRowKindTable[16] = {2, 4, 3, 1, 0, 6, 8, 9, 0, 0, 0, 0, 0, 0, 0, 0};
 
 short x2_menuMainCardLabelIdTable[20] = {180, 181, 182, 183, 184, 185, 186, 187, 188, 189,
                                       190, 191, 192, 193, 194, 195, 196, 0,   0,   0};

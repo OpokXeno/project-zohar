@@ -47,15 +47,23 @@ void x2_talkDrawTextBox(MsgSlot *box) {
         }
         x2_xglFontPrintExtFunc(box->z, x2_talkBoxScissorCallback, box);
         row_y = x2_textSlotFirstRowY(box);
-        if (x2_symbols_xbox() && strlen(body->start) < TALK_SHOWN_BYTES) {
-            /* PORT: the Xbox names of the buttons (x2_symbols.h). The text is drawn from a copy that
+        if ((x2_symbols_xbox() || strstr(body->start, "analog controller") != 0) &&
+            strlen(body->start) < TALK_SHOWN_BYTES) {
+            /* PORT: the Xbox names of the buttons (x2_symbols.h), or generic controller wording for
+             * "analog controller's" regardless of symbol set. The text is drawn from a copy that
              * shows as much of it as the reveal has reached; the reveal, the lines and the pages
              * stay those of the original text. */
             static char shownText[TALK_SHOWN_BYTES];
             size_t shown = 0;
 
-            x2_symbols_words_shown(body->start, strlen(body->start), (size_t)(body->reveal - body->start), shownText,
-                                   sizeof(shownText), &shown);
+            if (x2_symbols_xbox()) {
+                x2_symbols_words_shown(body->start, strlen(body->start), (size_t)(body->reveal - body->start),
+                                       shownText, sizeof(shownText), &shown);
+            } else {
+                x2_symbols_controller_words_shown(body->start, strlen(body->start),
+                                                  (size_t)(body->reveal - body->start), shownText, sizeof(shownText),
+                                                  &shown);
+            }
             shownText[shown] = 0;
             x2_fontPrintIntRow(box->x + TALK_TEXT_INDENT, row_y, box->z + TALK_TEXT_Z_BIAS, shownText, body->args);
         } else {

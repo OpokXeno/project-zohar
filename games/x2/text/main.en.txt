@@ -94,10 +94,10 @@ seg_addr_on_door_text "\"Segment Address No. %d\" is written on the door."
 seg_addr_on_decoded_text "Segment Address No. %d decoded!"
 
 # src/main/game_disk_change.c
-game_disk_insert_text "Please insert DISC 2 of\nXenosaga Episode II."
-game_disk_incorrect_text "Incorrect disc.\n\nPlease insert DISC 2 of\nXenosaga Episode II."
-game_disk_missing_text "There is no disc inserted.\n\nPlease insert DISC 2 of\nXenosaga Episode II."
-game_disk_checking_text "Checking disc..."
+game_disk_insert_text "Disc 2 data is not converted yet.\nConvert Disc 2 in the launcher to continue."
+game_disk_incorrect_text "Disc 2 data is not converted yet.\nConvert Disc 2 in the launcher to continue."
+game_disk_missing_text "Disc 2 data is not converted yet.\nConvert Disc 2 in the launcher to continue."
+game_disk_checking_text "Checking disc data..."
 
 # src/main/game_over.c
 game_end_save_question "\x0b" "\x0e" "\x01" "\x01" "\x00" "\x00" "\x00" "\x0d" "\x03" "\x19" "\x03" "Save Xenosaga Episode II clear data?\n\n\x0c" "\x80" "  \xa1" "\xfb" "\x0c" "\x80" "\x80" "\x80" " button: Yes\n\n\x0c" "  \x80" "\xa1" "\xdf" "\x0c" "\x80" "\x80" "\x80" " button: No"
@@ -189,6 +189,7 @@ autosave_age_minutes "%d min ago"
 autosave_age_hours "%d h ago"
 autosave_age_days "%d days ago"
 save_anywhere_menu_help "Save the game where you stand."
+save_pc_audio_output "Set audio output to mono or stereo."
 save_pc_folder_unusable "The save folder cannot be used."
 save_pc_folder_not_ready "The save folder is not ready."
 save_pc_check_folder "Please check the save folder."
@@ -205,6 +206,7 @@ save_pc_saving "Saving. Please do not close the game."
 save_pc_save_failed "Save failed. Check the save folder and try again."
 save_pc_loading "Loading. Please do not close the game."
 save_pc_load_failed "Load failed. Check the save folder and try again."
+save_pc_vibration "Set controller vibration."
 
 # src/main/save_screen.c
 save_slot_level_label_text "/ Lv "
