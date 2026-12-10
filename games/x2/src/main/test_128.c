@@ -484,10 +484,12 @@ void x2_RgHeapDump_sub(struct RgHeap *pHeap, const char *pComment, const char *p
     printf(x2_heapDumpSeparatorFormat);
     printf(x2_heapDumpHeadFormat, pHeap, pSourceFile, line);
     printf(x2_heapDumpFreeMapFormat, pBlock, pComment);
-    do {
-        printf(x2_heapDumpFreeBlockFormat, pBlock, pBlock->size, pBlock->size, pBlock->next);
-        pBlock = pBlock->next;
-    } while (pBlock != pHeap->freeHead);
+    if (pBlock != 0) {
+        do {
+            printf(x2_heapDumpFreeBlockFormat, pBlock, pBlock->size, pBlock->size, pBlock->next);
+            pBlock = pBlock->next;
+        } while (pBlock != pHeap->freeHead);
+    }
     pBlock = pHeap->allocHead;
     printf(x2_heapDumpAllocMapFormat, pBlock, pComment);
     if (pBlock != 0) {

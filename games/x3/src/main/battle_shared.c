@@ -13,4 +13,4 @@ BattleStatusBlock x3_gBattleStatusBlock = {{0}};
 
 BattleCounterBlock x3_gBattleCounters = {{0}};
 
-unsigned char x3_battleDataSectionTable[BATTLE_DATA_BYTES] = {0};
+_Alignas(16) unsigned char x3_battleDataSectionTable[BATTLE_DATA_BYTES] = {0};

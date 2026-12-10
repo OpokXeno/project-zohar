@@ -91,7 +91,7 @@ void x3_skillBgDraw(void) {
     x3_fontQueueSpriteBlack();
 }
 
-unsigned char x3_gSkillBgFile[45056] = {0};
+_Alignas(16) unsigned char x3_gSkillBgFile[45056] = {0};
 
 u8 *x3_gOptionalBlocksSource = 0;
 

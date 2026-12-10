@@ -531,11 +531,13 @@ void x3_RgHeapDump_sub(struct RgHeap *pHeap, const char *pComment, const char *p
     printf("\n\n---------------------------------\n");
     printf("HEAD DUMP %p from %s %d\n", pHeap, pSourceFile, line);
     printf("***** FREE MAP top %p (comment %s)\n", heapBlock, pComment);
-    do {
-        printf("%p : size = %x(%d) next:%p\n", heapBlock, heapBlock->blockLength, heapBlock->blockLength,
-               heapBlock->chainNext);
-        heapBlock = heapBlock->chainNext;
-    } while (heapBlock != pHeap->freeHead);
+    if (heapBlock != 0) {
+        do {
+            printf("%p : size = %x(%d) next:%p\n", heapBlock, heapBlock->blockLength, heapBlock->blockLength,
+                   heapBlock->chainNext);
+            heapBlock = heapBlock->chainNext;
+        } while (heapBlock != pHeap->freeHead);
+    }
     heapBlock = pHeap->allocHead;
     printf("***** ALLOC MAP top %p (comment %s)\n", heapBlock, pComment);
     if (heapBlock != 0) {

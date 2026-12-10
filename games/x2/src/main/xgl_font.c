@@ -236,7 +236,7 @@ static FontPrintQueueStorage fontPrintQueueBuffer;
 /* PORT: the anchor that was current when the record at each offset of the queue was queued
  * (x2_frame_anchor), so that the flush places each text where the element that printed it lies. */
 static unsigned char fontRecordAnchor[sizeof(FontPrintQueueStorage)];
-static unsigned char fontTextureBuffer[0x78800];
+static _Alignas(16) unsigned char fontTextureBuffer[0x78800];
 
 /* The font state. The original reached it by its place in memory, just below the queue. */
 #define FONT_STATE_BLOCK() (&fontStateFromWindow)

@@ -432,20 +432,11 @@ void x3_sdvWindUpdateKeys(SdvSequence *sequence, int effectKey, unsigned short e
     }
 }
 
-/* The camera request: its search bits and override id choose the camera. */
-typedef struct CameraRequest {
-    unsigned char unmodeled_00[40];
-    int cameraSearchBits; /* +0x28: bits 8 and 9 select the camera search */
-    int overrideId;       /* +0x2c */
-} CameraRequest;
-
-/* A 64-bit state word; bit 4 set makes the selection return 0. */
-
 /* Picks one camera script by a random roll weighted by the four weights, or the override camera when the request
- * search bits select it (the override id list below holds only its terminator, so cameraRequest->overrideId never
+ * search bits select it (the override id list below holds only its terminator, so cameraRequest->word2C never
  * selects it); loads its four key channels into schedule and returns the camera (null when none). */
 const void *x3_sdvSelectCamera(SdvCameraSchedule *schedule, const void *scriptBase, unsigned short *cameraEntryTable,
-                               CameraRequest *cameraRequest) {
+                               const SefLinkedContext *cameraRequest) {
     int cameraWeights[5];
     const void *cameraScripts[5];
     int overrideIds[1];
@@ -467,14 +458,14 @@ const void *x3_sdvSelectCamera(SdvCameraSchedule *schedule, const void *scriptBa
         cameraWeights[i] = x3_scGetImmNumIdx(cameraEntryTable, i * 2 + 1);
     }
     useOverrideCamera = 0;
-    searchFlagBits = cameraRequest->cameraSearchBits & 0x300;
+    searchFlagBits = cameraRequest->word28 & 0x300;
     if (searchFlagBits == 0x300 || searchFlagBits == 0x200 || searchFlagBits == 0x100) {
         useOverrideCamera = 1;
     }
     /* The id list is terminated by its first non-positive entry and starts with -1, so the loop below never runs. */
     overrideIds[0] = -1;
     for (i = 0; overrideIds[i] > 0; i++) {
-        if (cameraRequest->overrideId == overrideIds[i]) {
+        if (cameraRequest->word2C == overrideIds[i]) {
             useOverrideCamera = 1;
             break;
         }

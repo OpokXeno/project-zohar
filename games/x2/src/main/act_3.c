@@ -9,6 +9,7 @@
 #include "main/pxy_packet_state.h"
 #include "main/xenoActor.h"
 #include "main/xgl_studio.h"
+#include "main/ytachi_test.h"
 
 #include "main/xgl_2.h"
 #include "x2_draw.h"
@@ -1302,6 +1303,17 @@ void x2_ACT_DrawShadow(XenoActor *actor) {
     if (x2_frame_dynamic_shadows()) {
         switch (actor->shadowType) {
         case 0:
+            /* Field NPCs/characters often have shadowType 0 to save PS2 shadow passes; let visible
+             * opaque field character actors cast dynamic shadows too (matching Episode I). */
+            if (!(actor->drawFlags & 4) && !(actor->drawFlags & 0x8000000) && actor->alpha > 0.0f &&
+                actor->kind >= 0x10000 && actor->kind <= 0x6FFFF && actor->moved >= 0 &&
+                actor->moved < MAP_RECORD_COUNT &&
+                x2_uwamonoRecords[actor->moved].body.actor == actor &&
+                (x2_uwamonoRecords[actor->moved].kind == MAP_KIND_ACTOR ||
+                 x2_uwamonoRecords[actor->moved].kind == MAP_KIND_ACTOR_STATIC)) {
+                x2_pxyMarkShadowCaster(actor->rsrc[XAct_Rsrc_MDL]);
+            }
+            break;
         case 1:
         case 2:
         case 3:

@@ -28,6 +28,7 @@
 /* The PxyHeader of a motion pack is declared in main/pxy_packet_state.h. */
 #include "main/xgl_vector_ops.h"
 #include "main/xgl_thread.h"
+#include "x2_frame.h"
 #include "x2_step_audit.h"
 
 #include <math.h>
@@ -2807,7 +2808,14 @@ void x2_XenoActorDisp(void) {
             }
         }
     }
-    if (drawShadows) {
+    if (x2_frame_dynamic_shadows()) {
+        for (i = 0; i < x2_XenoActorPoolCount; i++) {
+            actor = x2_XenoActorActiveTable[i];
+            if (actor != 0) {
+                x2_ACT_DrawShadow(actor);
+            }
+        }
+    } else if (drawShadows) {
         x2_ACT_DrawShadowBegin();
         for (i = 0; i < x2_XenoActorPoolCount; i++) {
             actor = x2_XenoActorActiveTable[i];

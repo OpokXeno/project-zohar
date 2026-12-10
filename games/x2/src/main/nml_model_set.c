@@ -1852,6 +1852,99 @@ static float pxyTrackShownBack(void) {
     return pxyFreezeAnimation == 0 && x2_StepShown > 0.0f && x2_StepShown < 1.0f ? 1.0f - x2_StepShown : 0.0f;
 }
 
+/*
+ * PORT: evaluates a PXY track keyframe curve on sub-frame pictures (>30 FPS). Artists authored many
+ * screen/hologram flipbooks and loop-reset keys without the step-key LSB bit, relying on PS2's
+ * integer-only 30 Hz sampling. Hold 1-tick/sub-tick discrete jumps, flat holds, and loop-wrap resets
+ * so screens do not smear, bounce, wobble, or flash backwards across texture sheets at >30 FPS.
+ */
+static float pxyInterpolateTrackShown(int count, Vector4Elements *keyframes, float time, float weight, int maxTime) {
+    int i;
+    float t0, t1, y0, y1, dt, dy;
+
+    if (count <= 0) {
+        return 0.0f;
+    }
+    if (time <= keyframes[0].component[0]) {
+        return keyframes[0].component[1];
+    }
+    if (time >= keyframes[count - 1].component[0]) {
+        return keyframes[count - 1].component[1];
+    }
+    if (count == 1) {
+        return keyframes[0].component[1];
+    }
+    i = 0;
+    while (i < count) {
+        if (time < keyframes[i].component[0]) {
+            break;
+        }
+        i++;
+    }
+    i--;
+    if (i < 0) {
+        return keyframes[0].component[1];
+    }
+    t0 = keyframes[i].component[0];
+    t1 = keyframes[i + 1].component[0];
+    y0 = keyframes[i].component[1];
+    y1 = keyframes[i + 1].component[1];
+    if (weight >= 0.2f && (*(u32 *)&y0 & 1)) {
+        return y0;
+    }
+    dt = t1 - t0;
+    dy = __builtin_fabsf(y1 - y0);
+    if (dt <= 1.001f) {
+        if (dy <= 1e-5f || dt < 0.99f) {
+            return y0;
+        }
+        if (t1 >= (float)maxTime - 1e-3f && dy >= 0.04f) {
+            int continuous = 0;
+            if (i > 0) {
+                float pDt = t0 - keyframes[i - 1].component[0];
+                if (pDt > 1e-4f) {
+                    float v = (y1 - y0) / dt;
+                    float vPrev = (y0 - keyframes[i - 1].component[1]) / pDt;
+                    if (v * vPrev > 0.0f &&
+                        __builtin_fabsf(v - vPrev) <= 0.5f * __builtin_fabsf(vPrev) + 0.02f) {
+                        continuous = 1;
+                    }
+                }
+            }
+            if (!continuous) {
+                return y0;
+            }
+        }
+        if (dy >= 0.04f) {
+            float v = (y1 - y0) / dt;
+            int prevFlatOrOpp = 0;
+            int nextFlatOrOpp = 0;
+            if (i > 0) {
+                float pDt = t0 - keyframes[i - 1].component[0];
+                if (pDt > 1e-4f) {
+                    float vPrev = (y0 - keyframes[i - 1].component[1]) / pDt;
+                    if (__builtin_fabsf(vPrev) < 0.1f * __builtin_fabsf(v) || v * vPrev < 0.0f) {
+                        prevFlatOrOpp = 1;
+                    }
+                }
+            }
+            if (i + 2 < count) {
+                float nDt = keyframes[i + 2].component[0] - t1;
+                if (nDt > 1e-4f) {
+                    float vNext = (keyframes[i + 2].component[1] - y1) / nDt;
+                    if (__builtin_fabsf(vNext) < 0.1f * __builtin_fabsf(v) || v * vNext < 0.0f) {
+                        nextFlatOrOpp = 1;
+                    }
+                }
+            }
+            if (prevFlatOrOpp || nextFlatOrOpp || (i == 0 && i + 2 == count)) {
+                return y0;
+            }
+        }
+    }
+    return x2_pxyKeyInterpolate(&keyframes[i], &keyframes[i + 1], time, 1.0f);
+}
+
 /* The time of an entry of the tracks that choose a branch, at the part of the logic frame: taken back across the
  * start of its loop to its end. */
 static float pxyTrackShownTime(int fixedTime, int loopStart, int loopEnd) {
@@ -1917,9 +2010,22 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
                      * the way from the logic frame before's (pxyTrackShownBack). */
                     value = (float)(trackPart->time / 256) + (float)(trackPart->time % 256) / 256.0f - pxyTrackShownBack();
                 }
-                value = zgs_console_fmod(value, (float)(trackPart->maxTime - trackPart->minTime)) +
-                        (float)trackPart->minTime;
-                result = x2_pxyInterpolateKeys(trackPart->count, &trackPart->keys, value, track->weight);
+                if (trackPart->maxTime > trackPart->minTime) {
+                    float span = (float)(trackPart->maxTime - trackPart->minTime);
+                    value = zgs_console_fmod(value, span);
+                    if (value < 0.0f) {
+                        value += span;
+                    }
+                    value += (float)trackPart->minTime;
+                } else {
+                    value = (float)trackPart->maxTime;
+                }
+                if (zstep_active() && x2_StepShown < 1.0f) {
+                    result = pxyInterpolateTrackShown(trackPart->count, &trackPart->keys, value, track->weight,
+                                                      trackPart->maxTime);
+                } else {
+                    result = x2_pxyInterpolateKeys(trackPart->count, &trackPart->keys, value, track->weight);
+                }
                 if (trackPart->mode == 2) {
                     float fraction;
                     fraction = result - (float)(int)result;

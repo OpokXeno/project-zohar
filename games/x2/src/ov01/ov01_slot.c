@@ -1,5 +1,7 @@
 #include "common.h"
 #include "ov01/ov01_slot.h"
+#include "ov01/obj_slot.h"
+#include <stddef.h>
 
 /* Entries in the two-entry callback slot table. */
 #define OV01_CALLBACK_SLOT_COUNT 2
@@ -9,7 +11,8 @@ typedef struct CallbackSlot CallbackSlot;
 typedef void (*SlotCallback)(CallbackSlot *slot);
 
 /*
- * One 0x60-byte entry of the two-entry table at ov01CallbackSlotTable. Bit 0x1 of flags
+ * One entry of the two-entry table at ov01CallbackSlotTable (0x60 bytes on 32-bit PS2; widened on
+ * 64-bit to hold struct SaveStack whose cells hold 64-bit function pointers). Bit 0x1 of flags
  * is the claim bit (ov01SlotClaim). update runs while flags & 2 is clear and
  * is called from the update sweep ov01CallbackSlotsRunUpdate; draw runs while flags & 4 is
  * clear. ov01CallbackSlotsRunDraw (draw sweep) has no caller inside this overlay.
@@ -18,8 +21,15 @@ struct CallbackSlot {
     int flags;
     SlotCallback update;
     SlotCallback draw;
-    unsigned char unmodeled_0C[0x54];
+    unsigned char unmodeled_0C[sizeof(struct SaveStack) - offsetof(struct SaveStack, cells)];
 };
+
+_Static_assert(sizeof(struct SaveStack) <= sizeof(CallbackSlot),
+               "CallbackSlot must be large enough to hold struct SaveStack");
+_Static_assert(offsetof(struct SaveStack, step) == offsetof(CallbackSlot, update),
+               "SaveStack.step must align with CallbackSlot.update");
+_Static_assert(offsetof(struct SaveStack, draw) == offsetof(CallbackSlot, draw),
+               "SaveStack.draw must align with CallbackSlot.draw");
 
 static CallbackSlot ov01CallbackSlotTable[OV01_CALLBACK_SLOT_COUNT];
 

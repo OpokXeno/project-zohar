@@ -20,6 +20,8 @@
 #ifndef X1_XRG_MODELS_H
 #define X1_XRG_MODELS_H
 
+#include <stddef.h>
+
 /* A file of the shooting game was read into data from the game path path (root and name as
  * the file system joined them). Registers the twins of a .lex, an .xtx or the model and set
  * entries of an .rbg container. Other files are ignored. */
@@ -41,7 +43,7 @@ void x1_xrg_models_files_read(const char *paths, int path_stride, void *const *b
 
 /* The memory from base to base + size is about to be freed: every twin registered here for
  * bytes inside it is taken back. */
-void x1_xrg_models_range_freed(const void *base, unsigned long size);
+void x1_xrg_models_range_freed(const void *base, size_t size);
 
 /* The number of model and set entries of the containers registered now (for tests). */
 int x1_xrg_models_entry_count(void);

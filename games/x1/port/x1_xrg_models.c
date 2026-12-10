@@ -193,7 +193,7 @@ void x1_xrg_models_files_read(const char *paths, int path_stride, void *const *b
         x1_xrg_models_file_read(paths + (size_t)i * (size_t)path_stride, buffers[i]);
 }
 
-void x1_xrg_models_range_freed(const void *base, unsigned long size) {
+void x1_xrg_models_range_freed(const void *base, size_t size) {
     const unsigned char *from = base;
     int i;
 
@@ -202,13 +202,13 @@ void x1_xrg_models_range_freed(const void *base, unsigned long size) {
     for (i = 0; i < CONTAINER_SLOTS; i++) {
         const unsigned char *data = sContainers[i].data;
 
-        if (data && data >= from && (unsigned long)(data - from) < size)
+        if (data && data >= from && (size_t)(data - from) < size)
             x1_xrg_models_file_freed(data);
     }
     for (i = 0; i < FILE_SLOTS; i++) {
         const unsigned char *data = sFiles[i];
 
-        if (data && data >= from && (unsigned long)(data - from) < size)
+        if (data && data >= from && (size_t)(data - from) < size)
             x1_xrg_models_file_freed(data);
     }
 }

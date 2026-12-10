@@ -109,7 +109,7 @@ typedef struct BgLayerHierarchy {
     unsigned long long words[64];
 } BgLayerHierarchy;
 
-static unsigned char bgLayerReadBuffer[2048];
+static _Alignas(16) unsigned char bgLayerReadBuffer[2048];
 static BgLayerHierarchy bgLayerMiddleHierarchy;
 static BgLayerHierarchy bgLayerFrontHierarchy;
 

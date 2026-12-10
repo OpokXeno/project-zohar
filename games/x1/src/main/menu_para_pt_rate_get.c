@@ -555,17 +555,6 @@ typedef struct L1R1SlideStep {
 } L1R1SlideStep;
 
 /*
- * A swap cursor reached as a list node: twelve bytes of node header, then the
- * cursor record (the node pointer is the cursor address minus 12). Only the
- * state byte is written through the node.
- */
-typedef struct CharStatusCursorNode {
-    unsigned char header[0x0C]; /* +0x00 */
-    unsigned char state;        /* +0x0C: the cursor's state */
-    unsigned char unmodeled_0d[0x24 - 0x0D];
-} CharStatusCursorNode;
-
-/*
  * The character-status work block MenuCharactor carves from the menu heap
  * (0x4EF4 bytes, state 0 means it still has to be built): the control fields,
  * the eight status windows (the three party slots followed by the five
@@ -586,20 +575,6 @@ typedef struct CharStatusWork {
     MenuStatusPanel panel[8];  /* +0x0CAC */
     ECursolMainData x1_cursor[2]; /* +0x4EAC */
 } CharStatusWork;
-
-/*
- * The block is also walked as list nodes (a twelve-byte header followed by the
- * record): the reserve cursor's state is armed through its node, 0x18 bytes
- * into the cursor pair where the node header starts, while every other access
- * goes through CharStatusWork.
- */
-typedef union CharStatusBlock {
-    CharStatusWork work;
-    struct {
-        unsigned char unmodeled_00[0x4EC4];
-        CharStatusCursorNode swap; /* +0x4EC4 */
-    } node;
-} CharStatusBlock;
 
 /*
  * CharListWork is the equip-list screen's work block.
@@ -904,7 +879,7 @@ extern const L1R1SpriteIdPair x1_l1r1SpriteIdTable[];
 extern const L1R1SlideStep x1_l1r1SlideStepTable[];
 
 /* The block MenuCharactor allocated for the character status menu. */
-extern CharStatusBlock *x1_CharStatus;
+extern CharStatusWork *x1_CharStatus;
 
 extern CharListWork *x1_CharList;
 
@@ -2253,13 +2228,11 @@ static int charSlideAt(short *field, short target) {
 }
 
 static void charStatusDraw(void) {
-    CharStatusBlock *block = x1_CharStatus;
-    CharStatusWork *status = &block->work;
+    CharStatusWork *status = x1_CharStatus;
     short targetX[8];
     short targetY[8];
     short targetHeight[8];
     short targetOffset[8];
-    CharStatusCursorNode *swapNode;
     int para[4];
     int i;
 
@@ -2336,12 +2309,11 @@ static void charStatusDraw(void) {
                 status->window[3 + i].state = 3;
             }
         }
-        /* cursor[1] marks the reserve slot; its state is set through the list node. */
+        /* cursor[1] marks the reserve slot. */
         for (i = 0; i < 2; i++) {
             x1_eCursolSet(&status->x1_cursor[i], 0);
             if (i == 1) {
-                swapNode = &block->node.swap;
-                swapNode->state = CHAR_STATUS_CURSOR_STATE;
+                status->x1_cursor[i].state = CHAR_STATUS_CURSOR_STATE;
             } else {
                 status->x1_cursor[i].state = 0;
             }
@@ -4451,7 +4423,7 @@ int x1_MenuCharactorDrawable(int formation) {
     }
     /* A block that is not built yet builds itself on the pass that comes. */
     if (x1_CharPas->state != 2 || x1_CharCategory->state != 2 || x1_CharMenu->state != 2 ||
-        x1_CharInfo->state != CHAR_INFO_MAIN || x1_CharStatus->work.state != CHAR_STATUS_RUN ||
+        x1_CharInfo->state != CHAR_INFO_MAIN || x1_CharStatus->state != CHAR_STATUS_RUN ||
         x1_CharParameter->state != 2 || x1_CharEx->state != CHAR_EX_SLIDE || x1_CharWeapon->state != 2 ||
         x1_CharSwitch->state != 2 || x1_CharL1R1->state != 2 || x1_CharPoint->state != 1) {
         return 0;
@@ -4483,7 +4455,7 @@ void x1_MenuCharactor(int partyMode) {
         x1_CharInfo = CharHeapTake(&heap, sizeof(*x1_CharInfo));
         x1_CharInfo->state = 0;
         x1_CharStatus = CharHeapTake(&heap, sizeof(*x1_CharStatus));
-        x1_CharStatus->work.state = 0;
+        x1_CharStatus->state = 0;
         x1_CharParameter = CharHeapTake(&heap, sizeof(*x1_CharParameter));
         x1_CharParameter->state = 0;
         x1_CharEx = CharHeapTake(&heap, sizeof(*x1_CharEx));
@@ -5518,7 +5490,7 @@ CharExWork *x1_CharEx = 0;
 
 CharL1R1Work *x1_CharL1R1 = 0;
 
-CharStatusBlock *x1_CharStatus = 0;
+CharStatusWork *x1_CharStatus = 0;
 
 CharParameterWork *x1_CharParameter = 0;
 

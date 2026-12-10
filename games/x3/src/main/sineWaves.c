@@ -117,28 +117,15 @@ void x3_planeSineFadeDraw(s32 x, s32 y) {
     x3_xglFontSetDepthIndex(savedColorIndex);
 }
 
-/* Scale record: tableIndex picks its flags in gDatabaseEntryFlags (bit 1 enables it, bits 2/4/8 pick
- * which bitNValue field and mode it uses), state 9 marks emphasis. */
-typedef struct ScaleRecord {
-    u8 unmodeled_00[0x4];
-    s32 tableIndex;
-    u8 unmodeled_08[0x34];
-    s32 bit2Value;
-    s32 bit4Value;
-    s32 bit8Value;
-    u8 unmodeled_48[0x78];
-    s32 state;
-} ScaleRecord;
-
 extern u8 x3_gDatabaseEntryFlags[];
 extern s32 x3_storyProgressOrClearGet(void);
 extern s32 x3_xglFontGetAlphaScale(void);
 extern void x3_xglFontSetAlphaScale(s32 scale);
 extern void x3_fontQueueColorState(s32 state);
 
-/* Draws one label of a scale record: the flag bit picks the mode and colour, bit2/4/8Value equal
- * to the master flag value (or 0x200) emphasise it, and state 9 always emphasises it. */
-void x3_scaleRecordDrawLabel(s32 x, s32 y, s32 unused, ScaleRecord *rec) {
+/* Draws one label of a database record: the flag bit picks the mode and colour, threshold values equal
+ * to the master flag value (or 0x200) emphasise it, and unk_C0 == 9 always emphasises it. */
+void x3_scaleRecordDrawLabel(s32 x, s32 y, s32 unused, const DatabaseRecord *rec) {
     s32 colorIndex;
     s32 alphaScale;
     s32 mode;
@@ -152,42 +139,42 @@ void x3_scaleRecordDrawLabel(s32 x, s32 y, s32 unused, ScaleRecord *rec) {
     emphasis = 0;
     colorIndex = x3_xglFontGetDepthIndex();
     alphaScale = x3_xglFontGetAlphaScale();
-    scaleFlagBits = x3_gDatabaseEntryFlags[rec->tableIndex];
+    scaleFlagBits = x3_gDatabaseEntryFlags[rec->entryNumber];
     if ((scaleFlagBits & 1) == 0) {
         return;
     }
     if (scaleFlagBits & 8) {
         mode = 3;
-        if (rec->bit8Value == 0x200 && rec->state != 9) {
+        if (rec->thresholdHigh == 0x200 && rec->unk_C0 != 9) {
             mode = 4;
         }
         masterFlagValue = x3_storyProgressOrClearGet();
-        bitValue = rec->bit8Value;
+        bitValue = rec->thresholdHigh;
         if (bitValue == masterFlagValue || bitValue == 0x200) {
             emphasis = 1;
         }
     } else if (scaleFlagBits & 4) {
         mode = 2;
-        if (rec->bit4Value == 0x200 && rec->state != 9) {
+        if (rec->thresholdMid == 0x200 && rec->unk_C0 != 9) {
             mode = 4;
         }
         masterFlagValue = x3_storyProgressOrClearGet();
-        bitValue = rec->bit4Value;
+        bitValue = rec->thresholdMid;
         if (bitValue == masterFlagValue || bitValue == 0x200) {
             emphasis = 1;
         }
     } else if (scaleFlagBits & 2) {
         mode = 1;
-        if (rec->bit2Value == 0x200 && rec->state != 9) {
+        if (rec->thresholdBase == 0x200 && rec->unk_C0 != 9) {
             mode = 4;
         }
         masterFlagValue = x3_storyProgressOrClearGet();
-        bitValue = rec->bit2Value;
+        bitValue = rec->thresholdBase;
         if (bitValue == masterFlagValue || bitValue == 0x200) {
             emphasis = 1;
         }
     }
-    if (rec->state == 9) {
+    if (rec->unk_C0 == 9) {
         emphasis = 1;
     }
 

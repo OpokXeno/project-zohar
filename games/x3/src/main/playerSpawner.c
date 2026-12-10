@@ -579,10 +579,10 @@ XenoActor *x3_heldModelAttach(XenoActor *parentModel, s32 resourceKey, s32 joint
     return childModel;
 }
 
-unsigned char x3_gCharacterFaceTable[32768] = {0};
-unsigned char x3_gMenuAtlasBuffer[266240] = {0};
-char x3_gFieldEffectPackage[196608] = {0};
-char x3_gSceneMode0File[196608] = {0};
+_Alignas(16) unsigned char x3_gCharacterFaceTable[32768] = {0};
+_Alignas(16) unsigned char x3_gMenuAtlasBuffer[266240] = {0};
+_Alignas(16) char x3_gFieldEffectPackage[196608] = {0};
+_Alignas(16) char x3_gSceneMode0File[196608] = {0};
 unsigned char x3_gSystemMessageTable[16384] = {0};
 
 s32 x3_trapCreate(TrapRequest *request);

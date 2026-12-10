@@ -11,6 +11,8 @@
 "launcher.play" = "Play"
 "launcher.crashed.title" = "The game closed unexpectedly"
 "launcher.crashed" = "Progress since your last save is lost. The log of this run is zohar.log in the logs folder of the program's data."
+"launcher.start_failed.title" = "The game could not start"
+"launcher.start_failed" = "The game process could not be started. Check launcher.log in the logs folder of the program's data."
 "launcher.no_screens" = "The launcher's files are missing or damaged. Extract or install Project Zohar again."
 "launcher.pied_piper.title" = "Pied Piper"
 "launcher.pied_piper.note" = "Fan recreation on itch.io."

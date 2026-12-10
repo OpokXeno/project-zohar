@@ -214,7 +214,7 @@ static int saveAutoChosen;              /* the load reads the autosave */
 static int saveStartRow;                /* the row the cursor starts on when the list opens */
 static SaveSlot saveAutoRecord;         /* the autosave row's record */
 static struct FontTrack saveAutoTrack;  /* the track of the last row while the autosave row is shown */
-static unsigned char saveAutoImage[0x5160];
+static _Alignas(16) unsigned char saveAutoImage[0x5160];
 static unsigned char saveAutoLabel[48];
 static unsigned char saveAutoAge[32];
 static unsigned char saveAutoEmpty[48];

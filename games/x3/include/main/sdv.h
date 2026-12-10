@@ -150,9 +150,9 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update
 void x3_sdvStartSequenceAlters(SdvSequence *sequence, SdvSefRequest *sefRequest, int layer, int owner,
                                const void *scriptBase);
 int x3_sdvCameraScheduleUpdate(SdvCameraSchedule *cameraSchedule, float frame);
-struct CameraRequest;
+struct SefLinkedContext;
 const void *x3_sdvSelectCamera(SdvCameraSchedule *schedule, const void *scriptBase, unsigned short *cameraEntryTable,
-                               struct CameraRequest *cameraRequest);
+                               const struct SefLinkedContext *cameraRequest);
 struct SefEffectRecord;
 void x3_sdvExecOwnerAlters(struct SefEffectRecord *ownerRecord);
 void x3_sdvInitAlters(void);

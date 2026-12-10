@@ -95,4 +95,4 @@ s32 x3_menuBgLoadSections(void) {
 
 void *x3_gMenuBgModel = 0;
 void *x3_gMenuBgTexture = 0;
-unsigned char x3_gMenuBgFile[40960] = {0};
+_Alignas(16) unsigned char x3_gMenuBgFile[40960] = {0};

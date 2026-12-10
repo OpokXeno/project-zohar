@@ -84,7 +84,7 @@ static void execute(McRequestEntry *request);
 static int create_sub2(int result);
 
 /* The complete save-data image, MC_SAVE_DATA_SIZE bytes, shared with the game's save code. */
-unsigned char x1_SaveData[MC_SAVE_DATA_SIZE] = {0};
+_Alignas(16) unsigned char x1_SaveData[MC_SAVE_DATA_SIZE] = {0};
 
 /* Every save folder is named with this text and the two digits of its slot. */
 static char base_0_00491770[18] = "/BASLUS-20469Xeno";

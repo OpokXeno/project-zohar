@@ -4,32 +4,17 @@
 #include "quadword.h"
 #include "main/vu0_matrix.h"
 #include "main/vu0_vector.h"
+#include "main/sefGeometry.h"
+#include "main/seft.h"
 #include "engine/zgs_vec.h"
 
 typedef int s32;
 
-/* The effect owner record: the 32 effect slot numbers of the owner sit at +0xFC. It is the scheduler entry
- * of sefEffectRuntime.c (SefSchedulerEntry.subSlotBusy), and the slot is an entry of the effect slot table of
- * seft.c. Neither has a shared header yet: both views hold only integers before the members read here, so
- * their offsets are the same on every host. They are to be replaced by the effect library's own types when
- * that library gives them a header. */
-typedef struct SefEffectOwner {
-    unsigned char unk_00[0xFC];
-    short slotIds[32];
-} SefEffectOwner;
-
-/* One 0x6C-byte effect slot: its id at +0x60 and its flags at +0x64. */
-typedef struct SefEffectSlot {
-    unsigned char unk_00[0x60];
-    int effectId;
-    unsigned int effectFlags;
-} SefEffectSlot;
-
 SefEffectSlot *x3_sefGetEffectSlot(s32 index);
 
-/* Not vector maths: counts the effect slots of owner that have an effect id and carry effect flag bit 0x2. */
-s32 x3_sefCountFlaggedEffects(SefEffectOwner *owner) {
-    short *idCursor;
+/* Not vector maths: counts the effect slots of owner that have an effect script and carry effect flag bit 0x2. */
+s32 x3_sefCountFlaggedEffects(const SefEffectRecord *owner) {
+    const short *idCursor;
     short effectSlotIndex;
     s32 flaggedCount;
     s32 i;
@@ -42,8 +27,8 @@ s32 x3_sefCountFlaggedEffects(SefEffectOwner *owner) {
             effectSlotIndex = *idCursor;
             idCursor += 1;
             effectSlot = x3_sefGetEffectSlot(effectSlotIndex);
-            if ((effectSlot != 0) && (effectSlot->effectId != 0)) {
-                if (effectSlot->effectFlags & 2) {
+            if ((effectSlot != 0) && (effectSlot->events != 0)) {
+                if (effectSlot->flags & 2) {
                     flaggedCount = flaggedCount + 1;
                 }
             }

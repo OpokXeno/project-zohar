@@ -1252,7 +1252,6 @@ void x1_AgwsStatusMain(void) {
  */
 static void agwsWeapon2Draw(void) {
     int i;
-    short *bottom;
     int digit;
     AgwsUnitOrg *para;
     int one;
@@ -1287,8 +1286,7 @@ static void agwsWeapon2Draw(void) {
             work->row[i].window.x = -0x102;
             work->row[i].window.width = 0xE5;
             if (i == 3) {
-                bottom = (short *)((char *)work + 0x920);
-                bottom[11] = 0x4E;
+                work->row[i].window.height = 0x4E;
             } else {
                 work->row[i].window.height = 0x36;
             }

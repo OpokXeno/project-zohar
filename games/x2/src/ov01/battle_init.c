@@ -1,4 +1,5 @@
 #include "common.h"
+#include <stddef.h>
 #include "shared.h"
 #include "main/pad.h"
 #include "ov01/data_obj_table.h"
@@ -513,7 +514,7 @@ void *x2_objEnCurCreate(f32 x, f32 y, f32 z) {
     ((DataFlagsView *)&obj->flags)->bits = 0;
     x2_objCmdClear(&obj->lookup);
     obj->selectedIndex = 0;
-    memset(&obj->id, 0, 16);
+    memset(&obj->id, 0, sizeof(*obj) - offsetof(struct DataObject, id));
     obj->update = x2_objCur;
     obj->draw = x2_objCurDraw;
     pose = &obj->pose;

@@ -39,7 +39,7 @@ static const GrVramCopyParams grVramCopyParams = {0, 0, 0, 0, 0, 0, ZR_GAME_WIDT
 
 /* The text buffer of the target status panel (menu_wep_sp_panel.c), kept in this file's data
  * as in the original. */
-char x2_menuTgtStatusTextBuffer[128];
+_Alignas(16) char x2_menuTgtStatusTextBuffer[128];
 
 void x2_grGpInit(GrPacket *packet) {
     packet->frame = x2_frame_current();

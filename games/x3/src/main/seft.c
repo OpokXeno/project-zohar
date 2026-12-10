@@ -2185,7 +2185,7 @@ int x3_sefAnalyzeAnim(SefLineData *animObject) {
                                 imagePacket[SEF_IMAGE_PACKET_COUNT].tex0 = sefImageTexWord(image, palette, psm);
                             }
                         } else {
-                            memset(altImagePacket, 0, 0x20);
+                            memset(altImagePacket, 0, sizeof(*altImagePacket));
                         }
                     }
                 }
@@ -3770,7 +3770,7 @@ int x3_sefScheduleEffectRecord(unsigned short *table, const SefLinkedContext *re
     sefBindHandle(&record->wind, windHandle, 11);
     sefBindHandle(&record->tail.sequence, tailHandle, 0);
     /* The request block is passed on as the camera request, as in the original. */
-    x3_sdvSelectCamera(&record->camera, loadTag, cameraHandle, (struct CameraRequest *)(void *)request);
+    x3_sdvSelectCamera(&record->camera, loadTag, cameraHandle, request);
     record->scale = zgs_vec_make(1.0f, 1.0f, 1.0f, 1.0f);
     record->gate = 1;
     record->cullRadius = 8.0f;
@@ -5461,7 +5461,7 @@ SefKeyframeStepBlock x3_sefKeyframeStepBlock;
 /* The request key block (sevInitPtAllocator clears its 736 bytes). */
 SefLinkedContext x3_sefRequestKeyBlock;
 SefEntryTableShort x3_sefEffectEntryTable = {0};
-unsigned char x3_sefGroupTimers[256] = {0};
+_Alignas(16) unsigned char x3_sefGroupTimers[256] = {0};
 SefPointMotion x3_sefMotionFloorCurve;
 /* The three flags of the field type (sefSetFieldType): gravity, the second word and the script skip. The original's
  * symbol gSefScriptSkipWords is the third. */

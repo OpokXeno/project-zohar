@@ -933,8 +933,19 @@ ZpProcess *zp_spawn_self_start(const char *const *argv) {
 #if defined(__linux__)
     char link[4096];
     ssize_t n = readlink("/proc/self/exe", link, sizeof(link) - 1);
-    if (n > 0)
+    if (n > 0) {
         exe.assign(link, static_cast<size_t>(n));
+        /* On Linux, replacing the executable on disk (e.g. rebuilding or updating while the
+         * launcher stays open) makes /proc/self/exe report "<path> (deleted)". Prefer the new
+         * executable at the original path if present, otherwise fall back to /proc/self/exe. */
+        static constexpr const char kDeleted[] = " (deleted)";
+        static constexpr size_t kDeletedLen = sizeof(kDeleted) - 1;
+        if (access(exe.c_str(), X_OK) != 0 && exe.size() > kDeletedLen &&
+            exe.compare(exe.size() - kDeletedLen, kDeletedLen, kDeleted) == 0) {
+            std::string replaced = exe.substr(0, exe.size() - kDeletedLen);
+            exe = access(replaced.c_str(), X_OK) == 0 ? std::move(replaced) : "/proc/self/exe";
+        }
+    }
 #elif defined(_WIN32)
     /* The module's own file name: the program's name in the metadata is not the file's name for a
      * program that was renamed, or for a test program. */

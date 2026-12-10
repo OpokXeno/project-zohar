@@ -2682,8 +2682,10 @@ int app_run_launcher(const AppArgs &args) {
                 /* The launcher's window stays open beside the game and works: a disc that the game waits
                  * for can be converted here, and the game goes on by itself. A stopped build of the
                  * layer starts no game. */
-                if (!l.conversion.cancel.load())
-                    start_session(&l, l.play_game, false);
+                if (!l.conversion.cancel.load() && start_session(&l, l.play_game, false) == Z_EXIT_ERROR) {
+                    l.notice_title = ui_text("launcher.start_failed.title");
+                    l.notice = ui_text("launcher.start_failed");
+                }
             }
         }
     }

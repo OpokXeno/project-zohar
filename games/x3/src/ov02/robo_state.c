@@ -44,7 +44,14 @@ typedef struct RoboBattleFlowState {
     void (*enterCallback)(void *);
     void (*leaveCallback)(void *);
     s32 flowPhase;             /* 0x14 */
-    s32 flowSlots[3];          /* 0x18 */
+    union {
+        s32 flowSlots[3];      /* 0x18 */
+        struct {
+            s32 waitPhase;
+            BattleActor *waitActor;
+            float waitTimer;
+        } deadWait;
+    } slotData;
     s32 active;                /* 0x24 */
     u8 unk_28[8];
     PadRecord idlePad; /* an all-zero pad record: the pad the entry callbacks read while the flow is idle */
@@ -669,35 +676,24 @@ s32 x3_roboBattleFlowSkipRequested(void) {
 void x3_roboBattleFlowResetSlots(void) {
     RoboBattleFlowState *flow = &gRoboBattleFlowState;
 
-    memset(flow->flowSlots, 0, sizeof(flow->flowSlots));
+    memset(&flow->slotData, 0, sizeof(flow->slotData));
     flow->flowPhase = 2;
 }
 
-/* The battle flow block from +0x14 on, for the dead-seq wait of roboBattleFlowDeadSeqWait. */
-typedef struct RoboBattleDeadWait {
-    unsigned char unmodeled_00[0x14];
-    s32 flowPhase;
-    s32 waitPhase;
-    BattleActor *waitActor;
-    float waitTimer;
-} RoboBattleDeadWait;
-
 /* Starts the dead sequence wait for the current unit when no dead sequence is in progress. */
 void x3_roboBattleFlowDeadWaitStart(void) {
-    RoboBattleDeadWait *wait;
     BattleActor *actor;
 
-    wait = (RoboBattleDeadWait *)&gRoboBattleFlowState;
     if (x3_roboDeadseqNoneInProgress() != 0) {
         actor = x3_roboBattleUnitGet(x3_roboOrderCursorKey(), x3_gRoboBattleFlowSourceFile, 0x31D);
         if (x3_roboOrderCursorKey() != -1) {
             x3_battleActorEndAction(x3_roboBattleUnitGet(x3_roboOrderCursorKey(), x3_gRoboBattleFlowSourceFile, 0x321));
         }
         if (x3_battleActorCountdownCheck(actor) != 0) {
-            wait->waitPhase = 1;
-            wait->waitActor = actor;
-            wait->waitTimer = 50.0f;
-            wait->flowPhase = 3;
+            gRoboBattleFlowState.slotData.deadWait.waitPhase = 1;
+            gRoboBattleFlowState.slotData.deadWait.waitActor = actor;
+            gRoboBattleFlowState.slotData.deadWait.waitTimer = 50.0f;
+            gRoboBattleFlowState.flowPhase = 3;
         } else {
             gRoboBattleFlowState.flowPhase = 4;
         }
@@ -707,25 +703,23 @@ void x3_roboBattleFlowDeadWaitStart(void) {
 /* Runs the dead-seq wait of the battle flow block: the timer shrinks by the camera scale, then the dead sequence
  * starts. */
 void x3_roboBattleFlowDeadWaitTick(void) {
-    RoboBattleDeadWait *wait;
     BattleActor *actor;
     float scale;
     float timer;
 
-    wait = (RoboBattleDeadWait *)&gRoboBattleFlowState;
-    if (wait->waitPhase == 1) {
+    if (gRoboBattleFlowState.slotData.deadWait.waitPhase == 1) {
         scale = x3_xglCameraGetFrameStep();
-        timer = wait->waitTimer - scale;
-        wait->waitTimer = timer;
+        timer = gRoboBattleFlowState.slotData.deadWait.waitTimer - scale;
+        gRoboBattleFlowState.slotData.deadWait.waitTimer = timer;
         if (timer <= 0.0f) {
-            actor = wait->waitActor;
+            actor = gRoboBattleFlowState.slotData.deadWait.waitActor;
             if (ROBO_ACTOR_STATS(actor)->hp == 0) {
                 x3_roboDeadseqStart(actor);
             }
-            wait->waitPhase = 2;
+            gRoboBattleFlowState.slotData.deadWait.waitPhase = 2;
         }
     }
-    if (wait->waitPhase == 2) {
+    if (gRoboBattleFlowState.slotData.deadWait.waitPhase == 2) {
         if (x3_roboDeadseqNoneInProgress() != 0) {
             gRoboBattleFlowState.flowPhase = 4;
         }
@@ -766,12 +760,6 @@ void x3_roboBattleFlowSelectEndState(void) {
     }
 }
 
-/* The battle unit's motion actor, at +0x2B4 of the BattleUnit the actor points to. */
-typedef struct RoboBattleUnitMotion {
-    unsigned char unmodeled_00[0x2B4];
-    void *motionActor;
-} RoboBattleUnitMotion;
-
 /* Sorts the battle units with a motion actor into the front and back counters, then records the flagged units. */
 void x3_roboBattleFlowReserveUnits(void) {
     extern const char x3_gRoboReserveRequestFormat[];
@@ -789,7 +777,7 @@ void x3_roboBattleFlowReserveUnits(void) {
 
         scanned = x3_roboBattleUnitGet(i, x3_gRoboBattleFlowSourceFile, 915);
         if (scanned != 0 && scanned->battleUnit != 0 &&
-            ((RoboBattleUnitMotion *)scanned->battleUnit)->motionActor != 0) {
+            scanned->battleUnit->motionActor != 0) {
             if (i < 4) {
                 remainingFront--;
             } else {
@@ -809,7 +797,7 @@ void x3_roboBattleFlowReserveUnits(void) {
         if (remainingFront <= 0) {
             break;
         }
-        if ((*(unsigned long long *)&actor->name & 0x40300000000ULL) == 0x100000000ULL) {
+        if ((actor->actorFlags & 0x403) == 1) {
             remainingFront--;
             x3_debugLogSourcePosition(x3_gRoboBattleFlowSourceFile, 938, x3_gRoboReserveRequestFormat, battleSlot);
             x3_roboActorBindGameOverEntry(actor);
@@ -824,7 +812,7 @@ void x3_roboBattleFlowReserveUnits(void) {
         if (remainingBack <= 0) {
             break;
         }
-        if ((*(unsigned long long *)&actor->name & 0x40300000000ULL) == 0x100000000ULL) {
+        if ((actor->actorFlags & 0x403) == 1) {
             remainingBack--;
             x3_debugLogSourcePosition(x3_gRoboBattleFlowSourceFile, 955, x3_gRoboReserveRequestFormat, battleSlot);
             x3_roboActorBindGameOverEntry(actor);

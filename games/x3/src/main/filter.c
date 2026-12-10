@@ -3605,7 +3605,7 @@ typedef struct EffectSlotOwner {
 /* The eight effect slots (a slot id is 1 to 8, a bit of gXglEffectSlotMask). */
 #define EFFECT_SLOT_COUNT 8
 
-static u8 gXglEffectSlots[EFFECT_SLOT_COUNT * EFFECT_SLOT_BYTES];
+static _Alignas(16) u8 gXglEffectSlots[EFFECT_SLOT_COUNT * EFFECT_SLOT_BYTES];
 
 /* Releases the effect slot held by owner: clears its particle block and its bit in gXglEffectSlotMask. */
 void x3_xglEffectSlotRelease(EffectSlotOwner *owner) {

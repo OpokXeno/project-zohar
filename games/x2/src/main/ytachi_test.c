@@ -355,4 +355,4 @@ LadderSlot x2_ladderSlots[LADDER_SLOT_COUNT] = {0};
  */
 UwamonoRecord x2_uwamonoRecords[256] = {0};
 
-unsigned char x2_mapSceneScriptBuffer[131072] = {0};
+_Alignas(16) unsigned char x2_mapSceneScriptBuffer[131072] = {0};

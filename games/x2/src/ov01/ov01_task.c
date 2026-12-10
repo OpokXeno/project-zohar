@@ -2,14 +2,16 @@
 #include "ov01/ov01_slot.h"
 #include "ov01/ov01_task.h"
 #include "ov01/think_dispatch.h"
+#include <stddef.h>
 
 /* Entries in the 32-record task table ov01TaskTable. */
 #define OV01_TASK_COUNT 32
 
 /*
- * One 0x1C-byte task record of the 32-entry table ov01TaskTable. The table holds the tasks that
- * ov01TaskClaim claims for the fades (monsSlotFadeInStart, unitFadeIn), the screen flash and fill and the message
- * object (msgPutObject). Bit 0x1 of flags is the claim bit (ov01SlotClaim); update runs unless flags & 2
+ * One task record of the 32-entry table ov01TaskTable (0x1C bytes on 32-bit PS2; sized to hold
+ * FadeTask on 64-bit). The table holds the tasks that ov01TaskClaim claims for the fades
+ * (monsSlotFadeInStart, unitFadeIn), the screen flash and fill and the message object
+ * (msgPutObject). Bit 0x1 of flags is the claim bit (ov01SlotClaim); update runs unless flags & 2
  * (update sweep ov01TaskRunUpdate), draw runs unless flags & 4 (draw sweep ov01TaskRunDraw).
  * A finished task is ended by ov01TaskRelease.
  */
@@ -17,8 +19,17 @@ typedef struct TaskRecord {
     int flags;
     void (*update)(struct TaskRecord *);
     void (*draw)(struct TaskRecord *);
-    unsigned char unmodeled_0C[0x1C - 0x0C];
+    unsigned char unmodeled_0C[sizeof(FadeTask) - offsetof(FadeTask, payload)];
 } TaskRecord;
+
+_Static_assert(sizeof(FadeTask) <= sizeof(TaskRecord),
+               "TaskRecord must be large enough to hold FadeTask");
+_Static_assert(sizeof(ScreenTask) <= sizeof(TaskRecord),
+               "TaskRecord must be large enough to hold ScreenTask");
+_Static_assert(offsetof(FadeTask, update) == offsetof(TaskRecord, update),
+               "FadeTask.update must align with TaskRecord.update");
+_Static_assert(offsetof(FadeTask, draw) == offsetof(TaskRecord, draw),
+               "FadeTask.draw must align with TaskRecord.draw");
 
 static TaskRecord ov01TaskTable[OV01_TASK_COUNT];
 

@@ -15,7 +15,7 @@ struct ScreenTask {
 
 struct BattleUnit;
 struct XenoActor;
-struct FadeOwner;
+struct MonsSlot;
 
 /*
  * Task record of a fade. The fields from +0xC on are the payload of the task record, a union because each kind of
@@ -41,9 +41,9 @@ struct FadeTask {
             float step;              /* +0x14 */
         } slotFade;
         struct {
-            struct FadeOwner *owner; /* +0xC */
-            float progress;          /* +0x10: advanced by step each frame */
-            float step;              /* +0x14 */
+            struct MonsSlot *owner; /* +0xC */
+            float progress;         /* +0x10: advanced by step each frame */
+            float step;             /* +0x14 */
         } monsFade;
     } payload;
 };

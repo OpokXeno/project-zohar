@@ -124,30 +124,16 @@
  * y, 0x80 for z).
  */
 /* SequenceState and ActSequenceEntry come from their defining TU's header. */
-/* The entry array's stride: the sequence index is multiplied by 0x260 in
- * every one of its users (CHR_sclX 0x002ff604..0x002ff614). */
-#define SEQUENCE_STRIDE 0x260
 
 /*
- * The four handler slots of a sequence entry, +0x24..+0x30. ACT_updateSequence
- * walks exactly these four words once a frame, skips one that is not a word-
- * aligned text address and otherwise calls it with the actor
- * (0x0030abe8..0x0030ac18). Slot 0 (+0x24) carries the movement handler, slot
- * 1 (+0x28) the rotation handler CHR_rotX/Y/Z install (0x002fd704), slot 2
- * (+0x2c) the motion handler and slot 3 (+0x30) the scale handler CHR_sclX/Y/Z
- * install.
- *
- * The slots are a named offset and not members because +0x0c..+0x20 of the
- * entry lie between them and the recovered head above: ACT_createChr,
- * ACT_initSequence, ACT_initSequenceAt and Java_xeno_Chr_setPeer write all
- * five of those words and this TU evidences none of their roles, so a struct
- * reaching +0x24 could only be built by inventing them. The expression below
- * is the one the accepted body already had.
+ * The four handler slots of a sequence entry: slot 0 carries the movement
+ * handler, slot 1 the rotation handler CHR_rotX/Y/Z install, slot 2 the motion
+ * handler and slot 3 the scale handler CHR_sclX/Y/Z install.
  */
-#define SEQUENCE_SCALE_HANDLER(entry) (*(void (**)(Actor *))((u8 *)(entry) + 0x30))
+#define SEQUENCE_SCALE_HANDLER(entry) ((entry)->handler[3])
 
 /* Rotation is the second slot in the same handler quartet. */
-#define SEQUENCE_ROTATION_HANDLER(entry) (*(void (**)(Actor *))((u8 *)(entry) + 0x28))
+#define SEQUENCE_ROTATION_HANDLER(entry) ((entry)->handler[1])
 
 typedef unsigned char u8;
 
