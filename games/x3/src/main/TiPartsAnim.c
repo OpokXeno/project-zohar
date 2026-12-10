@@ -37,6 +37,7 @@ typedef struct XrgPartsState {
 } XrgPartsState;
 
 XrgPartsState *x3_xrgPartsFindState(s32 partId, TiMRPackage *pack);
+s32 x3_xrgPartsBuildMatrix(Matrix4 matrix, u8 **ppJointHeader, f32 curveParam);
 
 /* Advances every parts record of the package by its weight and wraps or restarts its time, and rebuilds the joint
  * matrix of each record whose matrix is not yet set (bit 0 of its [3][3] word clear). */
@@ -133,6 +134,81 @@ void x3_xrgPartsAdvance(Matrix4 *matrices, TiMRPackage *pPack) {
             if (*(f32 *)endTimeSlot <= pPack->partsStates[animPartIndex].time) {
                 pPack->partsStates[animPartIndex].time = *startTimeSlot;
             }
+        }
+        recordHead = curveCursor;
+        startTimeSlot = (f32 *)(curveCursor + 4);
+        endTimeSlot = curveCursor + 8;
+    }
+}
+
+/* PORT: evaluates every animated parts record of pPack into matrices[0..matrixCount-1] at sub-frame
+ * fraction r in (0, 1) between fromTimes and logicTimes without modifying pPack->partsStates. */
+void x3_xrgPartsEvalShown(Matrix4 *matrices, s32 matrixCount, const TiMRPackage *pPack, const f32 *fromTimes,
+                          const f32 *logicTimes, const f32 *weights, f32 r) {
+    u8 *recordHead;
+    f32 *startTimeSlot;
+    u8 *endTimeSlot;
+    u8 *curveCursor;
+    s32 animPartIndex;
+    s32 recordId;
+    f32 startTime;
+    f32 endTime;
+    f32 from;
+    f32 to;
+    f32 weight;
+    f32 t;
+
+    if (matrices == 0 || matrixCount <= 0 || pPack == 0 || pPack->pamData == 0) {
+        return;
+    }
+    recordHead = pPack->pamData->curves;
+    startTimeSlot = (f32 *)(pPack->pamData->curves + 4);
+    endTimeSlot = pPack->pamData->curves + 8;
+    for (animPartIndex = 0; animPartIndex < pPack->pamData->animPartCount; animPartIndex++) {
+        recordId = *(s32 *)recordHead;
+        startTime = *startTimeSlot;
+        endTime = *(f32 *)endTimeSlot;
+        curveCursor = endTimeSlot + 4;
+        from = fromTimes[animPartIndex];
+        to = logicTimes[animPartIndex];
+        weight = weights[animPartIndex];
+        if (weight == 0.0f || from == to) {
+            t = to;
+        } else if ((weight > 0.0f && to < from) || (weight < 0.0f && to > from)) {
+            /* Wrapped around the loop boundary: continue from 'from' along weight * r. */
+            t = from + weight * r;
+            if (endTime > startTime) {
+                if (t >= endTime) {
+                    t = startTime + (t - endTime);
+                } else if (t < startTime) {
+                    t = endTime - (startTime - t);
+                }
+                if (t < startTime) {
+                    t = startTime;
+                } else if (t > endTime) {
+                    t = endTime;
+                }
+            } else {
+                t = to;
+            }
+        } else {
+            f32 diff = to - from;
+            f32 stepErr = diff - weight;
+            if (stepErr < 0.0f) {
+                stepErr = -stepErr;
+            }
+            if (stepErr > (weight < 0.0f ? -weight : weight) + 1.0f) {
+                /* Discontinuous seek (e.g. XrgPartsSetTime): hold logic frame time. */
+                t = to;
+            } else {
+                t = from + diff * r;
+            }
+        }
+        if (recordId >= 0 && recordId < matrixCount) {
+            x3_xrgPartsBuildMatrix(matrices[recordId], &curveCursor, t);
+        } else {
+            f32 skipValues[24];
+            x3_xacReadJointCurves24(skipValues, &curveCursor, t);
         }
         recordHead = curveCursor;
         startTimeSlot = (f32 *)(curveCursor + 4);

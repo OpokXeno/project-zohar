@@ -13,6 +13,7 @@
 #include "engine/zgs_console_float.h"
 #include "x3_step_audit.h"
 #include "x3_frame.h"
+#include "x3_nml.h"
 #include "vu0_macro.h"
 
 #include <math.h>
@@ -979,6 +980,157 @@ void x3_XenoActorApplyClusterEntry(XenoActor *actor) {
 
 void x3_tiMRPackageAdvanceFrame(TiMRPackage *pMRPackage);
 void x3_xrgPartsAdvance(Matrix4 *matrices, TiMRPackage *pPack);
+void x3_xrgPartsEvalShown(Matrix4 *matrices, s32 matrixCount, const TiMRPackage *pPack, const f32 *fromTimes,
+                          const f32 *logicTimes, const f32 *weights, f32 r);
+void x3_nmlModelSetPartMatrices(Matrix *storedValue);
+static uint64_t xenoTickDrawLogic;
+
+/* PORT: per-actor animated parts (.pam / TiPartsAnim) sub-frame interpolation state.
+ * Mirrors XrgPartsState in TiPartsAnim.c (three 32-bit words: flagBits, time, weight). */
+typedef struct XenoPartsStateWord {
+    s32 flagBits;
+    f32 time;
+    f32 weight;
+} XenoPartsStateWord;
+
+#define XENO_PARTS_RECORDS 16
+#define XENO_PARTS_SLOTS 2048
+
+typedef struct XenoPartsRecord {
+    const XenoActor *actor;
+    uint64_t logic;
+    const TiPamData *pamData;
+    int count;
+    int offset;
+    int continuing;
+} XenoPartsRecord;
+
+static XenoPartsRecord xenoPartsRecords[XENO_PARTS_RECORDS];
+static int xenoPartsRecordCount;
+static f32 xenoPartsFromTime[XENO_PARTS_SLOTS];
+static f32 xenoPartsLogicTime[XENO_PARTS_SLOTS];
+static f32 xenoPartsWeight[XENO_PARTS_SLOTS];
+static int xenoPartsSlotsUsed;
+
+static void xenoPartsResetAll(void) {
+    xenoPartsRecordCount = 0;
+    xenoPartsSlotsUsed = 0;
+}
+
+static void xenoPartsForget(const XenoActor *actor) {
+    int i;
+
+    for (i = 0; i < xenoPartsRecordCount; i++) {
+        if (xenoPartsRecords[i].actor == actor) {
+            xenoPartsRecords[i].logic = ~(uint64_t)0;
+            xenoPartsRecords[i].continuing = 0;
+        }
+    }
+}
+
+static void xenoPartsKeep(XenoActor *actor) {
+    const uint64_t logic = x3_xglStepLogicFrame();
+    const TiMRPackage *pack = XenoActorPackageB(actor);
+    const TiPamData *pam;
+    const XenoPartsStateWord *states;
+    XenoPartsRecord *rec = 0;
+    int count, i;
+
+    if (!zstep_active() || x3_StepDrawRun || actor == 0 || pack == 0 || pack->pamData == 0 || pack->partsStates == 0) {
+        return;
+    }
+    pam = pack->pamData;
+    count = pam->animPartCount;
+    if (count <= 0 || count > XENO_PARTS_SLOTS) {
+        return;
+    }
+    states = (const XenoPartsStateWord *)pack->partsStates;
+    for (i = 0; i < xenoPartsRecordCount; i++) {
+        if (xenoPartsRecords[i].actor == actor) {
+            rec = &xenoPartsRecords[i];
+            break;
+        }
+    }
+    if (rec != 0 && rec->pamData == pam && rec->count == count && rec->logic != ~(uint64_t)0 &&
+        rec->logic + 1 == logic) {
+        for (i = 0; i < count; i++) {
+            xenoPartsFromTime[rec->offset + i] = xenoPartsLogicTime[rec->offset + i];
+            xenoPartsLogicTime[rec->offset + i] = states[i].time;
+            xenoPartsWeight[rec->offset + i] = states[i].weight;
+        }
+        rec->logic = logic;
+        rec->continuing = 1;
+        return;
+    }
+    if (rec != 0 && rec->count == count) {
+        for (i = 0; i < count; i++) {
+            xenoPartsFromTime[rec->offset + i] = states[i].time;
+            xenoPartsLogicTime[rec->offset + i] = states[i].time;
+            xenoPartsWeight[rec->offset + i] = states[i].weight;
+        }
+        rec->pamData = pam;
+        rec->logic = logic;
+        rec->continuing = 0;
+        return;
+    }
+    if (xenoPartsRecordCount >= XENO_PARTS_RECORDS || xenoPartsSlotsUsed + count > XENO_PARTS_SLOTS) {
+        return;
+    }
+    rec = &xenoPartsRecords[xenoPartsRecordCount++];
+    rec->actor = actor;
+    rec->pamData = pam;
+    rec->count = count;
+    rec->offset = xenoPartsSlotsUsed;
+    xenoPartsSlotsUsed += count;
+    for (i = 0; i < count; i++) {
+        xenoPartsFromTime[rec->offset + i] = states[i].time;
+        xenoPartsLogicTime[rec->offset + i] = states[i].time;
+        xenoPartsWeight[rec->offset + i] = states[i].weight;
+    }
+    rec->logic = logic;
+    rec->continuing = 0;
+}
+
+static Matrix *xenoPartsEvalForDraw(const XenoActor *actor, const PxyModelHeader *modelSubPack) {
+    const TiMRPackage *pack;
+    const XenoPartsRecord *rec = 0;
+    Matrix4 *shown;
+    Matrix4 savedCur;
+    int i, matrixCount;
+
+    if (!zstep_active() || x3_StepShown >= 1.0f || actor == 0 || actor->motionPartsMat == 0 || actor->partsMatrix == 0 ||
+        modelSubPack == 0) {
+        return 0;
+    }
+    pack = (const TiMRPackage *)&actor->motionPack;
+    if (pack->pamData == 0) {
+        return 0;
+    }
+    for (i = 0; i < xenoPartsRecordCount; i++) {
+        if (xenoPartsRecords[i].actor == actor && xenoPartsRecords[i].continuing &&
+            xenoPartsRecords[i].pamData == pack->pamData && xenoPartsRecords[i].logic == xenoTickDrawLogic) {
+            rec = &xenoPartsRecords[i];
+            break;
+        }
+    }
+    if (rec == 0) {
+        return 0;
+    }
+    matrixCount = (int)modelSubPack->geometryCount;
+    if (matrixCount <= 0 || matrixCount > 1024) {
+        return 0;
+    }
+    shown = (Matrix4 *)x3_nml_frame_alloc((size_t)matrixCount * sizeof(Matrix4));
+    if (shown == 0) {
+        return 0;
+    }
+    memcpy(shown, actor->partsMatrix, (size_t)matrixCount * sizeof(Matrix4));
+    memcpy(savedCur, x3_xglCurMatrix, sizeof(savedCur));
+    x3_xrgPartsEvalShown(shown, matrixCount, pack, &xenoPartsFromTime[rec->offset], &xenoPartsLogicTime[rec->offset],
+                         &xenoPartsWeight[rec->offset], x3_StepShown);
+    memcpy(x3_xglCurMatrix, savedCur, sizeof(savedCur));
+    return (Matrix *)shown;
+}
 
 /*
  * PORT: the poses of the pictures between two logic frames. A frame shorter than a logic frame
@@ -1063,6 +1215,7 @@ static void xenoPoseForget(const XenoActor *actor) {
         record->cutLogic = ~(uint64_t)0;
         memset(record->clock, 0, sizeof(record->clock));
     }
+    xenoPartsForget(actor);
 }
 
 static XenoPoseRecord *xenoPoseRecordFor(XenoActor *actor, uint64_t logic) {
@@ -1408,6 +1561,8 @@ void x3_XenoActorApplyRequestedMode(XenoActor *actor) {
     if (actor->motionPartsMat != 0) {
         resourceHeader = (XenoRsrcHeader *)actor->rsrc[0];
         if (resourceHeader != 0) {
+            /* PORT: keep per-part times before advancing for sub-frame interpolation at >30 FPS. */
+            xenoPartsKeep(actor);
             /* The original also loaded the word at +96 of the sub-pack into a third argument register, which
              * xrgPartsAdvance does not read. */
             x3_xrgPartsAdvance((Matrix4 *)actor->partsMatrix, XenoActorPackageB(actor));
@@ -2633,6 +2788,7 @@ static void xenoStepPoolReset(void) {
     xenoStepShownActor = 0;
     xenoStepDrawing = 0;
     xenoStepDrawingTick = 0;
+    xenoPartsResetAll();
 }
 
 void x3_XenoActorStepPlace(XenoActor *actor, const Vector4 *position, const Vector4 *rotation) {
@@ -3293,42 +3449,43 @@ static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
             actor->unmodeled_124 = actor->vector70.y;
             actor->unmodeled_128 = ((XenoMatrix *)actor->pLocalMat)->m[3][1] - 0.5f;
         }
-        if (0.0f < actor->unmodeled_0a0 * actor->unmodeled_13c &&
-            ((actor->drawFlags & 0x4000) == 0 || 0.7f <= actor->cameraFalloff)) {
-            switch (actor->shadowKind) {
-            case 1:
-                x3_pxySetShadowMode(1, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                    actor->unmodeled_12c);
-                if (actor->shadowPlaneA != 0.0f || actor->shadowPlaneB != 0.0f) {
-                    x3_pxySetPlaneParams(actor->shadowPlaneA, actor->shadowPlaneB);
-                } else {
-                    float planeScale;
+        {
+            /* PORT: with dynamic shadows the renderer's own shadow cascades handle distance fading
+             * (kShadowDistance = 60 m), so the PS2 close-range shadow fade (unmodeled_13c, which
+             * reaches 0 at 10 m for 0.25 m NPCs) must not strip shadows from nearby NPCs. */
+            const float shadowAlpha =
+                x3_frame_dynamic_shadows() ? actor->unmodeled_0a0 : actor->unmodeled_0a0 * actor->unmodeled_13c;
+            if (0.0f < shadowAlpha && ((actor->drawFlags & 0x4000) == 0 || 0.7f <= actor->cameraFalloff)) {
+                switch (actor->shadowKind) {
+                case 1:
+                    x3_pxySetShadowMode(1, shadowAlpha, actor->groundHeight, actor->unmodeled_12c);
+                    if (actor->shadowPlaneA != 0.0f || actor->shadowPlaneB != 0.0f) {
+                        x3_pxySetPlaneParams(actor->shadowPlaneA, actor->shadowPlaneB);
+                    } else {
+                        float planeScale;
 
-                    planeScale = 1.0f;
-                    if (3.0f <= pack->sphere.w) {
-                        planeScale = 5.0f;
+                        planeScale = 1.0f;
+                        if (3.0f <= pack->sphere.w) {
+                            planeScale = 5.0f;
+                        }
+                        x3_pxySetPlaneParams(actor->unmodeled_124 * planeScale, actor->unmodeled_128 * planeScale);
                     }
-                    x3_pxySetPlaneParams(actor->unmodeled_124 * planeScale, actor->unmodeled_128 * planeScale);
+                    break;
+                case 9:
+                    x3_pxySetShadowMode(5, shadowAlpha, actor->groundHeight, actor->unmodeled_12c);
+                    break;
+                case 8:
+                    x3_pxySetShadowMode(4, shadowAlpha, actor->groundHeight, actor->unmodeled_12c);
+                    x3_pxySetPlaneParams(actor->shadowPlaneA, actor->shadowPlaneB);
+                    break;
+                case 2:
+                    x3_pxySetShadowMode(2, shadowAlpha, actor->groundHeight, actor->unmodeled_12c);
+                    break;
+                case 3:
+                    x3_pxySetShadowMode(3, shadowAlpha, actor->groundHeight, actor->unmodeled_12c);
+                    break;
+                default: break;
                 }
-                break;
-            case 9:
-                x3_pxySetShadowMode(5, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                    actor->unmodeled_12c);
-                break;
-            case 8:
-                x3_pxySetShadowMode(4, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                    actor->unmodeled_12c);
-                x3_pxySetPlaneParams(actor->shadowPlaneA, actor->shadowPlaneB);
-                break;
-            case 2:
-                x3_pxySetShadowMode(2, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                    actor->unmodeled_12c);
-                break;
-            case 3:
-                x3_pxySetShadowMode(3, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                    actor->unmodeled_12c);
-                break;
-            default: break;
             }
         }
         if (actor->pHrcData != 0) {
@@ -3446,6 +3603,12 @@ static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
         }
         x3_pxySetAnimTime(animTime);
         x3_pxyAddRenderLevel(renderLevel);
+        if (submitPack->subPackOffset == 0) {
+            Matrix *shownParts = xenoPartsEvalForDraw(actor, submitPack);
+            if (shownParts != 0) {
+                x3_nmlModelSetPartMatrices(shownParts);
+            }
+        }
         x3_pxySubmitModel(submitPack);
         if (x3_pxyIsModelHidden() != 0) {
             if ((actor->drawFlags & 0x80000000) == 0) {
@@ -3488,7 +3651,14 @@ static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
             x3_nmlModelSetHideMask(actor->subVisibility);
             x3_pxySetAnimTime(animTime);
             x3_pxyAddRenderLevel(renderLevel);
-            x3_pxySubmitModel((PxyModelHeader *)((unsigned char *)submitPack + submitPack->subPackOffset));
+            {
+                PxyModelHeader *subPackHeader = (PxyModelHeader *)((unsigned char *)submitPack + submitPack->subPackOffset);
+                Matrix *shownParts = xenoPartsEvalForDraw(actor, subPackHeader);
+                if (shownParts != 0) {
+                    x3_nmlModelSetPartMatrices(shownParts);
+                }
+                x3_pxySubmitModel(subPackHeader);
+            }
         }
     }
     /* PORT: the children make their matrices from the joints of the logic frame and show their own

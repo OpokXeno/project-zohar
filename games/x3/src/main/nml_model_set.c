@@ -1593,7 +1593,8 @@ static float track_shown_back(void) {
  * integer-only 30 Hz sampling. Hold 1-tick/sub-tick discrete jumps, flat holds, and loop-wrap resets
  * so screens do not smear, bounce, wobble, or flash backwards across texture sheets at >30 FPS.
  */
-static float pxy_interpolate_track_shown(int count, Vector4 *keyframes, float time, float weight, int maxTime) {
+static float pxy_interpolate_track_shown(int count, Vector4 *keyframes, float time, float weight, int maxTime,
+                                         int isUv) {
     int i;
     float t0, t1, y0, y1, dt, dy;
 
@@ -1637,8 +1638,13 @@ static float pxy_interpolate_track_shown(int count, Vector4 *keyframes, float ti
     }
     dt = t1 - t0;
     dy = __builtin_fabsf(y1 - y0);
-    if (dt <= 1.001f) {
-        if (dy <= 1e-5f || dt < 0.99f) {
+    if (dt <= 1.05f) {
+        if (dy <= 1e-5f || dt < 0.95f) {
+            return y0;
+        }
+        /* A per-tick UV track jumping >= 6% of the texture in a single 30 Hz tick (e.g. 1/16, 1/8, 1/4
+         * spritesheet cells) is a discrete flipbook, not a continuous scroll. */
+        if (isUv && dy >= 0.06f) {
             return y0;
         }
         if (t1 >= (float)maxTime - 1e-3f && dy >= 0.04f) {
@@ -1755,8 +1761,9 @@ void x3_pxyUpdateHeaderTracks(PxyModelHeader *header) {
                     value = (float)trackPart->maxTime;
                 }
                 if (zstep_active() && x3_StepShown < 1.0f) {
+                    int isUv = (trackPart->trackValueKind == 0 || trackPart->trackValueKind == 1);
                     result = pxy_interpolate_track_shown(trackPart->keyCount, trackPart->keys, value, track->weight,
-                                                         trackPart->maxTime);
+                                                         trackPart->maxTime, isUv);
                 } else {
                     result = x3_pxyInterpolateKeys(trackPart->keyCount, trackPart->keys, value, track->weight);
                 }
@@ -1868,7 +1875,8 @@ void x3_pxyDrawSlotSortBatch(PxyDrawSlot *drawSlot, PxyPacket *packet) {
         drawSlot->translucentBatch = pxyState.batchTables[1].tail.count++;
         return;
     }
-    if (packet->shadowMode) {
+    if (packet->shadowMode && !x3_frame_dynamic_shadows() &&
+        pxyState.shadowBatchCount < (int)(sizeof(pxyState.shadowBatches) / sizeof(pxyState.shadowBatches[0]))) {
         pxyState.shadowBatches[pxyState.shadowBatchCount++] = batch;
     }
     if (pxyState.firstBatch == 0) {
@@ -2574,7 +2582,9 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
     if (modelHeader->nJointMatrix != 0 && pxyState.next.jointMatrices == 0) {
         pxyState.next.jointMatrices = pxyState.next.defaultJointMatrices;
     }
-    if (pxyState.next.parentHeader == 0) {
+    /* PORT: with dynamic shadows the PS2 shadow projector / mode-3 plane passes are skipped, so
+     * keep shadowMode intact without running the PS2 close-range fadeMetric cutoff (< 139000). */
+    if (pxyState.next.parentHeader == 0 && !x3_frame_dynamic_shadows()) {
         switch (pxyState.next.shadowMode) {
         case 1:
         case 4:

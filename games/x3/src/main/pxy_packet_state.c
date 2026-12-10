@@ -1733,7 +1733,7 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
  * (x3_pxyShadowCastersBegin, the batches of draw mode 0, x3_pxyShadowCastersEnd). Every part the
  * picture draws names its model as its object, so that a model casts nothing on itself.
  */
-#define CASTER_MARKS 64
+#define CASTER_MARKS 256
 #define X3_SHADOW_SCALE 1.0f
 #define X3_SHADOW_SCALE_ES 5.0f
 static const PxyModelHeader *caster_marks[CASTER_MARKS];
