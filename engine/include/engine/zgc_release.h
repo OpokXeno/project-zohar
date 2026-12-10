@@ -13,6 +13,7 @@
 #define ZOHAR_ZGC_RELEASE_H
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace zgc {
