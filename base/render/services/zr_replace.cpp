@@ -176,20 +176,12 @@ std::shared_ptr<Picture> load_data_png(ZfsSystem *files, const std::string &name
     const int length = static_cast<int>(bytes.size());
     int w = 0, h = 0, channels = 0;
     char text[160] = "";
-    const stbi_uc *png = bytes.data();
-    if (read != Z_OK || length == 0 || width <= 0 || height <= 0 ||
-        !stbi_info_from_memory(png, length, &w, &h, &channels))
-        std::snprintf(text, sizeof(text), "it is not a PNG picture");
-    else if (stbi_is_16_bit_from_memory(png, length))
-        std::snprintf(text, sizeof(text), "it has 16 bits per channel, not 8");
-    else if (channels < 1 || channels > 4)
-        std::snprintf(text, sizeof(text), "it has %d channels, expected 1 to 4", channels);
-    else if (w <= 0 || h <= 0 || w % width != 0 || h % height != 0 || w / width != h / height)
-        std::snprintf(text, sizeof(text), "it is %d x %d, not %d x %d times one whole factor on both sides", w, h,
-                      width, height);
-    else if (w > kMaxSide || h > kMaxSide)
-        std::snprintf(text, sizeof(text), "it is %d x %d, more than %d on a side", w, h, kMaxSide);
-    uint8_t *pixels = text[0] ? nullptr : stbi_load_from_memory(png, length, &w, &h, &channels, 4);
+    if (read != Z_OK ||
+        zr_image_check_companion(bytes.data(), bytes.size(), width, height, nullptr, text, sizeof(text)) != Z_OK) {
+        if (!text[0])
+            std::snprintf(text, sizeof(text), "it is not a PNG picture");
+    }
+    uint8_t *pixels = text[0] ? nullptr : stbi_load_from_memory(bytes.data(), length, &w, &h, &channels, 4);
     if (!text[0] && !pixels)
         std::snprintf(text, sizeof(text), "it cannot be decoded");
     if (text[0]) {
@@ -473,6 +465,33 @@ int zr_image_check_replacement(const void *png, size_t size, int width, int heig
     else if (channels != 4)
         std::snprintf(text, sizeof(text), "it has %d channels, not the 4 of RGBA", channels);
     else if (w % width != 0 || h % height != 0 || w / width != h / height)
+        std::snprintf(text, sizeof(text), "it is %d x %d, not %d x %d times one whole factor on both sides", w, h,
+                      width, height);
+    else if (w > kMaxSide || h > kMaxSide)
+        std::snprintf(text, sizeof(text), "it is %d x %d, more than %d on a side", w, h, kMaxSide);
+    if (text[0]) {
+        if (why && why_size)
+            std::snprintf(why, why_size, "%s", text);
+        return Z_ERROR_FORMAT;
+    }
+    if (scale)
+        *scale = w / width;
+    return Z_OK;
+}
+
+int zr_image_check_companion(const void *png, size_t size, int width, int height, int *scale, char *why,
+                             size_t why_size) {
+    char text[160] = "";
+    int w = 0, h = 0, channels = 0;
+    const stbi_uc *bytes = static_cast<const stbi_uc *>(png);
+    const int length = size < 0x7FFFFFFFu ? static_cast<int>(size) : 0;
+    if (!png || length == 0 || width <= 0 || height <= 0 || !stbi_info_from_memory(bytes, length, &w, &h, &channels))
+        std::snprintf(text, sizeof(text), "it is not a PNG picture");
+    else if (stbi_is_16_bit_from_memory(bytes, length))
+        std::snprintf(text, sizeof(text), "it has 16 bits per channel, not 8");
+    else if (channels < 1 || channels > 4)
+        std::snprintf(text, sizeof(text), "it has %d channels, expected 1 to 4", channels);
+    else if (w <= 0 || h <= 0 || w % width != 0 || h % height != 0 || w / width != h / height)
         std::snprintf(text, sizeof(text), "it is %d x %d, not %d x %d times one whole factor on both sides", w, h,
                       width, height);
     else if (w > kMaxSide || h > kMaxSide)

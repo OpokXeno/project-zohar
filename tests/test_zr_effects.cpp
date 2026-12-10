@@ -322,18 +322,21 @@ int main(int argc, char **argv) {
         ZrState add = effect_state(ZR_BLEND_ADD);
         add.anchor = ZR_ANCHOR_PICTURE;
         zr_2d_set_state(f, &add);
-        /* Top row (y = 0..160): additive green particles at seam (9.99), mid-fade (9.825), far (8.0), and sky (9.99). */
+        /* Top row (y = 0..160): additive green glow particles must NOT be depth-faded at seams
+         * (thruster glows, halos, and surface-hugging light effects sit flush against geometry). */
         draw_rect(f, 16, 16, 96, 144, depth_at(9.99f), 0x8000C800u);
-        draw_rect(f, 112, 16, 192, 144, depth_at(9.825f), 0x8000C800u);
         draw_rect(f, 208, 16, 288, 144, depth_at(8.0f), 0x8000C800u);
         draw_rect(f, 400, 16, 480, 144, depth_at(9.99f), 0x8000C800u);
 
-        /* Middle row (y = 176..304): normal-blended red particles at seam (9.99) vs far (8.0). */
+        /* Middle row (y = 176..304): normal-blended red particles fade smoothly at seam (9.99),
+         * half intensity at mid-fade (9.925 for fade_distance 0.15), and full far (8.0) & sky. */
         ZrState normal = effect_state(ZR_BLEND_NORMAL);
         normal.anchor = ZR_ANCHOR_PICTURE;
         zr_2d_set_state(f, &normal);
         draw_rect(f, 16, 176, 96, 304, depth_at(9.99f), 0x800000C8u);
+        draw_rect(f, 112, 176, 192, 304, depth_at(9.925f), 0x800000C8u);
         draw_rect(f, 208, 176, 288, 304, depth_at(8.0f), 0x800000C8u);
+        draw_rect(f, 400, 176, 480, 304, depth_at(9.99f), 0x800000C8u);
         zr_frame_layer_end(f);
 
         /* Subsequent depth-writing interface draw must cleanly exit the depthReadOnly pass. */
@@ -356,23 +359,26 @@ int main(int argc, char **argv) {
         auto read_pixel = [&](int x, int y, uint8_t out[4]) {
             ZTEST_CHECK_EQ(zr_target_read(c, x, y, 1, 1, out), Z_OK);
         };
-        uint8_t add_seam[4], add_mid[4], add_far[4], add_sky[4];
+        uint8_t add_seam[4], add_far[4], add_sky[4];
         read_pixel(56, 80, add_seam);
-        read_pixel(152, 80, add_mid);
         read_pixel(248, 80, add_far);
         read_pixel(440, 80, add_sky);
-        /* Seam fades near 0, mid-fade sits near half intensity (~100), far and sky stay full (~200). */
-        ZTEST_CHECK(add_seam[1] < 10);
-        ZTEST_CHECK(add_mid[1] > 60 && add_mid[1] < 140);
+        /* Additive glows stay full (~200) even right next to geometry. */
+        ZTEST_CHECK(add_seam[1] >= 195);
         ZTEST_CHECK(add_far[1] >= 195);
         ZTEST_CHECK(add_sky[1] >= 195);
 
-        uint8_t norm_seam[4], norm_far[4], ui_px[4];
+        uint8_t norm_seam[4], norm_mid[4], norm_far[4], norm_sky[4], ui_px[4];
         read_pixel(56, 240, norm_seam);
+        read_pixel(152, 240, norm_mid);
         read_pixel(248, 240, norm_far);
+        read_pixel(440, 240, norm_sky);
         read_pixel(56, 368, ui_px);
-        ZTEST_CHECK(norm_seam[0] < 10);
+        /* Normal-blended smoke/dust fades near 0 at seam, ~half at mid-fade, full far and sky. */
+        ZTEST_CHECK(norm_seam[0] < 15);
+        ZTEST_CHECK(norm_mid[0] > 60 && norm_mid[0] < 150);
         ZTEST_CHECK(norm_far[0] >= 195);
+        ZTEST_CHECK(norm_sky[0] >= 195);
         ZTEST_CHECK(ui_px[0] >= 195 && ui_px[1] >= 195 && ui_px[2] >= 195);
     }
 

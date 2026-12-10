@@ -92,7 +92,8 @@ static int on_tab(const ZcfgOption *o, const char *group) {
         return 0;
     if (!zsettings_listed(o) || zcfg_type(o) == ZCFG_STRING)
         return 0;
-    if (!std::strcmp(group, "game") && std::strcmp(section, "speed") != 0 && std::strcmp(section, "saves") != 0)
+    if (!std::strcmp(group, "game") && std::strcmp(section, "speed") != 0 && std::strcmp(section, "saves") != 0 &&
+        std::strcmp(section, "field") != 0)
         return 0;
     return 1;
 }

@@ -10,7 +10,7 @@ Mods are combined in small pieces, so two mods can change one file without getti
 
 | Kind | Two mods combine when they change | They conflict when both change |
 | --- | --- | --- |
-| Pictures | Different pictures, even of the same file | The same picture |
+| Pictures | Different pictures, even of the same file (and separate PBR companion maps `_n`, `_r`, `_m`, `_orm`, `_h` for the same picture) | The same picture or the same companion map |
 | Text | Different rows of a table | The same row |
 | Game data tables | Different cells, even of the same row | The same cell |
 | Containers | Different members of the container | The same member |

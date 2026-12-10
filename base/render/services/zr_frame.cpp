@@ -2400,7 +2400,7 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_views_depth_mapping(frame->picture_view.clip_matrix, frame->picture_view.screen_scale[2],
                                frame->picture_view.screen_offset[2], &soft_mapping) &&
         soft_mapping.linear;
-    static constexpr float kSoftParticleFadeDist = 0.35f;
+    static constexpr float kSoftParticleFadeDist = 0.15f;
     if (soft_view_ok)
         zr_gpu_set_soft_depth(gpu, depth, soft_mapping.k, soft_mapping.c, kSoftParticleFadeDist);
     else
@@ -2742,9 +2742,12 @@ void ZrContext::execute(ZrFrame *frame) {
                 desc.blend_d == ZR_SEL_CD && (desc.color_mask & ZR_COLOR_MASK_RGB) != 0)
                 params.alpha_aa = desc.depth_write ? 2 : 1;
             /* Soft particles via read-only depth attachment: zero copies and zero extra VRAM.
-             * Transitions cleanly into a depthReadOnly pass for depth-tested blended 3D effects and
-             * back to a normal writable-depth pass if a later draw writes depth/mask or leaves
-             * ZR_LAYER_EFFECTS. */
+             * Transitions cleanly into a depthReadOnly pass for depth-tested normal-blended 3D
+             * effects (smoke, dust, clouds) and back to a normal writable-depth pass if a later
+             * draw writes depth/mask or leaves ZR_LAYER_EFFECTS.
+             * Additive/subtractive effects (thruster glows, light halos, magic circles, sparks)
+             * are excluded: they sit flush against emitter surfaces and have no opaque seam, so
+             * depth-fading would erase them. */
             const bool want_soft =
                 soft_view_ok && pass_color == target && pass_depth == depth && !aux_failed && !page_color &&
                 pass_deferred_outputs == 0 && (scene_point == SIZE_MAX || command > scene_point) &&
@@ -2752,10 +2755,9 @@ void ZrContext::execute(ZrFrame *frame) {
                 (cmd.anchor == ZR_ANCHOR_PICTURE || cmd.world_effect) && desc.has_depth && !desc.depth_write &&
                 desc.depth_test != ZR_DEPTH_ALWAYS && desc.mask_write == ZR_MASK_WRITE_KEEP && desc.blend_enable &&
                 (desc.color_mask & ZR_COLOR_MASK_RGB) != 0 && !params.integer_color && !desc.lighting &&
-                !desc.occlude &&
-                (params.premultiply != ZR_PREMULTIPLY_NONE ||
-                 (desc.blend_a == ZR_SEL_CS && desc.blend_b == ZR_SEL_CD && desc.blend_c == ZR_SEL_AS &&
-                  desc.blend_d == ZR_SEL_CD));
+                !desc.occlude && params.premultiply == ZR_PREMULTIPLY_NONE &&
+                desc.blend_a == ZR_SEL_CS && desc.blend_b == ZR_SEL_CD && desc.blend_c == ZR_SEL_AS &&
+                desc.blend_d == ZR_SEL_CD;
             if (want_soft && !pass_depth_ro)
                 reopen_pass(true);
             else if (pass_depth_ro &&

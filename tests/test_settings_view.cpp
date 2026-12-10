@@ -19,6 +19,7 @@
 #include "zohar/zp.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zsettings.h"
+#include "zohar/zsettings_page.h"
 #include "zohar/zstr.h"
 #include "ztest.h"
 
@@ -271,7 +272,34 @@ int main(int argc, char **argv) {
     zcfg_set_bool(field_options.quick_heal, true);
     ZTEST_CHECK(settings_option_enabled(r, field_options.quick_heal_priority));
     ZTEST_CHECK(settings_option_enabled(r, field_options.quick_heal_notice));
-    zcfg_reset(field_options.quick_heal);
+    /* In-game options screen Gameplay tab includes field options (and dependent ones while on),
+     * excluding game-specific options. */
+    {
+        ZcfgOption *rows[64];
+        auto has_row = [](ZcfgOption *const *list, int n, const ZcfgOption *target) {
+            for (int i = 0; i < n; i++) {
+                if (list[i] == target)
+                    return true;
+            }
+            return false;
+        };
+        int gameplay_tab = -1;
+        for (int t = 0; t < ZSETTINGS_PAGE_TAB_COUNT; t++) {
+            if (!std::strcmp(zsettings_page_tab_name(t), "Gameplay"))
+                gameplay_tab = t;
+        }
+        ZTEST_CHECK(gameplay_tab > ZSETTINGS_PAGE_TAB_GAME);
+        int n = zsettings_page_rows(r, gameplay_tab, rows, 64);
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal));
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal_priority));
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal_notice));
+        ZTEST_CHECK(!has_row(rows, n, game_bool));
+        zcfg_reset(field_options.quick_heal);
+        n = zsettings_page_rows(r, gameplay_tab, rows, 64);
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal));
+        ZTEST_CHECK(!has_row(rows, n, field_options.quick_heal_priority));
+        ZTEST_CHECK(!has_row(rows, n, field_options.quick_heal_notice));
+    }
     ZTEST_CHECK(settings_option_listed(autosave_options.minutes));
     ZTEST_CHECK(settings_option_enabled(r, autosave_options.minutes));
     zcfg_set_bool(autosave_options.enabled, false);
