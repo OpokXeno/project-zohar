@@ -12,10 +12,10 @@ namespace {
 
 enum { BUTTON_QUIT = 1, BUTTON_CANCEL };
 
-/* After an event the window is drawn for a few turns, which lets it settle, and otherwise twice a second for what
- * changes by itself (a gamepad that came, a setting changed by a key). */
+/* After an event the window is drawn for a few turns, which lets it settle, and otherwise not: each drawing waits
+ * for the render thread, which a slower computer shows as a hitch of the game behind. What changes by itself (a
+ * gamepad that came, a setting changed by a key) comes with an event. */
 const int kSettleTurns = 6;
-const uint64_t kIdleRedrawNs = 500000000ull;
 /* How long a closed window is kept, so that opening it again soon does not load it again. */
 const uint64_t kKeepClosedNs = 30000000000ull;
 
@@ -198,7 +198,7 @@ void game_menu_turn(GameMenu *m) {
         return;
     const uint64_t now = zp_time_ns();
     const bool resized = w != m->width || h != m->height;
-    if (m->shown && !resized && m->settle == 0 && now - m->built_ns < kIdleRedrawNs && !home_moving(m->home))
+    if (m->shown && !resized && m->settle == 0 && !home_moving(m->home))
         return;
     /* The window's textures change only while the render thread is idle. */
     zr_context_finish(m->render);
