@@ -298,6 +298,7 @@ static void test_stalls(void) {
     /* Overlay minigames (non-field overlay or RUNTIME_GAME_FLAG_MINIGAME) suppress x1.scene.stall. */
     {
         XglTaskScheduler sched;
+        Actor player;
         char error[128];
 
         memset(&sched, 0, sizeof(sched));
@@ -326,14 +327,48 @@ static void test_stalls(void) {
             turn(frame);
         CHECK(count_of("x1.scene.stall") == 0);
 
-        /* Field overlay (1) without minigame flag: stall fires after 60 s. */
+        /* Field overlay (1) without minigame flag and without a player, a scene that a script holds:
+         * stall fires after 60 s. */
         fresh();
         x1_GameLoopState.flags = 0;
         for (frame = 1; frame <= 2000; frame++)
             turn(frame);
         CHECK(count_of("x1.scene.stall") == 1);
 
+        /* The player in control of the field: nothing has to happen, however long. */
+        fresh();
+        memset(&player, 0, sizeof(player));
+        x1_GameLoopState.controlled_actor = &player;
+        for (frame = 1; frame <= 4000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 0);
+
+        /* A script holds the player: watched, and reported after 60 s. */
+        fresh();
+        x1_GameLoopState.flags = GAME_FLAG_ENTERED_SCRIPT;
+        for (frame = 1; frame <= 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 1);
+
+        /* A menu screen that the script opened (a shop, the U.M.N. mail) runs its own loop: not
+         * reported however long. */
+        fresh();
+        x1_GameLoopState.flags = GAME_FLAG_ENTERED_SCRIPT | GAME_FLAG_UMN;
+        for (frame = 1; frame <= 4000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 0);
+
+        /* An event holds the player too. */
+        fresh();
+        x1_GameLoopState.flags = 0;
+        x1_GameLoopState.kind = GAME_MODE_CF_EVENT;
+        x1_GameLoopState.current_event_id = 0x10001010;
+        for (frame = 1; frame <= 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 1);
+
         x1_GameLoopState.scheduler = 0;
+        x1_GameLoopState.controlled_actor = 0;
         x1_GameLoopState.kind = 0;
         x1_GameLoopState.current_event_id = 0;
         x1_GameLoopState.flags = 0;

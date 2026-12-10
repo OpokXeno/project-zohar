@@ -88,8 +88,9 @@ typedef struct X1DetectWait {
 /* counted: the frame counts as game time (not paused, no movie, in the field or an event). */
 void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits, int count);
 
-/* The stalled scene: native calls so far, and whether the player is asked for something (a
- * window, a menu) or a movie plays. */
+/* The stalled scene: in_scene while a script holds the scene and game time runs (no menu screen
+ * is open), native calls so far, and whether the player is asked for something (a window) or a
+ * movie plays. */
 void x1_detect_stall_step(uint64_t frame, int in_scene, unsigned long native_calls, int player_asked, int movie,
                           int event_id);
 /* The loading scene: in a scene, the file layer reading, a movie playing. */

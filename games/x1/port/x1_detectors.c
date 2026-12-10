@@ -208,11 +208,13 @@ void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits
     }
 }
 
-/* Game time for the waits and the stalls: the field or an event running, not paused, no movie, no overlay minigame. */
+/* Game time for the waits and the stalls: the field or an event running, not paused, no movie, no screen of its own.
+ * The main menu, the save screen, a shop and the U.M.N. set GAME_FLAG_UMN while they run their own loop, and
+ * minigameExec sets the same bit as RUNTIME_GAME_FLAG_MINIGAME; the other overlays are the minigames. */
 static int game_time_runs(void) {
     unsigned kind = x1_GameLoopState.kind;
 
-    return x1_overlay_current() == 1 && !(x1_GameLoopState.flags & RUNTIME_GAME_FLAG_MINIGAME) &&
+    return x1_overlay_current() == 1 && !(x1_GameLoopState.flags & (GAME_FLAG_UMN | RUNTIME_GAME_FLAG_MINIGAME)) &&
            x1_GameLoopState.scheduler != 0 && (kind == GAME_MODE_CF_MAIN || kind == GAME_MODE_CF_EVENT) &&
            !(x1_GameLoopState.flags & GAME_FLAG_PAUSE) && !x1_movie_stream_open();
 }
@@ -247,9 +249,12 @@ static void check_waits(void *user, const ZdbgDetectorContext *context) {
 
 /* ---- A scene that does nothing ----
  *
- * The scene's scripts call no native for a minute of game time while nothing asks the player
- * for anything (no thread waits for a window) and no movie plays: every thread waits for
- * something that does not come. The same rule ends an automated run with end=1. */
+ * A script holds the scene (an event, or a script that holds the player in the field), and its
+ * scripts call no native for a minute of game time while nothing asks the player for anything
+ * (no thread waits for a window) and no movie plays: every thread waits for something that does
+ * not come. With the player in control nothing has to happen, and a menu screen stops the game's
+ * time (game_time_runs). An automated run with end=1 has its own stall rule (x1_run_report.c),
+ * and it ends earlier, when the player gets control. */
 
 #define STALL_FRAMES SECONDS(60)
 
@@ -298,8 +303,11 @@ static int player_asked(void) {
 }
 
 static void check_stall(void *user, const ZdbgDetectorContext *context) {
+    /* Only a scene that a script holds is watched: with the player in control nothing has to happen. */
+    int held = x1_debug_gate_wait_reason() != 0;
+
     (void)user;
-    x1_detect_stall_step(context->frame, game_time_runs(), sNativeCalls, player_asked(), x1_movie_stream_open(),
+    x1_detect_stall_step(context->frame, held && game_time_runs(), sNativeCalls, player_asked(), x1_movie_stream_open(),
                          x1_GameLoopState.current_event_id);
 }
 
