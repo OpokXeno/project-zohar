@@ -141,8 +141,7 @@ void codec_checks() {
     const double adpcm_snr = snr(mono.samples, pcm);
     std::printf("ADPCM: a tone comes back at %.1f dB\n", adpcm_snr);
     ZTEST_CHECK(adpcm_snr > 25.0);
-    ZTEST_CHECK(!sample.looped && sample.blocks.size() == 100 * 16 && (sample.blocks.back() & 0) == 0 &&
-                sample.blocks[99 * 16 + 1] == zgc::kAdpcmEnd);
+    ZTEST_CHECK(!sample.looped && sample.blocks.size() == 100 * 16 && sample.blocks[99 * 16 + 1] == zgc::kAdpcmEnd);
     /* The same sound with the decoded samples of its first encoding keeps every block. */
     zgc::Sound again = mono;
     again.samples = pcm;

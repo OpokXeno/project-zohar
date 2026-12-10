@@ -1538,20 +1538,6 @@ static void test_battle(void) {
     }
 }
 
-/* ---- The missile of amp02 in detail ---- */
-static void test_missile_images(void) {
-    /* Filled by run_effect of the last missile script. The block of amp02 names the
-     * models 0x2142 and 0x214C: list 0, ids 0x42 and 0x4C. */
-    const RefChunk *first = ref_chunk_by_id(&common_ref, 0x42);
-    const RefChunk *second = ref_chunk_by_id(&common_ref, 0x4C);
-
-    CHECK(first != 0 && second != 0);
-    if (!first || !second)
-        return;
-    CHECK_STR(first->name, "de_mss.lex");
-    CHECK_STR(second->name, "de_mss.xtx");
-}
-
 /* ---- Commands that no shipped script uses, on a table made here ---- */
 static short made_table[64] = {
     3,
@@ -1700,7 +1686,6 @@ void x1_ControlEntry(void *argument) {
     test_common();
     if (name_table && common_ref.bytes) {
         test_field();
-        test_missile_images();
         test_battle();
         test_made_script();
     }

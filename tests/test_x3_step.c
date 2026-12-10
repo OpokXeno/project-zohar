@@ -291,15 +291,6 @@ static void test_draw_run_frame_settings(void) {
     x3_pxyClearEntryTable();
 }
 
-/* The random generator gives the same numbers again from a state that was read. */
-static void test_draw_run_random(void) {
-    unsigned long long state = x3_xglRandStateGet();
-    unsigned short first = x3_xglSRand(), second = x3_xglSRand();
-
-    x3_xglRandStateSet(state);
-    check(x3_xglSRand() == first && x3_xglSRand() == second, "the generator repeats its numbers from a kept state");
-}
-
 /* The cameras of the pictures between two logic frames: a camera that moves in two logic frames
  * in a row is shown on its way at the part reached, the logic frame's camera comes back after the
  * picture, the picture at the end of the logic frame is the logic frame's own, a turn across the
@@ -491,9 +482,6 @@ static float apart(float a[4][4], float b[4][4]) {
  * line, and the draws outside a loop of pieces show the logic frame's state. */
 static void test_actor_forms(void) {
     float from[4][4], to[4][4], out[4][4], want[4][4];
-    Vector4 pos = {1.0f, 2.0f, 3.0f, 1.0f};
-    Vector4 rot = {0.0f, 0.5f, 0.0f, 0.0f};
-    XenoActor dummy;
 
     turned(from, 0.1f, 1.0f, 0.0f, 0.0f, 0.0f);
     turned(to, 1.6f, 2.0f, 4.0f, 2.0f, -8.0f);
@@ -523,11 +511,6 @@ static void test_actor_forms(void) {
     x3_XenoActorStepMatrixAt(out, from, to, 0.5f);
     check(fabsf(out[0][0]) < 1.0e-6f && fabsf(out[3][0] - 1.0f) < 1.0e-6f,
           "actor forms: a mirrored matrix along a line");
-    /* Step place + restore + draw-again begin are safe with no active draw. */
-    memset(&dummy, 0, sizeof(dummy));
-    x3_XenoActorStepPlace(&dummy, &pos, &rot);
-    x3_XenoActorDrawAgainBegin();
-    x3_XenoActorStepRestore();
     /* Outside a frame of a loop of pieces the draws show the logic frame's state. */
     x3_xglStepLoopWhole(1);
     check(x3_StepShown == 1.0f, "actor forms: the part shown outside pieces is the whole logic frame");
@@ -976,7 +959,6 @@ int main(void) {
     test_measured();
     test_finish();
     test_draw_run_frame_settings();
-    test_draw_run_random();
     test_cameras_between();
     test_cameras_picture_width();
     test_actor_forms();

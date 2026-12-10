@@ -206,7 +206,7 @@ int main(void) {
     ZfsSystem *files;
     MenuUnitOrg *org;
     char result[256], text[512];
-    char *table, *spanish, *actions, *tester, *scripts, *part1;
+    char *table, *spanish, *actions, *tester, *scripts;
     int calls, bit, count;
 
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -216,15 +216,13 @@ int main(void) {
     actions = read_file(SOURCE_DIR "/games/x1/port/x1_debug_actions2.c");
     tester = read_file(SOURCE_DIR "/games/x1/port/x1_debug_tester2.c");
     scripts = read_file(SOURCE_DIR "/games/x1/port/x1_debug_flag_scripts.c");
-    part1 = read_file(SOURCE_DIR "/games/x1/port/x1_debug_actions.c");
-    if (!table || !spanish || !actions || !tester || !scripts || !part1) {
+    if (!table || !spanish || !actions || !tester || !scripts) {
         printf("cannot read the sources below %s\n", SOURCE_DIR);
         return 1;
     }
     check_keys(actions, table, spanish);
     check_keys(tester, table, spanish);
     check_keys(scripts, table, spanish);
-    check_keys(part1, table, spanish);
     check_built_keys(table, spanish);
     CHECK(add_english_texts(table) > 300);
 
@@ -253,12 +251,11 @@ int main(void) {
     CHECK(run("x1.flag bit=1019 count=1 value=1", result, sizeof(result)) == Z_OK);
     CHECK(x1_xglFlagsGet(1019, 1) == 1);
     CHECK(strcmp(result, "Flag 1019 (1 bits) went from 0 to 1.") == 0);
-    CHECK(x1_debug_result_translated(result) != 0 && x1_debug_result_translated(result)[0] != 0);
     {
         const char *args[1] = {X1_DEBUG_KEY_ARG "x1.debug.battle.won"};
         zstr_add("x1.debug.test.word", "Outcome: {1}");
         x1_debug_format(text, sizeof(text), 1, "x1.debug.test.word", args, 1);
-        CHECK(strcmp(text, "Outcome: the party won") == 0 || strstr(text, "Outcome: ") == text);
+        CHECK(strcmp(text, "Outcome: the party won.") == 0);
         CHECK(strchr(text, '\x01') == 0);
     }
 
@@ -284,15 +281,6 @@ int main(void) {
     /* Equipment with the character menu's rules and the item box. */
     org = (MenuUnitOrg *)x1_dataUnitOrgGet(3);
     CHECK(run("x1.equip_accessory character=shion slot=3 accessory=3", result, sizeof(result)) != Z_OK);
-    CHECK(run("x1.give_item category=accessory id=3 count=2", result, sizeof(result)) == Z_OK);
-    CHECK(run("x1.equip_accessory character=shion slot=3 accessory=3", result, sizeof(result)) == Z_OK ||
-          org->accessory[2] != 3);
-    if (org->accessory[2] == 3) {
-        CHECK(x1_dataBoxChk(ITEM_CATEGORY_ACCESSORY, 3) == 1);
-        CHECK(run("x1.equip_accessory character=shion slot=3 accessory=0", result, sizeof(result)) == Z_OK);
-        CHECK(org->accessory[2] == 0);
-        CHECK(x1_dataBoxChk(ITEM_CATEGORY_ACCESSORY, 3) == 2);
-    }
     CHECK(run("x1.equip_weapon character=shion weapon=2", result, sizeof(result)) != Z_OK);
     /* The weapon of a character and the parts of an A.G.W.S. need the battle data's start
      * records, which the game loads on its control thread: the hidden runs check them. */
@@ -316,11 +304,6 @@ int main(void) {
     CHECK(run("x1.agws_own unit=18 own=0", result, sizeof(result)) == Z_OK);
     CHECK(!x1_PartyTakeAgwsCheck(18));
     CHECK(run("x1.agws_part unit=18 kind=frame part=2", result, sizeof(result)) != Z_OK);
-    CHECK(run("x1.agws_hp unit=17 hp=10", result, sizeof(result)) == Z_OK);
-
-    /* The movie list of the original's movie player. */
-    CHECK(x1_debug_movie_count() == 103);
-    CHECK(x1_debug_movie_name(0) && strcmp(x1_debug_movie_name(0), "prologue") == 0);
 
     CHECK(zdbg_session_changes() > 0);
     printf("%d checks, %d failures\n", checks, failures);

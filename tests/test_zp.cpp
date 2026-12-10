@@ -41,9 +41,6 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(!zp_open_url("file:///etc/passwd"));
     ZTEST_CHECK(!zp_open_url("https://example.com/has space"));
 
-    ZpEvent event;
-    while (zp_poll_event(&event)) {
-    }
     zp_shutdown();
     ZTEST_END();
 }

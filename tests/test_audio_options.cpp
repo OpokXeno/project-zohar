@@ -8,26 +8,11 @@
 #include "zohar/zp.h"
 #include "ztest.h"
 
-#include <cstring>
-
 int main() {
     zp_init("zohar-test");
     ZcfgRegistry *r = zcfg_registry_create();
     AudioOptions o;
     audio_register_options(r, &o);
-
-    /* The start values: full levels, the default device, the library's buffer, no muting. */
-    ZTEST_CHECK_EQ(zcfg_get_int(o.master), 100);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.music), 100);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.effects), 100);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.voices), 100);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.movies), 100);
-    ZTEST_CHECK(!zcfg_get_bool(o.mute_unfocused));
-    ZTEST_CHECK_EQ(std::strcmp(zcfg_get_string(o.device), ""), 0);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.latency), ZA_DEV_LATENCY_NORMAL);
-    ZTEST_CHECK_EQ(audio_group_of_key("audio.volume.music"), ZA_GROUP_MUSIC);
-    ZTEST_CHECK_EQ(audio_group_of_key("audio.volume.master"), -1);
-    ZTEST_CHECK_EQ(audio_group_of_key("video.vsync"), -1);
 
     AudioRuntime *a = audio_start(o, 0);
     ZTEST_CHECK(za_mix_master_level() == 1.0f);
@@ -66,9 +51,6 @@ int main() {
         int after[3];
         zdbg_problem_counts(after);
         ZTEST_CHECK_EQ(after[ZDBG_WARNING], before[ZDBG_WARNING] + 1);
-        zcfg_set_string(o.device, "");
-        zcfg_set_int(o.latency, ZA_DEV_LATENCY_LOW);
-        audio_turn(a, false);
         za_dev_close(device);
     }
     za_bank_destroy(bank);

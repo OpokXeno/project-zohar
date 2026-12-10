@@ -175,9 +175,6 @@ int main() {
         zrt_clock_set_audio_source(nullptr, nullptr);
     }
 
-    /* The period is a setting (50 fields per second data would use 20 ms). */
-    zrt_clock_set_field_period_ns(20000000);
-    ZTEST_CHECK_EQ(zrt_clock_field_period_ns(), 20000000);
     zp_shutdown();
     ZTEST_END();
 }

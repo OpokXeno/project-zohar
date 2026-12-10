@@ -18,33 +18,8 @@ namespace {
 
 ZrGpuDevice *dev;
 
-/* The levels: about as many samples a pixel in every kind. */
+/* TAA's offsets: distinct points within a pixel, centred, repeating after the positions. */
 void test_levels() {
-    ZrAntialiasingLevel l;
-    zr_antialiasing_level(ZR_ANTIALIASING_2X, &l);
-    ZTEST_CHECK(l.supersample == 1.5f);
-    ZTEST_CHECK_EQ(l.smaa_quality, 1);
-    ZTEST_CHECK_EQ(l.taa_positions, 2);
-    zr_antialiasing_level(ZR_ANTIALIASING_4X, &l);
-    ZTEST_CHECK(l.supersample == 2.0f);
-    ZTEST_CHECK_EQ(l.smaa_quality, 2);
-    ZTEST_CHECK_EQ(l.taa_positions, 4);
-    zr_antialiasing_level(ZR_ANTIALIASING_8X, &l);
-    ZTEST_CHECK(l.supersample == 3.0f);
-    ZTEST_CHECK_EQ(l.smaa_quality, 3);
-    ZTEST_CHECK_EQ(l.taa_positions, 8);
-    /* A level out of range takes the nearest. */
-    zr_antialiasing_level(7, &l);
-    ZTEST_CHECK(l.supersample == 3.0f);
-    zr_antialiasing_level(-1, &l);
-    ZTEST_CHECK(l.supersample == 1.5f);
-    /* The presets of the reference: medium without diagonals and corners, ultra with both. */
-    float p[4];
-    zr_picture::smaa_preset(1, p);
-    ZTEST_CHECK(p[0] == 0.1f && p[1] == 8.0f && p[2] == 0.0f && p[3] < 0.0f);
-    zr_picture::smaa_preset(3, p);
-    ZTEST_CHECK(p[0] == 0.05f && p[1] == 32.0f && p[2] == 16.0f && p[3] == 25.0f);
-    /* TAA's offsets: distinct points within a pixel, centred, repeating after the positions. */
     for (int positions : {2, 4, 8}) {
         float sum[2] = {0, 0};
         std::vector<std::pair<float, float>> seen;

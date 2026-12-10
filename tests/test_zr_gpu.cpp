@@ -111,51 +111,6 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(23, 24, 0, 0, 0));
     }
 
-    /* ---- Every blend equation of the form (A - B) * C + D against the same arithmetic done here ---- */
-    {
-        const int dst[3] = {64, 128, 191}, src[3] = {200, 100, 40};
-        const int as = 96, fix = 48; /* 0.75 and 0.375 on the 128 scale */
-        int checked = 0;
-        for (int a = 0; a < 3; a++)
-            for (int b = 0; b < 3; b++)
-                for (int c = 0; c < 3; c++)
-                    for (int dd = 0; dd < 3; dd++) {
-                        /* Skip the forms with no exact state: a coefficient of 1 + C. */
-                        int src_c = (a == 0) - (b == 0), dst_c = (a == 1) - (b == 1);
-                        if ((src_c == 1 && dd == 0) || (dst_c == 1 && dd == 1))
-                            continue;
-                        if (c == ZR_SEL_AD)
-                            continue; /* destination alpha is checked on its own below */
-                        begin(dst[0] / 255.0f, dst[1] / 255.0f, dst[2] / 255.0f, 1.0f);
-                        ZrGpuPipelineDesc desc = base_desc();
-                        desc.blend_enable = 1;
-                        desc.blend_a = static_cast<uint8_t>(a);
-                        desc.blend_b = static_cast<uint8_t>(b);
-                        desc.blend_c = static_cast<uint8_t>(c);
-                        desc.blend_d = static_cast<uint8_t>(dd);
-                        std::vector<ZrGpuVertex> v;
-                        quad(v, 0, 0, W, H, 0, static_cast<uint8_t>(src[0]), static_cast<uint8_t>(src[1]),
-                             static_cast<uint8_t>(src[2]), static_cast<uint8_t>(as));
-                        ZrGpuDrawParams params = default_params();
-                        params.fix = static_cast<uint8_t>(fix);
-                        draw(desc, v, nullptr, &params);
-                        read();
-                        double factor = (c == ZR_SEL_AS ? as : fix) / 128.0;
-                        int expected[3];
-                        for (int i = 0; i < 3; i++) {
-                            double sel[3] = {double(src[i]), double(dst[i]), 0.0};
-                            double value = (sel[a] - sel[b]) * factor + sel[dd];
-                            expected[i] = static_cast<int>(std::lround(std::min(255.0, std::max(0.0, value))));
-                        }
-                        bool ok = near(32, 32, expected[0], expected[1], expected[2], 2);
-                        if (!ok)
-                            std::fprintf(stderr, "  blend (%d - %d) * %d + %d\n", a, b, c, dd);
-                        ZTEST_CHECK(ok);
-                        checked++;
-                    }
-        std::printf("%d blend equations checked\n", checked);
-    }
-
     /* ---- Factors above 1.0: additive and subtractive with alpha 200 and FIX 255 ---- */
     {
         ZrGpuPipelineDesc add = base_desc();

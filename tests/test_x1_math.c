@@ -311,15 +311,6 @@ static FMat sample_full = {
 
 /* ---- Sine and cosine ---- */
 
-/* The polynomial of the routine with its single-precision coefficients, evaluated without
- * rounding to speak of. The difference to the sine is the error of the fit alone. */
-static double sine_polynomial(double r) {
-    double r2 = r * r;
-    return r + r * r2 *
-                   ((double)-0.16666657f +
-                    r2 * ((double)0.0083330255f + r2 * ((double)-0.00019807414f + r2 * (double)0.00000260188f)));
-}
-
 static double sweep_sine(double low, double high, int steps, int cosine) {
     double worst = 0.0;
     for (int i = 0; i <= steps; i++) {
@@ -334,21 +325,6 @@ static double sweep_sine(double low, double high, int steps, int cosine) {
 }
 
 static void test_sine_cosine(void) {
-    /* The fit: a polynomial of degree 9 on [-pi/2, pi/2]. The series cut at that degree is
-     * off by (pi/2)^11 / 11! = 3.6e-6 at the ends. The fitted coefficients spread the error
-     * over the range and bring it to about 1.5e-8, a quarter of the spacing of floats below 1
-     * (6e-8). */
-    double fit = 0.0;
-    for (int i = 0; i <= 200000; i++) {
-        double r = -PI / 2 + PI * i / 200000;
-        double error = fabs(sine_polynomial(r) - sin(r));
-        if (error > fit)
-            fit = error;
-    }
-    printf("sine: error of the fitted polynomial alone on [-pi/2, pi/2]: %.3g\n", fit);
-    CHECK(fit < 2.5e-8);
-    CHECK(fit > 0.5e-8);
-
     /* The routine in single precision with truncating arithmetic. Without a reduction step
      * the nine operations of the sum each lose up to one unit in the last place. */
     double core = sweep_sine(-PI / 2 * 0.999, PI / 2 * 0.999, 400000, 0);

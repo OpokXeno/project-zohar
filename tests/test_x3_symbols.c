@@ -395,28 +395,6 @@ static void test_block_paint(void) {
           "a uniform block tile with no brighter foreground is not painted");
 }
 
-/* Prints the four glyphs made from a font file of the game (mnu\\us\\font0.bin), to look at them. */
-static void print_font_plane(const char *path) {
-    FILE *file = fopen(path, "rb");
-    unsigned char *font = malloc((size_t)X3_FONT_GLYPH_COUNT * GLYPH_BYTES);
-    unsigned char plane[4 * GLYPH_BYTES];
-    int x, y;
-
-    if (file && font && fread(font, GLYPH_BYTES, X3_FONT_GLYPH_COUNT, file) == X3_FONT_GLYPH_COUNT) {
-        x3_symbols_font_plane(font, plane);
-        for (y = 0; y < GLYPH_H; y++) {
-            for (x = 0; x < 4 * GLYPH_W; x++)
-                putchar(".+*#"[plane[y * 4 * GLYPH_W + x] & 3]);
-            putchar('\n');
-        }
-    } else {
-        printf("the font file %s cannot be read\n", path);
-    }
-    if (file)
-        fclose(file);
-    free(font);
-}
-
 int main(int argc, char **argv) {
     ZfsSystem *fs = zfs_create(1);
 
@@ -430,8 +408,6 @@ int main(int argc, char **argv) {
     test_font_plane();
     test_atlas_paint();
     test_block_paint();
-    if (argc > 2)
-        print_font_plane(argv[2]);
     zfs_destroy(fs);
     if (failures) {
         printf("%d failures\n", failures);

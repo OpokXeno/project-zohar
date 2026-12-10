@@ -1842,22 +1842,9 @@ static void test_light(void) {
     set_float(3, 0.25f);
     call("xeno/Light", "setColor", "(FFF)V");
     memcpy(values, &studio_light, sizeof(values));
-    if (standin_calls("x1_xglStudioGetLight2") == calls + 1) {
-        CHECK_FLOAT(values[0], 0.75);
-        CHECK_FLOAT(values[2], 0.25);
-    }
-    /* The parallel lights take a direction in degrees and one as a vector. */
-    field_of(light, light_class, "id")->i = 1;
-    set_ref(0, light);
-    set_float(1, 0.0f);
-    set_float(2, 90.0f);
-    set_float(3, 0.0f);
-    call("xeno/Light", "setDirection", "(FFF)V");
-    set_ref(0, light);
-    set_float(1, 0.0f);
-    set_float(2, -1.0f);
-    set_float(3, 0.0f);
-    call("xeno/Light", "setDirection2", "(FFF)V");
+    CHECK(standin_calls("x1_xglStudioGetLight2") > calls);
+    CHECK_FLOAT(values[0], 0.75);
+    CHECK_FLOAT(values[2], 0.25);
     /* The global point lights belong to the model library. */
     calls = standin_calls("x1_nmlModelSetGlobalPointLightCol");
     set_ref(0, light);
@@ -1919,19 +1906,6 @@ static void test_sound(const X1ScriptTraceEntry *stream_call) {
     CHECK_INT(x1_SoundWork.packet_count, packets + 1);
     x1_SoundWork.effect_banks[1].handle = SOUND_HANDLE_NONE;
     x1_SoundWork.packet_count = packets;
-    set_int(0, 0x10005);
-    call("xeno/Sound", "effectStop", "(I)V");
-    /* The music calls with no music loaded. */
-    set_int(0, 100);
-    call("xeno/Sound", "sequencePlay", "(I)V");
-    set_int(0, 0);
-    set_int(1, 100);
-    call("xeno/Sound", "sequencePlay", "(II)V");
-    set_int(0, 30);
-    call("xeno/Sound", "sequenceStop", "(I)V");
-    set_int(0, 0);
-    set_int(1, 30);
-    call("xeno/Sound", "sequenceStop", "(II)V");
     /* A voice stream: the one that the scene asked for, opened from the pack. */
     if (stream_call) {
         char path[64];

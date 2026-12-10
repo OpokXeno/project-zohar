@@ -589,18 +589,6 @@ static unsigned char *pack_read(const char *path, int *size) {
     return bytes;
 }
 
-static unsigned long long hash_bytes(const void *memory, size_t size) {
-    const unsigned char *bytes = memory;
-    unsigned long long hash = 0xcbf29ce484222325ull;
-    size_t i;
-
-    for (i = 0; i < size; i++) {
-        hash ^= bytes[i];
-        hash *= 0x100000001b3ull;
-    }
-    return hash;
-}
-
 static unsigned int word_at(const unsigned char *bytes, int offset) {
     unsigned int word;
 
@@ -750,17 +738,13 @@ static void check_map_bytes(const MapFiles *map, const SubMapLoadState *block) {
     if (block == 0)
         return;
     CHECK(map->lex != 0 && block->lex_file != 0 && memcmp(block->lex_file, map->lex, (size_t)map->lex_size) == 0);
-    CHECK(map->lex != 0 &&
-          hash_bytes(block->lex_file, (size_t)map->lex_size) == hash_bytes(map->lex, (size_t)map->lex_size));
     if (map->xtx != 0) {
         CHECK(block->texture_file != 0 && memcmp(block->texture_file, map->xtx, (size_t)map->xtx_size) == 0);
-        CHECK(hash_bytes(block->texture_file, (size_t)map->xtx_size) == hash_bytes(map->xtx, (size_t)map->xtx_size));
     } else {
         CHECK(block->texture_file == 0);
     }
     if (map->id != 0) {
         CHECK(block->id_file != 0 && memcmp(block->id_file, map->id, (size_t)map->id_size) == 0);
-        CHECK(hash_bytes(block->id_file, (size_t)map->id_size) == hash_bytes(map->id, (size_t)map->id_size));
     } else {
         CHECK(block->id_file == 0);
     }

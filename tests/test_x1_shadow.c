@@ -743,44 +743,7 @@ static void write_picture(const char *name) {
         printf("wrote %s\n", path);
 }
 
-/* Pixels of the last frame that differ from the clear color. */
-static int drawn_pixels(int x0, int y0, int x1, int y1) {
-    int count = 0;
-    int x;
-    int y;
-
-    for (y = y0; y < y1; y++) {
-        for (x = x0; x < x1; x++) {
-            const unsigned char *p = &pixels[(y * ZR_GAME_WIDTH + x) * 4];
-
-            if (abs(p[0] - 0x30) > 4 || abs(p[1] - 0x20) > 4 || abs(p[2] - 0x10) > 4)
-                count++;
-        }
-    }
-    return count;
-}
-
-/* Pixels that differ from the picture of the map alone, inside and outside a rectangle. */
 static unsigned char map_pixels[ZR_GAME_WIDTH * ZR_GAME_HEIGHT * 4];
-
-static void changed_pixels(int x0, int y0, int x1, int y1, int *inside, int *outside) {
-    int x;
-    int y;
-
-    *inside = *outside = 0;
-    for (y = 0; y < ZR_GAME_HEIGHT; y++) {
-        for (x = 0; x < ZR_GAME_WIDTH; x++) {
-            const unsigned char *a = &pixels[(y * ZR_GAME_WIDTH + x) * 4];
-            const unsigned char *b = &map_pixels[(y * ZR_GAME_WIDTH + x) * 4];
-            int changed = abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) > 6;
-
-            if (x >= x0 && x < x1 && y >= y0 && y < y1)
-                *inside += changed;
-            else
-                *outside += changed;
-        }
-    }
-}
 
 /* ---- The camera and the placements ---- */
 static StudioCamera *camera;
@@ -880,7 +843,6 @@ enum {
     BODY_STEALTH = 2,     /* ACT_filterStealth */
     BODY_GNOSIS = 3,      /* ACT_filterGuno */
     BODY_DROP_CIRCLE = 4, /* a texture-map shadow of kind 9 (nmlModelSetTexMap mode 0x30000) */
-    BODY_DROP = 5,        /* a texture-map drop shadow (mode 0x10001, map units of kind 7) */
     BODY_PROJECTED_MAP = 6,  /* actor shadow kind 5: her silhouette projected onto the map (mode 1) */
     BODY_PROJECTED_ALL = 7,  /* kind 6: onto the map and the other models (mode 3) */
     BODY_PROJECTED_CIRCLE = 8 /* kind 8: the circle texture projected onto the map (mode 0x20001) */
@@ -907,10 +869,6 @@ static void enter_character(int body_mode) {
      * shadow at the floor's height. */
     if (body_mode == BODY_DROP_CIRCLE) {
         x1_nmlModelSetTexMap(0x30000, 80, 1.0f);
-        x1_nmlModelSetShadowHeight(0.0f);
-    }
-    if (body_mode == BODY_DROP) {
-        x1_nmlModelSetTexMap(0x10001, 80, 1.0f);
         x1_nmlModelSetShadowHeight(0.0f);
     }
     /* The modes main/act_2.c gives for the shadow kinds 5, 6 and 8. */
@@ -1363,12 +1321,6 @@ void x1_ControlEntry(void *argument) {
         CHECK_INT(brighter, 0);
         CHECK(outside < 20);
         CHECK(darker > 200);
-
-        run_frame(1, BODY_DROP, -1);
-        run_frame(1, BODY_DROP, -1);
-        write_picture("texmap_drop.png");
-        footprint(0.6f, 1, box);
-        compare_shadow("texture-map drop shadow (not checked)", box, &darker, &outside, &brighter, &on_her);
     }
 
     /* The projected shadows of the kinds 5, 6 and 8: her silhouette drawn into the texture

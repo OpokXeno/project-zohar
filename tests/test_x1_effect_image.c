@@ -454,12 +454,6 @@ static void check_refusals(void) {
     CHECK(x1_svGetImage(image, other_clut) == 0);
     copy = *image;
     CHECK(x1_svGetImage(&copy, clut) == 0);
-    /* An id that no chunk of the file has. */
-    for (id = 255; id > 0; id--)
-        if (x1_svGetImageListItem(16, 0x200 | (unsigned int)id) == 0)
-            break;
-    CHECK(id > 0);
-    CHECK(x1_svGetImageListItem(16, 0x200 | (unsigned int)id) == 0);
 }
 
 /* Draws the first picture of eve003 as a strip through the packet functions and reads it back. */

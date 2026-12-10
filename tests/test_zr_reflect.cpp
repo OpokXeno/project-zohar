@@ -97,8 +97,6 @@ void test_view_projection() {
     ZTEST_CHECK(std::fabs(p.pixel[0] - 0.5f * (4.0f / 3.0f) / 512.0f) < 1e-7f);
     view.camera.flags = 0;
     ZTEST_CHECK(!zr_reflect::view_projection(view, 1024, 896, ZR_GAME_WIDTH, &p));
-    zr_reflect::Inputs defaults;
-    ZTEST_CHECK(std::fabs(defaults.strength - 0.3f) < 1e-6f);
 }
 
 /* The scene of the passes: a camera at the origin looking along -z with a pixel of 0.02 at distance

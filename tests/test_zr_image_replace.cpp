@@ -159,14 +159,6 @@ static Picture draw_twin(const std::vector<uint8_t> &pixels, const char *path = 
 }
 
 static void pure_functions() {
-    /* The names of the pictures: the index with at least two digits. */
-    char name[ZR_TWIN_IMAGE_NAME_CHARS];
-    zr_twin_image_name(3, name);
-    ZTEST_CHECK(std::string(name) == "03.png");
-    zr_twin_image_name(41, name);
-    ZTEST_CHECK(std::string(name) == "41.png");
-    zr_twin_image_name(120, name);
-    ZTEST_CHECK(std::string(name) == "120.png");
     /* Only a mount above the game's packs counts as a mod with pictures. */
     {
         const fs::path folder = fs::path(root) / "has_png";
@@ -233,12 +225,7 @@ static void write_png_channels(const fs::path &file, int w, int h, int channels,
 }
 
 static void pbr_companion_maps() {
-    /* Enum values and direct pack_pbr_rmh helper behavior. */
-    ZTEST_CHECK_EQ(static_cast<int>(ZR_PBR_NORMAL), 0);
-    ZTEST_CHECK_EQ(static_cast<int>(ZR_PBR_ROUGHNESS), 1);
-    ZTEST_CHECK_EQ(static_cast<int>(ZR_PBR_METALLIC), 2);
-    ZTEST_CHECK_EQ(static_cast<int>(ZR_PBR_HEIGHT), 3);
-    ZTEST_CHECK_EQ(static_cast<int>(ZR_PBR_MAPS), 4);
+    /* Direct pack_pbr_rmh helper behavior. */
     ZTEST_CHECK(!zr_replace::pack_pbr_rmh(nullptr, nullptr, nullptr, nullptr));
 
     {

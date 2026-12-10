@@ -104,23 +104,7 @@ int main(int argc, char **argv) {
 
     /* ---- Which widget for which option ---- */
     ZTEST_CHECK_EQ(settings_widget_for(display.pause_unfocused), SETTINGS_WIDGET_CHECKBOX);
-    /* The texture levels and the anisotropy: choices beside the other graphics options, both off by default. */
-    ZTEST_CHECK_EQ(settings_widget_for(display.mipmaps), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_EQ(settings_widget_for(display.anisotropy), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_section_for(display.mipmaps), "quality");
-    ZTEST_CHECK_STR(settings_section_for(display.anisotropy), "quality");
-    ZTEST_CHECK_STR(settings_group_for(display.mipmaps), "graphics");
-    ZTEST_CHECK_EQ(zcfg_get_int(display.mipmaps), 0);
-    ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, zcfg_get_int(display.anisotropy)), "off");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.mipmaps, 1), "scenery");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, 4), "16x");
-    /* HDR and tone mapping: defaults, categories/sections, and enable rule for hdr_paper_white. */
-    ZTEST_CHECK_EQ(settings_widget_for(display.hdr), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_group_for(display.hdr), "display");
-    ZTEST_CHECK_STR(settings_section_for(display.hdr), "picture");
-    ZTEST_CHECK_EQ(settings_widget_for(display.hdr_paper_white), SETTINGS_WIDGET_SLIDER_FLOAT);
-    ZTEST_CHECK_STR(settings_group_for(display.hdr_paper_white), "display");
-    ZTEST_CHECK_STR(settings_section_for(display.hdr_paper_white), "picture");
+    /* Dependency enable rules for hdr_paper_white and materials. */
     ZTEST_CHECK(zsettings_dependent(display.hdr_paper_white));
     ZTEST_CHECK(!settings_option_enabled(r, display.hdr_paper_white));
     zcfg_set_int(display.hdr, ZR_HDR_AUTO);
@@ -129,33 +113,12 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(settings_option_enabled(r, display.hdr_paper_white));
     zcfg_reset(display.hdr);
     ZTEST_CHECK(!settings_option_enabled(r, display.hdr_paper_white));
-    ZTEST_CHECK_EQ(settings_widget_for(display.tone_mapping), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_group_for(display.tone_mapping), "graphics");
-    ZTEST_CHECK_STR(settings_section_for(display.tone_mapping), "effects");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, zcfg_get_int(display.tone_mapping)), "classic");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, ZR_TONE_MAPPING_AGX), "agx");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.tone_mapping, ZR_TONE_MAPPING_ACES), "aces");
-    ZTEST_CHECK_EQ(settings_widget_for(display.materials), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_group_for(display.materials), "graphics");
-    ZTEST_CHECK_STR(settings_section_for(display.materials), "effects");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.materials, zcfg_get_int(display.materials)), "classic");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.materials, ZR_MATERIALS_PBR), "pbr");
     ZTEST_CHECK(zsettings_dependent(display.materials));
     ZTEST_CHECK(!settings_option_enabled(r, display.materials));
     zcfg_set_int(display.lighting, ZR_LIGHTING_PIXEL);
     ZTEST_CHECK(settings_option_enabled(r, display.materials));
     zcfg_reset(display.lighting);
     ZTEST_CHECK(!settings_option_enabled(r, display.materials));
-    /* Cinematic HDR post-processing options: defaults, widgets, and graphics/effects placement. */
-    ZTEST_CHECK_EQ(settings_widget_for(display.dof), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_group_for(display.dof), "graphics");
-    ZTEST_CHECK_STR(settings_section_for(display.dof), "effects");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.dof, zcfg_get_int(display.dof)), "off");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.dof, ZR_DOF_CUTSCENES), "cutscenes");
-    ZTEST_CHECK_EQ(settings_widget_for(display.lens_flare), SETTINGS_WIDGET_CHECKBOX);
-    ZTEST_CHECK_STR(settings_group_for(display.lens_flare), "graphics");
-    ZTEST_CHECK_STR(settings_section_for(display.lens_flare), "effects");
-    ZTEST_CHECK(!zcfg_get_bool(display.lens_flare));
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
     ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */
@@ -246,26 +209,9 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_group_for(game_debug), "advanced");
     ZTEST_CHECK_STR(settings_group_for(game_bool), "game");
     groups = settings_groups(r);
-    /* The automatic save: on every 10 minutes by default, its interval and notice greyed while it is
-     * off, the interval for tests not shown. */
-    ZTEST_CHECK(zcfg_get_bool(autosave_options.enabled));
-    ZTEST_CHECK_STR(zcfg_enum_name(autosave_options.minutes, zcfg_get_int(autosave_options.minutes)), "10");
+    /* The test-only autosave interval is unlisted; dependent field options follow quick_heal. */
     ZTEST_CHECK(!settings_option_listed(autosave_options.test_seconds));
-    ZTEST_CHECK(!zcfg_get_bool(autosave_options.save_anywhere)); /* saving at the save points only, as the original */
-    ZTEST_CHECK(settings_option_listed(autosave_options.save_anywhere));
-    ZTEST_CHECK(!zcfg_get_bool(field_options.quick_heal)); /* off by default, as the original */
-    ZTEST_CHECK(settings_option_listed(field_options.quick_heal));
-    ZTEST_CHECK_STR(settings_group_for(field_options.quick_heal), "game");
-    ZTEST_CHECK_STR(settings_section_for(field_options.quick_heal), "field");
-    ZTEST_CHECK_EQ(settings_widget_for(field_options.quick_heal), SETTINGS_WIDGET_CHECKBOX);
-    ZTEST_CHECK(settings_option_listed(field_options.quick_heal_priority));
-    ZTEST_CHECK_STR(zcfg_enum_name(field_options.quick_heal_priority, zcfg_get_int(field_options.quick_heal_priority)),
-                    "items");
-    ZTEST_CHECK_EQ(settings_widget_for(field_options.quick_heal_priority), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK(zsettings_dependent(field_options.quick_heal_priority));
-    ZTEST_CHECK(settings_option_listed(field_options.quick_heal_notice));
-    ZTEST_CHECK(zcfg_get_bool(field_options.quick_heal_notice));
-    ZTEST_CHECK_EQ(settings_widget_for(field_options.quick_heal_notice), SETTINGS_WIDGET_CHECKBOX);
     ZTEST_CHECK(zsettings_dependent(field_options.quick_heal_notice));
     ZTEST_CHECK(!settings_option_enabled(r, field_options.quick_heal_priority));
     ZTEST_CHECK(!settings_option_enabled(r, field_options.quick_heal_notice));

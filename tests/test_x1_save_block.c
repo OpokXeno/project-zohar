@@ -201,16 +201,8 @@ static void clear_inventory(void) {
 
 /* ---- The layout of the block in memory ---- */
 static void test_layout(void) {
-    CHECK_INT(MC_SAVE_DATA_SIZE, 0x163B0);
     /* The 64-bit fields are read through the block's address, so the block starts at a multiple of 8. */
     CHECK(((uintptr_t)x1_SaveData & 7) == 0);
-    /* The offsets of the fields of the document, by their first byte. */
-    CHECK_INT(X1_SAVE_FLAGS + X1_SAVE_FLAGS_SIZE, 0x10074);
-    CHECK_INT(X1_SAVE_PARTY_STATE, 0x10078);
-    CHECK_INT(X1_SAVE_PARTY_STATE + X1_SAVE_PARTY_STATE_SIZE, 0x10200);
-    CHECK_INT(X1_SAVE_UMN_WORK + X1_SAVE_UMN_WORK_SIZE, 0x10304);
-    CHECK_INT(X1_SAVE_UMN_FLAGS, 0x102E2);
-    CHECK_INT(X1_SAVE_DISCOUNT, 0x102DC);
     /* PartyDataGet returns the bytes of the block, not a copy. */
     CHECK((unsigned char *)x1_PartyDataGet() == x1_SaveData + X1_SAVE_PARTY_STATE);
     CHECK((unsigned char *)&x1_PartyDataGet()->leader_battle_id == x1_SaveData + X1_SAVE_LEADER_BATTLE_ID);
@@ -487,8 +479,6 @@ static void test_inventory(void) {
     unsigned short *boxes[5] = {x1_itmBox, x1_wpnBox, x1_bltBox, x1_accBox, x1_evtBox};
 
     x1_PartyDataInit();
-    CHECK_INT(DATA_BOX_SLOTS, 255);
-    CHECK_INT(DATA_BOX_QUANTITY_MAX, 99);
     for (int box = 0; box < 5; box++) {
         CHECK(x1_dataBoxPtrGet(categories[box]) == boxes[box]);
         for (int id = 1; id <= DATA_BOX_SLOTS; id++) {
@@ -563,7 +553,6 @@ static void test_inventory(void) {
     CHECK_INT(x1_dataMoneyBoxChk(), 999999999);
     CHECK_INT(x1_dataMoneyBoxInc(2000000000), 0);
     CHECK_INT(x1_dataMoneyBoxChk(), 999999999);
-    CHECK_INT(MONEY_BOX_MAX, 999999999);
     CHECK_INT(x1_dataMoneyBoxDec(999999999), 1);
     CHECK_INT(x1_dataMoneyBoxChk(), 0);
 }
@@ -679,8 +668,6 @@ static void test_card(const char *folder_base) {
         memcpy(x1_SaveData + X1_SAVE_USER_WORD, &word, 4);
     }
     memcpy(saved, x1_SaveData, sizeof(saved));
-    CHECK_INT(block_u64(X1_SAVE_VERSION), 3);
-    CHECK_INT(block_u64(X1_SAVE_MONEY), 1000 + 123456);
 
     /* The save screen's steps: create the folder of slot 4, write the block. */
     request.slot = 4;

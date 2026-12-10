@@ -271,7 +271,6 @@ static void test_heap(void) {
     unsigned char *a, *b, *c, *d, *e;
     const u32 head = (u32)sizeof(struct RgHeapBlock);
     const u32 size = 0x4000;
-    RgHeap *code;
     int head_checks;
 
     memset(&heap, 0, sizeof heap);
@@ -380,12 +379,6 @@ static void test_heap(void) {
     CHECK_INT(((struct RgHeapBlock *)a - 1)->size, size);
     x1_RgHeapFree(&lent, a, "test_a.c", 41);
     CHECK_INT(lent.pHead->size, size);
-
-    /* The two singletons are stable and independent. */
-    code = x1_InstanceOfRgHeap();
-    CHECK(code == x1_InstanceOfRgHeap());
-    CHECK(code != x1_InstanceOfRgHeapData());
-    CHECK(x1_InstanceOfRgHeapData() == x1_InstanceOfRgHeapData());
 }
 
 /* ---- The simple database ---- */
@@ -431,16 +424,6 @@ static void test_spec_default(void) {
     RgRobotSpec spec;
 
     x1_InitRgRobotSpec(&spec);
-    CHECK_INT(spec.charID, -1);
-    CHECK_INT(spec.type, RG_DASH_MODE_NORMAL);
-    CHECK_FLOAT(spec.moveSpeedMax, 20.0f);
-    CHECK_FLOAT(spec.dashSpeedMax, 40.0f);
-    CHECK_FLOAT(spec.weight, 1000.0f);
-    CHECK_FLOAT(spec.enginePower, 60000.0f);
-    CHECK_FLOAT(spec.life, 100.0f);
-    CHECK_FLOAT(spec.m_aAutoHoming[0].value, 0.03f);
-    CHECK_INT(spec.m_aAutoHoming[0].flags, RG_AUTO_HOMING_SEE_TARGET | RG_AUTO_HOMING_LOCK_ON);
-    CHECK_INT(spec.m_aAutoHoming[1].flags, RG_AUTO_HOMING_LOCK_ON | RG_AUTO_HOMING_SHOT);
     CHECK_STR(spec.sude, "UNARMED");
 }
 

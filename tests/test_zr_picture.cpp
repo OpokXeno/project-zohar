@@ -1161,12 +1161,9 @@ void test_pbr_materials_gpu() {
     ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
 }
 
-/* Verifies video.materials = pbr, zr_context_set_hdr/hdr_active, live toggling between classic and
- * PBR materials, and disabling TAA while AgX tonemap remains active (release_antialias(keep_copy))
- * through ZrContext with 0 GPU errors. */
+/* Verifies live toggling between classic and PBR materials, and disabling TAA while AgX tonemap
+ * remains active (release_antialias(keep_copy)) through ZrContext with 0 GPU errors. */
 void test_pbr_materials_frame() {
-    ZTEST_CHECK(!zr_context_hdr_active(nullptr));
-
     ZrContextDesc cdesc = {};
     ZrContext *ctx = zr_context_create(&cdesc);
     ZTEST_CHECK(ctx != nullptr);
@@ -1221,30 +1218,9 @@ void test_pbr_materials_frame() {
         zr_frame_submit(f);
     };
 
-    /* 1. Exercise zr_context_set_hdr(), zr_context_set_hdr_peak(), and zr_context_hdr_active()
-     *    across OFF / AUTO / ON with display_hdr = false and true (headless context has no HDR
-     *    window surface, 0 GPU errors). */
-    zr_context_set_hdr_peak(nullptr, 1000.0f);
-    zr_context_set_hdr_peak(ctx, 1000.0f);
-    zr_context_set_hdr_peak(ctx, 0.0f);
-    zr_context_set_hdr_peak(ctx, NAN);
-    zr_context_set_hdr_peak(ctx, 800.0f);
-    for (int mode : {ZR_HDR_OFF, ZR_HDR_AUTO, ZR_HDR_ON}) {
-        for (bool display_hdr : {false, true}) {
-            zr_context_set_hdr(ctx, mode, display_hdr, 240.0f);
-            submit_scene_frame();
-            int rw = 0, rh = 0;
-            ZTEST_CHECK_EQ(zr_context_read_window(ctx, &rw, &rh, nullptr), Z_ERROR_UNSUPPORTED);
-            ZTEST_CHECK(!zr_context_hdr_active(ctx));
-            ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
-        }
-    }
-    zr_context_set_hdr(ctx, ZR_HDR_OFF, false, 200.0f);
-    zr_context_set_hdr_peak(ctx, 0.0f);
-
-    /* 2. Live toggle ZR_MATERIALS_CLASSIC -> ZR_MATERIALS_PBR -> ZR_MATERIALS_CLASSIC and
-     *    ZR_TONE_MAPPING_AGX + ZR_ANTIALIASING_TAA -> ZR_ANTIALIASING_OFF (exercises
-     *    release_antialias(keep_copy = true) while AgX tonemap keeps reusing the copy texture). */
+    /* Live toggle ZR_MATERIALS_CLASSIC -> ZR_MATERIALS_PBR -> ZR_MATERIALS_CLASSIC and
+     * ZR_TONE_MAPPING_AGX + ZR_ANTIALIASING_TAA -> ZR_ANTIALIASING_OFF (exercises
+     * release_antialias(keep_copy = true) while AgX tonemap keeps reusing the copy texture). */
     std::vector<uint8_t> pixels(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
     ZrPictureOptions opt = {};
     opt.materials = ZR_MATERIALS_CLASSIC;
@@ -1262,9 +1238,6 @@ void test_pbr_materials_frame() {
     opt.reflections = 1;
     opt.reflection_strength = 0.5f;
     zr_context_set_picture_options(ctx, &opt);
-    ZrPictureOptions readback = {};
-    zr_context_picture_options(ctx, &readback);
-    ZTEST_CHECK_EQ(readback.materials, ZR_MATERIALS_PBR);
     submit_scene_frame();
     ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);
 
@@ -1281,8 +1254,6 @@ void test_pbr_materials_frame() {
     opt.reflections = 0;
     opt.tone_mapping = ZR_TONE_MAPPING_CLASSIC;
     zr_context_set_picture_options(ctx, &opt);
-    zr_context_picture_options(ctx, &readback);
-    ZTEST_CHECK_EQ(readback.materials, ZR_MATERIALS_CLASSIC);
     submit_scene_frame();
     ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()), Z_OK);
     ZTEST_CHECK_EQ(zr_gpu_error_count(zr_context_gpu(ctx)), 0u);

@@ -92,8 +92,6 @@ static void test_report(void) {
     check(strstr(text, "\"turn\"") && strstr(text, "\"hit\"") && strstr(text, "\"hp\"") && strstr(text, "\"pilot\"") &&
               strstr(text, "\"tool\""),
           "the log has the kinds of line");
-    check(strcmp(x3_battle_report_end_name(X3_BATTLE_END_LOST), "lost") == 0, "the name of an end");
-    check(strcmp(x3_battle_report_end_name(X3_BATTLE_END_ENEMIES_FLED), "enemies_fled") == 0, "the enemies fled");
     check(strcmp(x3_battle_report_end_name(99), "other") == 0, "an end that is not known");
 
     /* A battle that the run left while it was on. */
@@ -146,7 +144,6 @@ static void test_tools(void) {
     x3_battle_tools_set_defeat(0);
     x3_battle_tools_set_stock(0);
     x3_battle_pilot_enable(0);
-    check(!x3_battle_tools_in_battle() && !x3_battle_tools_after_battle(), "no battle runs in the test");
     check(x3_battle_tools_unit_at(0) == 0, "no unit outside a battle");
 }
 

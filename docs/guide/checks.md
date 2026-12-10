@@ -77,7 +77,7 @@ cmake --preset dev -DZOHAR_X1_DATA_DIR=/path/to/converted/x1
 ctest --preset dev -R x1_
 ```
 
-A few registrations do not follow the variable yet: the translation sample build, `test_x1_optional_fixes` and `test_zscript_disasm` name `out/x1/main.zpk` below the source tree directly. The movie tests (`test_zv`, `test_zv_pss`, `test_x1_movie`, `test_x1_monitor`) take the environment variable `ZOHAR_TEST_PACK` first.
+A few registrations do not follow the variable yet: the translation sample build, `test_x1_optional_fixes` and `test_zscript_disasm` name `out/x1/main.zpk` below the source tree directly. The movie tests (`test_zv_pss`, `test_x1_movie`, `test_x1_monitor`) take the environment variable `ZOHAR_TEST_PACK` first.
 
 The variable is named for Episode I, and each game module has a variable of its own for its data.
 

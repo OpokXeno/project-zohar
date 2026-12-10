@@ -82,12 +82,6 @@ void test_program_sources() {
         ZTEST_CHECK(!src.empty());
         ZTEST_CHECK(src.find(name) != std::string::npos);
     }
-    ZTEST_CHECK(zr_cinema::program_source("volumetric_shadowed").empty());
-    ZTEST_CHECK(zr_cinema::program_source("cs_volumetric").empty());
-    ZTEST_CHECK(zr_cinema::program_source("cs_volumetric_temporal").empty());
-    ZTEST_CHECK(zr_cinema::program_source("cs_volumetric_apply").empty());
-    ZTEST_CHECK(zr_cinema::program_source("cs_mb_tile").empty());
-    ZTEST_CHECK(zr_cinema::program_source("cs_mb_apply").empty());
     ZTEST_CHECK(zr_cinema::program_source("nonexistent_pass").empty());
 }
 

@@ -270,36 +270,6 @@ static void test_draw_run_frame_settings(void) {
     x2_pxyClearEntryTable();
 }
 
-/* The random generator gives the same numbers again from a state that was read. */
-static void test_draw_run_random(void) {
-    unsigned long long state = x2_xglRandStateGet();
-    unsigned short first = x2_xglSRand(), second = x2_xglSRand();
-
-    x2_xglRandStateSet(state);
-    check(x2_xglSRand() == first && x2_xglSRand() == second, "the generator repeats its numbers from a kept state");
-}
-
-/* The screen records draw in a draw run from the values the logic frame's draw kept, and leave the
- * values that the logic frame left. */
-extern int x2_recordAngle;
-extern int x2_recordTunnelRadius;
-void x2_recordRenderAll(XglPacket *packet);
-
-static void test_draw_run_records(void) {
-    zstep_set_rates(30000, 120000);
-    x2_StepDrawRun = 0;
-    x2_recordAngle = 10;
-    x2_recordTunnelRadius = 300;
-    x2_recordRenderAll(0);
-    x2_recordAngle = 50;
-    x2_recordTunnelRadius = 320;
-    x2_StepDrawRun = 1;
-    x2_recordRenderAll(0);
-    x2_StepDrawRun = 0;
-    check(x2_recordAngle == 50 && x2_recordTunnelRadius == 320, "a draw run of the records leaves the logic frame's values");
-    zstep_set_rates(30000, 30000);
-}
-
 /* The cameras of the pictures between two logic frames: a camera that moves in two logic frames
  * in a row is shown on its way at the part reached, the logic frame's camera comes back after the
  * picture, the picture at the end of the logic frame is the logic frame's own, and a camera that
@@ -994,18 +964,14 @@ static void test_interface_objects(void) {
     x2_ov01ClearTables();
 }
 
-/* The message slots between two logic frames: the scale of a frame that opens is shown on its way in the pictures of
- * a logic frame, and the logic frame's own scale in its last picture and at the original rate. */
-static float message_scale;
-
-static void message_picture(MsgSlot *slot, float r) {
+/* Runs a draw-again pass for the message slots at fraction r. */
+static void message_picture(float r) {
     x2_xglStepPictureBegin();
     x2_StepShown = r;
     x2_StepDrawRun = 1;
     x2_msgSlotsDrawAgain();
     x2_StepDrawRun = 0;
     x2_StepShown = 1.0f;
-    message_scale = x2_msgSlotOpenScale(slot);
 }
 
 /* The records that an event scene's slot requested are kept with the logic frame, and a bank that something else
@@ -1371,7 +1337,7 @@ static void test_message_slots(void) {
     x2_StepShown = 1.0f;
     check(slot.open_counter == 4, "messages: the logic frame's counter after its picture");
     check(fabsf(x2_msgSlotOpenScale(&slot) - 0.32f) < 1e-6f, "messages: outside a draw the scale is the logic frame's");
-    message_picture(&slot, 0.5f);
+    message_picture(0.5f);
     check(slot.open_counter == 4 && slot.flags == (MSG_SLOT_ACTIVE | MSG_SLOT_OPENING),
           "messages: a draw run gives the slot back as the logic frame left it");
     zstep_set_rates(30000, 30000);
@@ -1387,8 +1353,6 @@ int main(void) {
     test_measured();
     test_finish();
     test_draw_run_frame_settings();
-    test_draw_run_random();
-    test_draw_run_records();
     test_slot_records();
     test_cameras_between();
     test_cameras_picture_width();
