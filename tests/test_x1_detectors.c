@@ -274,7 +274,7 @@ static void test_waits(void) {
 /* ---- Stalled scene, load, battle ---- */
 
 static void test_stalls(void) {
-    uint64_t frame;
+    uint64_t frame, start;
     unsigned long calls = 100;
     int i;
 
@@ -373,6 +373,28 @@ static void test_stalls(void) {
     CHECK(count_of("x1.battle.stall") == 1);
     x1_detect_battle_event(X1_BATTLE_EVENT_SETTLEMENT, 0);
     CHECK(x1_detect_battle_turn_side() == -1);
+    /* A battle that the enemies win in their own turn ends without a settlement, and the next
+     * battle is one from its first frame on, before its units come: the end of the battle
+     * forgets the enemy turn, which minutes later is not taken for a stall of the next one. */
+    fresh();
+    x1_detect_battle_event(X1_BATTLE_EVENT_TURN, 1);
+    x1_detect_battle_end();
+    CHECK(x1_detect_battle_turn_side() == -1);
+    start = x1_detect_battle_progress_frame();
+    for (frame = start; frame <= start + 4000; frame++)
+        x1_detect_battle_step(frame, 0, x1_detect_battle_progress_frame(), x1_detect_battle_turn_side(), 40, 2);
+    for (; frame <= start + 4100; frame++)
+        x1_detect_battle_step(frame, 1, x1_detect_battle_progress_frame(), x1_detect_battle_turn_side(), 21, 0);
+    CHECK(count_of("x1.battle.stall") == 0);
+    /* An enemy turn of that battle that nothing follows: reported once, after a minute. */
+    x1_detect_battle_event(X1_BATTLE_EVENT_TURN, 1);
+    start = frame;
+    for (; frame < start + 1800; frame++)
+        x1_detect_battle_step(frame, 1, start, x1_detect_battle_turn_side(), 21, 0);
+    CHECK(count_of("x1.battle.stall") == 0);
+    for (; frame <= start + 3600; frame++)
+        x1_detect_battle_step(frame, 1, start, x1_detect_battle_turn_side(), 21, 0);
+    CHECK(count_of("x1.battle.stall") == 1);
 
     /* Above 30 frames a second the main turn comes several times in one logic frame (four at
      * 120): a minute without a native is still 1800 logic frames, and 20 s of reading 600. */

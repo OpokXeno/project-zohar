@@ -48,8 +48,11 @@ void x1_detect_save_read_failed(int slot, int size);
 /* An event of a battle (X1_BATTLE_EVENT_* of x1_run_report.h, side a), from the battle's own
  * report call, in every session. */
 void x1_detect_battle_event(int event, int a);
+/* The battle is over (the end of x1_battleProc, which every battle passes, also one left with
+ * the abort buttons): its last turn is no longer waited for. */
+void x1_detect_battle_end(void);
 /* The frame of the battle's last sign of progress (a turn, a command, an effect, a unit, the
- * settlement), and the side of its last turn (0 the party, 1 the enemies, -1 none yet). */
+ * settlement, its end), and the side of its last turn (0 the party, 1 the enemies, -1 none). */
 uint64_t x1_detect_battle_progress_frame(void);
 int x1_detect_battle_turn_side(void);
 

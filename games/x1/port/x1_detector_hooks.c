@@ -111,6 +111,15 @@ void x1_detect_battle_event(int event, int a) {
     }
 }
 
+/* Only a settlement or the units of the next battle put the turn back to none, and a battle that
+ * the enemies win in their own turn has no settlement. Its enemy turn would still be noted when
+ * the next battle begins, which is a battle for the detector from its first frame on, before its
+ * units come, and the time between the two battles would count as a stall of the new one. */
+void x1_detect_battle_end(void) {
+    sBattleProgress = zrt_clock_frame_count();
+    sBattleTurnSide = -1;
+}
+
 uint64_t x1_detect_battle_progress_frame(void) {
     return sBattleProgress;
 }
