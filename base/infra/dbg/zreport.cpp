@@ -413,7 +413,8 @@ void write_messages(ZreportWriter *w, Report &r) {
 
 /* Every problem of the hub in the order the ids first came: id, severity, count, the logic frames
  * of the first and the last occurrence, the English title, where the last one happened, and the
- * first details with their counts. */
+ * first detail and the newest ones with their counts. Each problem is taken with its details at
+ * one moment, so that one that comes again meanwhile cannot list a detail twice. */
 void write_problems(ZreportWriter *w) {
     int counts[3] = {};
 
@@ -425,8 +426,10 @@ void write_problems(ZreportWriter *w) {
     zreport_begin_array(w, "list", 1);
     for (int i = 0, n = zdbg_problem_id_count(); i < n; i++) {
         ZdbgProblemInfo info;
+        ZdbgProblemDetail details[kProblemDetails];
+        int kept = zdbg_problem_snapshot(i, &info, details, kProblemDetails);
 
-        if (!zdbg_problem_info(i, &info))
+        if (kept < 0)
             continue;
         const char *title = info.title_key ? zstr_english(info.title_key) : nullptr;
 
@@ -441,15 +444,10 @@ void write_problems(ZreportWriter *w) {
         zreport_string(w, "where", info.where);
         zreport_int(w, "details_kept", info.detail_count);
         zreport_begin_array(w, "details", 0);
-        for (int d = 0; d < kProblemDetails; d++) {
-            char text[512];
-            int count = 0;
-
-            if (!zdbg_problem_detail(i, d, text, sizeof(text), &count))
-                break;
+        for (int d = 0; d < kept; d++) {
             zreport_begin_object(w, nullptr, 0);
-            zreport_string(w, "text", text);
-            zreport_int(w, "count", count);
+            zreport_string(w, "text", details[d].text);
+            zreport_int(w, "count", details[d].count);
             zreport_end_object(w);
         }
         zreport_end_array(w);

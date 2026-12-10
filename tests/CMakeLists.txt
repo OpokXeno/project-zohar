@@ -45,6 +45,12 @@ target_link_libraries(test_zdbg_problems PRIVATE zohar_stb SDL3::SDL3)
 # problems and debug actions sections.
 zohar_test(test_zreport test_zreport.cpp)
 target_include_directories(test_zreport PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
+# The problems section of a report written while a problem comes again. The hub's accessors are
+# replaced with --wrap, which only the GNU linkers have.
+if(ZOHAR_GAME_LINK_TESTS)
+    zohar_test(test_zreport_problems test_zreport_problems.cpp)
+    target_link_options(test_zreport_problems PRIVATE -Wl,--wrap=zdbg_problem_info -Wl,--wrap=zdbg_problem_detail)
+endif()
 # The program's detectors fed with synthetic figures.
 zohar_test(test_zdbg_detectors test_zdbg_detectors.cpp)
 # The world drawing: projection, clipping at the near plane, the layers and their actions.

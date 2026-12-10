@@ -3,9 +3,10 @@
  *
  * A problem has a stable id ("gpu.error", "x1.script.fault", "original.defect"), a severity, a
  * sentence for a person (a zstr key, translated) and an optional piece of advice. Each report of
- * it is one occurrence: the hub counts them, keeps the first 32 distinct details of each id (the
- * English text given with the report), and notes the logic frame, the time and where in the game
- * it happened (the game module's where_text, read at the next main turn).
+ * it is one occurrence: the hub counts them, keeps up to 32 distinct details of each id (the
+ * English text given with the report: the first one and those that came last), and notes the
+ * logic frame, the time and where in the game it happened (the game module's where_text, read at
+ * the next main turn).
  *
  * A person sees problems in three ways: the Problems panel of the debug overlay (F1), a small mark
  * in a corner of the window while the tester tools are on (debug.tester_tools), and a short notice
@@ -82,8 +83,24 @@ enum { ZDBG_PROBLEM_DETAILS_KEPT = 32 };
 /* The number of ids, and id number index (in the order they first came). */
 int zdbg_problem_id_count(void);
 bool zdbg_problem_info(int index, ZdbgProblemInfo *out);
-/* Detail number detail of id number index, with how many times it came. False past the end. */
+/* Detail number detail of id number index, with how many times it came while kept. False past
+ * the end. Number 0 is the first occurrence's detail and always stays; the others follow newest
+ * first. With ZDBG_PROBLEM_DETAILS_KEPT kept, a new detail takes the place of the one seen longest
+ * ago, and a detail that gave way and comes back is counted anew. */
 bool zdbg_problem_detail(int index, int detail, char *out, size_t size, int *count);
+
+/* One kept detail of an id, as zdbg_problem_snapshot gives it. */
+typedef struct ZdbgProblemDetail {
+    char text[512]; /* cut to fit */
+    int count;      /* how many times it came while kept */
+} ZdbgProblemDetail;
+
+/* Id number index and its first max details (in the order of zdbg_problem_detail), taken at one
+ * moment. Details read one call at a time can move between the calls when the id comes again, since
+ * its detail then moves up to number 1: such a reader may get one detail twice and miss another.
+ * The run report takes its problems here. Returns the number of details written to details, at most
+ * max, or -1 past the end. info may be null, and details too when max is 0. */
+int zdbg_problem_snapshot(int index, ZdbgProblemInfo *info, ZdbgProblemDetail *details, int max);
 
 /* Writes every problem as plain English text, newest first: what the Problems panel's "Copy" and
  * a problem report hold. Returns the length of the whole text; out holds as much as fits. */
