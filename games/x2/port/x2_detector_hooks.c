@@ -144,6 +144,16 @@ void x2_detect_battle_turn(int started, int party) {
     sBattleTurnSide = started ? (party ? 0 : 1) : -1;
 }
 
+/* A battle can end inside an enemy's turn, before the turn's end: a timed battle whose time runs out while an
+ * enemy picks its command (battleEndChk waits only for a command being carried out), or a soft reset, which
+ * leaves the battle at once. That turn would still be noted when the next battle begins, which is a battle for
+ * the detector from its encounter on, before its first turn, and the time between the two battles would count
+ * as a stall of the new one. */
+void x2_detect_battle_end(void) {
+    sBattleProgress = zrt_clock_frame_count();
+    sBattleTurnSide = -1;
+}
+
 uint64_t x2_detect_battle_progress_frame(void) {
     return sBattleProgress;
 }

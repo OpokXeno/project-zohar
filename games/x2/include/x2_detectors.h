@@ -57,6 +57,9 @@ void x2_detect_heap_assert(const char *expression, const char *file, int line);
 void x2_detect_save_read_failed(const char *path, int size);
 /* A unit's turn began (started != 0) or ended; party is 1 for a party unit, 0 for an enemy. */
 void x2_detect_battle_turn(int started, int party);
+/* The battle is over (ov01SceneEnd, which every battle passes, also one whose time ran out or that a soft reset
+ * left): its last turn is no longer waited for. */
+void x2_detect_battle_end(void);
 
 /* The hooks report while their detector is on: the turn's check arms them for the next frames. */
 enum {

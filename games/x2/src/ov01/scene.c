@@ -41,6 +41,7 @@
 #include "main/xgl_studio.h"
 #include "main/game_data.h"
 #include "x2_battle_tools.h"
+#include "x2_detectors.h"
 #include "x2_frame.h"
 
 /* Cleared when the scene loop starts; no code of the overlay reads it. */
@@ -204,6 +205,8 @@ int x2_pauseProc(void) {
 void x2_ov01SceneEnd(void) {
     /* PORT: the battle's status is final: the end of the report's battle section. */
     x2_battle_tools_end();
+    /* Detector hook: the battle is over, its last turn is no longer waited for. */
+    x2_detect_battle_end();
     x2_ov01SceneRelease();
     x2_ov01ResetAll();
     x2_sRender.battle_draw_callback = 0;
