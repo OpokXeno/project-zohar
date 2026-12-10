@@ -8,6 +8,7 @@
 #include "x3_boot.h"
 #include "x3_debug_data.h"
 #include "x3_debug_tools.h"
+#include "x3_detectors.h"
 #include "x3_effect_probe.h"
 #include "main/battle_shared.h"
 #include "main/characterResourceTable.h"
@@ -674,6 +675,8 @@ void x3_battle_tools_end(void) {
     const BattleSpoils *spoils = x3_battleSpoilsGet();
     int status = advance->advanceStatus;
 
+    /* The detectors no longer wait for the battle's last turn: a soft reset leaves the battle inside a turn. */
+    x3_detect_battle_end();
     if (!tools.in_battle)
         return;
     if (x3_gSoftResetPressed)
@@ -713,7 +716,12 @@ void x3_battle_tools_unit(BattleUnit *unit, int side) {
 void x3_battle_tools_turn(BattleUnit *unit, int round) {
     if (!unit || !unit->stats)
         return;
+    x3_detect_battle_turn(1, unit_side(unit) == 0);
     x3_battle_report_turn(x3_battle_tools_unit_number(unit), unit_side(unit), round);
+}
+
+void x3_battle_tools_turn_end(BattleUnit *unit) {
+    x3_detect_battle_turn(0, unit_side(unit) == 0);
 }
 
 void x3_battle_tools_command(BattleUnit *unit, int kind, int argument) {

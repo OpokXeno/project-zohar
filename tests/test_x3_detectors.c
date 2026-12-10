@@ -7,10 +7,16 @@
  *   - script waits, a stalled place, a load that does not end, a battle that does not go on after
  *     an enemy turn, the heaps and tables of the original, invalid and runaway positions, a fall,
  *     a soft lock, voices
+ *   - the battle tools feed the battle detector's hooks where a turn begins and ends and where the
+ *     battle ends
  *   - the switch action turns every registered detector off and on
  * Every problem title and advice and every detector and watch label has its English and Spanish text. */
 #include "x3_detectors.h"
+#include "x3_battle_report.h"
+#include "x3_battle_tools.h"
+#include "main/battle_stats.h"
 #include "main/heap_test.h"
+#include "ov02/unit_tbl.h"
 
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
@@ -240,6 +246,78 @@ static void test_stalls(void) {
     fresh();
     x3_detect_load_step(5000, 1, 1, 1040);
     CHECK(count_of("x3.scene.load") == 0);
+}
+
+/* The battle detector's step on what its hooks hold, for the logic frames from *frame to until, four main turns in each
+ * (120 frames a second). */
+static void battle_turns(uint64_t *frame, uint64_t until, int in_battle) {
+    int i;
+
+    for (; *frame < until; ++*frame) {
+        for (i = 0; i < 4; i++)
+            x3_detect_battle_step(*frame, in_battle, x3_detect_battle_progress_frame(), x3_detect_battle_turn_side(),
+                                  12);
+    }
+}
+
+/* The battle tools feed the battle detector's hooks: a turn begins (advanceNextUnit), a turn is over (its commands
+ * have run, contextFinishAdvance), the battle ends. */
+static void test_battle_hooks(void) {
+    BattleStats party_stats, enemy_stats;
+    BattleUnit party, enemy;
+    uint64_t frame, start;
+
+    memset(&party_stats, 0, sizeof(party_stats));
+    memset(&enemy_stats, 0, sizeof(enemy_stats));
+    memset(&party, 0, sizeof(party));
+    memset(&enemy, 0, sizeof(enemy));
+    party_stats.lookupKey = 1;
+    enemy_stats.lookupKey = X3_BATTLE_PARTY_KEY_LIMIT + 2;
+    party.stats = &party_stats;
+    enemy.stats = &enemy_stats;
+
+    /* An enemy's turn that nothing ends: reported once, after a minute of game time. */
+    fresh();
+    x3_battle_tools_turn(&enemy, 1);
+    CHECK(x3_detect_battle_turn_side() == 1);
+    start = frame = x3_detect_battle_progress_frame();
+    battle_turns(&frame, start + 1800, 1);
+    CHECK(count_of("x3.battle.stall") == 0);
+    battle_turns(&frame, start + 3600, 1);
+    CHECK(count_of("x3.battle.stall") == 1);
+
+    /* The turn is over: the battle goes on, and a party unit's turn may wait for the person's command as long as it
+     * likes. */
+    fresh();
+    x3_battle_tools_turn(&enemy, 1);
+    start = frame = x3_detect_battle_progress_frame();
+    battle_turns(&frame, start + 900, 1);
+    x3_battle_tools_turn_end(&enemy);
+    CHECK(x3_detect_battle_turn_side() == -1);
+    battle_turns(&frame, start + 4000, 1);
+    x3_battle_tools_turn(&party, 1);
+    CHECK(x3_detect_battle_turn_side() == 0);
+    battle_turns(&frame, start + 8000, 1);
+    CHECK(count_of("x3.battle.stall") == 0);
+
+    /* A battle left inside an enemy's turn (a soft reset) forgets the turn at its end, and the next battle, one from
+     * its set-up on, before its first turn, does not take that turn for a stall of its own. */
+    x3_battle_tools_turn(&enemy, 2);
+    x3_battle_tools_end();
+    CHECK(x3_detect_battle_turn_side() == -1);
+    start = frame = x3_detect_battle_progress_frame();
+    battle_turns(&frame, start + 4000, 0);
+    battle_turns(&frame, start + 4100, 1);
+    CHECK(count_of("x3.battle.stall") == 0);
+    /* An enemy's turn of that battle that nothing ends: reported once, after a minute. */
+    x3_battle_tools_turn(&enemy, 1);
+    start = frame;
+    for (; frame < start + 1800; frame++)
+        x3_detect_battle_step(frame, 1, start, x3_detect_battle_turn_side(), 13);
+    CHECK(count_of("x3.battle.stall") == 0);
+    for (; frame <= start + 3600; frame++)
+        x3_detect_battle_step(frame, 1, start, x3_detect_battle_turn_side(), 13);
+    CHECK(count_of("x3.battle.stall") == 1);
 }
 
 static void test_limits_and_values(void) {
@@ -498,6 +576,7 @@ int main(void) {
     test_hooks();
     test_waits();
     test_stalls();
+    test_battle_hooks();
     test_limits_and_values();
     test_softlock_and_voices();
     test_heap_basic();

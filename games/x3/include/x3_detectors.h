@@ -19,14 +19,15 @@
  *   x3.save.read         a saved game that the card could not give back                               hook
  *   x3.script.wait       a thread waits for the scene for a minute (a native that is not a window)
  *   x3.scene.stall       no script native was called for a minute with nobody to wait for
- *   x3.limits            the script machine's tables close to full: a script stack and the thread records
+ *   x3.scene.load        the file layer has read for 20 s without a break
+ *   x3.battle.stall      an enemy's turn has gone on for a minute (the battle tools feed its hooks)
+ *   x3.limits            the original's memory and tables close to full: heaps, pools, actors, effects, voices, scripts
+ *   x3.values            invalid or impossibly far positions of the actors and the cameras
+ *   x3.sound.voices      every voice sounding for a second
  *
  * Steps that are ready and have no check yet, because their checks read systems that are still being ported (each
- * check calls its step once per turn with what the step names; the ids are x3.scene.load, x3.battle.stall,
- * x3.values, x3.fell, x3.softlock, x3.sound.voices, and x3.limits gets the heaps and pools through
- * x3_detect_limit_step):
- *   x3_detect_load_step, x3_detect_battle_step, x3_detect_values, x3_detect_fall_step, x3_detect_softlock_step and
- *   x3_detect_voices_step.
+ * check calls its step once per turn with what the step names; the ids are x3.fell and x3.softlock):
+ *   x3_detect_fall_step and x3_detect_softlock_step.
  */
 #ifndef X3_DETECTORS_H
 #define X3_DETECTORS_H
@@ -66,8 +67,12 @@ void x3_detect_file_missing(const char *name);
 void x3_detect_heap_assert(const char *expression, const char *file, int line);
 /* A saved game that the card could not give back: path of the save file and the bytes asked. */
 void x3_detect_save_read_failed(const char *path, int size);
-/* A unit's turn began (started != 0) or ended; party is 1 for a party unit, 0 for an enemy. */
+/* A unit's turn began (started != 0) or ended; party is 1 for a party unit, 0 for an enemy. The battle tools call it
+ * where a turn begins (advanceNextUnit) and where it ends, after its commands have run (contextFinishAdvance). */
 void x3_detect_battle_turn(int started, int party);
+/* The battle is over (x3_battle_tools_end, which every character battle passes, also one left with a soft reset): its
+ * last turn is no longer waited for. */
+void x3_detect_battle_end(void);
 
 /* The hooks report while their detector is on: the turn's check arms them for the next frames. */
 enum {

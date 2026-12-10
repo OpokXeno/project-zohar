@@ -115,7 +115,7 @@ Battle visual effects are spawned by `src/ov02/battle_sef.c` through the shared 
 
 - **Command-line battles and tester switches (`port/x3_battle_tools.c`).** `battle=N` triggers enemy formation `N` (`1` to `400`) the first time the field grants player control (places without a preloaded battle map are rejected so the game does not hang waiting for a missing battle script). Companion keys — usable inside `battle=N,...` or standalone — include `pilot=1` (`port/x3_battle_pilot.c` plays party turns through pad inputs), `turns=N`, `invincible=party|enemy|both|off`, `ichigeki=1`, `defeat=1`, `stock=1`, and `quit=1`. `effect=LIST` (`port/x3_effect_probe.c`) plays battle effects sequentially with per-effect logging on `x3.effect_probe`.
 - **Battle report (`port/x3_battle_report.c`).** When `--report` is active, records every battle's turns, commands, hits, HP changes, effects, level gains, and final outcome into the report ([problems and reports](../base/problems-and-reports.md)).
-- **Stall detector.** `x3.battle.stall` (`port/x3_detectors.c`) flags a battle that stops progressing.
+- **Stall detector.** `x3.battle.stall` (`port/x3_detectors.c`) flags a battle that stops progressing: an enemy turn that has gone on for a minute of game time. The battle tools tell its hooks where a turn begins (`x3_advanceNextUnit`) and ends (`x3_contextFinishAdvance`, after the turn's commands have run), and where the battle ends.
 
 ### Battle speed
 
@@ -136,4 +136,4 @@ The module registers `x3_debug_in_battle` (`port/x3_debug_panels.c`) as the `in_
 
 ## How it is checked
 
-Automated runs launch a battle directly with `battle=N,pilot=1,quit=1` and `--report`, verifying formation setup, turn execution, combat outcomes, and clean return to the field without triggering `x3.battle.stall`. The `x3.battle.stall` detector is also exercised by unit tests in `tests/test_x3_script_debug.c`.
+Automated runs launch a battle directly with `battle=N,pilot=1,quit=1` and `--report`, verifying formation setup, turn execution, combat outcomes, and clean return to the field without triggering `x3.battle.stall`. The `x3.battle.stall` detector is also exercised by unit tests in `tests/test_x3_detectors.c`.

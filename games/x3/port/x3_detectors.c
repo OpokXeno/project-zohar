@@ -359,7 +359,9 @@ static void check_load(void *user, const ZdbgDetectorContext *context) {
  *
  * An enemy's turn began and for a minute of game time no turn began or ended: the battle waits for
  * something that does not come. After a turn of the party the battle may wait for the person's command,
- * so only an enemy turn is watched. */
+ * so only an enemy turn is watched. The battle tools feed the hooks: a turn begins when advanceNextUnit
+ * picks its unit and ends when its commands have run (contextFinishAdvance), and the end of a battle
+ * forgets a turn that the battle left unfinished. */
 
 #define BATTLE_STALL_FRAMES SECONDS(60)
 
@@ -908,9 +910,9 @@ static void reset_detector(void *user) {
     x3_detectors_reset();
 }
 
-/* The detectors, in the order of the registry. The ones whose checks read the game's systems (x3.scene.load,
- * x3.battle.stall, x3.values, x3.fell, x3.softlock, x3.sound.voices) are not here yet: their steps above are ready and
- * x3_detectors.h says what each check has to give its step. */
+/* The detectors, in the order of the registry. The ones whose checks read systems that are still being ported (x3.fell,
+ * x3.softlock) are not here yet: their steps above are ready and x3_detectors.h says what each check has to give its
+ * step. */
 typedef struct DetectorEntry {
     const char *id;
     void (*check)(void *user, const ZdbgDetectorContext *context);

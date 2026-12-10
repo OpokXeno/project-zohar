@@ -722,6 +722,8 @@ s32 x3_contextPollAdvance(void) {
 s32 x3_contextFinishAdvance(void) {
     if (x3_unitCountCommandActive(2) == 0) {
         x3_unitStatTurn(gAdvanceBlock.turnEndUnit);
+        /* PORT: the battle tools learn that the unit's turn is over. */
+        x3_battle_tools_turn_end(gAdvanceBlock.turnEndUnit);
         x3_battleRecordBlockClear();
         gAdvanceBlock.x3_memoryCodeEventScreenDraw = 0;
         gAdvanceBlock.turnEndUnit = 0;
