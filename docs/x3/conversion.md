@@ -29,11 +29,11 @@ A disc is recognised by its structure, not by hashes. `identify` reads the disc'
 
 | Discs | Program | Region | Source |
 | --- | --- | --- | --- |
-| SLUS-21389, SLUS-21417 | SLUS-21389 | North America | The discs whose program the module's code follows (`BASLUS-21389Xeno3`) |
-| SLPS-25640, SLPS-25641 | SLPS-25640 | Japan | Public disc and serial databases |
+| SLUS-21389, SLUS-21417 | SLUS-21389 | North America | Supported (`BASLUS-21389Xeno3`) |
+| SLPS-25640, SLPS-25641 | SLPS-25640 | Japan | Supported ([releases](releases.md), `BISLPS-25640Xeno3`) |
 | SCAJ-20179, SCAJ-20180 | SCAJ-20179 | Asia | Public disc and serial databases |
 
-The release table says which disc it is. Structure is checked next: group 0 and one story group (1 or 2) must open and parse, the story group must match the disc named by the boot program (a disc with disc 1's boot program and group 20 is incomplete), and for the supported North American program the files read on the way to the title screen (`kNeededFiles`) must be present in group 0: `mnu\us\font1.bin`, `mnu\us\menutext.txd`, `mnu\us\devchk.txd`, `snd\dat\Master.dap`, `mnu\credit.bin`, `mnu\us\titleobj.xtx`, `mnu\us\title1.png` and `mov\titlebg1.sfd`. A disc that passes is complete and is converted. One that fails is refused with notes naming what is missing, unless `skip_checks` (`zconv convert --skip-checks`) is set.
+The release table says which disc it is. Structure is checked next: group 0 and one story group (1 or 2) must open and parse, the story group must match the disc named by the boot program (a disc with disc 1's boot program and group 20 is incomplete), and for the supported programs (`SLUS-21389` and `SLPS-25640`) the files read on the way to the title screen (`kNeededFiles` / `kNeededFilesJapan`) must be present in group 0: `mnu\us\font1.bin` (or `mnu\jp\font1.bin`), `menutext.txd`, `devchk.txd`, `snd\dat\Master.dap`, `mnu\credit.bin`, `titleobj.xtx`, `title1.png` and `mov\titlebg1.sfd`. A disc that passes is complete and is converted. One that fails is refused with notes naming what is missing, unless `skip_checks` (`zconv convert --skip-checks`) is set.
 
 Hashes are checked last against the catalog of known variants (`kVariants`), which names the data and decides nothing else:
 
@@ -41,14 +41,16 @@ Hashes are checked last against the catalog of known variants (`kVariants`), whi
 | --- | --- | --- | --- | --- |
 | `SLUS-21389` | `SLUS_213.89` | 1 | 9,867 | 3,649 |
 | `SLUS-21417` | `SLUS_214.17` | 2 | 9,867 | 1,709 |
+| `SLPS-25640` | `SLPS_256.40` | 1 | 10,455 | 3,683 |
+| `SLPS-25641` | `SLPS_256.41` | 2 | 10,455 | 1,728 |
 
-Both North American discs share the same boot program hash (`ef0908dd554e43f29c895ea49b15d22a`) and group 0 directory hash (`510139d830c904627ccfb4959d8be5b5`), and differ in their story group directory hash. A complete disc not named by the catalog is converted as untested, with notes listing the hashes that differ.
+Both discs of each release share the same boot program hash (`ef0908dd554e43f29c895ea49b15d22a` for North America, `b11cc3cf3490b4f54b520f1b4dfb5b2f` for Japan) and group 0 directory hash (`510139d830c904627ccfb4959d8be5b5` for North America, `41dbf9f605c2b4e3862b7a204aeedbf8` for Japan), and differ in their story group directory hash. A complete disc not named by the catalog is converted as untested, with notes listing the hashes that differ.
 
 The program label keys the save store ([saves](saves.md)). The common pack's `.manifest` records `program`, and each disc pack's `.manifest` records `boot_file` and `data_set` (`unknown` for untested data), which `x3_game_converter.data_identity` reads back. One data folder holds one program: converting a disc of another program replaces `main.zpk` and removes any disc packs that belonged to the previous program.
 
 ### A disc of another program
 
-The module's code follows the North American program (`SLUS-21389`). The Japanese (`SLPS-25640`) and Asian (`SCAJ-20179`) releases differ in their code, text encoding and paths (the render pack builds font twins from `mnu\us\font0.bin` and `mnu\us\font1.bin`). For such a disc the structure check verifies only that its archive groups open and parse. Its packs convert cleanly, the launcher notes that the module's code does not follow that program and offers no Play button, and a session refuses the data unless started with `--start-unsupported`.
+The module's code plays the North American (`SLUS-21389`) and Japanese (`SLPS-25640`) programs ([releases](releases.md)). Another release (such as the Asian `SCAJ-20179` discs) can differ in its code, text encoding and paths. For such a disc the structure check verifies only that its archive groups open and parse. Its packs convert cleanly, the launcher notes that the module's code does not follow that program and offers no Play button, and a session refuses the data unless started with `--start-unsupported`.
 
 Playing another release requires porting its code differences as a variant selected by the data's program, supporting its text encoding and font files, checking path-keyed tables (`x3_texture_windows.cpp` and the defect register) against its files, and keeping its saves separate from the North American program (Episode II save transfer is not offered to another program).
 
@@ -88,7 +90,7 @@ The manifest records `converter_version`, `container_version`, `font_twin_versio
 
 | Source | Twin | Path entry |
 | --- | --- | --- |
-| `mnu\us\font0.bin`, `mnu\us\font1.bin` | Font twin (`x3_font_twin.h`, shared `engine/zgc_font_twin.h`) | `twin:<path>` |
+| `mnu\us\font0.bin`, `mnu\us\font1.bin` (or `mnu\jp\font0.bin`, `mnu\jp\font1.bin`) | Font twin (`x3_font_twin.h`, shared `engine/zgc_font_twin.h`) | `twin:<path>` |
 | Every picture sheet (`.xtx`) | Texture set twin with default windows plus table windows | `twin:<path>` |
 | Every set of a `.txy` file, a `txy` section of an `Xc` container (`.chr`, `.wpn`, `.map`, `.bin`, or containers inside `.chp` packs such as `mdl\pac\items.chp`), or a 16-byte-aligned `.txy` inside `.xep` event packs and `.esd`/`.esp` effect files | Texture set twin (version 2 when mipmapped) under the set's key | `twin:<path>#<set>` or `twin:<path>\|txy#<set>` |
 | Every model (`.pxy`, `pxy` section of `.chr`, `.wpn`, `.map`, `.bin` and `.chp` containers, 16-byte-aligned models in `.xep` and `.esd`/`.esp`, and any chained second model at `+0xD0`) | Model twin (`x3_model_twin.h`, version 7) under `pxy_content_key` | `twin:<path>`, `twin:<path>\|pxy`, or `#1` for a second model |
@@ -104,10 +106,10 @@ The manifest records `converter_version`, `container_version`, `font_twin_versio
 
 ### Texture windows
 
-A picture sheet (`.xtx`) uploads texels into texture memory, and the drawing code reads windows out of that memory by base block, buffer width, pixel format and palette block. `games/x3/convert/x3_texture_windows.cpp` (`kTextureWindowsRevision` 3) lists the windows that uploads alone do not declare:
+A picture sheet (`.xtx`) uploads texels into texture memory, and the drawing code reads windows out of that memory by base block, buffer width, pixel format and palette block. `games/x3/convert/x3_texture_windows.cpp` (`kTextureWindowsRevision` 4) lists the windows that uploads alone do not declare:
 
 - `kWindows` lists the three 8-bit 144 x 192 readings of `mnu\**\titleobj.xtx` (palettes at blocks `0x308`, `0x30C` and `0x318`) used by the title menu.
-- `kPaletteSheets` expands multi-palette 8-bit sheets into one window per palette block: `mnu\**\window*.xtx` (1024 x 256 across 37 palettes, for menus, window frames, icons and faces) and `mg1\**\picture.xtx` (512 x 256 across 23 palettes, for the HaKox minigame).
+- `kPaletteSheets` expands multi-palette 8-bit sheets into one window per palette block: `mnu\**\window*.xtx` (1024 x 256 across 37 palettes, for menus, window frames, icons and faces) and `mg1\**\picture.xtx` (512 x 256 across 24 palettes, including block `792` used by the Japanese `GeMix!?` title logo).
 
 At run time, any window requested by drawing code that no uploaded set holds is logged on `x3.draw`.
 

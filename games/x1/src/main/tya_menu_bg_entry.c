@@ -142,6 +142,7 @@ static void menu_bg_texture_upload(void *user) {
     if (context == 0) {
         return;
     }
+    x1_frame_set_cinema(0);
     if (context != menu_bg_context) {
         menu_bg_image = 0;
         menu_bg_context = context;
@@ -402,6 +403,7 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
     if (task->index == 0) {
         StudioCamera *camera;
 
+        x1_frame_set_cinema(0);
         x1_nmlModelDirectDraw(1, menu_bg_texture_upload, task->work);
         camera = x1_xglStudioGetCamera2(task->work->camera_id);
         (&camera->position.vector)->x = 0.0f;

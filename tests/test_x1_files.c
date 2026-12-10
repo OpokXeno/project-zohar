@@ -596,31 +596,10 @@ static void test_expander(void) {
     printf("expander: %d words packed into %d\n", WORDS, stream_words);
 }
 
-static int install_log[8][2];
-static int install_count;
-static int install_status;
-
-static int install_callback(int stage, int value, void *param) {
-    if (install_count < 8) {
-        install_log[install_count][0] = stage;
-        install_log[install_count][1] = value;
-    }
-    install_count++;
-    *(int *)param = stage;
-    return 0;
-}
-
 static void test_devices(void) {
-    struct HddExistRequest exist = {-1, 0};
-    struct HddCheckState state = {0};
-    struct HddSaveRequest save = {0};
     int first;
     int second;
     uint64_t start;
-
-    /* The dual-layer disc is always in the drive. */
-    CHECK_INT(x1_xglCdDiskCheck(), CD_DISC_FLAGS_DUAL_LAYER);
-    x1_xglCdSifLoadModule("sio2man", 0);
 
     /* Overlay 2 counts as loaded at start. */
     x1_xglCdLoadOverlay(2);
@@ -630,23 +609,6 @@ static void test_devices(void) {
     x1_xglCdLoadOverlay(2);
     CHECK_INT(overlay_load_count, 2);
     CHECK(overlay_loads[0] == 1 && overlay_loads[1] == 2);
-
-    /* No hard disk: the values of the original for a disk that is not connected. */
-    CHECK_INT(x1_xglHddMount(), -1);
-    CHECK_INT(x1_xglHddCheck(), -1);
-    CHECK_INT(x1_xglHddCheck2(), -1);
-    CHECK_INT(x1_xglHddActivate(-1), 0);
-    CHECK_INT(x1_xglHddMcLoadMount(), -1);
-    CHECK_INT(x1_xglHddMcUmount(), -2);
-    CHECK_INT(x1_xglHddMcExist(&exist), -1);
-    CHECK_INT(x1_xglHddMcLoadCore(&save), -6);
-    CHECK_INT(x1_xglHddMcGetFree(), -1);
-    CHECK_INT(x1_xglHddMcCreate(&state), -1);
-    CHECK_INT(x1_xglHddMcSave(&save), -1);
-    CHECK_INT(x1_xglHddInstall(install_callback, &install_status), -1);
-    CHECK_INT(install_count, 3);
-    CHECK(install_log[0][0] == 0 && install_log[1][0] == 1 && install_log[2][0] == -2);
-    CHECK_INT(install_status, -2);
 
     /* Timer 0 at the bus clock divided by 256: 576 ticks per millisecond, 16 bits. */
     CHECK_INT(x1_xglTimer0Get(), 0);

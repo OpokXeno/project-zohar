@@ -24,6 +24,7 @@
 #include "main/cfe_node_pool.h"
 #include "main/xgl_camera.h"
 #include "main/xenoActor.h"
+#include "x2_release.h"
 #include "main/xeno_actor_set.h"
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
@@ -165,6 +166,11 @@ int x2_cfeStrCountChar(const char *text, char character) {
 
 const char x2_cfeMesEmpty[8] = {0};
 const char x2_cfeMesFontSettings[48] = "$bg3;$prop1;$han1;$xx0,22;$xx1,8;$xx2,0;";
+static const char jpCfeMesFontSettings[] = "$bg3;$prop1;$han1;$xx0,36;$xx1,8;$xx2,0;";
+
+static const char *cfeMesFontSettings(void) {
+    return x2_release_is_japanese() ? jpCfeMesFontSettings : x2_cfeMesFontSettings;
+}
 
 /* The size of the line buffer and of the laid-out text. */
 #define CFE_MES_BUFFER_SIZE 0x400
@@ -192,7 +198,7 @@ void x2_cfeMesLayoutText(char *text) {
     start = text;
     result[0] = x2_cfeMesEmpty[0];
     memset(result + 1, 0, sizeof(result) - 1);
-    x2_xglFontGetStringWidth(x2_cfeMesFontSettings);
+    x2_xglFontGetStringWidth(cfeMesFontSettings());
     if (*start == CFE_MES_INDENT) {
         indent = 1;
         text = start + 1;
@@ -214,7 +220,7 @@ void x2_cfeMesLayoutText(char *text) {
                 break;
             }
         }
-        x2_xglFontPrint(0, CFE_MES_SETUP_Y, CFE_MES_SETUP_COLOR, x2_cfeMesFontSettings);
+        x2_xglFontPrint(0, CFE_MES_SETUP_Y, CFE_MES_SETUP_COLOR, cfeMesFontSettings());
         line[0] = 1;
         width = x2_xglFontGetStringWidth(line);
         line[1] = -1 - width / 2;
@@ -1670,12 +1676,16 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
     }
     for (i = 0; i < x2_cfeMessageCount; i++) {
         if (x2_cfeMessages[i].firstFrame <= time && time < x2_cfeMessages[i].endFrame &&
-            (x2_SaveData.caption_all != 0 || x2_cfeMessages[i].text[0] == ' ')) {
-            y = CFE_SUBTITLE_Y;
-            if (x2_cfeStrCountChar(x2_cfeMessages[i].text, '\n') >= 2) {
-                y = CFE_SUBTITLE_Y2;
+            (x2_SaveData.caption_all != 0 || (!x2_release_is_japanese() && x2_cfeMessages[i].text[0] == ' '))) {
+            if (x2_release_is_japanese()) {
+                y = 390 - 36 * x2_cfeStrCountChar(x2_cfeMessages[i].text, '\n');
+            } else {
+                y = CFE_SUBTITLE_Y;
+                if (x2_cfeStrCountChar(x2_cfeMessages[i].text, '\n') >= 2) {
+                    y = CFE_SUBTITLE_Y2;
+                }
             }
-            x2_xglFontPrint(0, y, CFE_SUBTITLE_COLOR, x2_cfeMesFontSettings);
+            x2_xglFontPrint(0, y, CFE_SUBTITLE_COLOR, cfeMesFontSettings());
             x2_xglFontPrintDirect(x2_cfeMessages[i].text);
         }
     }

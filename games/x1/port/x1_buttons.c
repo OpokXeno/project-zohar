@@ -712,38 +712,38 @@ static const IconCell agws_cancel_cell[] = {{112, 307, BUTTON_A}};
 
 static const FacePart face_parts[] = {
     /* The pad buttons of the window textures (end_print.c pad_uv 0 to 3, palette block 0x378). */
-    {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 208, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 208, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}},
+    {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 208, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 0, 0.0f, 0.0f, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 208, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 0, 0.0f, 0.0f, 0},
     /* Their dim row under them, which a text's icon shows when its colour code is not white
      * (e_message.c sets the sprite's row). */
-    {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
+    {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1, 0.0f, 0.0f, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1, 0.0f, 0.0f, 0},
     /* The key guide of the battle menus (menu.c uvTbl), bright and dim, in every palette. */
     {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 192, 24, 24, {5.5f, 5.5f, 16.5f, 19.0f}, 0, 0, 0.0f, 0, 0.0f, 0.95f, 1},
-    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 216, 24, 24, {5.5f, 5.5f, 16.5f, 19.0f}, 0, 0, 0.0f, 0, 0.0f, 0.95f},
+    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 216, 24, 24, {5.5f, 5.5f, 16.5f, 19.0f}, 0, 0, 0.0f, 0, 0.0f, 0.95f, 0},
     /* The face buttons of the window texture's icons (end_print.c btl_msg_uv2 0 to 3, palette
      * block 0x35C), shown in texts by the icon codes 27 to 30. */
-    {"endou\\cfwin.xtx", ONE_PALETTE, 0x35C, 353, 143, 22, 24, {6.5f, 6.0f, 15.5f, 17.5f}},
+    {"endou\\cfwin.xtx", ONE_PALETTE, 0x35C, 353, 143, 22, 24, {6.5f, 6.0f, 15.5f, 17.5f}, 0, 0, 0.0f, 0, 0.0f, 0.0f, 0},
     /* The round buttons of the casino's help pages (mini_g.c SlHelpMode and NgHelpMode): circle
      * buttons on the slot machines' page and the nine reels' page, and the cross button. */
     {"tanaka\\help_all.xtx", ONE_PALETTE, 0x1FC, 0, 0, 18, 18, {6.0f, 5.0f, 12.0f, 13.0f}, casino_help_cells,
-     sizeof(casino_help_cells) / sizeof(casino_help_cells[0]), 7.5f},
+     sizeof(casino_help_cells) / sizeof(casino_help_cells[0]), 7.5f, 0, 0.0f, 0.0f, 0},
     /* The face buttons of the controller of the A.G.W.S. battle's controller page. */
-    {AGWS_HELP_CONTROLLER, ONE_PALETTE, 0x558, 0, 0, 17, 17, {5.5f, 5.0f, 11.5f, 12.5f}, agws_controller_cells, 4, 6.5f},
+    {AGWS_HELP_CONTROLLER, ONE_PALETTE, 0x558, 0, 0, 17, 17, {5.5f, 5.0f, 11.5f, 12.5f}, agws_controller_cells, 4, 6.5f, 0, 0.0f, 0.0f, 0},
     /* The face buttons of the card game's button pictures. */
-    {CARD_BUTTONS, ONE_PALETTE, 0x90, 0, 0, 17, 17, {5.5f, 4.5f, 11.5f, 12.5f}, card_button_cells, 4, 7.0f},
+    {CARD_BUTTONS, ONE_PALETTE, 0x90, 0, 0, 17, 17, {5.5f, 4.5f, 11.5f, 12.5f}, card_button_cells, 4, 7.0f, 0, 0.0f, 0.0f, 0},
     /* The buttons of Confirm and Cancel and of OK in the A.G.W.S. weapon screens, a picture each. */
     {"nisimori\\select.bxx@6256", ONE_PALETTE, 0x718, 0, 0, 16, 20, {4.5f, 5.0f, 11.5f, 15.5f}, agws_confirm_cell, 1,
-     9.5f, -1},
+     9.5f, -1, 0.0f, 0.0f, 0},
     {"nisimori\\select.bxx@6256", ONE_PALETTE, 0x718, 0, 0, 16, 20, {4.5f, 5.0f, 11.5f, 15.5f}, agws_cancel_cell, 1,
-     9.5f, -1},
+     9.5f, -1, 0.0f, 0.0f, 0},
     /* The buttons of the casino's data viewer: triangle of ZOOM and cross of EXIT. */
     {"tanaka\\dataviewer.xtx", ONE_PALETTE, 0x3F4, 0, 0, 24, 24, {6.5f, 5.5f, 17.5f, 18.5f}, data_viewer_cells, 3,
-     10.8f, -1},
+     10.8f, -1, 0.0f, 0.0f, 0},
     /* The square buttons of the card game's deck screen: circle and cross between the arrows of
      * the deck, triangle of DETAIL and square of SAVE. */
     {CARD_DECK, ONE_PALETTE, 0x260, 0, 0, 20, 20, {6.0f, 5.0f, 14.0f, 15.5f}, card_deck_cells, 4, -7.5f, -1,
-     0.1f},
+     0.1f, 0.0f, 0},
 };
 
 /* A shoulder button's name, L1 for instance, whose digit becomes the letter of the Xbox name
@@ -792,24 +792,24 @@ static const char *const card_b[] = {"9999600", "9999980", "9900691", "9900195",
 
 static const LabelPart label_parts[] = {
     /* The tabs of the menu pages (end_print.c others_uv 16, 18, 20 and 22). */
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {160, 20, 29, 20}, {171, 24, 176, 36}, 'B', 171, 25, 6, 11, 2, 200},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {160, 60, 29, 20}, {180, 64, 186, 76}, 'B', 181, 65, 6, 11, 2, 200},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {189, 20, 29, 20}, {199, 24, 205, 36}, 'T', 200, 25, 6, 11, 2, 200},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {189, 60, 29, 20}, {208, 64, 215, 76}, 'T', 209, 65, 6, 11, 2, 200},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {160, 20, 29, 20}, {171, 24, 176, 36}, 'B', 171, 25, 6, 11, 2, 200, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {160, 60, 29, 20}, {180, 64, 186, 76}, 'B', 181, 65, 6, 11, 2, 200, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {189, 20, 29, 20}, {199, 24, 205, 36}, 'T', 200, 25, 6, 11, 2, 200, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, {189, 60, 29, 20}, {208, 64, 215, 76}, 'T', 209, 65, 6, 11, 2, 200, 0, 0, 0},
     /* The shoulder buttons of the text icons (end_print.c pad2_uv 12, 13, 18 and 19). */
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 115, 22, 24}, {268, 127, 275, 137}, 'B', 269, 128, 6, 9, 2, 180},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {278, 115, 22, 24}, {289, 127, 297, 137}, 'B', 290, 128, 6, 9, 2, 180},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 139, 22, 24}, {268, 151, 275, 161}, 'T', 269, 152, 6, 9, 2, 180},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {278, 139, 22, 24}, {289, 151, 297, 161}, 'T', 290, 152, 6, 9, 2, 180},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 115, 22, 24}, {268, 127, 275, 137}, 'B', 269, 128, 6, 9, 2, 180, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {278, 115, 22, 24}, {289, 127, 297, 137}, 'B', 290, 128, 6, 9, 2, 180, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 139, 22, 24}, {268, 151, 275, 161}, 'T', 269, 152, 6, 9, 2, 180, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {278, 139, 22, 24}, {289, 151, 297, 161}, 'T', 290, 152, 6, 9, 2, 180, 0, 0, 0},
     /* The dim shoulder buttons of the text icons (pad2_uv 14, 15, 20 and 21), whose names are
      * embossed in the plate with thin light strokes. */
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {300, 115, 22, 24}, {312, 127, 315, 134}, 'B', 312, 127, 5, 8, 1, 130},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {322, 115, 22, 24}, {334, 127, 337, 134}, 'B', 334, 127, 5, 8, 1, 130},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {300, 139, 22, 24}, {312, 151, 317, 158}, 'T', 312, 151, 5, 8, 1, 130},
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {322, 139, 22, 24}, {334, 151, 339, 158}, 'T', 334, 151, 5, 8, 1, 130},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {300, 115, 22, 24}, {312, 127, 315, 134}, 'B', 312, 127, 5, 8, 1, 130, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {322, 115, 22, 24}, {334, 127, 337, 134}, 'B', 334, 127, 5, 8, 1, 130, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {300, 139, 22, 24}, {312, 151, 317, 158}, 'T', 312, 151, 5, 8, 1, 130, 0, 0, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {322, 139, 22, 24}, {334, 151, 339, 158}, 'T', 334, 151, 5, 8, 1, 130, 0, 0, 0},
     /* L1 and R1 of the boost line under the battle menu (menu.c, "L1 CHANGE BOOST R1"). */
-    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, {76, 175, 179, 12}, {88, 175, 95, 185}, 'B', 89, 176, 6, 9, 1, 150},
-    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, {76, 175, 179, 12}, {245, 175, 252, 185}, 'B', 245, 176, 6, 9, 1, 150},
+    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, {76, 175, 179, 12}, {88, 175, 95, 185}, 'B', 89, 176, 6, 9, 1, 150, 0, 0, 0},
+    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, {76, 175, 179, 12}, {245, 175, 252, 185}, 'B', 245, 176, 6, 9, 1, 150, 0, 0, 0},
     /* The names of the controller page of the A.G.W.S. battle (rg_help.c): bold letters on a
      * clear layer over their plates. L1, L2, R2, R1, then L3 and R3. */
     {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {56, 356, 48, 24}, {78, 362, 82, 373}, 'B', 79, 362, 8, 12, 3, 200, 2, 1, agws_b},
@@ -858,9 +858,9 @@ typedef struct WordPart {
 
 static const WordPart word_parts[] = {
     /* SLCT of the text icons (end_print.c pad2_uv 0) becomes BACK. STRT is the Xbox name too. */
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 67, 22, 24}, {258, 82, 275, 87}, "BACK", {258, 263, 268, 272}, 82, 6, 200, 1},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 67, 22, 24}, {258, 82, 275, 87}, "BACK", {258, 263, 268, 272}, 82, 6, 200, 1, 0},
     /* Its dim icon (pad2_uv 6), the name embossed in the plate with thin light strokes. */
-    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 91, 22, 24}, {258, 106, 275, 111}, "BACK", {258, 263, 268, 272}, 106, 6, 135, 0},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 91, 22, 24}, {258, 106, 275, 111}, "BACK", {258, 263, 268, 272}, 106, 6, 135, 0, 0},
     /* SELECT of the card game's button pictures (help pages and screens). */
     {CARD_BUTTONS, ONE_PALETTE, 0x90, {277, 117, 41, 9}, {279, 119, 317, 125}, "BACK", {285, 292, 299, 306}, 119, 6, 200, 2,
      1},

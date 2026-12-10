@@ -3,6 +3,7 @@
 #include "main/xgl_matrix_stack.h"
 #include "main/fontQueue.h"
 #include "main/xc_decode.h"
+#include "x3_frame.h"
 
 extern unsigned char x3_gSkillBgFile[];
 extern u8 *x3_gOptionalBlocksSource;
@@ -74,6 +75,7 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader);
 void x3_skillBgDraw(void) {
     Matrix4 matrix;
 
+    x3_frame_set_cinema(0);
     if (x3_gOptionalBlocksLoadState == 3) {
         x3_xglMatrixStackUnit();
         x3_xglMatrixStackTrans(&x3_gOptionalBlocksDrawOffset);

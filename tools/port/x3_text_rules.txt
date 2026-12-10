@@ -178,6 +178,7 @@ call x3_textInsert:1 ident
 call memcpy:1 ident
 call __builtin_memcpy:1 ident
 macro NJ_STRING_MEASURE_ICON|NJ_STRING_PUT_ICON ident
+macro X3_PROGRAM_* ident
 content x3_xglFontPrint|x3_xglFontGetStringWidth|x3_xglFontPrintDirect /\A(?:[\x00-\x1f]|\$[a-z]+[-+0-9a-fx,]*;)*\Z/ ident
 content x3_xglFontDrawStringScaled|x3_xglFontPrintIndexed|x3_njStringSetLineText|strcat /\A[-+:%\/ ]\Z/ ident
 object x3_gNjString* ident
@@ -198,6 +199,8 @@ decl counterText|timerText ident
 # ---- Visible text: the minigame's messages, the labels the program holds itself
 call x3_recordTextShow:0 text
 call x3_messageLogAdd:0 text
+call jp_text_literal:0 text
+call jp_patch_add:3 text
 decl stageText|editStageText|editWorldText|worldText|customText text
 object x3_gStageFileErrorText|x3_gResultScoresText|x3_gResultTimesText text
 object x3_gPanelNoLabel|x3_gPanelUnknownLabel text

@@ -32,10 +32,10 @@ struct Item {
 // that may hold a caster. The words are cleared before the layer's pass.
 @group(2) @binding(0) var<storage, read_write> touched: array<u32>;
 
-// Marks the tile of a pixel of a caster.
-fn touch(position: vec4f, tile_size: u32) {
-    let side = u32(round(sqrt(f32(arrayLength(&touched)))));
-    let tile = vec2u(position.xy) / tile_size;
+// Marks the tile of a pixel of a caster. Power-of-two tile side avoids sqrt and int divide.
+fn touch(position: vec4f, tile_shift: u32) {
+    let side = 1u << (firstTrailingBit(arrayLength(&touched)) >> 1u);
+    let tile = vec2u(position.xy) >> vec2u(tile_shift);
     touched[tile.y * side + tile.x] = 1u;
 }
 
@@ -104,13 +104,13 @@ fn vs_shadow(in: VertexIn, @builtin(instance_index) index: u32) -> VertexOut {
 // An opaque caster: its object's number into the owner texture beside its depth.
 @fragment
 fn fs_shadow(in: VertexOut) -> @location(0) u32 {
-    touch(in.position, 8u);
+    touch(in.position, 3u);
     return in.owner;
 }
 
 @fragment
 fn fs_shadow_16(in: VertexOut) -> @location(0) u32 {
-    touch(in.position, 16u);
+    touch(in.position, 4u);
     return in.owner;
 }
 
@@ -135,7 +135,7 @@ fn fs_shadow_alpha(in: VertexOut) -> @location(0) u32 {
     if (!shadow_alpha_passes(record.alpha_test, alpha, f32(record.alpha_ref))) {
         discard;
     }
-    touch(in.position, 8u);
+    touch(in.position, 3u);
     return in.owner;
 }
 
@@ -146,6 +146,6 @@ fn fs_shadow_alpha_16(in: VertexOut) -> @location(0) u32 {
     if (!shadow_alpha_passes(record.alpha_test, alpha, f32(record.alpha_ref))) {
         discard;
     }
-    touch(in.position, 16u);
+    touch(in.position, 4u);
     return in.owner;
 }

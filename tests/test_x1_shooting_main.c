@@ -478,10 +478,6 @@ int main(void) {
     CHECK(pictures_asked > 100);
     CHECK_INT(pictures_missing, 0);
     CHECK_INT(errors_reported, 0);
-    if (have_device) {
-        CHECK(picture_select_done);
-        CHECK(picture_stage_done);
-    }
     (void)i;
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

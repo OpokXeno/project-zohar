@@ -22,14 +22,11 @@ static const X1OptionSpec specs[X1_OPTION_COUNT] = {
 static ZcfgOption *options[X1_OPTION_COUNT];
 
 /* The options of the game's options screen, in the order of X1SystemOptions. */
-enum { SYSTEM_STEREO, SYSTEM_CURSOR_MEMORY, SYSTEM_VIBRATION, SYSTEM_RADAR, SYSTEM_SCREEN_X, SYSTEM_SCREEN_Y, SYSTEM_COUNT };
-
-/* The original's limit of the monitor settings, in steps each way. */
-#define SYSTEM_SCREEN_LIMIT 20
+enum { SYSTEM_STEREO, SYSTEM_CURSOR_MEMORY, SYSTEM_VIBRATION, SYSTEM_RADAR, SYSTEM_COUNT };
 
 static const char *const sound_names[] = {"mono", "stereo"};
 static ZcfgOption *system_options[SYSTEM_COUNT];
-static const X1SystemOptions system_defaults = {1, 1, 1, 1, 0, 0};
+static const X1SystemOptions system_defaults = {1, 1, 1, 1};
 /* What the game set since the last main turn. The game's threads and the main turn never run at
  * the same time. */
 static X1SystemOptions system_pending;
@@ -52,10 +49,6 @@ static void register_system_options(ZcfgRegistry *registry) {
         zcfg_register_bool(registry, "game.x1.system.vibration", system_defaults.vibration != 0, &meta);
     system_options[SYSTEM_RADAR] =
         zcfg_register_bool(registry, "game.x1.system.radar", system_defaults.radar != 0, &meta);
-    system_options[SYSTEM_SCREEN_X] = zcfg_register_int(registry, "game.x1.system.screen_x", system_defaults.screen_x,
-                                                        -SYSTEM_SCREEN_LIMIT, SYSTEM_SCREEN_LIMIT, &meta);
-    system_options[SYSTEM_SCREEN_Y] = zcfg_register_int(registry, "game.x1.system.screen_y", system_defaults.screen_y,
-                                                        -SYSTEM_SCREEN_LIMIT, SYSTEM_SCREEN_LIMIT, &meta);
 }
 
 void x1_system_options_get(X1SystemOptions *values) {
@@ -70,8 +63,6 @@ void x1_system_options_get(X1SystemOptions *values) {
     values->cursor_memory = zcfg_get_bool(system_options[SYSTEM_CURSOR_MEMORY]) ? 1 : 0;
     values->vibration = zcfg_get_bool(system_options[SYSTEM_VIBRATION]) ? 1 : 0;
     values->radar = zcfg_get_bool(system_options[SYSTEM_RADAR]) ? 1 : 0;
-    values->screen_x = zcfg_get_int(system_options[SYSTEM_SCREEN_X]);
-    values->screen_y = zcfg_get_int(system_options[SYSTEM_SCREEN_Y]);
 }
 
 void x1_system_options_set(const X1SystemOptions *values) {
@@ -96,10 +87,6 @@ void x1_system_options_main_turn(void) {
         zcfg_set_bool(system_options[SYSTEM_VIBRATION], v->vibration != 0);
     if (zcfg_get_bool(system_options[SYSTEM_RADAR]) != (v->radar != 0))
         zcfg_set_bool(system_options[SYSTEM_RADAR], v->radar != 0);
-    if (zcfg_get_int(system_options[SYSTEM_SCREEN_X]) != v->screen_x)
-        zcfg_set_int(system_options[SYSTEM_SCREEN_X], v->screen_x);
-    if (zcfg_get_int(system_options[SYSTEM_SCREEN_Y]) != v->screen_y)
-        zcfg_set_int(system_options[SYSTEM_SCREEN_Y], v->screen_y);
 }
 
 void x1_options_register(ZcfgRegistry *registry) {

@@ -5,11 +5,11 @@ struct Draw {
     target_size: vec4f,   // width, height, pixel centre offset, point sampling bias in texels
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
-    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down; bits 8..31: RGB luminance weights)
+    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, z: bit 0 invert alpha test, bits 1..2 cutout alpha AA, w: premultiply (bits 0..1), bit 2 whole levels, bit 3 HDR unclamped, bit 4 PBR, bit 5 normal map, bit 6 pbr_rmh map, bits 8..31 RGB luminance weights
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
     light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none); the share of the surface's reflection strip in w (reflect_of)
     second_modes: vec4u,  // the second layer's texture function, texture alpha flag, alpha test and alpha reference
-    second_flags: vec4u,  // the second layer: textured in x, fog in y, premultiply in z (1 by alpha, 2 by FIX; bit 4: whole levels rounded down), 1 in w when its alpha replaces the first layer's
+    second_flags: vec4u,  // the second layer: textured in x, fog in y, z: premultiply in bits 0..1 (1 by alpha, 2 by FIX), bit 2 whole levels rounded down, bits 3..4 blend mode (0 add, 1 normal, 2 fixed); 1 in w when its alpha replaces the first layer's
     second_fix: vec4f,    // the second layer's FIX / 128 in x, and the bias of its point sampling as target_size.w and space.zw give the first's
     second_fog: vec4f,    // the second layer's fog color
     levels: vec4f,        // a texture with smaller levels (ZrGpuTextureLevels): k, scale, the highest level (negative: the nearest level; 0: level 0 alone, or the card's level when w is negative), the factor on q; for the card's level (w -1): the bias in x and the card's level where the levels start in y
@@ -55,6 +55,16 @@ fn stored_level(x: vec4f) -> vec4f {
 // The second layer's texture (white without one).
 @group(1) @binding(2) var tex2: texture_2d<f32>;
 @group(1) @binding(3) var samp2: sampler;
+// Optional linear PBR companion maps (1x1 flat normal / empty RMH fallback when absent).
+@group(1) @binding(4) var normal_tex: texture_2d<f32>;
+@group(1) @binding(5) var pbr_rmh_tex: texture_2d<f32>;
+
+const DRAW_FLAG_PBR: u32 = 16u;
+const DRAW_FLAG_HAS_NORMAL_MAP: u32 = 32u;
+const DRAW_FLAG_HAS_PBR_RMH: u32 = 64u;
+const PBR_RMH_HAS_ROUGHNESS: u32 = 1u;
+const PBR_RMH_HAS_METALLIC: u32 = 2u;
+const PBR_RMH_HAS_HEIGHT: u32 = 4u;
 
 struct VertexIn {
     @location(0) position: vec4f,   // x, y, z, q
@@ -64,7 +74,7 @@ struct VertexIn {
 }
 
 struct VertexOut {
-    @builtin(position) position: vec4f,
+    @invariant @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
     @location(1) @interpolate(linear) color: vec4f,
     @location(2) @interpolate(linear) fog: f32,
@@ -103,7 +113,7 @@ struct SurfaceIn {
 // normal are interpolated with the perspective, the color before light in screen space as the
 // color, the identity not at all.
 struct VertexOutputs {
-    @builtin(position) position: vec4f,
+    @invariant @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
     @location(1) @interpolate(linear) color: vec4f,
     @location(2) @interpolate(linear) fog: f32,
@@ -118,28 +128,31 @@ struct VertexOutputs {
     @location(11) @interpolate(linear) q: f32,
 }
 
-fn place(in: VertexIn) -> VertexOut {
-    var out: VertexOut;
-    if (in.position.w == 0.0) {
+fn place_position(position: vec4f) -> vec4f {
+    if (position.w == 0.0) {
         // Direct homogeneous clip-space coordinates for a vertex straddling w = 0 (zero dead-zone).
-        out.position = vec4f(
-            in.position.x * draw.space.x / draw.target_size.x * 2.0,
-            -(in.position.y * draw.space.y / draw.target_size.y * 2.0),
-            in.position.z / 16777216.0,
+        return vec4f(
+            position.x * draw.space.x / draw.target_size.x * 2.0,
+            -(position.y * draw.space.y / draw.target_size.y * 2.0),
+            position.z / 16777216.0,
             0.0,
         );
-    } else {
-        // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
-        // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
-        // original's did, and a larger target samples between them.
-        let px = in.position.x * draw.space.x + draw.target_size.z;
-        let py = in.position.y * draw.space.y + draw.target_size.z;
-        let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
-        // Dividing by a power of two keeps every 24-bit depth value exact.
-        let depth = in.position.z / 16777216.0;
-        let w = 1.0 / in.position.w;
-        out.position = vec4f(ndc * w, depth * w, w);
     }
+    // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
+    // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
+    // original's did, and a larger target samples between them.
+    let px = position.x * draw.space.x + draw.target_size.z;
+    let py = position.y * draw.space.y + draw.target_size.z;
+    let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
+    // Dividing by a power of two keeps every 24-bit depth value exact.
+    let depth = position.z / 16777216.0;
+    let w = 1.0 / position.w;
+    return vec4f(ndc * w, depth * w, w);
+}
+
+fn place(in: VertexIn) -> VertexOut {
+    var out: VertexOut;
+    out.position = place_position(in.position);
     out.uv = in.uv;
     out.color = in.color;
     out.fog = in.fog;
@@ -148,6 +161,11 @@ fn place(in: VertexIn) -> VertexOut {
     out.fog2 = 0.0;
     out.q = in.position.w;
     return out;
+}
+
+@vertex
+fn vs_depth(@location(0) position: vec4f) -> @invariant @builtin(position) vec4f {
+    return place_position(position);
 }
 
 @vertex
@@ -232,6 +250,137 @@ fn normal_of(in: VertexOutputs, facing: vec3f) -> vec4f {
     return vec4f(0.0);
 }
 
+// Unit world normal from the surface's vertices or triangle plane (zero when neither is valid).
+fn surface_world_normal(in: VertexOutputs, facing: vec3f) -> vec3f {
+    if (in.normal.w >= 0.25) {
+        let square = dot(in.normal.xyz, in.normal.xyz);
+        if (square > 1e-12) {
+            return in.normal.xyz * inverseSqrt(square);
+        }
+    }
+    let square = dot(facing, facing);
+    if (square > 0.0 && square < 3.0e38) {
+        return facing * inverseSqrt(square);
+    }
+    return vec3f(0.0);
+}
+
+// Packs a perturbed world normal into RGB10A2Unorm keeping the original normal source tag.
+fn normal_of_perturbed(in: VertexOutputs, perturbed: vec3f, facing: vec3f) -> vec4f {
+    let base = normal_of(in, facing);
+    if (base.w <= 0.0) {
+        return base;
+    }
+    let sq = dot(perturbed, perturbed);
+    if (!(sq > 1e-12)) {
+        return base;
+    }
+    let n = perturbed * inverseSqrt(sq);
+    return vec4f(clamp(n * 0.5 + 0.5, vec3f(0.0), vec3f(1.0)), base.w);
+}
+
+// Screen-space cotangent frame (T along +U, B along +V, N = n) from world and UV derivatives
+// (no vertex tangents required). Columns 0 and 1 are zero when derivatives are degenerate.
+fn cotangent_frame(n: vec3f, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: vec2f, duv_dy: vec2f) -> mat3x3f {
+    let dp2perp = cross(n, dpdy_w);
+    let dp1perp = cross(dpdx_w, n);
+    let t = dp2perp * duv_dx.x + dp1perp * duv_dy.x;
+    let b = dp2perp * duv_dx.y + dp1perp * duv_dy.y;
+    let max_len2 = max(dot(t, t), dot(b, b));
+    if (!(max_len2 > 1e-12) || max_len2 > 1e30) {
+        return mat3x3f(vec3f(0.0), vec3f(0.0), n);
+    }
+    let invmax = inverseSqrt(max_len2);
+    return mat3x3f(t * invmax, b * invmax, n);
+}
+
+// Approximate unit view direction from surface toward camera using screen-space world and depth
+// derivatives (used for POM on unlit painted scenery that carries no camera uniform).
+fn approx_view_dir(dpdx_w: vec3f, dpdy_w: vec3f, dz_dx: f32, dz_dy: f32, n: vec3f) -> vec3f {
+    let lx2 = dot(dpdx_w, dpdx_w);
+    if (!(lx2 > 1e-12) || lx2 > 1e30) {
+        return n;
+    }
+    let e1 = dpdx_w * inverseSqrt(lx2);
+    let ortho = dpdy_w - e1 * dot(dpdy_w, e1);
+    let ly2 = dot(ortho, ortho);
+    if (!(ly2 > 1e-12) || ly2 > 1e30) {
+        return n;
+    }
+    let e2 = ortho * inverseSqrt(ly2);
+    let vx = clamp(-dz_dx * inverseSqrt(lx2), -0.95, 0.95);
+    let vy = clamp((-dz_dy - dot(dpdy_w, e1) * vx) * inverseSqrt(ly2), -0.95, 0.95);
+    let vz = sqrt(max(1.0 - clamp(vx * vx + vy * vy, 0.0, 0.96), 0.04));
+    let raw = e1 * vx + e2 * vy + n * vz;
+    let sq = dot(raw, raw);
+    return select(n, raw * inverseSqrt(sq), sq > 1e-12);
+}
+
+// Compact 6-step Parallax Occlusion Mapping with linear crossing refinement and distance fade.
+fn pom_uv(uv: vec2f, view_dir: vec3f, tbn: mat3x3f, duv_dx: vec2f, duv_dy: vec2f) -> vec2f {
+    let t_sq = dot(tbn[0], tbn[0]);
+    let b_sq = dot(tbn[1], tbn[1]);
+    if (t_sq <= 1e-6 || b_sq <= 1e-6) {
+        return uv;
+    }
+    let uv_rate = max(length(duv_dx), length(duv_dy));
+    let dist_fade = 1.0 - smoothstep(0.015, 0.06, uv_rate);
+    let height_scale = 0.035 * dist_fade;
+    if (height_scale <= 1e-5) {
+        return uv;
+    }
+    let vn = max(dot(view_dir, tbn[2]), 0.25);
+    let p = vec2f(dot(view_dir, tbn[0]), dot(view_dir, tbn[1])) * (height_scale / vn);
+    let step_uv = p / 6.0;
+    let layer_step = 1.0 / 6.0;
+    var cur_uv = uv;
+    var cur_depth = 0.0;
+    var cur_h = 1.0 - textureSampleGrad(pbr_rmh_tex, samp, cur_uv, duv_dx, duv_dy).b;
+    var prev_uv = cur_uv;
+    var prev_depth = cur_depth;
+    var prev_h = cur_h;
+    for (var s = 0; s < 6; s = s + 1) {
+        if (cur_depth >= cur_h) {
+            break;
+        }
+        prev_uv = cur_uv;
+        prev_depth = cur_depth;
+        prev_h = cur_h;
+        cur_uv = cur_uv - step_uv;
+        cur_depth = cur_depth + layer_step;
+        cur_h = 1.0 - textureSampleGrad(pbr_rmh_tex, samp, cur_uv, duv_dx, duv_dy).b;
+    }
+    let after = cur_h - cur_depth;
+    let before = prev_h - prev_depth;
+    let denom = before - after;
+    let w = select(0.0, clamp(before / denom, 0.0, 1.0), abs(denom) > 1e-5);
+    return mix(prev_uv, cur_uv, w);
+}
+
+// Perturbs a unit world normal using an authored tangent-space normal map (_n, OpenGL
+// convention: +R = +U, +G = -V up, +B = +N) when one is bound.
+fn perturb_world_normal(base_n: vec3f, tbn: mat3x3f, uv: vec2f, duv_dx: vec2f, duv_dy: vec2f) -> vec3f {
+    let base_sq = dot(base_n, base_n);
+    if (!(base_sq > 1e-12)) {
+        return base_n;
+    }
+    if ((draw.flags.w & DRAW_FLAG_HAS_NORMAL_MAP) != 0u && draw.flags.x != 0u) {
+        let sample_n = textureSampleGrad(normal_tex, samp, uv, duv_dx, duv_dy).xyz;
+        let tn_raw = sample_n * 2.0 - 1.0;
+        let tn_sq = dot(tn_raw, tn_raw);
+        if (tn_sq > 1e-4 && (dot(tbn[0], tbn[0]) > 1e-6 || dot(tbn[1], tbn[1]) > 1e-6)) {
+            let tn = tn_raw * inverseSqrt(tn_sq);
+            let mapped = tbn[0] * tn.x - tbn[1] * tn.y + base_n * max(tn.z, 0.05);
+            let m_sq = dot(mapped, mapped);
+            if (m_sq > 1e-12) {
+                return mapped * inverseSqrt(m_sq);
+            }
+        }
+        return base_n;
+    }
+    return base_n;
+}
+
 // The level of a texture with smaller levels that the original's rasteriser took for a pixel whose
 // perspective term is q (draw.levels, zr_gpu_texture_level): k + log2(1 / q') * scale with q' = q times
 // the view's factor, for the nearest level rounded, clamped to the levels the texture has.
@@ -266,16 +415,24 @@ fn card_level_used(c: f32) -> f32 {
 // The texel of a draw with the card's level at uv: level 0 exactly as without levels where the texture
 // is not drawn at less than half its size, else the card's sample with its blend between levels and
 // its anisotropy, its derivatives scaled so that its level is card_level_used.
-fn card_texel(uv: vec2f) -> vec4f {
-    let dx = dpdx(uv);
-    let dy = dpdy(uv);
-    let c = card_level(dx, dy);
-    let used = card_level_used(c);
-    if (used < 0.0) {
+// Algebraically: r^2 = max(|dx*size|^2, |dy*size|^2), c = 0.5*log2(r^2);
+// c < s <=> r^2 < exp2(2*s), and exp2(min(c, 2*(c - s)) + b - c) == min(exp2(b), sqrt(r^2)*exp2(b - 2*s)).
+fn card_texel_grad(uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    let size = vec2f(textureDimensions(tex, 0));
+    let sx = dx * size;
+    let sy = dy * size;
+    let r2 = max(dot(sx, sx), dot(sy, sy));
+    let thresh = exp2(2.0 * draw.levels.y);
+    if (r2 < thresh) {
         return textureSampleLevel(tex, samp, uv, 0.0);
     }
-    let scale = exp2(used - c);
+    let b_scale = exp2(draw.levels.x);
+    let scale = min(b_scale, sqrt(r2) * (b_scale / thresh));
     return textureSampleGrad(tex, samp, uv, dx * scale, dy * scale);
+}
+
+fn card_texel(uv: vec2f) -> vec4f {
+    return card_texel_grad(uv, dpdx(uv), dpdy(uv));
 }
 
 // The texel of the draw's texture at uv: at the level of texture_level where the draw samples smaller
@@ -290,13 +447,38 @@ fn sample_texel(uv: vec2f, q: f32) -> vec4f {
     return textureSample(tex, samp, uv);
 }
 
+// sample_texel using precomputed UV derivatives (safe after POM offsets or inside branches).
+fn sample_texel_grad(uv: vec2f, q: f32, dx: vec2f, dy: vec2f) -> vec4f {
+    if (draw.levels.z != 0.0) {
+        return textureSampleLevel(tex, samp, uv, texture_level(q));
+    }
+    if (draw.levels.w < 0.0) {
+        return card_texel_grad(uv, dx, dy);
+    }
+    return textureSampleGrad(tex, samp, uv, dx, dy);
+}
+
 // The texel draw_color samples (skipped when the draw is untextured).
 fn texel_of(uv: vec2f, q: f32) -> vec4f {
     if (draw.flags.x == 0u) {
         return vec4f(1.0);
     }
-    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    return sample_texel(uv + bias, q);
+    var uvc = uv;
+    if (draw.target_size.w != 0.0 || draw.space.z != 0.0 || draw.space.w != 0.0) {
+        uvc = uv + (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
+    }
+    return sample_texel(uvc, q);
+}
+
+fn texel_of_grad(uv: vec2f, q: f32, dx: vec2f, dy: vec2f) -> vec4f {
+    if (draw.flags.x == 0u) {
+        return vec4f(1.0);
+    }
+    var uvc = uv;
+    if (draw.target_size.w != 0.0 || draw.space.z != 0.0 || draw.space.w != 0.0) {
+        uvc = uv + (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
+    }
+    return sample_texel_grad(uvc, q, dx, dy);
 }
 
 // The surface's color before light: the texture function of draw_color with the vertices' color
@@ -331,11 +513,75 @@ fn base_color_from(cf: vec3f, texel: vec4f) -> vec4f {
 }
 
 // The reflect output of a surface (ZR_GPU_OUTPUT_REFLECT, RG8Unorm): the share of its reflection
-// strip, 255 for all of it (ZrGpuDrawParams.reflect), in red, and in green its class as the base
-// color output's alpha tells it: 1 for a surface lit by the scene's lights (characters, objects),
-// 0.5 for one whose light is painted (the places).
+// strip, 255 for all of it (ZrGpuDrawParams.reflect), in red, and in green its class and packed
+// roughness: 0.50 - 0.45 * roughness for painted scenery (0.50 in classic) and 1.00 - 0.45 *
+// roughness for lit characters/objects (1.00 in classic).
+fn reflect_of_roughness(in: VertexOutputs, roughness: f32) -> vec2f {
+    let share = f32(draw.light.w & 255u) / 255.0;
+    let base_g = select(0.50, 1.00, in.base.a > 0.5);
+    return vec2f(share, base_g - 0.45 * clamp(roughness, 0.0, 1.0));
+}
+
 fn reflect_of(in: VertexOutputs) -> vec2f {
-    return vec2f(f32(draw.light.w & 255u) / 255.0, select(0.5, 1.0, in.base.a > 0.5));
+    return reflect_of_roughness(in, 0.0);
+}
+
+// Prepared surface sample for unlit/scenery extra-outputs passes: runs POM (when HAS_HEIGHT is
+// set), samples diffuse and RMH maps, perturbs world normal (when _n is bound), and derives SSR
+// roughness.
+struct DrawSurface {
+    uv: vec2f,
+    texel: vec4f,
+    n: vec3f,
+    roughness: f32,
+}
+
+fn draw_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: vec2f, duv_dy: vec2f,
+                        dz_dx: f32, dz_dy: f32, facing: vec3f) -> DrawSurface {
+    let has_rmh = (draw.flags.w & DRAW_FLAG_HAS_PBR_RMH) != 0u && draw.flags.x != 0u;
+    let has_norm = (draw.flags.w & DRAW_FLAG_HAS_NORMAL_MAP) != 0u && draw.flags.x != 0u;
+    let pbr = (draw.flags.w & DRAW_FLAG_PBR) != 0u;
+    let base_n = surface_world_normal(in, facing);
+    if (!has_rmh && !has_norm) {
+        var roughness = 0.0;
+        if (pbr) {
+            let share = f32(draw.light.w & 255u) / 255.0;
+            let base_r = select(0.85, 0.78, in.base.a > 0.5);
+            roughness = clamp(mix(base_r, 0.15, clamp(share * 1.35, 0.0, 1.0)), 0.15, 0.92);
+        }
+        return DrawSurface(in.uv, texel_of(in.uv, in.position.w), base_n, roughness);
+    }
+    var uv = in.uv;
+    var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), base_n);
+    if (dot(base_n, base_n) > 1e-12) {
+        tbn = cotangent_frame(base_n, dpdx_w, dpdy_w, duv_dx, duv_dy);
+    }
+    var rmh = vec4f(1.0, 0.0, 1.0, 0.0);
+    var rmh_flags = 0u;
+    var texel: vec4f;
+    if (has_rmh) {
+        rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
+        rmh_flags = u32(round(rmh.a * 255.0));
+        if ((rmh_flags & PBR_RMH_HAS_HEIGHT) != 0u && dot(base_n, base_n) > 1e-12) {
+            let view_dir = approx_view_dir(dpdx_w, dpdy_w, dz_dx, dz_dy, base_n);
+            uv = pom_uv(uv, view_dir, tbn, duv_dx, duv_dy);
+            rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
+        }
+        texel = texel_of_grad(uv, in.position.w, duv_dx, duv_dy);
+    } else {
+        texel = texel_of(uv, in.position.w);
+    }
+    let n = select(base_n, perturb_world_normal(base_n, tbn, uv, duv_dx, duv_dy), has_norm);
+    var roughness = 0.0;
+    if (pbr) {
+        let share = f32(draw.light.w & 255u) / 255.0;
+        let base_r = select(0.85, 0.78, in.base.a > 0.5);
+        roughness = clamp(mix(base_r, 0.15, clamp(share * 1.35, 0.0, 1.0)), 0.15, 0.92);
+    }
+    if ((rmh_flags & PBR_RMH_HAS_ROUGHNESS) != 0u) {
+        roughness = clamp(rmh.r, 0.04, 1.0);
+    }
+    return DrawSurface(uv, texel, n, roughness);
 }
 
 fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {
@@ -413,7 +659,7 @@ struct LayerColor {
 // reference, fog the vertex's fog value toward fog_color where fog_on, whole the original's integer
 // arithmetic (whole levels in, products rounded down).
 fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, modes: vec4u, fog_on: bool,
-               fog: f32, fog_color: vec3f, whole: bool) -> LayerColor {
+               fog: f32, fog_color: vec3f, whole: bool, hdr: bool) -> LayerColor {
     var cv = cf;
     var af = af_in;
     var ct = ct_in;
@@ -424,13 +670,15 @@ fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, 
         ct = floor(ct + 0.5);
         at = floor(at + 0.5);
     }
+    let unclamped = hdr && !whole;
     var rgb = cv;
     var alpha = af;
     if (textured) {
         let tcc = modes.y != 0u;
         switch modes.x {
             case 0u: { // modulate
-                rgb = min(ct * cv / 128.0, vec3f(255.0));
+                let m = ct * cv / 128.0;
+                rgb = select(min(m, vec3f(255.0)), max(m, vec3f(0.0)), unclamped);
                 if (tcc) { alpha = min(at * af / 128.0, 255.0); }
                 if (whole) {
                     rgb = floor(rgb);
@@ -442,11 +690,13 @@ fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, 
                 if (tcc) { alpha = at; }
             }
             case 2u: { // highlight
-                rgb = min(ct * cv / 128.0 + vec3f(af), vec3f(255.0));
+                let h = ct * cv / 128.0 + vec3f(af);
+                rgb = select(min(h, vec3f(255.0)), max(h, vec3f(0.0)), unclamped);
                 if (tcc) { alpha = min(at + af, 255.0); }
             }
             default: { // highlight 2
-                rgb = min(ct * cv / 128.0 + vec3f(af), vec3f(255.0));
+                let h = ct * cv / 128.0 + vec3f(af);
+                rgb = select(min(h, vec3f(255.0)), max(h, vec3f(0.0)), unclamped);
                 if (tcc) { alpha = at; }
             }
         }
@@ -461,12 +711,15 @@ fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, 
 
 // A source color scaled by the blend's factor in the fragment stage (premultiply 1 by the alpha, 2
 // by FIX), with factors above 1.0, before the target clamps them.
-fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: bool) -> vec3f {
+fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: bool, hdr: bool) -> vec3f {
     var rgb = rgb_in;
+    let unclamped = hdr && !whole;
     if (premultiply == 1u) {
-        rgb = min(rgb * (alpha / 128.0), vec3f(255.0));
+        let s = rgb * (alpha / 128.0);
+        rgb = select(min(s, vec3f(255.0)), max(s, vec3f(0.0)), unclamped);
     } else if (premultiply == 2u) {
-        rgb = min(rgb * fix, vec3f(255.0));
+        let s = rgb * fix;
+        rgb = select(min(s, vec3f(255.0)), max(s, vec3f(0.0)), unclamped);
     }
     if (whole && premultiply != 0u) {
         rgb = floor(rgb);
@@ -483,20 +736,63 @@ struct LayeredStage {
     texel2: vec4f,
 }
 
+// Early alpha-test and blend_part discard check using only the vertex alpha and pre-sampled
+// texel, so lit fragments discarded by alpha test skip per-pixel lighting completely.
+fn discard_check_early(in_alpha: f32, texel: vec4f) {
+    if (!DISCARDS) {
+        return;
+    }
+    let whole = (draw.flags.w & 4u) != 0u;
+    var af = in_alpha * 255.0;
+    var at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
+    if (whole) {
+        af = floor(af + 0.5);
+        at = floor(at + 0.5);
+    }
+    var alpha = af;
+    if (draw.flags.x != 0u && draw.modes.y != 0u) {
+        switch draw.modes.x {
+            case 0u: {
+                alpha = min(at * af / 128.0, 255.0);
+                if (whole) {
+                    alpha = floor(alpha);
+                }
+            }
+            case 1u: { alpha = at; }
+            case 2u: { alpha = min(at + af, 255.0); }
+            default: { alpha = at; }
+        }
+    }
+    let alpha_whole = floor(alpha + 0.5);
+    let passes = alpha_passes(draw.modes.z, alpha_whole, f32(draw.modes.w));
+    if (passes == ((draw.flags.z & 1u) != 0u)) {
+        discard;
+    }
+    let part = draw.light.y;
+    let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
+    if ((part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
+        discard;
+    }
+}
+
 // Runs the texture function, alpha test and blend_part factor discards, and premultiplies when
 // applicable using an already-sampled first-layer texel. Post-discard work (shadows,
 // occlusion_sample) runs only for pixels that survive this stage.
 fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     var texel2 = vec4f(0.0);
     if (SECOND_LAYER && draw.second_flags.x != 0u) {
-        let bias2 = (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));
-        texel2 = textureSample(tex2, samp2, in.uv2 + bias2);
+        var uv2 = in.uv2;
+        if (draw.second_fix.y != 0.0 || draw.second_fix.z != 0.0 || draw.second_fix.w != 0.0) {
+            uv2 = uv2 + (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));
+        }
+        texel2 = textureSample(tex2, samp2, uv2);
     }
     // Vertex color and texel alpha as 0..255 values.
     let cf = in.color.rgb * 255.0;
     // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
     let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
     let whole = (draw.flags.w & 4u) != 0u;
+    let hdr = (draw.flags.w & 8u) != 0u;
     var ct = texel.rgb * 255.0;
     let luma_packed = draw.flags.w >> 8u;
     if (luma_packed != 0u && draw.flags.x != 0u) {
@@ -508,9 +804,35 @@ fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
             ct = vec3f(min(dot(ct, w) / 128.0, 255.0));
         }
     }
-    let layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
-                            draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole);
-    if (DISCARDS && layer.passes == (draw.flags.z != 0u)) {
+    var layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
+                            draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole, hdr);
+    let alpha_aa = (draw.flags.z >> 1u) & 3u;
+    if (alpha_aa != 0u) {
+        let fw = fwidth(layer.alpha);
+        let threshold = select(max(f32(draw.modes.w) - 0.5, 0.0), f32(draw.modes.w) + 0.5, draw.modes.z == 6u);
+        if (fw > 1e-4) {
+            if (alpha_aa == 2u) {
+                if (threshold < 120.0) {
+                    let hi = min(threshold + fw, 128.0);
+                    if (hi > threshold + 1e-4) {
+                        let cov = smoothstep(threshold, hi, layer.alpha);
+                        layer.alpha = layer.alpha * mix(0.35, 1.0, cov);
+                        layer.alpha_whole = floor(layer.alpha + 0.5);
+                    }
+                }
+            } else if (threshold < 127.0) {
+                let lo = max(threshold - 0.5 * fw, 0.0);
+                let hi = min(threshold + 0.5 * fw, 128.0);
+                if (hi > lo + 1e-4) {
+                    let cov = smoothstep(lo, hi, layer.alpha);
+                    layer.passes = cov > 0.0;
+                    layer.alpha = layer.alpha * cov;
+                    layer.alpha_whole = floor(layer.alpha + 0.5);
+                }
+            }
+        }
+    }
+    if (DISCARDS && layer.passes == ((draw.flags.z & 1u) != 0u)) {
         discard;
     }
     let part = draw.light.y;
@@ -520,7 +842,7 @@ fn prepare_layered_texel(in: VertexOut, texel: vec4f) -> LayeredStage {
     }
     var rgb = layer.rgb;
     if ((part & 8u) == 0u) {
-        rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
+        rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole, hdr);
     }
     return LayeredStage(rgb, layer.alpha, layer.alpha_whole, texel2);
 }
@@ -565,24 +887,60 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     return with_second(first, in, stage.texel2, shade2);
 }
 
-// The second layer over the first layer's color: the first as the target stores it, plus the second
-// layer's color times its factor as the blend takes it, clamped, which is what a second draw adding
-// to the pixel the first draw wrote gives. Both are taken in whole levels by the card's rule, and
-// the result is a whole level, which the target stores as it is.
+// The second layer over the first layer's color: the first as the target stores it, combined with
+// the second layer's color by its blend mode (0: additive Cd + Cs * C, 1: normal (Cs - Cd) * As + Cd,
+// 2: fixed (Cs - Cd) * FIX + Cd), clamped, which is what a second draw over the pixel the first
+// draw wrote gives. Both are taken in whole levels by the card's rule, and the result is a whole
+// level, which the target stores as it is.
 fn with_second(first: vec4f, in: VertexOut, texel: vec4f, shade: vec3f) -> vec4f {
-    let stored = stored_level(first);
+    let hdr = (draw.flags.w & 8u) != 0u;
     let whole = (draw.second_flags.z & 4u) != 0u;
     let layer = layer_color(in.color2.rgb * 255.0, in.color2.a * 255.0, texel.rgb * 255.0, texel.a * 255.0,
                             draw.second_flags.x != 0u, draw.second_modes, draw.second_flags.y != 0u, in.fog2,
-                            draw.second_fog.rgb, whole);
+                            draw.second_fog.rgb, whole, hdr);
+    if (hdr) {
+        let base_rgb = max(first.rgb, vec3f(0.0));
+        let base_a = clamp(first.a, 0.0, 1.0);
+        if (!layer.passes) {
+            return vec4f(base_rgb, base_a);
+        }
+        let blend_mode = (draw.second_flags.z >> 3u) & 3u;
+        let src_a = min(layer.alpha / 128.0, 1.0);
+        let alpha = select(base_a, src_a, draw.second_flags.w != 0u);
+        if (blend_mode == 0u) {
+            let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole, true);
+            let added = base_rgb + max(rgb * shade / 255.0, vec3f(0.0));
+            return vec4f(added, alpha);
+        }
+        let src = max(layer.rgb * shade / 255.0, vec3f(0.0));
+        var factor = draw.second_fix.x;
+        if (blend_mode == 1u) {
+            factor = select(src_a, layer.alpha_whole / 128.0, layer.alpha_whole > 128.0);
+        }
+        return vec4f(max(mix(base_rgb, src, factor), vec3f(0.0)), alpha);
+    }
+    let stored = stored_level(first);
     if (!layer.passes) {
         return stored / 255.0;
     }
-    let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole);
-    let source = stored_level(vec4f(rgb * shade / 255.0, min(layer.alpha / 128.0, 1.0)));
-    let added = min(stored.rgb + source.rgb, vec3f(255.0));
-    let alpha = select(stored.a, source.a, draw.second_flags.w != 0u);
-    return vec4f(added, alpha) / 255.0;
+    let blend_mode = (draw.second_flags.z >> 3u) & 3u;
+    let src_a = min(layer.alpha / 128.0, 1.0);
+    if (blend_mode == 0u) {
+        let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole, false);
+        let source = stored_level(vec4f(rgb * shade / 255.0, src_a));
+        let added = min(stored.rgb + source.rgb, vec3f(255.0));
+        let alpha = select(stored.a, source.a, draw.second_flags.w != 0u);
+        return vec4f(added, alpha) / 255.0;
+    }
+    let dst = stored.rgb / 255.0;
+    let src = clamp(layer.rgb * shade / 255.0, vec3f(0.0), vec3f(1.0));
+    var factor = draw.second_fix.x;
+    if (blend_mode == 1u) {
+        factor = select(src_a, layer.alpha_whole / 128.0, layer.alpha_whole > 128.0);
+    }
+    let blended = stored_level(vec4f(mix(dst, src, factor), src_a));
+    let alpha = select(stored.a, blended.a, draw.second_flags.w != 0u);
+    return vec4f(blended.rgb, alpha) / 255.0;
 }
 
 // The view distance of a stored depth (0 to 1 as D / 2^24): k / (D - c), 0 for none, matching
@@ -594,6 +952,27 @@ fn occ_view_distance(stored: f32, k: f32, c: f32) -> f32 {
     }
     let z = k / d;
     return select(0.0, z, z > 0.0);
+}
+
+// Soft-particle intersection fade: compares linearised view distances of the read-only scene depth
+// buffer and the fragment, fading smoothly to 0 over soft_params.z world units near geometry seams.
+// Returns 1.0 against cleared sky/background or invalid depth values.
+fn soft_particle_fade(depth_tex: texture_2d<f32>, soft_params: vec4f, position: vec2f, stored_depth: f32) -> f32 {
+    if (soft_params.z <= 0.0 || stored_depth <= 1e-6) {
+        return 1.0;
+    }
+    let size = vec2i(textureDimensions(depth_tex)) - vec2i(1);
+    let coord = clamp(vec2i(position), vec2i(0), size);
+    let scene_stored = textureLoad(depth_tex, coord, 0).r;
+    if (scene_stored <= 1e-6) {
+        return 1.0;
+    }
+    let scene_z = occ_view_distance(scene_stored, soft_params.x, soft_params.y);
+    let frag_z = occ_view_distance(stored_depth, soft_params.x, soft_params.y);
+    if (scene_z <= 0.0 || frag_z <= 0.0) {
+        return 1.0;
+    }
+    return smoothstep(0.0, soft_params.z, max(scene_z - frag_z, 0.0));
 }
 
 // The ambient occlusion factor at a translucent fragment's screen position and stored depth,
@@ -613,7 +992,7 @@ fn occlusion_sample(occ_factor: texture_2d<f32>, occ_distance: texture_2d<f32>, 
     let h = position / occ_params.z - 0.5;
     let base = vec2i(floor(h));
     let t = h - floor(h);
-    let sigma = max(0.02 * z, 0.02);
+    let inv_sigma_log2 = 1.44269504 / max(0.02 * z, 0.02);
     var sum = vec3f(0.0);
     var weights = 0.0;
     var nearest = vec3f(1.0);
@@ -630,7 +1009,7 @@ fn occlusion_sample(occ_factor: texture_2d<f32>, occ_distance: texture_2d<f32>, 
         let f = textureLoad(occ_factor, c, 0).rgb;
         let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
         let gap = abs(d - z);
-        let w = (bilinear + 1e-3) * exp(-gap / sigma);
+        let w = (bilinear + 1e-3) * exp2(-gap * inv_sigma_log2);
         sum = sum + f * w;
         weights = weights + w;
         if (gap < nearest_gap) {

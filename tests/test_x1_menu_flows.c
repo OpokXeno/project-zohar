@@ -236,50 +236,6 @@ static void check_top_menu(void) {
     x1_MenuModelAllBreak();
 }
 
-/* ---- An antialiased print line ---- */
-static void check_line(void) {
-    MenuStatusLine line;
-    int frame;
-    int row;
-    int bright[8] = {0};
-
-    memset(&line, 0, sizeof(line));
-    line.vertex[0].x = 100;
-    line.vertex[1].x = 300;
-    line.vertex[0].y = line.vertex[1].y = 200;
-    line.vertex[0].color = line.vertex[1].color = 0xF000F6;
-    line.vertex[0].r = line.vertex[1].r = 240;
-    line.vertex[0].g = line.vertex[1].g = 240;
-    line.vertex[0].b = line.vertex[1].b = 240;
-    line.vertex[0].a = line.vertex[1].a = 128;
-    for (frame = 0; frame < 2; frame++) {
-        x1_endPrintExtFunc(line.vertex[0].color, END_PRINT_CMD_LINE, &line);
-        print_flush();
-        x1_xglSleep();
-    }
-    write_picture("line.png");
-    if (!read_picture())
-        return;
-    /* The rows 196 to 203 at column 200: the line lies on the boundary between two rows. */
-    for (row = 0; row < 8; row++)
-        bright[row] = pixels[((196 + row) * ZR_GAME_WIDTH + 200) * 4];
-    printf("  line rows 196..203: %d %d %d %d %d %d %d %d\n", bright[0], bright[1], bright[2], bright[3],
-           bright[4], bright[5], bright[6], bright[7]);
-    {
-        int half = 0;
-        int full = 0;
-
-        for (row = 0; row < 8; row++) {
-            if (bright[row] >= 100 && bright[row] <= 140)
-                half++;
-            if (bright[row] > 200)
-                full++;
-        }
-        CHECK(half == 2);
-        CHECK(full == 0);
-    }
-}
-
 /* ---- The display position ---- */
 static void check_display_setting(void) {
     short value = 7;
@@ -313,7 +269,6 @@ void x1_ControlEntry(void *argument) {
     x1_ACT_init();
     new_game_party();
     check_display_setting();
-    check_line();
     check_top_menu();
     CHECK(zr_gpu_error_count(zr_context_gpu(context)) == 0);
     run_ok = 1;

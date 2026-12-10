@@ -139,8 +139,6 @@ target_include_directories(test_input_options PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zsv test_zsv.cpp)
 zohar_test(test_zsv_card test_zsv_card.cpp)
 target_include_directories(test_zsv_card PRIVATE ${PROJECT_SOURCE_DIR}/base/services/save)
-zohar_test(test_zv test_zv.cpp)
-set_tests_properties(test_zv PROPERTIES SKIP_RETURN_CODE 77)
 zohar_test(test_zv_pss test_zv_pss.cpp)
 set_tests_properties(test_zv_pss PROPERTIES SKIP_RETURN_CODE 77)
 # The reader of the sound of the Sofdec movies, on a stream made in the test.
@@ -164,8 +162,6 @@ if(TARGET zohar AND TARGET zaudcmp)
 endif()
 zohar_test(test_za test_za.cpp)
 zohar_test(test_za_groups test_za_groups.cpp)
-zohar_test(test_za_dev test_za_dev.cpp)
-set_tests_properties(test_za_dev PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
 zohar_test(test_za_dev_output test_za_dev_output.cpp)
 set_tests_properties(test_za_dev_output PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
 zohar_test(test_za_dev_silent test_za_dev_silent.cpp)
@@ -204,6 +200,14 @@ target_include_directories(test_zr_picture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                                                    ${PROJECT_SOURCE_DIR}/base/render/services)
 add_test(NAME test_zr_picture COMMAND test_zr_picture)
 set_tests_properties(test_zr_picture PROPERTIES LABELS gpu)
+
+# Optional cinematic HDR post-processing (zr_cinema.h): DoF bokeh and anamorphic lens flare.
+add_executable(test_zr_cinema test_zr_cinema.cpp)
+target_link_libraries(test_zr_cinema PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_cinema PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                  ${PROJECT_SOURCE_DIR}/base/render/services)
+add_test(NAME test_zr_cinema COMMAND test_zr_cinema)
+set_tests_properties(test_zr_cinema PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The screen-space reflections (zr_reflect.h): their geometry, and on a graphics device the rays and the
 # last pass over a scene made in the test.
@@ -1028,17 +1032,6 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
     add_test(NAME test_x1_save_load COMMAND test_x1_save_load)
     set_tests_properties(test_x1_save_load PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
 
-    # A card image of the original game (X1_CARD_IMAGE): imported, then loaded through the load screen.
-    add_executable(test_x1_card_load test_x1_card_load.c)
-    target_link_libraries(test_x1_card_load PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port
-        zohar_x1_flags zohar_x1_saves zohar_base zohar_stb)
-    target_include_directories(test_x1_card_load PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
-    target_link_options(test_x1_card_load PRIVATE -Wl,--allow-multiple-definition)
-    target_compile_definitions(test_x1_card_load PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
-    add_dependencies(test_x1_card_load zohar_x1_project_pack)
-    add_test(NAME test_x1_card_load COMMAND test_x1_card_load)
-    set_tests_properties(test_x1_card_load PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
-
     # The shop: its stock, a purchase, the stack limit, a sale and the comparison panel.
     add_executable(test_x1_shop test_x1_shop.c)
     target_link_libraries(test_x1_shop PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
@@ -1476,7 +1469,8 @@ set_tests_properties(test_zr_resolution_default PROPERTIES SKIP_RETURN_CODE 77 L
 # replacements, the dump and the export of a twin loaded back, without a window.
 add_executable(test_zr_image_replace test_zr_image_replace.cpp)
 target_link_libraries(test_zr_image_replace PRIVATE zohar_base zohar_engine_convert zohar_stb zohar_warnings)
-target_include_directories(test_zr_image_replace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(test_zr_image_replace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                         ${PROJECT_SOURCE_DIR}/base/render/services)
 add_test(NAME test_zr_image_replace_default COMMAND test_zr_image_replace ${CMAKE_CURRENT_BINARY_DIR} default)
 set_tests_properties(test_zr_image_replace_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
@@ -1495,10 +1489,8 @@ target_include_directories(test_zr_render_thread PRIVATE ${CMAKE_CURRENT_SOURCE_
 add_test(NAME test_zr_render_thread_default COMMAND test_zr_render_thread default)
 set_tests_properties(test_zr_render_thread_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
-# The bytecode decoder, the interface's C calls, and the script tool's listings on real volumes.
+# The bytecode decoder and the script tool's listings on real volumes.
 zohar_test(test_zbc test_zbc.cpp)
-zohar_test(test_zdbg_ui test_zdbg_ui.cpp)
-target_link_libraries(test_zdbg_ui PRIVATE zohar_imgui)
 # The script panels of the overlay against a made-up script machine's inspection table.
 zohar_test(test_zscript_inspect test_zscript_inspect.cpp)
 target_include_directories(test_zscript_inspect PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)

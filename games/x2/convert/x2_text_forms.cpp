@@ -533,8 +533,9 @@ const zgc::GameTextFont &fonts_of(ZfsSystem *files) {
     std::vector<uint8_t> data;
     std::vector<uint8_t> sheets[zgc::kFontSheetCount];
     std::string why;
-    if (!read_file(files, "font1.us", data) ||
-        !zgc::decode_font_sheets(kFontLayout, data.data(), data.size(), sheets, why))
+    if (!read_file(files, "font1.us", data))
+        return read_file(files, "font1.tex", data) ? jis_font() : english_font();
+    if (!zgc::decode_font_sheets(kFontLayout, data.data(), data.size(), sheets, why))
         return english_font();
     auto glyph = [&](uint32_t index) {
         const uint32_t cell = kFontLayout.first_proportional_cell + index;

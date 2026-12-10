@@ -312,9 +312,6 @@ static void test_identity_and_copies(void) {
                 CHECK(matrix[row][column] == general_matrix[row][column]);
         }
     }
-
-    /* The print function prints four rows and returns the length of the last one. */
-    CHECK(x1_MATRIX_print(general_matrix) == (int)strlen("\t   4.000   -2.500    6.000    0.500\n"));
 }
 
 static void test_products(void) {
@@ -464,10 +461,6 @@ static void test_rotations(void) {
             CHECK(near_matrix(matrix, source, "rotX4s, rotY4s, rotZ4s"));
         }
     }
-
-    /* The two empty functions exist and do nothing. */
-    x1_MATRIX_rotXYZ();
-    x1_MATRIX_rotZYX();
 }
 
 static void test_translation_and_scale(void) {

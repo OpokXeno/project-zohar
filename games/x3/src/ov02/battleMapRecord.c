@@ -6,6 +6,7 @@
 #include "ov02/scene_load.h"
 #include "ov02/battleMapRecord.h"
 #include "x3_battle_tools.h"
+#include "x3_frame.h"
 #include "shared.h"
 #include "main/gameLoop.h"
 #include "main/control_entry.h"
@@ -101,6 +102,13 @@ void x3_battleSceneLoop(void) {
             if (zstep_active()) {
                 x3_pxyFrameSettingsKeep();
             }
+            /* PORT: keep and apply the picture camera before XenoActorDisp so model/map culling matches
+             * the camera pxyFlush draws with, and notify the renderer on camera cuts. */
+            x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+            if (x3_xglStudioStepCut(0)) {
+                x3_frame_camera_cut();
+            }
+            x3_xglStudioStepShow(x3_StepReached);
             x3_XenoActorDisp();
             x3_sceneFrameUpdate();
             /* PORT: the battle tools' frame (Boost stock switch, effect probe). */
@@ -110,12 +118,9 @@ void x3_battleSceneLoop(void) {
             }
             gBattleSceneFrameCount++;
         }
-        /* PORT: the cameras the logic frame left, for the pictures of the rest of the logic frame,
-         * and the cameras of this picture. */
-        x3_xglStudioStepKeep(x3_xglStepLogicFrame());
-        x3_xglStudioStepShow(x3_StepReached);
         x3_xglSleepFrame();
     }
+    x3_xglStudioStepRestore();
     x3_StepShown = 1.0f;
 }
 

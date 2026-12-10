@@ -15,6 +15,7 @@
 #include "main/tya_display_setting.h"
 #include "main/menu_selection.h"
 #include "x2_options.h"
+#include "x2_release.h"
 
 /* PORT: the options of the options page are settings of the program that hold for every save
  * (x2_options.h). Writes them into the save data, in place of the values a save brought. */
@@ -22,35 +23,32 @@ void x2_saveDataApplyOptions(void) {
     X2SystemOptions options;
 
     x2_system_options_get(&options);
-    x2_SaveData.soundMode = options.sound;
-    x2_SaveData.dolby_digital = options.dolby_digital;
-    /* 2 shows the captions, as the options page sets it (menuConfigButtonIndexTable). */
-    x2_SaveData.caption_all = options.subtitles ? 2 : 0;
+    x2_SaveData.soundMode = options.sound != 0;
+    x2_SaveData.dolby_digital = 0;
+    /* 1 (Japan) or 2 (North America) shows the captions, as the options page sets it. */
+    x2_SaveData.caption_all = options.subtitles ? (x2_release_is_japanese() ? 1 : 2) : 0;
     x2_SaveData.actuatorMode = options.vibration ? 0 : 1;
     x2_SaveData.cursor_memory_alt = options.expert_menus;
     x2_SaveData.cursor_memory = options.cursor_memory;
-    x2_SaveData.displayOffsetX = options.screen_x;
-    x2_SaveData.displayOffsetY = options.screen_y;
+    x2_SaveData.displayOffsetX = 0;
+    x2_SaveData.displayOffsetY = 0;
 }
 
 /* PORT: keeps the options of the save data, which the player has just changed, as settings. */
 void x2_saveDataStoreOptions(void) {
     X2SystemOptions options;
 
-    options.sound = x2_SaveData.soundMode;
-    options.dolby_digital = x2_SaveData.dolby_digital;
+    options.sound = x2_SaveData.soundMode != 0;
     options.subtitles = x2_SaveData.caption_all != 0;
     options.vibration = x2_SaveData.actuatorMode == 0;
     options.expert_menus = x2_SaveData.cursor_memory_alt;
     options.cursor_memory = x2_SaveData.cursor_memory;
-    options.screen_x = x2_SaveData.displayOffsetX;
-    options.screen_y = x2_SaveData.displayOffsetY;
     x2_system_options_set(&options);
 }
 
 void x2_saveDataSetDefaults(void) {
     x2_SaveData.soundMode = 1;
-    x2_SaveData.caption_all = 2;
+    x2_SaveData.caption_all = x2_release_is_japanese() ? 1 : 2;
     x2_SaveData.cursor_memory = 0;
     x2_SaveData.cursor_memory_alt = 0;
     x2_SaveData.actuatorMode = 0;

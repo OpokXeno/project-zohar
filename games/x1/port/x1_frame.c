@@ -46,6 +46,9 @@ static void begin(void) {
     if (session == 0 || session->render == 0)
         return;
     current = zr_frame_begin(session->render);
+    /* PORT: the screen-space reflections follow the reflection strips of Episode I's places and
+     * models (video.reflections). */
+    zr_frame_reflections(current);
     if (clear_color || clear_depth)
         zr_clear(current, clear_color, clear_depth, clear_rgba);
 }
@@ -158,6 +161,13 @@ void x1_frame_layer_begin(int layer) {
 
 void x1_frame_layer_end(void) {
     zr_frame_layer_end(frame_if_drawing());
+}
+
+void x1_frame_set_cinema(int enabled) {
+    ZrFrame *frame = frame_if_drawing();
+
+    if (frame != 0)
+        zr_frame_set_cinema(frame, enabled);
 }
 
 void x1_frame_camera_cut(void) {

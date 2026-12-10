@@ -308,6 +308,15 @@ void zr_context_resize(ZrContext *c, int window_width, int window_height);
  * that size at once. */
 void zr_context_resize_quietly(ZrContext *c, int window_width, int window_height);
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options);
+/* Sets the HDR / wide-color presentation mode (ZR_HDR_), whether the window's display has HDR
+ * enabled, and the SDR paper-white reference luminance in nits (80..480). Applies at the next
+ * frame / present. */
+void zr_context_set_hdr(ZrContext *c, int mode, bool display_hdr, float paper_white);
+/* Sets the display's reported HDR peak luminance in nits (0 when unknown, falling back to 1000
+ * nits during HDR tone mapping). */
+void zr_context_set_hdr_peak(ZrContext *c, float max_nits);
+/* True when the window's surface is configured for extended linear HDR output (RGBA16Float). */
+bool zr_context_hdr_active(const ZrContext *c);
 /* The rectangle of the window that the picture takes with the current options. */
 void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *height);
 /* The overlay drawn over the next presented frames, or null for none. The list is copied, and
@@ -393,6 +402,10 @@ void zr_context_keep_clear(ZrContext *c, int slot);
 void zr_frame_layer_end(ZrFrame *f);
 /* The layer current in the frame now. */
 int zr_frame_layer(const ZrFrame *f);
+/* Enables or suppresses cinematic post-processing (depth of field, lens flare)
+ * for the current frame. Enabled by default; menu and battle-result screens pass 0 so 3D menu
+ * backdrops and previews are never blurred or flared. */
+void zr_frame_set_cinema(ZrFrame *f, int enabled);
 /* Blocks until every submitted frame has been executed. */
 void zr_context_finish(ZrContext *c);
 /* Keeps showing the last frame: frames submitted while held are executed but not shown.
@@ -522,9 +535,41 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *   bounce_radius     its reach in heights of a standing character (zr_picture::kCharacterHeight)
  *   bounce_scenery    with bounce, the places take a tint of the colours of the other surfaces near
  *                     them too (their neighbours' colour beyond grey), at the same strength
- * The occlusion asks for the motion and base color outputs, the glow for the base color output, the
- * bounce for the base color and normal outputs and the contact shadows for the id output while they
- * are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
+ *   tone_mapping      tone mapping of the HDR game target (ZR_TONE_MAPPING_): classic (0, default)
+ *                     keeps the original's [0, 255] lighting and clamps without an extra pass; agx
+ *                     and aces unclamp HDR highlights and map the 3D scene, effects and glow before
+ *                     the interface layer
+ *   materials         material shading model (ZR_MATERIALS_): classic (0, default) keeps the
+ *                     original Phong lighting (mod normal/height maps apply with per-pixel
+ *                     lighting and roughness maps with reflections; full PBR metallic/roughness
+ *                     shading requires pbr); pbr enables GGX specular, physical
+ *                     roughness/metallic derivation, character skin subsurface scattering,
+ *                     subtle close-up micro-detail, and roughness-aware SSR
+ *   dof               physical HDR depth-of-field bokeh (ZR_DOF_), off by default
+ *   lens_flare        anamorphic HDR lens flare streaks and ghosts (0 off, 1 on), off by default
+ * The occlusion, glow and depth of field ask for the base color output, the bounce for the base
+ * color and normal outputs, TAA for the motion output, and the contact shadows for the id output
+ * while they are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
+enum {
+    ZR_TONE_MAPPING_CLASSIC = 0,
+    ZR_TONE_MAPPING_AGX = 1,
+    ZR_TONE_MAPPING_ACES = 2,
+    ZR_TONE_MAPPING_COUNT = 3
+};
+
+enum {
+    ZR_MATERIALS_CLASSIC = 0,
+    ZR_MATERIALS_PBR = 1,
+    ZR_MATERIALS_COUNT = 2
+};
+
+enum {
+    ZR_DOF_OFF = 0,
+    ZR_DOF_CUTSCENES = 1,
+    ZR_DOF_ON = 2,
+    ZR_DOF_COUNT = 3
+};
+
 typedef struct ZrPictureOptions {
     int dither;
     int occlusion;
@@ -539,6 +584,10 @@ typedef struct ZrPictureOptions {
     int bounce;
     float bounce_strength, bounce_radius;
     int bounce_scenery;
+    int tone_mapping;
+    int materials;
+    int dof;
+    int lens_flare;
 } ZrPictureOptions;
 
 /* The kinds of anti-aliasing (video.antialiasing).
@@ -720,6 +769,11 @@ void zr_image_free_png(uint8_t *rgba);
  * the reason in why. */
 int zr_image_check_replacement(const void *png, size_t size, int width, int height, int *scale, char *why,
                                size_t why_size);
+/* Checks whether png (size bytes) is accepted as a companion PBR data map (_n, _r, _m, _orm, _h)
+ * for a picture of width x height: 8-bit 1- to 4-channel PNG, whole integer scale on both sides,
+ * at most 8192 a side. */
+int zr_image_check_companion(const void *png, size_t size, int width, int height, int *scale, char *why,
+                             size_t why_size);
 /* The file system the context's images look their replacements up in (null for none). It is asked
  * once, here, whether a mount above the game's packs (ZFS_OVERRIDE_PRIORITY and up) holds a .png
  * file: without one no picture is looked up and an update of a twin's image costs what

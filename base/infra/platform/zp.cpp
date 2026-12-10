@@ -428,6 +428,47 @@ int zp_window_display(ZpWindow *w) {
     return display_index_of(SDL_GetDisplayForWindow(w->window));
 }
 
+bool zp_window_hdr_enabled(const ZpWindow *w, float *sdr_white_nits, float *max_nits) {
+    if (sdr_white_nits)
+        *sdr_white_nits = 80.0f;
+    if (max_nits)
+        *max_nits = 80.0f;
+    if (!w || !w->window)
+        return false;
+    bool hdr = false;
+    float sdr_level = 1.0f;
+    float headroom = 1.0f;
+    if (SDL_PropertiesID wprops = SDL_GetWindowProperties(w->window)) {
+        hdr = SDL_GetBooleanProperty(wprops, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
+        sdr_level = SDL_GetFloatProperty(wprops, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f);
+        headroom = SDL_GetFloatProperty(wprops, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f);
+    }
+    if (!hdr) {
+        if (SDL_DisplayID display = SDL_GetDisplayForWindow(w->window)) {
+            if (SDL_PropertiesID dprops = SDL_GetDisplayProperties(display))
+                hdr = SDL_GetBooleanProperty(dprops, SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false);
+        }
+        if (hdr) {
+            /* Display reports HDR, but window HDR luminance properties are not populated yet. */
+            if (sdr_white_nits)
+                *sdr_white_nits = 0.0f;
+            if (max_nits)
+                *max_nits = 0.0f;
+            return true;
+        }
+    }
+    if (!std::isfinite(sdr_level) || sdr_level <= 0.0f)
+        sdr_level = 1.0f;
+    if (!std::isfinite(headroom) || headroom < 1.0f)
+        headroom = 1.0f;
+    const float white_nits = sdr_level * 80.0f;
+    if (sdr_white_nits)
+        *sdr_white_nits = white_nits;
+    if (max_nits)
+        *max_nits = white_nits * headroom;
+    return hdr;
+}
+
 void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height) {
     remember_windowed(w);
     if (x)
@@ -592,6 +633,7 @@ int zp_poll_event(ZpEvent *out) {
             out->b = e.window.data2;
             return 1;
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        case SDL_EVENT_WINDOW_HDR_STATE_CHANGED:
         case SDL_EVENT_DISPLAY_ADDED:
         case SDL_EVENT_DISPLAY_REMOVED: out->type = ZP_EVENT_DISPLAY_CHANGED; return 1;
         case SDL_EVENT_KEY_DOWN:
@@ -1061,6 +1103,20 @@ bool zp_open_folder(const char *path) {
         }
     }
     return SDL_OpenURL(url.c_str());
+}
+
+bool zp_open_url(const char *url) {
+    if (!url)
+        return false;
+    const size_t prefix = std::strncmp(url, "https://", 8) == 0 ? 8 : std::strncmp(url, "http://", 7) == 0 ? 7 : 0;
+    if (prefix == 0 || url[prefix] == '\0')
+        return false;
+    for (const char *p = url; *p; ++p) {
+        const unsigned char u = static_cast<unsigned char>(*p);
+        if (u <= 0x20u || u >= 0x7Fu)
+            return false;
+    }
+    return SDL_OpenURL(url);
 }
 
 void zp_message_box(const char *title, const char *text, bool is_error) {

@@ -23,16 +23,16 @@ typedef struct Table {
 
 /* The inventory categories in the order of itemNameByCategory. */
 static const Table kItemTables[X3_DEBUG_ITEM_CATEGORIES] = {
-    {SECTION_BATTLE_ITEM, 0x28}, {SECTION_WEAPON, 0x1C},   {SECTION_ARMOR, 0x18},
-    {SECTION_ACCESSORY, 0x14},   {SECTION_ES_FRAME, 0x14}, {SECTION_ES_GENERATOR, 0x14},
-    {SECTION_ES_CPU, 0x14},      {SECTION_ES_DISK, 0x18},  {SECTION_SMALL_BLOCK, 0x08},
+    {SECTION_BATTLE_ITEM, 0x28, 0}, {SECTION_WEAPON, 0x1C, 0},       {SECTION_ARMOR, 0x18, 0},
+    {SECTION_ACCESSORY, 0x14, 0},   {SECTION_ES_FRAME, 0x14, 0},     {SECTION_ES_GENERATOR, 0x14, 0},
+    {SECTION_ES_CPU, 0x14, 0},      {SECTION_ES_DISK, 0x18, 0},      {SECTION_SMALL_BLOCK, 0x08, 0},
 };
 
 static const Table kNameTables[X3_DEBUG_NAMES_KINDS] = {
-    {SECTION_ETHER, 0x20},
-    {SECTION_ARTS, 0x28},
-    {SECTION_SPECIAL, 0x28},
-    {SECTION_POOL, 0x14},
+    {SECTION_ETHER, 0x20, 0},
+    {SECTION_ARTS, 0x28, 0},
+    {SECTION_SPECIAL, 0x28, 0},
+    {SECTION_POOL, 0x14, 0},
 };
 
 /* The inventory keeps INVENTORY_CATEGORY_CAPACITY counts per category, ids 1 to 0xBF. */

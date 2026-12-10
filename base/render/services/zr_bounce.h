@@ -23,6 +23,7 @@ struct Inputs {
     /* The strength of the light on the painted scenery (0: none, the characters and objects alone). */
     float scenery = 0;
     bool dither = false;
+    bool hdr = false;
     int picture_rate = 30;
 };
 

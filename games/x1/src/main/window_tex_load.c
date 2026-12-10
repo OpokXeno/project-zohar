@@ -6,6 +6,7 @@
 #include "window_tex_load.h"
 #include "main/file.h"
 #include "main/party.h"
+#include "x1_autosave.h"
 #include "x1_boot.h"
 #include "x1_nml.h"
 #include "x1_picture.h"
@@ -719,6 +720,9 @@ void x1_MainMenu(void) {
     int index;
     int left_inside_frame = 0;
 
+    /* PORT: capture the clean field framebuffer before the menu draws over it so that
+     * choosing Save from the top menu reuses the field thumbnail and sharper picture. */
+    x1_FilePreCaptureFieldSnapshot();
     x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     x1_xglSleep();
@@ -921,6 +925,9 @@ void x1_MainMenu(void) {
         }
     }
     x1_GameLoopState.flags &= ~GAME_LOOP_FLAG_UMN;
+    if (!x1_MenuTopSaveChosen) {
+        x1_FileDiscardPreCapture();
+    }
 }
 
 /* Resets HP and EP of characters 1 to 11 to their recalculated maximums. */

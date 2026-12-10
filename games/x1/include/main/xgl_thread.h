@@ -18,6 +18,8 @@ void x1_xglYield(void);
 extern ZstepPiece x1_Step;
 /* 1 while the frame being drawn holds the start of a logic frame. */
 extern int x1_StepDrawTick;
+/* 1 while advancing an undrawn piece of a multi-piece frame (piece < piece_count - 1). */
+extern int x1_StepUndrawn;
 /* The moment that the piece being advanced begins at, in logic frames since the logic frame's
  * start: 0 on the piece that starts one. What is read from the logic's state for a moment
  * inside a logic frame, such as a pose, is read at this phase. */

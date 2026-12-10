@@ -5,6 +5,7 @@
 
 /* The base block of the menu atlas is the texture base of the render state block. */
 #include "main/xgl_render.h"
+#include "x3_frame.h"
 
 /* The menu atlas: 1024 texels wide (16 buffer units), 8 bits a texel. */
 #define NJB_ATLAS_BUFFER_WIDTH 16
@@ -50,8 +51,10 @@ int x3_njb_texture_word(X3NjBuilder *builder, uint64_t tex0) {
 /* Hands the output list over. */
 static void flush_out(X3NjBuilder *builder) {
     if (builder->out_count > 0) {
+        x3_frame_layer_begin(ZR_LAYER_INTERFACE);
         x3_draw_primitives(&builder->state, builder->out_kind, builder->out, builder->out_count, builder->texture_width,
                            builder->texture_height);
+        x3_frame_layer_end();
     }
     builder->out_count = 0;
 }

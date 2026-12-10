@@ -264,7 +264,7 @@ const ZGameModding kModding = {3,
                                t_table_export,
                                t_table_import};
 
-const ZGameDiscSpec kDiscs[] = {{"disc 1", "BOOT", "TEST-00001", 59940, nullptr, nullptr}};
+const ZGameDiscSpec kDiscs[] = {{"disc 1", "BOOT", "TEST-00001", 59940, nullptr, nullptr, nullptr}};
 
 ZGameModule make_game() {
     ZGameModule game = {};

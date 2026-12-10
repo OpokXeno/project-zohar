@@ -5,10 +5,10 @@ A native program that plays a three-episode role-playing series of a home
 console from the data of discs that you own. This archive contains no game data.
 You convert your own discs once, and the program plays from the converted files.
 
-Supported games:
+Supported games (North American, Undub and Japanese discs):
   x1  Episode I    SLUS-20469 (also SLPS-29002)
-  x2  Episode II   SLUS-20892 (disc 1), SLUS-21133 (disc 2)
-  x3  Episode III  SLUS-21389 (disc 1), SLUS-21417 (disc 2)
+  x2  Episode II   SLUS-20892 / SLUS-21133 (also SLPS-25368 / SLPS-25369)
+  x3  Episode III  SLUS-21389 / SLUS-21417 (also SLPS-25640 / SLPS-25641)
 
 Disc images: .iso, .chd, .cso, .zso, or a folder with the files of a disc.
 

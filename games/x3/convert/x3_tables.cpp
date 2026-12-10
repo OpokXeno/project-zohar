@@ -60,6 +60,15 @@ const zgc::GameTextFont &text_font() {
     return font;
 }
 
+const zgc::GameTextFont &jis_text_font() {
+    static const zgc::GameTextFont font = {kControlSizes, kPositionSizes, nullptr, nullptr, nullptr};
+    return font;
+}
+
+const zgc::GameTextFont &font_for_bat_path(const std::string &bat_path) {
+    return bat_path.find("\\jp\\") != std::string::npos ? jis_text_font() : text_font();
+}
+
 /* ---- The battle data file ----
  *
  * bat\us\batdat.bin, which the battle overlay reads into battleDataSectionTable, a buffer of
@@ -885,8 +894,7 @@ struct Names {
     std::vector<std::string> units;              /* by unit key */
 };
 
-void fill_names(const BatDat &bat, Names &names) {
-    const zgc::GameTextFont &font = text_font();
+void fill_names(const BatDat &bat, const zgc::GameTextFont &font, Names &names) {
     for (int t = 0; t < kSections; t++) {
         const BatSection &s = bat.sections[t];
         if (s.texts.empty())
@@ -1027,9 +1035,8 @@ void copy_error(char *error, size_t size, const std::string &text) {
         std::snprintf(error, size, "%s", text.c_str());
 }
 
-void export_bat(const std::string &bat_path, const BatDat &bat, const Names &names, const BatTableSpec &spec,
-                void (*table)(void *user, const ZGameTable *table), void *user) {
-    const zgc::GameTextFont &font = text_font();
+void export_bat(const std::string &bat_path, const BatDat &bat, const zgc::GameTextFont &font, const Names &names,
+                const BatTableSpec &spec, void (*table)(void *user, const ZGameTable *table), void *user) {
     zgc::DataTable out;
     out.name = spec.file;
     out.source = bat_path;
@@ -1366,10 +1373,11 @@ int table_export(ZfsSystem *files, void (*table)(void *user, const ZGameTable *t
             copy_error(error, error_size, why);
             return Z_ERROR_FORMAT;
         }
+        const zgc::GameTextFont &font = font_for_bat_path(bat_path);
         Names names;
-        fill_names(bat, names);
+        fill_names(bat, font, names);
         for (const BatTableSpec &spec : bat_specs()) {
-            export_bat(bat_path, bat, names, spec, table, user);
+            export_bat(bat_path, bat, font, names, spec, table, user);
             tables++;
         }
     }
@@ -1417,7 +1425,7 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
                     report(e.index, "the game has no table " + t.first);
     }
     const std::string bat_path = detect_batdat_path(files);
-    const zgc::GameTextFont &font = text_font();
+    const zgc::GameTextFont &font = font_for_bat_path(bat_path);
     BatDat bat;
     bool bat_read = false, bat_changed = false;
     std::vector<uint8_t> bat_bytes;

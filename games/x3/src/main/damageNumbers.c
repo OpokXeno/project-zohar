@@ -72,7 +72,7 @@ void x3_damageNumbersReset(void) {
  * defined in battleMarkerData.c. */
 extern f32 x3_gDamageNumberGroupPositionsValue[5][4];
 extern struct XenoActor *x3_gDamageNumberGroupActorPointers[5];
-void x3_xenoActorJointPointTransform(XenoActor *actor, AlignedVector4 *result, s8 copyOnly);
+void x3_xenoActorJointPointTransform(XenoActor *actor, Vector4 *result, s8 copyOnly);
 float x3_xglCos(float angle);
 
 /*

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x2_release.h"
 #include "x2_sound.h"
 #include "main/xenoActor.h"
 #include "main/xgl_timer0.h"
@@ -1597,41 +1598,43 @@ int x2_xglCdLoadBinFileSet(unsigned int file_id, uintptr_t slot, GameResCallback
             info->xapBytes = binBytes;
         }
 
-        sblPath = extension + 5;
-        source = name;
-        dest = sblPath;
-        dirEnd = extension + 3;
-        while (*dirEnd != '\\') {
-            dirEnd--;
-        }
-        while (dirEnd >= source) {
-            *dest++ = *source++;
-        }
-        x2_xglGetLanguageCode(dest);
-        dest[2] = '\\';
-        dest = dest + 3;
-        while (*source != '.') {
-            *dest++ = *source++;
-        }
-        dest[0] = '.';
-        dest[1] = 's';
-        dest[2] = 'b';
-        dest[3] = 'l';
-        dest[4] = 0;
-        sblSize = x2_xglCdGetFileSize(sblPath);
-        if (sblSize > 0) {
-            if (slot != 0 && sblBuffer != 0) {
-                sblBuffer = buffer;
-                if (gameResQueuedLoad == 0) {
-                    char *sblTop;
-
-                    sblTop = (char *)x2_gameLinks.resBuffer + info->xapBytes;
-                    x2_gameLinks.imageEnd = (struct SbImageHeader *)sblTop;
-                    sblBuffer = sblTop;
-                }
-                x2_xglCdReadFileSlot(sblPath, sblBuffer, 0, 0);
+        if (!x2_release_is_japanese()) {
+            sblPath = extension + 5;
+            source = name;
+            dest = sblPath;
+            dirEnd = extension + 3;
+            while (*dirEnd != '\\') {
+                dirEnd--;
             }
-            buffer = resBufferAdvance(buffer, (sblSize + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
+            while (dirEnd >= source) {
+                *dest++ = *source++;
+            }
+            x2_xglGetLanguageCode(dest);
+            dest[2] = '\\';
+            dest = dest + 3;
+            while (*source != '.') {
+                *dest++ = *source++;
+            }
+            dest[0] = '.';
+            dest[1] = 's';
+            dest[2] = 'b';
+            dest[3] = 'l';
+            dest[4] = 0;
+            sblSize = x2_xglCdGetFileSize(sblPath);
+            if (sblSize > 0) {
+                if (slot != 0 && sblBuffer != 0) {
+                    sblBuffer = buffer;
+                    if (gameResQueuedLoad == 0) {
+                        char *sblTop;
+
+                        sblTop = (char *)x2_gameLinks.resBuffer + info->xapBytes;
+                        x2_gameLinks.imageEnd = (struct SbImageHeader *)sblTop;
+                        sblBuffer = sblTop;
+                    }
+                    x2_xglCdReadFileSlot(sblPath, sblBuffer, 0, 0);
+                }
+                buffer = resBufferAdvance(buffer, (sblSize + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
+            }
         }
     }
 

@@ -9,13 +9,16 @@
 #include "vu0_macro.h"
 #include "quadword.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "main/seft.h"
 #include "main/vu0_matrix.h"
 #include "x3_effect.h"
 #include "x3_draw.h"
+#include "x3_frame.h"
 #include "x3_page.h"
 #include "engine/zgs_vec.h"
 #include "engine/zgs_console_float.h"
+#include "zohar/zstep.h"
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -2234,7 +2237,14 @@ void x3_svSetModelRenderState(SvRenderItem *renderItem, Matrix4 *matrix, int sor
         modelDrawFlags = svModelDrawFlags;
         transparency = (unsigned int)renderItem->color[3] * 0.0078125f;
         x3_pxySetLightCopy(x3_svCurrentVertexViewBlock);
-        x3_pxySetAnimTime(renderItem->age);
+        {
+            float animTime = (float)renderItem->age;
+
+            if (zstep_active() && x3_StepShown < 1.0f && x3_sefEffectFlagTest(1) == 0 && renderItem->age > 0) {
+                animTime -= 1.0f - x3_StepShown;
+            }
+            x3_pxySetAnimTime(animTime);
+        }
         x3_nmlModelSetTexture((TxyBlock *)part->palette);
         x3_nmlModelSetDrawMatrix(*matrix);
         if (svColourScale != 0) {
@@ -2819,6 +2829,16 @@ extern const Vector4 x3_gSvOriginPoint;
 extern const u64 x3_gSvDefaultUvWords[2];
 extern Vector4 x3_gSvScaleIdentityPair[2];
 extern Matrix4 x3_gSvItemMatrixPair[2];
+/* PORT: left-anchored variant of x3_gSvItemMatrixPair[1] for ce100_047.esd (DATABASE UPDATE),
+ * whose 2D sprites anchor to ZR_ANCHOR_LEFT on >4:3 frames. */
+static Matrix4 svItemMatrixLeft;
+
+static Matrix4 *svVolumeItemMatrix(const SefEffectRecord *record) {
+    if (record != 0 && record->effectKey == 0x1006402Fu) {
+        return &svItemMatrixLeft;
+    }
+    return &x3_gSvItemMatrixPair[1];
+}
 extern Vector4 x3_gSvVertexViewVectors[24];
 
 /* The position of a point moved by the part scale about pivot (pivot + (position - pivot) * scale on x, y and z),
@@ -3024,7 +3044,7 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
     x3_svDrawStatePacket->stateWords = *stateTable;
 
     if (usesItemMatrix != 0) {
-        itemMatrix = lineKind == 3 ? &x3_gSvItemMatrixPair[0] : &x3_gSvItemMatrixPair[1];
+        itemMatrix = lineKind == 3 ? &x3_gSvItemMatrixPair[0] : svVolumeItemMatrix(effectRecord);
         Vu0CopyUnitMatrix(x3_svDrawStatePacket->baseMatrix, x3_MMathUnitMatrix);
         x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, svViewMatrix, itemMatrix);
     } else {
@@ -3334,7 +3354,7 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
                     if (lineKind == 3) {
                         faceMatrix = &x3_gSvItemMatrixPair[0];
                     } else {
-                        faceMatrix = &x3_gSvItemMatrixPair[1];
+                        faceMatrix = svVolumeItemMatrix(currentRecord);
                     }
                     Vu0CopyUnitMatrix(x3_svDrawStatePacket->baseMatrix, x3_MMathUnitMatrix);
                     x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, svViewMatrix, faceMatrix);
@@ -3998,6 +4018,17 @@ void x3_svDrawEffectRecords3D(void) {
         volumeProjection[0][0] *= 512.0f / (float)x3_gRenderStateBlock.frame_width;
     }
     x3_MMathMulMatrix(&x3_gSvItemMatrixPair[1], &volumeMatrix, &volumeProjection);
+    if (x3_gRenderStateBlock.frame_width > 512 && camera->screen.screenScale.x != 0.0f) {
+        /* Compute the effective w-factor (E[2][3]) of viewMatrix * volumeMatrix * volumeProjection,
+         * which differs from -1 because MMathInvertAffineMatrix inverts only the affine part of
+         * the perspective viewMatrix. Scaling the frustum X-shear by E[2][3] shifts clip x / w
+         * by the exact ZR_ANCHOR_LEFT offset at every camera near/far and aspect ratio. */
+        Matrix4 effective;
+        int shiftPx = x3_frame_anchor_shift(ZR_ANCHOR_LEFT) - x3_frame_anchor_shift(ZR_ANCHOR_CENTRE);
+        x3_MMathMulMatrix(&effective, &camera->volume[0].viewMatrix, &x3_gSvItemMatrixPair[1]);
+        volumeProjection[2][0] = effective[2][3] * (float)shiftPx / camera->screen.screenScale.x;
+    }
+    x3_MMathMulMatrix(&svItemMatrixLeft, &volumeMatrix, &volumeProjection);
     memset(x3_gSvVertexViewVectors, 0, 0x180);
     x3_gSvVertexViewVectors[6] = zgs_vec_load(x3_vu0IdentityMatrix[0]);
     x3_sefCullSchedulerEntries();

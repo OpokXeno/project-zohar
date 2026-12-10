@@ -32,10 +32,16 @@ ZsvStore *x2_saves_store_open(const char *program) {
 }
 
 ZsvStore *x2_saves_episode1_store(void) {
-    /* The North American program looks for the saves of Episode I's North American program, in
-     * Episode I's own store; another program reads none of them. */
-    if (!sEarlier.given && strcmp(own_program(), zgs_save_home_x2.own_program) != 0)
+    /* Each played program looks for the clear saves of Episode I's matching release: North America
+     * (SLUS-20892 -> SLUS-20469) and Japan (SLPS-25368 -> SLPS-29002). */
+    const char *program = own_program();
+    if (!sEarlier.given) {
+        if (strcmp(program, zgs_save_home_x2.own_program) == 0)
+            return zgs_saves_store(&sEarlier, &zgs_save_home_x1, zgs_save_home_x1.own_program);
+        if (strcmp(program, "SLPS-25368") == 0)
+            return zgs_saves_store(&sEarlier, &zgs_save_home_x1, "SLPS-29002");
         return 0;
+    }
     return zgs_saves_store(&sEarlier, &zgs_save_home_x1, zgs_save_home_x1.own_program);
 }
 

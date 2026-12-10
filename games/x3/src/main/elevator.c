@@ -38,9 +38,11 @@ static ElevatorTable gElevatorTable;
 /*
  * PORT: the elevators' positions between two logic frames. Each logic frame's x3_elevatorStepAll
  * records each bound elevator's position before and after its step (marking zero-frame snaps as
- * cuts). For a picture at r < 1, x3_elevatorStepShow places the interpolated position into both
- * the elevator actor and its stage part output row (and holds snapped elevators at their target);
- * x3_elevatorStepRestore puts the logic frame's position back after the render step (xgl_thread.c).
+ * cuts). For a picture at r < 1, x3_elevatorStepShow places the interpolated position into the
+ * stage part output row and registers the elevator actor's per-picture place via
+ * x3_XenoActorStepPlace without mutating model->position (so XenoActorDisp snapshots the true
+ * logic-frame state, and snapped elevators hold at their target); x3_elevatorStepRestore puts the
+ * logic frame's output row back after the render step (xgl_thread.c).
  */
 typedef struct ElevatorStepRecord {
     unsigned long long logic;
@@ -68,11 +70,6 @@ void x3_elevatorStepRestore(void) {
             continue;
         }
         elevatorStep[i].shown = 0;
-        if (gElevatorRows.models[i] != 0) {
-            gElevatorRows.models[i]->position.x = elevatorStep[i].now.x;
-            gElevatorRows.models[i]->position.y = elevatorStep[i].now.y;
-            gElevatorRows.models[i]->position.z = elevatorStep[i].now.z;
-        }
         if (gElevatorRows.outs[i] != 0) {
             gElevatorRows.outs[i][0] = elevatorStep[i].now.x;
             gElevatorRows.outs[i][1] = elevatorStep[i].now.y;
@@ -97,6 +94,7 @@ void x3_elevatorStepShow(float r) {
             continue;
         }
         if (step->snapped) {
+            x3_XenoActorStepPlace(model, &step->now, &model->rotation);
             if (gElevatorRows.outs[i] != 0) {
                 gElevatorRows.outs[i][0] = step->now.x;
                 gElevatorRows.outs[i][1] = step->now.y;
@@ -108,20 +106,22 @@ void x3_elevatorStepShow(float r) {
             continue;
         }
         {
+            Vector4 pos = model->position;
             const float px = step->before.x + (step->now.x - step->before.x) * r;
             const float py = step->before.y + (step->now.y - step->before.y) * r;
             const float pz = step->before.z + (step->now.z - step->before.z) * r;
 
-            model->position.x = px;
-            model->position.y = py;
-            model->position.z = pz;
+            pos.x = px;
+            pos.y = py;
+            pos.z = pz;
+            x3_XenoActorStepPlace(model, &pos, &model->rotation);
             if (gElevatorRows.outs[i] != 0) {
                 gElevatorRows.outs[i][0] = px;
                 gElevatorRows.outs[i][1] = py;
                 gElevatorRows.outs[i][2] = pz;
+                step->shown = 1;
+                elevatorStepShowing = 1;
             }
-            step->shown = 1;
-            elevatorStepShowing = 1;
         }
     }
 }

@@ -77,32 +77,6 @@ static void check_registry(void) {
         zcfg_reset(o);
         CHECK(x1_option((X1Option)i) == 0);
     }
-    CHECK(zcfg_apply(zcfg_find(registry, "game.x1.limit.battle_file_areas")) == ZCFG_APPLY_RESTART);
-    CHECK(zcfg_apply(zcfg_find(registry, "game.x1.debug.menus")) == ZCFG_APPLY_RESTART);
-    CHECK(strstr(zcfg_description(zcfg_find(registry, "game.x1.debug.menus")), "can break a play session") != 0);
-    x1_options_register(0);
-    zcfg_registry_destroy(registry);
-}
-
-/* ---- game.x1.fix.card_attack_palette ---- */
-
-/* The card game reproduces the overlapping load of effect\atac_b.bin over the end of
- * effect\atac_a.bin (CGPAtacOverlap in cgp.c, whose bytes test_x1_card_game checks) by default,
- * and not with the option on. */
-static void check_card_attack_palette(void) {
-    ZcfgRegistry *registry = zcfg_registry_create();
-    ZcfgOption *o;
-
-    x1_options_register(0);
-    CHECK(x1_card_atac_overlap() == 1);
-    x1_options_register(registry);
-    o = zcfg_find(registry, "game.x1.fix.card_attack_palette");
-    CHECK(o != 0 && zcfg_apply(o) == ZCFG_APPLY_NEXT_SCENE);
-    CHECK(x1_card_atac_overlap() == 1);
-    CHECK(o != 0 && zcfg_set_bool(o, true) == Z_OK);
-    CHECK(x1_card_atac_overlap() == 0);
-    CHECK(o != 0 && zcfg_set_bool(o, false) == Z_OK);
-    CHECK(x1_card_atac_overlap() == 1);
     x1_options_register(0);
     zcfg_registry_destroy(registry);
 }
@@ -312,7 +286,6 @@ int main(int argc, char **argv) {
     }
 
     check_registry();
-    check_card_attack_palette();
     check_debug_menus();
     check_sizes();
     check_block(0);

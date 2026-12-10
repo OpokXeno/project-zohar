@@ -255,6 +255,18 @@ THIRD_PARTY_RUNS = [
 # import skips the metadata files that the emulator's folder memory cards keep beside the saves
 # (base/services/save/zsv_card.cpp).
 EMULATOR_INTERCHANGE = {b"_pcsx2"}
+# External web URLs that the launcher opens in the user's browser on confirmation (app/launcher.cpp).
+# A fan project's own URL slug can carry a word from DENY_NAMES, so only these exact URLs are exempt.
+ALLOWED_EXTERNAL_URLS = [
+    (
+        url,
+        re.compile(rb"(?<![a-z0-9._/-])" + re.escape(url) + rb"(?![a-z0-9._/-])"),
+        url.decode().encode("utf-16-le"),
+    )
+    for url in (
+        b"https://cyclonefox.itch.io/" + unshift("yfoptbhb").encode() + b"-pied-piper",
+    )
+]
 
 
 def printable_runs(data, length=6):
@@ -268,6 +280,11 @@ def names_in(data, lowered=None):
         if elf_bytes is not None:
             data = elf_bytes
     lowered = data.lower() if lowered is None else lowered
+    for url, pattern, utf16 in ALLOWED_EXTERNAL_URLS:
+        if url in lowered:
+            lowered = pattern.sub(b"\0", lowered)
+        if utf16 in lowered:
+            lowered = lowered.replace(utf16, b"\0\0")
     found = []
     for name in DENY_NAMES:
         if name.encode() in lowered or name.encode("utf-16-le") in lowered:

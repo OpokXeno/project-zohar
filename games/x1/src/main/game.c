@@ -37,6 +37,7 @@
 #include "main/msg_init.h"
 #include "main/near_dir.h"
 #include "main/field_step.h"
+#include "main/file.h"
 #include "main/game_snap_shot.h"
 #include "main/outer_product.h"
 #include "main/party.h"
@@ -1541,11 +1542,6 @@ static int GameModeEvtDebug(void) {
     return 0;
 }
 
-/* PORT: field frames with the player in control until the save screen that the menu's Save row asked for
- * opens (saves.save_anywhere), 0 for none. */
-#define GAME_SAVE_SCREEN_DELAY 3
-static int gameSaveScreenFrames;
-
 /*
  * PORT: the automatic save (port/x1_autosave.c). 0 when a save made now would be one the game itself
  * could make and load back as the field left it: the field's frame with the player in control (the
@@ -1596,7 +1592,7 @@ int x1_GameModeCfMain(void) {
     /* START pauses, TRIANGLE opens the main menu, and R3 runs optional quick heal, when no talk, window or script
      * blocks it. */
     if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending() || x1_boot_battle_pending() ||
-        x1_run_report_end_asked() || x1_debug_gate_pending() || gameSaveScreenFrames != 0 ||
+        x1_run_report_end_asked() || x1_debug_gate_pending() ||
         (x1_quick_heal_on() && (x1_PadData.pressed & PAD_R3))) {
         const u64 *button_words;
         u64 held_buttons;
@@ -1621,11 +1617,6 @@ int x1_GameModeCfMain(void) {
             }
             if (x1_ControlBattleRun()) {
                 /* The port's battle entry (x1_boot.h) starts its battle once, here. */
-                return 0;
-            }
-            /* PORT: the save screen that the menu's Save row asked for. */
-            if (gameSaveScreenFrames != 0 && --gameSaveScreenFrames == 0) {
-                x1_GameSaveScreenOpen();
                 return 0;
             }
             if (x1_debug_gate()) {
@@ -1654,13 +1645,15 @@ int x1_GameModeCfMain(void) {
                 x1_nmlModelSendMenuEnd();
                 x1_GameStateRestoreCameraLight();
                 if (x1_GameLoopState.flags & GAME_FLAG_EXIT) {
+                    x1_FileDiscardPreCapture();
                     return 1;
                 }
-                /* PORT: the menu's Save row (saves.save_anywhere) opens the save screen once the field has drawn
-                 * itself again, so that the save's picture is the field's (below). */
+                /* PORT: the menu's Save row (saves.save_anywhere) opens the save screen directly from the menu,
+                 * reusing the field snapshot pre-captured before the menu opened so the field does not flash. */
                 if (x1_MenuTopSaveChosen) {
                     x1_MenuTopSaveChosen = 0;
-                    gameSaveScreenFrames = GAME_SAVE_SCREEN_DELAY;
+                    x1_FileSetFromMenu(1);
+                    x1_GameSaveScreenOpen();
                     return 0;
                 }
                 if (x1_UmnSimulationNo) {
@@ -1695,7 +1688,7 @@ int x1_GameModeCfMain(void) {
                     x1_Java_xeno_util_Runtime_jumpCF__II(x1_stageVM, drill_arguments, 0);
                     return 0;
                 }
-            } else if (gameSaveScreenFrames == 0 && x1_quick_heal_on() && (x1_PadData.pressed & PAD_R3)) {
+            } else if (x1_quick_heal_on() && (x1_PadData.pressed & PAD_R3)) {
                 /* PORT: field.quick_heal: heals the party to full HP using items and healing ethers per
                  * field.quick_heal_priority. */
                 x1_quick_heal_trigger();
@@ -2106,6 +2099,7 @@ void x1_Game(void) {
 
         for (piece = 0; piece < piece_count && !leave; piece++) {
             x1_Step = pieces[piece];
+            x1_StepUndrawn = (piece < piece_count - 1);
             x1_StepSince = sFieldPieceBefore;
             sFieldPieceBefore = x1_Step.dt;
             /* A developer's check (the environment variable X1_STEP_FREEZE): no time goes by on a
@@ -2158,12 +2152,14 @@ void x1_Game(void) {
             }
             x1_xglTaskExecute(x1_GameLoopState.scheduler);
             x1_FieldStepShow();
+            x1_xglStudioFlushActiveCamera();
             x1_ACT_stepMotionMoved();
             FieldMapPartsShow();
             /* What the logic frame printed shows on the frames up to the next one too. */
             x1_xglFontTickEnd();
             x1_StepPhase += x1_Step.dt;
         }
+        x1_StepUndrawn = 0;
         if (leave) {
             break;
         }
@@ -2240,6 +2236,7 @@ static void GameCfPiece(void) {
         x1_GameLoopState.camera_callback != 0) {
         x1_GameLoopState.camera_callback();
     }
+    x1_xglStudioFlushActiveCamera();
     x1_ACT_stepMotion(x1_StepPhase + x1_Step.dt);
     /* The text windows: their fades and scroll, and the presses of a frame without a logic
      * frame that end a wait or work a menu. */

@@ -2504,6 +2504,274 @@ void material_keep_beyond(ZrTextureSet *set, const uint8_t set_key[16]) {
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* Conservative per-item frustum culling inside zr_scene_draw: rigid blocks, 2-bone skinned blocks
+ * (including ZR_ITEM_MIRROR_Y), straddling near/edge blocks, and never-cull guards (draw-all,
+ * non-camera views, break-up, auxiliary role, and position shape-blending). */
+void frustum_cull_items(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const float n = 0.5f, far_plane = 100.0f, t = 0.4f, aspect = 512.0f / 448.0f, guard = 8.0f, range = 16000000.0f;
+    ZrViewParams persp = pixel_view();
+    std::memset(persp.clip_matrix, 0, sizeof(persp.clip_matrix));
+    persp.clip_matrix[0] = 1.0f / (t * guard * aspect);
+    persp.clip_matrix[5] = 1.0f / (t * guard);
+    persp.clip_matrix[10] = -(far_plane + n) / (far_plane - n);
+    persp.clip_matrix[11] = -1.0f;
+    persp.clip_matrix[14] = -2.0f * far_plane * n / (far_plane - n);
+    persp.screen_scale[0] = 256.0f * guard;
+    persp.screen_scale[1] = -224.0f * guard;
+    persp.screen_scale[2] = -range / 2;
+    persp.screen_offset[0] = 2048.0f;
+    persp.screen_offset[1] = 2048.0f;
+    persp.screen_offset[2] = range / 2;
+    persp.camera.id = 91;
+    persp.camera.flags = ZR_VIEW_CAMERA_VALID;
+    identity(persp.camera.view);
+    persp.camera.tan_half_fov = t;
+    persp.camera.aspect = aspect;
+    persp.camera.guard = guard;
+    persp.camera.near_z = n;
+    persp.camera.far_z = far_plane;
+
+    auto quad_xy = [](float x0, float y0, float x1, float y1, float z, float r, float g, float b) {
+        return std::vector<TestVertex>{
+            vertex(x0, y0, z, r, g, b),
+            vertex(x1, y0, z, r, g, b),
+            vertex(x0, y1, z, r, g, b),
+            vertex(x1, y1, z, r, g, b),
+        };
+    };
+
+    std::vector<FeatureMaterial> mats(1);
+    std::vector<FeatureBlock> blocks(4);
+    /* 0: rigid unit quad in XY at z = 0 */
+    blocks[0].name = "rigid";
+    blocks[0].family = ZR_FAMILY_PLAIN;
+    blocks[0].variant = ZR_VARIANT_VERTEX_COLOR;
+    blocks[0].vertices = quad_xy(-1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 128, 64, 32);
+    /* 1: rigid quad straddling camera near plane (z from -4 to +2) */
+    blocks[1].name = "straddle";
+    blocks[1].family = ZR_FAMILY_PLAIN;
+    blocks[1].variant = ZR_VARIANT_VERTEX_COLOR;
+    blocks[1].vertices = {
+        vertex(-2.0f, -2.0f, -4.0f, 32, 128, 64),
+        vertex(2.0f, -2.0f, -4.0f, 32, 128, 64),
+        vertex(-2.0f, 2.0f, 2.0f, 32, 128, 64),
+        vertex(2.0f, 2.0f, 2.0f, 32, 128, 64),
+    };
+    /* 2: 2-bone skinned quad whose bind-pose vertices live far off-screen at x = 100 */
+    blocks[2].name = "skinned";
+    blocks[2].family = ZR_FAMILY_ENV;
+    blocks[2].variant = ZR_VARIANT_VERTEX_COLOR;
+    blocks[2].joint_mode = 2;
+    blocks[2].vertices = quad_xy(99.0f, -1.0f, 101.0f, 1.0f, 0.0f, 64, 32, 128);
+    blocks[2].joint_indices = {0, 1, 255, 255, 0, 1, 255, 255, 0, 1, 255, 255, 0, 1, 255, 255};
+    blocks[2].joint_weights = {0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0};
+    /* 3: position shape-blended quad (must never be culled) */
+    blocks[3].name = "morph";
+    blocks[3].family = ZR_FAMILY_PLAIN;
+    blocks[3].variant = ZR_VARIANT_VERTEX_COLOR;
+    blocks[3].vertices = quad_xy(-1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 100, 100, 100);
+    blocks[3].morph_enabled = true;
+    blocks[3].shape_kind = 0;
+    blocks[3].morph_quadwords = 4;
+    blocks[3].morph.assign(4 * 4 * 4, 0.0f);
+
+    uint8_t key[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = static_cast<uint8_t>(0xE0 + i);
+    const std::vector<uint8_t> twin = build_feature_twin(key, blocks, mats, set_key);
+    ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+    ZTEST_CHECK(model != nullptr);
+    if (!model)
+        return;
+
+    auto run_item = [&](const ZrViewParams &v, const ZrDrawItem &it, ZrSceneStats &st) {
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &v);
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_scene_stats(f, &st);
+        zr_frame_submit(f);
+        zr_scene_settle(ctx);
+    };
+    auto translate = [](float m[16], float tx, float ty, float tz) {
+        identity(m);
+        m[12] = tx;
+        m[13] = ty;
+        m[14] = tz;
+    };
+
+    /* 1. Rigid block on-screen at z = -10: drawn, 0 culled. */
+    {
+        float part[16];
+        translate(part, 0.0f, 0.0f, -10.0f);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 0);
+        it.part_matrix = part;
+        ZrSceneStats st;
+        run_item(persp, it, st);
+        read();
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK_EQ(st.items_skipped, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+        ZTEST_CHECK(near(256, 224, 128, 64, 32));
+    }
+
+    /* 2. Rigid block strictly outside each of the 6 frustum half-spaces (left, right, top, bottom,
+     * behind camera, beyond far plane): culled cleanly before vertex stage. */
+    const float offscreen[6][3] = {
+        {-20.0f, 0.0f, -10.0f},  /* left */
+        {20.0f, 0.0f, -10.0f},   /* right */
+        {0.0f, 20.0f, -10.0f},   /* above */
+        {0.0f, -20.0f, -10.0f},  /* below */
+        {0.0f, 0.0f, 5.0f},      /* behind camera */
+        {0.0f, 0.0f, -150.0f},   /* beyond far plane */
+    };
+    for (int k = 0; k < 6; k++) {
+        float part[16];
+        translate(part, offscreen[k][0], offscreen[k][1], offscreen[k][2]);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 0);
+        it.part_matrix = part;
+        ZrSceneStats st;
+        run_item(persp, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 1u);
+        ZTEST_CHECK_EQ(st.items_skipped, 1u);
+        ZTEST_CHECK_EQ(st.vertices_in, 0u);
+        ZTEST_CHECK_EQ(st.draws, 0u);
+    }
+
+    /* 3. Rigid block straddling the left edge at z = -10 (half-width at z = -10 is ~4.57): NOT culled. */
+    {
+        float part[16];
+        translate(part, -5.0f, 0.0f, -10.0f);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 0);
+        it.part_matrix = part;
+        ZrSceneStats st;
+        run_item(persp, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+    }
+
+    /* 4. Rigid block straddling the near plane (z from -4 to +2): NOT culled, draws pixels. */
+    {
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 1);
+        ZrSceneStats st;
+        run_item(persp, it, st);
+        read();
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+        ZTEST_CHECK(near(256, 224, 32, 128, 64));
+    }
+
+    /* 5. Skinned block: bind pose is at x = 100, bones move it to (0, 0, -10) -> NOT culled, drawn. */
+    {
+        float bones[2 * 16];
+        translate(bones, -100.0f, 0.0f, -10.0f);
+        translate(bones + 16, -100.0f, 0.0f, -10.0f);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 2);
+        it.bone_matrices = bones;
+        it.bone_count = 2;
+        ZrSceneStats st;
+        run_item(persp, it, st);
+        read();
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+        ZTEST_CHECK(near(256, 224, 64, 32, 128));
+    }
+
+    /* 6. Skinned block: bones move it far right (x = 50, z = -10) -> CULLED. */
+    {
+        float bones[2 * 16];
+        translate(bones, -50.0f, 0.0f, -10.0f);
+        translate(bones + 16, -50.0f, 0.0f, -10.0f);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 2);
+        it.bone_matrices = bones;
+        it.bone_count = 2;
+        ZrSceneStats st;
+        run_item(persp, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 1u);
+        ZTEST_CHECK_EQ(st.vertices_in, 0u);
+    }
+
+    /* 7. Skinned block with ZR_ITEM_MIRROR_Y + single-sided: bone places vertices at y = +6 (above
+     * view without mirror), mirror flips to y = -6, part_matrix shifts y by +6 -> y = 0 (on-screen!). */
+    {
+        float bones[2 * 16], part[16];
+        translate(bones, -100.0f, 6.0f, 0.0f);
+        translate(bones + 16, -100.0f, 6.0f, 0.0f);
+        translate(part, 0.0f, 6.0f, -10.0f);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 2);
+        it.sides = ZR_SIDES_FRONT;
+        it.flags |= ZR_ITEM_MIRROR_Y;
+        it.part_matrix = part;
+        it.bone_matrices = bones;
+        it.bone_count = 2;
+        ZrSceneStats st;
+        run_item(persp, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+        /* Without mirror (y = +12 at z = -10, far above view), it is culled. */
+        it.flags &= ~static_cast<uint16_t>(ZR_ITEM_MIRROR_Y);
+        run_item(persp, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 1u);
+        ZTEST_CHECK_EQ(st.vertices_in, 0u);
+    }
+
+    /* 8. Never-cull guards on an off-screen block: DRAW_ALL, non-camera view, break_up, AUX, morph. */
+    {
+        float far_left[16];
+        translate(far_left, -40.0f, 0.0f, -10.0f);
+        ZrSceneStats st;
+
+        /* ZR_VIEW_CAMERA_DRAW_ALL */
+        ZrViewParams draw_all = persp;
+        draw_all.camera.flags |= ZR_VIEW_CAMERA_DRAW_ALL;
+        ZrDrawItem it;
+        zr_draw_item_default(&it, model, set, 0);
+        it.part_matrix = far_left;
+        run_item(draw_all, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+
+        /* Without ZR_VIEW_CAMERA_VALID */
+        ZrViewParams no_cam = persp;
+        no_cam.camera.flags = 0;
+        run_item(no_cam, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+
+        /* ZR_ROLE_AUX */
+        it.role = ZR_ROLE_AUX;
+        run_item(persp, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+
+        /* ZrBreakUp */
+        ZrBreakUp bu = {};
+        bu.mode = ZR_BREAK_UP_DRIFT;
+        it.role = ZR_ROLE_MAIN;
+        it.break_up = &bu;
+        run_item(persp, it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+
+        /* Position morph (shape blend) */
+        ZrDrawItem morph_it;
+        zr_draw_item_default(&morph_it, model, set, 3);
+        morph_it.part_matrix = far_left;
+        run_item(persp, morph_it, st);
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+    }
+
+    zr_model_close(model);
+}
+
 int main(int argc, char **argv) {
     zlog_add_console_sink();
     /* The stage is defined in the console's float mode, as on the game thread. */
@@ -4461,6 +4729,7 @@ int main(int argc, char **argv) {
     field_light(set, set_key);
     map_depth_offset(set, set_key);
     material_keep_beyond(set, set_key);
+    frustum_cull_items(set, set_key);
 
     /* ---- A caller outside the console's float mode is caught ---- */
     {

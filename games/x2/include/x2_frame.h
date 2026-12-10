@@ -100,6 +100,9 @@ int x2_frame_anchor_shift(int anchor);
  * its right edge moves right and its left edge moves left together. 0 for the original picture. */
 int x2_frame_span_widening(void);
 void x2_frame_layer_end(void);
+/* Enables (1) or disables (0) cinematic post-processing for the frame being built
+ * (zr_frame_set_cinema). Nothing without a session. */
+void x2_frame_set_cinema(int enabled);
 
 /* Keeping the 2D draws of code that runs once per logic frame for the frames between two logic
  * frames (zr_frame_keep_begin and the functions after it): the render step keeps what its hooks

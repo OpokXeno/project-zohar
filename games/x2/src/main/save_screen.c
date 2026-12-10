@@ -23,6 +23,7 @@
 #include "main/fade_ctrl.h"
 #include "main/xgl_cd_arena.h"
 #include "main/save_party_init.h"
+#include "x2_release.h"
 #include "main/res_get_path.h"
 #include "x2_autosave.h"
 #include "x2_text.h"
@@ -1910,6 +1911,35 @@ void x2_saveAutosaveBuild(unsigned char *image) {
     save_image_keep_position((struct x2_SaveData *)image);
 }
 
+/* PORT: pre-captured field thumbnail and sharper picture taken at main-menu entry so opening the save screen
+ * directly from the menu's Save card never flashes the field and still saves a clean field screenshot. */
+static unsigned char preCaptureThumb[SAVE_SLOT_THUMBNAIL_BYTES];
+static int preCaptureValid;
+static int saveFromMenu;
+
+void x2_savePreCaptureFieldThumbnail(void) {
+    int jpegQuality;
+    int encodedSize;
+
+    memset(preCaptureThumb, 0, sizeof(preCaptureThumb));
+    jpegQuality = 100;
+    do {
+        encodedSize = x2_saveThumbnailEncode(jpegQuality, preCaptureThumb);
+        jpegQuality -= 25;
+    } while (encodedSize >= 0x1001);
+    zgs_save_picture_take(x2_save_picture_game(), preCaptureThumb);
+    preCaptureValid = 1;
+}
+
+void x2_saveDiscardPreCapture(void) {
+    preCaptureValid = 0;
+    zgs_save_picture_release(x2_save_picture_game());
+}
+
+void x2_saveSetFromMenu(int from_menu) {
+    saveFromMenu = from_menu ? 1 : 0;
+}
+
 extern int (*x2_saveUiUpdateTable[])(void);
 const char x2_cardDataFileName[16] = "carddata.bin";
 const char x2_saveTextTxdPath[24] = "yosikawa\\Location.txd";
@@ -1921,22 +1951,31 @@ int x2_MenuFileMain(int entryMode) {
     int jpegQuality;
     int encodedSize;
     int i;
+    int fromMenu;
 
     mode = entryMode & 0xFF;
     handlerResult = 0;
+    fromMenu = 0;
     if (mode == 0) {
         XglRenderState *frame = &x2_sRender;
 
+        fromMenu = saveFromMenu;
+        saveFromMenu = 0;
         if (frame->fade_update_callback != 0) {
+            if (fromMenu) {
+                x2_saveDiscardPreCapture();
+            }
             return 1;
         }
-        x2_XenoActorDoit();
-        x2_XenoActorDisp();
-        /* PORT: the picture that the screen takes shows the field's whole logic frame (x2_xglSleepFinish). */
-        x2_pxyFrameSettingsKeep();
-        x2_xglSleepFinish(x2_GameFieldDrawAgain);
-        x2_grCopyFrame(frame->vram.work_buffer_base, frame->draw_buffer_base);
-        x2_pxySkipOverlayDraw();
+        if (!fromMenu) {
+            x2_XenoActorDoit();
+            x2_XenoActorDisp();
+            /* PORT: the picture that the screen takes shows the field's whole logic frame (x2_xglSleepFinish). */
+            x2_pxyFrameSettingsKeep();
+            x2_xglSleepFinish(x2_GameFieldDrawAgain);
+            x2_grCopyFrame(frame->vram.work_buffer_base, frame->draw_buffer_base);
+            x2_pxySkipOverlayDraw();
+        }
     }
 
     x2_gameWork.control |= 0x04000000;
@@ -1973,34 +2012,75 @@ int x2_MenuFileMain(int entryMode) {
     x2_fontObjLoadTexture(3);
     x2_bgLayerLoadAll();
     if (mode == 0) {
-        memset(saveThumbnailBuffer, 0, SAVE_SLOT_THUMBNAIL_BYTES);
-        jpegQuality = 100;
-        do {
-            encodedSize = x2_saveThumbnailEncode(jpegQuality, saveThumbnailBuffer);
-            jpegQuality -= 25;
-        } while (encodedSize >= 0x1001);
-        /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
-         * (engine/zgs_save_picture.h). */
-        zgs_save_picture_take(x2_save_picture_game(), saveThumbnailBuffer);
+        if (fromMenu && preCaptureValid) {
+            memcpy(saveThumbnailBuffer, preCaptureThumb, SAVE_SLOT_THUMBNAIL_BYTES);
+            preCaptureValid = 0;
+        } else {
+            preCaptureValid = 0;
+            memset(saveThumbnailBuffer, 0, SAVE_SLOT_THUMBNAIL_BYTES);
+            jpegQuality = 100;
+            do {
+                encodedSize = x2_saveThumbnailEncode(jpegQuality, saveThumbnailBuffer);
+                jpegQuality -= 25;
+            } while (encodedSize >= 0x1001);
+            /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
+             * (engine/zgs_save_picture.h). */
+            zgs_save_picture_take(x2_save_picture_game(), saveThumbnailBuffer);
+        }
     }
     if (mode == 0) {
-        do {
-            /* The original waited for the vertical blank here first; the frame is paced by xglSleep.
-             * PORT: the darkening steps are shown on their way between two logic frames. */
-            x2_grDarkenFrameBegin();
-            x2_grFillFrame();
-            x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
-            x2_xglTickAdvance();
-            x2_StepLoopFrameEnd();
-        } while (x2_xglCdGetServicePending() != 0);
-        x2_grDarkenLoopFinish();
+        if (fromMenu) {
+            while (x2_xglCdGetServicePending() != 0) {
+                x2_xglRenderClearFrame();
+                x2_xglTickAdvance();
+                x2_xglSleep();
+            }
+        } else {
+            do {
+                /* The original waited for the vertical blank here first; the frame is paced by xglSleep.
+                 * PORT: the darkening steps are shown on their way between two logic frames. */
+                x2_grDarkenFrameBegin();
+                x2_grFillFrame();
+                x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
+                x2_xglTickAdvance();
+                x2_StepLoopFrameEnd();
+            } while (x2_xglCdGetServicePending() != 0);
+            x2_grDarkenLoopFinish();
+        }
     }
 
     x2_xglTickAdvance();
     x2_xglSleep();
     x2_xglTickAdvance();
     x2_xglSleep();
-    x2_xglCdReadFile(x2_cardDataFileName, cardDataBuffer, 1, CD_NOTIFY_CURRENT);
+    if (x2_release_is_japanese()) {
+        static const char *const jpCardDataFiles[11] = {
+            "yajima\\mc\\clear.bin",  "yajima\\mc\\chaos.bin", "yajima\\mc\\kosmos.bin", "yajima\\mc\\shion.bin",
+            "yajima\\mc\\jin.bin",    "yajima\\mc\\ziggy.bin", "yajima\\mc\\momo.bin",   "yajima\\mc\\jr.bin",
+            "yajima\\mc\\r02.bin",    "yajima\\mc\\r05.bin",   "yajima\\mc\\r03.bin",
+        };
+        int iconIndex = 7;
+
+        if (x2_gameWork.mapId == 0x1B91) {
+            iconIndex = 0;
+        } else if (x2_ptState.splitMode != 0) {
+            PartyMember *leader = x2_ptState.slots[PARTY_FRONT_SLOTS + x2_ptState.backIndex];
+            if (leader != 0) {
+                iconIndex = leader->id - 3;
+            }
+        } else {
+            PartyMember *leader = x2_ptState.slots[x2_ptState.frontIndex];
+            if (leader != 0) {
+                iconIndex = leader->id;
+            }
+        }
+        if (iconIndex < 0 || iconIndex >= 11) {
+            iconIndex = 7;
+        }
+        x2_xglCdReadFile(jpCardDataFiles[iconIndex], cardDataBuffer, 1, CD_NOTIFY_CURRENT);
+    } else {
+        x2_xglCdReadFile(x2_cardDataFileName, cardDataBuffer, 1, CD_NOTIFY_CURRENT);
+    }
     x2_xglCdReadFile(x2_saveTextTxdPath, saveTextTable, 1, CD_NOTIFY_CURRENT);
     x2_xglCdWaitIdle();
     x2_fontObjLoadTexture(6);
@@ -2238,8 +2318,8 @@ void x2_configScreenDraw(void) {
     x2_panelDrawNineSlice(x2_menuPanelFrame, 0x20, 0x62, 0x1C0, 0xC4);
     x2_menuDrawShortOutlineFrame(0x24, 0x66, 0x1B8, 0xBC);
     x2_fontObjSetOpacity(configFadeStep);
-    x2_panelDrawNineSlice(x2_menuPanelFrame, 0x51, 0x96, 0x15E, 0x60);
-    x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x56, x2_text(X2_TEXT_MAIN_CONFIG_SCREEN_TITLE_TEXT));
+    x2_panelDrawNineSlice(x2_menuPanelFrame, 0x51, 0x96, 0x15E, 0x4C);
+    x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x42, x2_text(X2_TEXT_MAIN_CONFIG_SCREEN_TITLE_TEXT));
     /* PORT: the bar of the help text crosses the picture: from edge to edge of a wider picture. */
     x2_frame_anchor_set(ZR_ANCHOR_SPAN);
     x2_menuDrawScrollFrame(4);
@@ -2295,10 +2375,8 @@ void x2_configScreenDraw(void) {
         x2_textDrawSegment(0, 0, x2_configZoomText, 0);
         x2_textDrawSegment(0x69, 0xAC, x2_menuMainTxdEntry(0x15A), configCursor == 0);
         x2_textDrawSegment(0x69, 0xC0, x2_menuMainTxdEntry(0x158), configCursor == 1);
-        x2_textDrawSegment(0x69, 0xD4, x2_menuMainTxdEntry(0x15D), configCursor == 2);
         x2_textDrawSegment(0x10D, 0xAC, x2_menuMainTxdEntry(x2_SaveData.caption_all != 0 ? 0x16E : 0x16D), configCursor == 0);
         x2_textDrawSegment(0x10D, 0xC0, x2_menuMainTxdEntry(x2_SaveData.soundMode + 0x165), configCursor == 1);
-        x2_textDrawSegment(0x10D, 0xD4, x2_menuMainTxdEntry(x2_SaveData.dolby_digital + 0x16B), configCursor == 2);
         /* PORT: the help text is laid out from the left end of its bar. */
         x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_msgRangeDrawRevealed(saveMessageRange, 0x18, 0x188);
@@ -2402,7 +2480,6 @@ int x2_configOldDataCallback(int slot, unsigned char *data) {
 int x2_configScreenUpdate(void) {
     int result;
     int cardResult;
-    int nextOption;
     McRequestParam request;
 
     result = 0;
@@ -2619,48 +2696,25 @@ int x2_configScreenUpdate(void) {
         }
         if (x2_PadData[0].directionPressed & (PAD_UP | PAD_DOWN)) {
             x2_seVoiceStartDefault(SAVE_SE_CURSOR);
-            if (x2_PadData[0].directionPressed & PAD_UP) {
-                nextOption = (unsigned char)configCursor + 2;
-            } else {
-                nextOption = (unsigned char)configCursor + 1;
-            }
-            configCursor = (signed char)nextOption % 3;
+            configCursor ^= 1;
             switch (configCursor) {
             case 0: x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(382)); break;
             case 1: x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(380)); break;
-            case 2:
-                if (x2_SaveData.dolby_digital != 0) {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(391));
-                } else {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(385));
-                }
-                break;
             }
         } else if (x2_PadData[0].directionPressed & (PAD_LEFT | PAD_RIGHT)) {
-            if (configCursor == 2) {
+            if (configCursor == 1) {
                 x2_seVoiceStartDefault(SAVE_SE_CURSOR);
-                x2_SaveData.dolby_digital ^= 1;
-                if (x2_SaveData.dolby_digital != 0) {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(391));
-                } else {
-                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(385));
-                }
-            } else if (configCursor == 1) {
-                x2_seVoiceStartDefault(SAVE_SE_CURSOR);
-                if (x2_PadData[0].directionPressed & PAD_LEFT) {
-                    x2_SaveData.soundMode += 2;
-                } else {
-                    x2_SaveData.soundMode += 1;
-                }
-                x2_SaveData.soundMode = x2_SaveData.soundMode % 3;
+                /* PORT: omits Dolby Pro Logic II (PS2-only); switches between Mono (0) and Stereo (1). */
+                x2_SaveData.soundMode = x2_SaveData.soundMode == 0 ? 1 : 0;
                 x2_soundStereoSet(x2_SaveData.soundMode != 0);
             } else {
                 {
+                    signed char captionValues[2] = {0, x2_release_is_japanese() ? 1 : 2};
                     int i;
 
                     i = 0;
                     do {
-                        if (x2_menuConfigButtonIndexTable[i] == x2_SaveData.caption_all) {
+                        if (captionValues[i] == x2_SaveData.caption_all) {
                             if (x2_PadData[0].directionPressed & PAD_LEFT) {
                                 i--;
                             } else {
@@ -2668,7 +2722,7 @@ int x2_configScreenUpdate(void) {
                             }
                             i += 2;
                             i %= 2;
-                            x2_SaveData.caption_all = x2_menuConfigButtonIndexTable[i];
+                            x2_SaveData.caption_all = captionValues[i];
                             i = -1;
                             break;
                         }

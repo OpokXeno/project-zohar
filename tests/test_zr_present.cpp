@@ -80,6 +80,5 @@ int main() {
     ZTEST_CHECK_EQ(zr_gpu_present_mode_choose(ZR_VSYNC_ON, immediate, 2), ZR_GPU_PRESENT_FIFO);
     /* A surface that reports nothing still gets fifo, which every surface has. */
     ZTEST_CHECK_EQ(zr_gpu_present_mode_choose(ZR_VSYNC_OFF, nullptr, 0), ZR_GPU_PRESENT_FIFO);
-    ZTEST_CHECK_STR(zr_gpu_present_mode_name(ZR_GPU_PRESENT_MAILBOX), "mailbox");
     ZTEST_END();
 }

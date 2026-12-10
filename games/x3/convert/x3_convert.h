@@ -35,6 +35,10 @@ const int kConverterVersion = 1;
 
 /* The label of the program the module's code follows, which both discs of its release carry. */
 extern const char kProgram[];
+/* The programs the module's code plays (its own and the Japanese release). */
+extern const char *const kPlayedPrograms[];
+extern const size_t kPlayedProgramCount;
+bool program_played(const char *program);
 
 /* What a disc is (zgame.h describes the rules). */
 struct DiscIdentity {

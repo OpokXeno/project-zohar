@@ -61,7 +61,7 @@ void x3_sefGetCirclePos(Vector4 *pos, f32 radius);
 void x3_sefRandomDirection(Vector4 *vector, float scale);
 void x3_sefSetUnitDirectionScaled(Vector4 *vector, float x, float y, float z, float scale);
 void x3_sefTransformByKindMatrix(AlignedVector4 *dest, AlignedVector4 *vector, s32 k);
-void x3_sefGetEmissionOffset(AlignedVector4 *dest, AlignedVector4 *params, AlignedVector4 *source, s32 k);
+void x3_sefGetEmissionOffset(Vector4 *dest, const Vector4 *params, const Vector4 *source, s32 k);
 short x3_sefSelectRunThreshold(SefTrackKey16 *keys);
 void x3_sefBuildKindPairFrame(Matrix4 *dest, Vector4 *pointAOut, Vector4 *pointBOut, int kindA, int kindB);
 void x3_sefCopyMatrixMidpoint(Matrix4 *destination, const Matrix4 *source, const Vector4 *reference,
@@ -1166,7 +1166,22 @@ static inline void sefApplyCurrentMatrix(AlignedVector4 *dest, const AlignedVect
 }
 
 /* Writes the emission offset dest of particle kind k from the parameters, the source direction and random draws. */
-void x3_sefGetEmissionOffset(AlignedVector4 *dest, AlignedVector4 *params, AlignedVector4 *source, s32 k) {
+void x3_sefGetEmissionOffset(Vector4 *dest_in, const Vector4 *params_in, const Vector4 *source_in, s32 k) {
+    AlignedVector4 out_v;
+    AlignedVector4 params_v;
+    AlignedVector4 source_v;
+    AlignedVector4 *dest = &out_v;
+    AlignedVector4 *params = 0;
+    AlignedVector4 *source = 0;
+
+    if (params_in != 0) {
+        memcpy(&params_v, params_in, sizeof(params_v));
+        params = &params_v;
+    }
+    if (source_in != 0) {
+        memcpy(&source_v, source_in, sizeof(source_v));
+        source = &source_v;
+    }
     Vu0SetOrigin(dest);
     if (k == 0) {
         if (params->x != 0.0f) {
@@ -1316,6 +1331,7 @@ void x3_sefGetEmissionOffset(AlignedVector4 *dest, AlignedVector4 *params, Align
         } while (!(x3_MMathCalcLengthSquared(dest) <= params->x * params->x));
         dest->y = x3_sefNoiseNext() * params->y;
     }
+    memcpy(dest_in, &out_v, sizeof(out_v));
 }
 
 /* Returns the short after the time of the first key whose time reaches 4096 (the end key of a vector track holds the
@@ -1402,7 +1418,7 @@ void x3_sefGetKindDistanceOffset(Vector4 *dest, const Vector4 *source, unsigned 
             kind = 21;
         }
     }
-    x3_sefGetEmissionOffset((AlignedVector4 *)dest, &offset, 0, kind);
+    x3_sefGetEmissionOffset(dest, &offset, 0, kind);
 }
 
 /* The point of one of the two emission shapes of a line at time: the volume of the shape (blended from the work area's

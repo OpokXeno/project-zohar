@@ -11,6 +11,7 @@
 #include "ov01/sb_push_const.h"
 #include "x2_sb_ref.h"
 #include "x2_original_defect.h"
+#include "x2_release.h"
 #include "x2_script_hooks.h"
 #include "main/xgl_thread.h"
 
@@ -290,6 +291,10 @@ int x2_sbIsSblImage(struct SbImageHeader *header) {
 int x2_sbLibraryLink(struct SbImageHeader *image, struct SbImageHeader *library) {
     if (x2_sbLinkImage(image, library) == 0) {
         return 0;
+    }
+    /* The Japanese release keeps script strings inline inside the SB image (no SBL files). */
+    if (x2_release_is_japanese()) {
+        return 1;
     }
     if (!x2_sbIsSblImage(library)) {
         X2_ORIGINAL_DEFECT(B2,

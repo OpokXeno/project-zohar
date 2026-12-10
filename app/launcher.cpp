@@ -57,6 +57,8 @@
 
 namespace {
 
+const char *const kPiedPiperUrl = "https://cyclonefox.itch.io/xenosaga-pied-piper";
+
 /* A conversion on its own thread: a disc into a game's data, or the render pack alone. One runs
  * at a time. */
 struct Conversion {
@@ -265,6 +267,7 @@ struct Launcher {
     ProgramControls *controls = nullptr; /* only Window mode does something here */
     bool capturing = false;              /* the event being handled is one of a binding's capture */
     int open_episode = -1;               /* --launcher-open episode=ID: selected once the list is there */
+    bool pied_piper_prompt = false;      /* the question before the fan recreation's page is opened */
     std::string display;                 /* display_setting as the window followed it last */
     bool always_fullscreen = false;      /* there is no desktop to have a window on */
 };
@@ -825,6 +828,8 @@ void apply_open_words(Launcher *l) {
         std::sscanf(mouse.c_str(), "%fx%f", &l->test_mouse_x, &l->test_mouse_y);
     if (open_word(l->args.launcher_open, "click", &mouse))
         l->test_click = std::sscanf(mouse.c_str(), "%fx%f", &l->test_mouse_x, &l->test_mouse_y) == 2;
+    if (open_word(l->args.launcher_open, "pied_piper", nullptr))
+        l->pied_piper_prompt = true;
     std::string room;
     if (open_word(l->args.launcher_open, "free", &room))
         l->setup.test_free = std::atoll(room.c_str());
@@ -1933,11 +1938,20 @@ HomeDialog setup_dialog(Launcher *l) {
     case SETUP_NO_DISC:
     case SETUP_CONVERTING: {
         d.title = ui_format(several ? "launcher.setup.choose_discs" : "launcher.setup.choose_disc", {game->label});
-        std::string codes;
-        for (int disc = 0; disc < game->disc_count; disc++)
+        /* The North American discs, then the Japanese ones of the game that has them. */
+        std::string codes, japanese;
+        for (int disc = 0; disc < game->disc_count; disc++) {
             codes += std::string(disc ? ", " : "") + game->discs[disc].product_code;
+            if (game->discs[disc].jp_product_code && game->discs[disc].jp_product_code[0])
+                japanese += std::string(japanese.empty() ? "" : ", ") + game->discs[disc].jp_product_code;
+        }
+        std::string programs = game->discs[0].product_code;
+        if (!japanese.empty()) {
+            codes += " / " + japanese;
+            programs += std::string(" / ") + game->discs[0].jp_product_code;
+        }
         d.text = step == SETUP_UNSUPPORTED
-                     ? ui_format("launcher.unsupported_program", {state.identity.program, game->discs[0].product_code})
+                     ? ui_format("launcher.unsupported_program", {state.identity.program, programs})
                      : ui_format(several ? "launcher.setup.choose_discs_text" : "launcher.setup.choose_disc_text", {codes});
         /* A disc chosen before that is gone. */
         const std::string &before = s.chosen[s.game][0];
@@ -2092,6 +2106,13 @@ void home_frame(Launcher *l) {
         }
         episodes.push_back(std::move(episode));
     }
+    /* After the episodes, the fan recreation of Pied Piper: a link to its page, opened after a question. */
+    HomeEpisode pied_piper;
+    pied_piper.id = "pied_piper";
+    pied_piper.title = ui_text("launcher.pied_piper.title");
+    pied_piper.subtitle = ui_text("launcher.pied_piper.note");
+    episodes.push_back(std::move(pied_piper));
+    const int pied_piper_index = static_cast<int>(games.size());
     /* The bar at the bottom shows the state of the selected episode. */
     const int selected = home_selected(l->home);
     const bool listed = selected >= 0 && selected < static_cast<int>(games.size());
@@ -2110,6 +2131,14 @@ void home_frame(Launcher *l) {
     if (l->automatic) {
         if (choice == SETUP_BUTTON_STOP)
             l->conversion.cancel.store(true);
+    } else if (l->pied_piper_prompt) {
+        if (choice == 1 && !zp_open_url(kPiedPiperUrl)) {
+            zlog_write(l->log, ZLOG_WARN, "the browser could not be opened for '%s'", kPiedPiperUrl);
+            l->notice_title = ui_text("launcher.pied_piper.title");
+            l->notice = ui_text("launcher.pied_piper.open_failed");
+        }
+        if (choice != HOME_DIALOG_NONE)
+            l->pied_piper_prompt = false;
     } else if (l->saves.stage != SAVES_IDLE)
         saves_answer(l, choice);
     else if (!l->notice.empty())
@@ -2130,8 +2159,10 @@ void home_frame(Launcher *l) {
     case HOME_PLAY:
         if (listed)
             setup_press_play(l, index);
+        l->pied_piper_prompt = l->pied_piper_prompt || selected == pied_piper_index;
         break;
     case HOME_EPISODE:
+        l->pied_piper_prompt = l->pied_piper_prompt || selected == pied_piper_index;
         /* A click on a game that cannot be played yet goes on with setting it up. */
         if (listed && setup_step(l, index) != SETUP_READY)
             setup_open(l, index);
@@ -2149,6 +2180,11 @@ void home_frame(Launcher *l) {
         question = conversion_dialog(l);
         question.text.clear(); /* it speaks of Hide */
         question.buttons = {{SETUP_BUTTON_STOP, ui_text("launcher.convert.stop")}};
+        home_set_dialog(l->home, &question);
+    } else if (l->pied_piper_prompt) {
+        question.title = ui_text("launcher.pied_piper.modal_title");
+        question.text = std::string(ui_text("launcher.pied_piper.modal_text")) + "\n" + kPiedPiperUrl;
+        question.buttons = {{1, ui_text("launcher.pied_piper.accept")}, {2, ui_text("launcher.pied_piper.cancel")}};
         home_set_dialog(l->home, &question);
     } else if (saves_dialog(l, &question)) {
         home_set_dialog(l->home, &question);

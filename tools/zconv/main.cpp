@@ -232,7 +232,11 @@ static int cmd_identify(const char *path) {
             std::printf("directory 00:     %s (%zu files)\n", x3::hash_text(id.directory_hash[0]).c_str(), id.file_count[0]);
             std::printf("directory %d0:     %s (%zu files)\n", id.story_group, x3::hash_text(id.directory_hash[1]).c_str(),
                         id.file_count[1]);
-            print_release(id, std::string(x3::kProgram));
+            std::string played;
+            for (size_t i = 0; i < x3::kPlayedProgramCount; i++)
+                played +=
+                    (i ? (i + 1 == x3::kPlayedProgramCount ? " and " : ", ") : "") + std::string(x3::kPlayedPrograms[i]);
+            print_release(id, played);
         } else {
             std::fprintf(stderr, "zconv: the disc could not be identified\n");
         }
@@ -248,7 +252,11 @@ static int cmd_identify(const char *path) {
             std::printf("directory 00:     %s (%zu files)\n", x2::hash_text(id.directory_hash[0]).c_str(), id.file_count[0]);
             std::printf("directory %d0:     %s (%zu files)\n", id.story_group, x2::hash_text(id.directory_hash[1]).c_str(),
                         id.file_count[1]);
-            print_release(id, std::string(x2::kProgram));
+            std::string played;
+            for (size_t i = 0; i < x2::kPlayedProgramCount; i++)
+                played +=
+                    (i ? (i + 1 == x2::kPlayedProgramCount ? " and " : ", ") : "") + std::string(x2::kPlayedPrograms[i]);
+            print_release(id, played);
         } else {
             std::fprintf(stderr, "zconv: the disc could not be identified\n");
         }

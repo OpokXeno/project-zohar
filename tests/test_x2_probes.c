@@ -123,7 +123,6 @@ static void test_tools(void) {
     x2_battle_tools_set_defeat(0);
     x2_battle_tools_set_stock(0);
     x2_battle_pilot_enable(0);
-    check(!x2_battle_tools_in_battle() && !x2_battle_tools_after_battle(), "no battle runs in the test");
 }
 
 static void test_effect_probe(void) {

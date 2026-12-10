@@ -3,6 +3,7 @@
 
 #include "x3_font.h"
 #include "x3_frame.h"
+#include "x3_release.h"
 #include "x3_text.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
@@ -197,6 +198,9 @@ static const Sheet sheets[] = {
     {"mnu\\us\\window0.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
     {"mnu\\us\\window1.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
     {"mnu\\us\\window2.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
+    {"mnu\\jp\\window0.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
+    {"mnu\\jp\\window1.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
+    {"mnu\\jp\\window2.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
 };
 
 static const Sheet *sheet_find(const char *path, unsigned int base_block, unsigned int buffer_width,
@@ -1011,7 +1015,8 @@ ZrImage *x3_symbols_font_sheet(int *width, int *height) {
     fontCopy.context = context;
     fontCopy.generation = x3_font_generation();
     if (fontCopy.image) {
-        static const ZrTwinImage img = {"mnu\\us\\font1.bin#xbox", 0, "xbox font symbols"};
+        const ZrTwinImage img = {x3_release_is_japanese() ? "mnu\\jp\\font1.bin#xbox" : "mnu\\us\\font1.bin#xbox", 0,
+                                 "xbox font symbols"};
         zr_image_update_twin(fontCopy.image, rgba, &img);
     }
     free(rgba);

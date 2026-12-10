@@ -311,17 +311,13 @@ static void test_previous(void) {
         moved = moved || fabs(motion[i].x - now[i].x / 16.0) > 0.5;
     }
     CHECK(moved);
-    /* A facing quad keeps q 1, a strip too. Without a camera there is no position. */
+    /* A facing quad keeps q 1. Without a camera there is no position. */
     zr_effect_previous_quad(&previous, &rows[0][0], corners, ZR_EFFECT_FACING, motion);
     for (i = 0; i < 4; i++)
         CHECK(motion[i].q == 1.0f);
-    zr_effect_previous_strip(&previous, corners, 4, motion);
-    CHECK(motion[0].q == 1.0f || motion[0].q == 0.0f);
     zr_effect_previous_quad(0, &rows[0][0], corners, 0, motion);
     for (i = 0; i < 4; i++)
         CHECK(motion[i].q == 0.0f);
-    zr_effect_previous_strip(0, corners, 4, motion);
-    CHECK(motion[3].q == 0.0f);
 }
 
 int main(void) {

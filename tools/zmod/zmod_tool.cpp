@@ -1300,6 +1300,25 @@ bool picture_name(const std::string &name) {
     return lower.size() > 4 && ends_with(lower, ".png") && lower.find_first_not_of("0123456789") == lower.size() - 4;
 }
 
+/* Recognizes companion PBR data maps (<digits>_(n|r|m|orm|h).png) and returns the base picture
+ * name (<digits>.png) in base_out when matched. */
+bool companion_picture_base(const std::string &name, std::string *base_out = nullptr) {
+    const std::string lower = lower_text(name);
+    static const char *const kSuffixes[] = {"_n.png", "_r.png", "_m.png", "_orm.png", "_h.png"};
+    for (const char *sfx : kSuffixes) {
+        const size_t sfx_len = std::strlen(sfx);
+        if (lower.size() > sfx_len && ends_with(lower, sfx)) {
+            const std::string stem = lower.substr(0, lower.size() - sfx_len);
+            if (!stem.empty() && stem.find_first_not_of("0123456789") == std::string::npos) {
+                if (base_out)
+                    *base_out = stem + ".png";
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 Item classify(const Context &c, const View &view, const std::string &key) {
     Item it;
     it.key = key;
@@ -1318,9 +1337,9 @@ Item classify(const Context &c, const View &view, const std::string &key) {
             continue;
         it.owner = owner;
         it.name = key.substr(at + mark.size());
-        it.kind = it.name == "index.txt"                                             ? Kind::Index
-                  : picture_name(it.name) && it.name.find('\\') == std::string::npos ? Kind::Picture
-                                                                                     : Kind::Form;
+        const bool is_pic =
+            it.name.find('\\') == std::string::npos && (picture_name(it.name) || companion_picture_base(it.name));
+        it.kind = it.name == "index.txt" ? Kind::Index : is_pic ? Kind::Picture : Kind::Form;
         return it;
     }
     if (member_of(c, key, it.container, it.member)) {
@@ -1497,6 +1516,10 @@ int command_diff(const Context &c) {
             break;
         }
         case Kind::Picture: {
+            if (companion_picture_base(it.name)) {
+                differs = true;
+                break;
+            }
             const Picture *p = owners.picture(it.owner, it.name, nullptr);
             differs = !p || !read_disk(entry.second.disk, mine) || !png_shows(mine, *p);
             break;
@@ -1749,8 +1772,10 @@ int command_check(const Context &c) {
             break;
         }
         case Kind::Picture: {
+            std::string lookup_name = it.name;
+            const bool is_companion = companion_picture_base(it.name, &lookup_name);
             size_t count = 0;
-            const Picture *p = owners.picture(it.owner, it.name, &count);
+            const Picture *p = owners.picture(it.owner, lookup_name, &count);
             if (!p) {
                 errors.push_back(f.place + ": the twin of " + it.owner + " has " + std::to_string(count) +
                                  " pictures, 00.png to the last");
@@ -1758,10 +1783,19 @@ int command_check(const Context &c) {
             }
             char why[256] = "";
             int scale = 1;
-            if (!read_mod_entry(info, f.key, f.place, data) ||
-                zr_image_check_replacement(data.data(), data.size(), p->width, p->height, &scale, why, sizeof(why)) !=
-                    Z_OK)
+            const int check =
+                !read_mod_entry(info, f.key, f.place, data)
+                    ? Z_ERROR_IO
+                    : (is_companion
+                           ? zr_image_check_companion(data.data(), data.size(), p->width, p->height, &scale, why,
+                                                      sizeof(why))
+                           : zr_image_check_replacement(data.data(), data.size(), p->width, p->height, &scale, why,
+                                                        sizeof(why)));
+            if (check != Z_OK)
                 errors.push_back(f.place + ": the program would refuse it: " + why);
+            else if (is_companion)
+                notes.push_back(f.place + ": companion PBR map" +
+                                (scale > 1 ? ", " + std::to_string(scale) + " times the picture's size" : ""));
             else if (scale > 1)
                 notes.push_back(f.place + ": " + std::to_string(scale) + " times the picture's size");
             break;

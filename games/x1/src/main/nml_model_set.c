@@ -1877,6 +1877,10 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
     if (x1_key_kind(item.key) == X1_KEY_ACTOR) {
         item.flags |= ZR_ITEM_NO_CONTACT_CAST;
     }
+    /* Eye materials use NML_MATERIAL_REFLECT for a stylized anime catchlight, not mirror SSR. */
+    if ((layout->fields.render_status & NML_RENDER_FACE_MODEL) && strstr(block->name, x1_eyeMaterialName) != 0) {
+        item.flags |= ZR_ITEM_NO_SSR;
+    }
     item.part_matrix = s_flush.part;
     item.world_matrix = s_flush.world;
     item.role = nml_role_of(s_flush.pass);

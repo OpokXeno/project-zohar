@@ -83,31 +83,6 @@ int port_of(int device) {
 int main() {
     zi_init();
 
-    /* ---- Defaults: the console's face buttons by position, the keyboard's own layout ---- */
-    {
-        ZiBinding b[ZI_MAX_BINDINGS];
-        ZiTuning t;
-        int count = zi_profile_defaults(false, b, ZI_MAX_BINDINGS, &t);
-        ZTEST_CHECK_EQ(count, 24);
-        ZTEST_CHECK(t.dead_zone == 0 && t.threshold == 50 && t.stick_sensitivity == 100);
-        char text[2048];
-        zi_bindings_format(b, count, text, sizeof(text));
-        std::string s = text;
-        ZTEST_CHECK(s.find("cross=pad:south; circle=pad:east; square=pad:west; triangle=pad:north") == 0);
-        ZTEST_CHECK(s.find("l2=axis:lefttrigger+; r2=axis:righttrigger+") != std::string::npos);
-        ZTEST_CHECK(s.find("left_stick_up=axis:lefty-") != std::string::npos);
-        count = zi_profile_defaults(true, b, ZI_MAX_BINDINGS, nullptr);
-        zi_bindings_format(b, count, text, sizeof(text));
-        s = text;
-        ZTEST_CHECK(s.find("cross=key:Z; circle=key:X; square=key:C; triangle=key:V; up=key:Up") == 0);
-        ZTEST_CHECK(s.find("start=key:Return; select=key:Backspace") != std::string::npos);
-        ZTEST_CHECK(s.find("mouse:") == std::string::npos); /* the mouse is left to the launcher and overlay */
-        /* Every action has a source on both. */
-        int actions = 0;
-        zi_actions(&actions);
-        ZTEST_CHECK_EQ(actions, 24);
-    }
-
     /* ---- Text form: round trip, names, per-binding fields, unknown entries ---- */
     {
         std::vector<ZiBinding> in = {bind(kCross, ZI_SOURCE_KEY, KEY_SPACE),

@@ -43,9 +43,9 @@ int main(int argc, char **argv) {
     stdfs::remove_all(dir);
     stdfs::create_directories(dir);
     const std::string folder = dir.string() + "/";
-    const ZGameDiscSpec discs[3] = {{"disc 1", "ONE.BIN", "ONE", 59940, kOne, nullptr},
-                                    {"disc 2", "TWO.BIN", "TWO", 59940, kTwo, nullptr},
-                                    {"disc 3", "THREE.BIN", "THREE", 59940, nullptr, nullptr}};
+    const ZGameDiscSpec discs[3] = {{"disc 1", "ONE.BIN", "ONE", 59940, kOne, nullptr, nullptr},
+                                    {"disc 2", "TWO.BIN", "TWO", 59940, kTwo, nullptr, nullptr},
+                                    {"disc 3", "THREE.BIN", "THREE", 59940, nullptr, nullptr, nullptr}};
     const uint64_t second = 1000000000ull;
 
     ZfsSystem *fs = zfs_create(1);
@@ -106,8 +106,8 @@ int main(int argc, char **argv) {
     {
         const std::string render_folder = folder + "render/";
         stdfs::create_directories(render_folder);
-        const ZGameDiscSpec render_discs[2] = {{"disc 1", "ONE.BIN", "ONE", 59940, kOne, "twins-one.zpk"},
-                                               {"disc 2", "TWO.BIN", "TWO", 59940, kTwo, "twins-two.zpk"}};
+        const ZGameDiscSpec render_discs[2] = {{"disc 1", "ONE.BIN", "ONE", 59940, kOne, "twins-one.zpk", nullptr},
+                                               {"disc 2", "TWO.BIN", "TWO", 59940, kTwo, "twins-two.zpk", nullptr}};
         add_pack(render_folder + kOne, "one.bin", 1);
         add_render_pack(render_folder + "twins-one.zpk", "twin:one.bin", 1);
         add_pack(render_folder + kTwo, "two.bin", 2);

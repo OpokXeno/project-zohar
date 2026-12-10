@@ -81,6 +81,582 @@ fn bspline(t: texture_2d<f32>, uv: vec2f) -> vec3f {
     return (a * g0.x + b * g1.x) * g0.y + (c * g0.x + d * g1.x) * g1.y;
 }
 
+// ---- program cs_occ_depth_pyramid
+// Fused compute pass building occlusion depth levels 0, 1 and 2 in one dispatch: each 16 x 16
+// workgroup computes 16 x 16 texels of level 0, reduces 2 x 2 in shared memory to 8 x 8 of level 1,
+// and reduces 2 x 2 again to 4 x 4 of level 2 without round-tripping levels 0 or 1 through VRAM.
+// p[0]: k, c of the view's depth, the target's size; p[1].x: d.
+@group(0) @binding(2) var depth_full: texture_2d<f32>;
+@group(0) @binding(3) var base_full: texture_2d<f32>;
+@group(0) @binding(4) var out_l0: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var out_l1: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(6) var out_l2: texture_storage_2d<rgba16float, write>;
+
+var<workgroup> sh_occ_l0: array<vec4f, 256>;
+
+fn cs_split_distance(found: vec2f) -> vec4f {
+    if (found.x <= 0.0) {
+        return vec4f(0.0, found.y, 0.0, 0.0);
+    }
+    let step = exp2(floor(log2(found.x)) - 8.0);
+    let high = floor(found.x / step) * step;
+    return vec4f(high, found.y, found.x - high, 0.0);
+}
+
+fn cs_occ_nearest(a: vec4f, b: vec4f) -> vec4f {
+    if (b.x > 0.0 && (a.x == 0.0 || b.x + b.z < a.x + a.z)) {
+        return b;
+    }
+    return a;
+}
+
+@compute @workgroup_size(16, 16, 1)
+fn cs_occ_depth_pyramid(
+    @builtin(workgroup_id) wid: vec3u,
+    @builtin(local_invocation_id) lid: vec3u,
+    @builtin(global_invocation_id) gid: vec3u,
+) {
+    let l0_dims = vec2i(textureDimensions(out_l0));
+    let q = vec2i(gid.xy);
+    var v = vec4f(0.0);
+    if (q.x < l0_dims.x && q.y < l0_dims.y) {
+        let size = vec2i(u.p[0].zw);
+        let d = i32(u.p[1].x);
+        var best = vec2f(0.0, 0.0);
+        for (var i = 0; i < 4; i = i + 1) {
+            let p = min(q * d + vec2i(i & 1, i >> 1) * (d - 1), size - vec2i(1));
+            let kind = textureLoad(base_full, p, 0).a;
+            if (kind < 0.25) {
+                continue;
+            }
+            let z = view_distance(textureLoad(depth_full, p, 0).r, u.p[0].x, u.p[0].y);
+            if (z > 0.0 && z <= 65000.0 && (best.x == 0.0 || z < best.x)) {
+                best = vec2f(z, kind);
+            }
+        }
+        v = cs_split_distance(best);
+        textureStore(out_l0, q, v);
+    }
+    let idx = lid.y * 16u + lid.x;
+    sh_occ_l0[idx] = v;
+    workgroupBarrier();
+
+    if ((lid.x & 1u) == 0u && (lid.y & 1u) == 0u) {
+        var b1 = sh_occ_l0[idx];
+        b1 = cs_occ_nearest(b1, sh_occ_l0[idx + 1u]);
+        b1 = cs_occ_nearest(b1, sh_occ_l0[idx + 16u]);
+        b1 = cs_occ_nearest(b1, sh_occ_l0[idx + 17u]);
+        let l1_dims = vec2i(textureDimensions(out_l1));
+        let q1 = vec2i(wid.xy * 8u + (lid.xy >> vec2u(1u)));
+        if (q1.x < l1_dims.x && q1.y < l1_dims.y) {
+            textureStore(out_l1, q1, b1);
+        }
+        sh_occ_l0[idx] = b1;
+    }
+    workgroupBarrier();
+
+    if ((lid.x & 3u) == 0u && (lid.y & 3u) == 0u) {
+        var b2 = sh_occ_l0[idx];
+        b2 = cs_occ_nearest(b2, sh_occ_l0[idx + 2u]);
+        b2 = cs_occ_nearest(b2, sh_occ_l0[idx + 32u]);
+        b2 = cs_occ_nearest(b2, sh_occ_l0[idx + 34u]);
+        let l2_dims = vec2i(textureDimensions(out_l2));
+        let q2 = vec2i(wid.xy * 4u + (lid.xy >> vec2u(2u)));
+        if (q2.x < l2_dims.x && q2.y < l2_dims.y) {
+            textureStore(out_l2, q2, b2);
+        }
+    }
+}
+
+// ---- program cs_occ_main
+// Compute version of occlusion_main: preloads an 18 x 18 shared-memory tile of level0 for normal
+// reconstruction and local samples, hoists loop invariants, rejects coplanar/out-of-range taps
+// before sqrt, computes back-face cosine algebraically, and packs (vis, z) into R32Uint.
+@group(0) @binding(2) var level0: texture_2d<f32>;
+@group(0) @binding(3) var level1: texture_2d<f32>;
+@group(0) @binding(4) var level2: texture_2d<f32>;
+@group(0) @binding(5) var out_raw: texture_storage_2d<rgba16float, write>;
+
+var<workgroup> sh_l0_z: array<f32, 324>;
+var<workgroup> sh_l0_k: array<f32, 324>;
+
+fn cs_view_point(h: vec2f, z: f32) -> vec3f {
+    let t = h * u.p[5].y;
+    return vec3f((t.x - u.p[0].x) * u.p[0].z * z, -(t.y - u.p[0].y) * u.p[0].w * z, -z);
+}
+
+fn cs_level_texel(t: vec4f) -> vec2f {
+    return vec2f(t.x + t.z, t.y);
+}
+
+fn cs_sectors(a: f32, b: f32) -> u32 {
+    let first = u32(clamp(floor(a * 32.0 + 0.1), 0.0, 32.0));
+    let last = u32(clamp(ceil(b * 32.0 - 0.1), 0.0, 32.0));
+    if (last <= first) {
+        return 0u;
+    }
+    let count = last - first;
+    let bits = select((1u << count) - 1u, 0xFFFFFFFFu, count >= 32u);
+    return bits << first;
+}
+
+struct CsSearch {
+    h: vec2f,
+    p: vec3f,
+    v: vec3f,
+    n: vec3f,
+    n_angle: f32,
+    sign_side: f32,
+    texel_size: f32,
+    size: vec2f,
+    inv_k: f32,
+    tile_origin: vec2i,
+}
+
+fn cs_level_sample(at: vec2f, len2: f32, tile_origin: vec2i) -> vec3f {
+    if (len2 < 64.0) {
+        let p = vec2i(at);
+        let rel = p - tile_origin;
+        if (rel.x >= 0 && rel.x < 18 && rel.y >= 0 && rel.y < 18) {
+            let si = rel.y * 18 + rel.x;
+            return vec3f(sh_l0_z[si], sh_l0_k[si], 1.0);
+        }
+        return vec3f(cs_level_texel(textureLoad(level0, p, 0)), 1.0);
+    }
+    if (len2 < 400.0) {
+        return vec3f(cs_level_texel(textureLoad(level1, vec2i(at * 0.5), 0)), 2.0);
+    }
+    return vec3f(cs_level_texel(textureLoad(level2, vec2i(at * 0.25), 0)), 4.0);
+}
+
+fn cs_hidden(s: CsSearch, offset: vec2f, reach: f32, reach_lit: f32, fade_start: f32, thickness: f32) -> u32 {
+    let at = s.h + offset;
+    if (at.x < 0.0 || at.y < 0.0 || at.x >= s.size.x || at.y >= s.size.y) {
+        return 0u;
+    }
+    let found = cs_level_sample(at, dot(offset, offset), s.tile_origin);
+    if (found.x <= 0.0) {
+        return 0u;
+    }
+    let delta = cs_view_point(at, found.x) - s.p;
+    let depth_step = found.x * found.x * s.inv_k;
+    let level_guard = found.z + 1.0 + select(0.0, found.z * 0.5 * sqrt(max(1.0 - s.n.z * s.n.z, 0.0)), found.z > 1.5);
+    if (dot(delta, s.n) < found.x * s.texel_size * level_guard + 2.0 * depth_step) {
+        return 0u;
+    }
+    let d2 = dot(delta, delta);
+    let max_r = select(reach, reach_lit, found.y > 0.75);
+    if (d2 < 1e-10 || d2 > max_r * max_r) {
+        return 0u;
+    }
+    let inv_dist = inverseSqrt(d2);
+    let att = 1.0 - smoothstep(max_r * fade_start, max_r, d2 * inv_dist);
+    if (att <= 0.0) {
+        return 0u;
+    }
+    let dot_dv = dot(delta, s.v);
+    let front = acos(clamp(dot_dv * inv_dist, -1.0, 1.0));
+    let bd = delta - s.v * thickness;
+    let back = acos(clamp(dot(normalize(bd), s.v), -1.0, 1.0));
+    let a = s.sign_side * front;
+    let b = s.sign_side * back;
+    let base_angle = s.n_angle - PI * 0.5;
+    var low = clamp((min(a, b) - base_angle) / PI, 0.0625, 0.9375);
+    var high = clamp((max(a, b) - base_angle) / PI, 0.0625, 0.9375);
+    if (high <= low) {
+        return 0u;
+    }
+    if (s.sign_side > 0.0) {
+        low = mix(high, low, att);
+    } else {
+        high = mix(low, high, att);
+    }
+    return cs_sectors(low, high);
+}
+
+fn cs_l0_depth(c: vec2i, dims: vec2i, tile_origin: vec2i) -> f32 {
+    if (c.x < 0 || c.y < 0 || c.x >= dims.x || c.y >= dims.y) {
+        return 0.0;
+    }
+    let rel = c - tile_origin;
+    if (rel.x >= 0 && rel.x < 18 && rel.y >= 0 && rel.y < 18) {
+        return sh_l0_z[rel.y * 18 + rel.x];
+    }
+    return cs_level_texel(textureLoad(level0, c, 0)).x;
+}
+
+// Planar inverse-depth (1/z) slope along `axis` for normal reconstruction: 1/z is affine in screen
+// coordinates on every flat 3D plane and quantized by a constant step inv_k, so testing wider
+// central and one-sided baselines avoids 1-texel depth-staircase normal snapping on walls/floors.
+fn cs_planar_inv_z_slope(q: vec2i, axis: vec2i, z: f32, zm1: f32, zp1: f32, dims: vec2i,
+                         tile_origin: vec2i, inv_k: f32) -> f32 {
+    let iz = 1.0 / z;
+    let tol = max(2.2 * inv_k, 0.002 * iz);
+    let zm4 = cs_l0_depth(q - axis * 4, dims, tile_origin);
+    let zp4 = cs_l0_depth(q + axis * 4, dims, tile_origin);
+    if (zm4 > 0.0 && zp4 > 0.0) {
+        let izm4 = 1.0 / zm4;
+        let izp4 = 1.0 / zp4;
+        if (abs(0.5 * (izm4 + izp4) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(mix(iz, izm4, 0.25) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(mix(iz, izp4, 0.25) - 1.0 / zp1) <= tol)) {
+            return (izp4 - izm4) * 0.125;
+        }
+    }
+    let zm2 = cs_l0_depth(q - axis * 2, dims, tile_origin);
+    let zp2 = cs_l0_depth(q + axis * 2, dims, tile_origin);
+    if (zm2 > 0.0 && zp2 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izp2 = 1.0 / zp2;
+        if (abs(0.5 * (izm2 + izp2) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(0.5 * (iz + izm2) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(0.5 * (iz + izp2) - 1.0 / zp1) <= tol)) {
+            return (izp2 - izm2) * 0.25;
+        }
+    }
+    var best_err = tol + 1.0;
+    var best_slope = 0.0;
+    if (zm2 > 0.0 && zm4 > 0.0 && zm1 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izm4 = 1.0 / zm4;
+        let e1 = abs(0.5 * (iz + izm4) - izm2);
+        let e2 = abs(0.5 * (iz + izm2) - 1.0 / zm1);
+        let e = max(e1, e2);
+        if (e <= tol) {
+            best_err = e;
+            best_slope = (iz - izm4) * 0.25;
+        }
+    }
+    if (zp2 > 0.0 && zp4 > 0.0 && zp1 > 0.0) {
+        let izp2 = 1.0 / zp2;
+        let izp4 = 1.0 / zp4;
+        let e1 = abs(0.5 * (iz + izp4) - izp2);
+        let e2 = abs(0.5 * (iz + izp2) - 1.0 / zp1);
+        let e = max(e1, e2);
+        if (e <= tol && e < best_err) {
+            best_err = e;
+            best_slope = (izp4 - iz) * 0.25;
+        }
+    }
+    if (best_err <= tol) {
+        return best_slope;
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return iz - 1.0 / zm1;
+    }
+    return 1.0 / zp1 - iz;
+}
+
+fn cs_axis_tangent(h: vec2f, p: vec3f, axis: vec2f, z: f32, zm1: f32, zp1: f32, slope: f32) -> vec3f {
+    let iz = 1.0 / z;
+    let iz_p = iz + slope;
+    if (iz_p > iz * 0.25) {
+        return cs_view_point(h + axis, 1.0 / iz_p) - p;
+    }
+    let iz_m = iz - slope;
+    if (iz_m > iz * 0.25) {
+        return p - cs_view_point(h - axis, 1.0 / iz_m);
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return p - cs_view_point(h - axis, zm1);
+    }
+    return cs_view_point(h + axis, zp1) - p;
+}
+
+fn cs_screen_radius(radius: f32, z: f32, largest: f32) -> vec3f {
+    var r = vec2f(radius / (u.p[0].z * z), radius / (u.p[0].w * z)) / u.p[5].y;
+    var world = radius;
+    let longest = max(r.x, r.y);
+    if (longest > largest) {
+        r = r * (largest / longest);
+        world = world * (largest / longest);
+    }
+    return vec3f(r, world);
+}
+
+@compute @workgroup_size(16, 16, 1)
+fn cs_occ_main(
+    @builtin(workgroup_id) wid: vec3u,
+    @builtin(local_invocation_id) lid: vec3u,
+    @builtin(local_invocation_index) lidx: u32,
+) {
+    let dims = vec2i(textureDimensions(level0));
+    let last = dims - vec2i(1);
+    let tile_origin = vec2i(wid.xy * 16u) - vec2i(1);
+    for (var i = lidx; i < 324u; i = i + 256u) {
+        let sx = i32(i % 18u);
+        let sy = i32(i / 18u);
+        let t = cs_level_texel(textureLoad(level0, clamp(tile_origin + vec2i(sx, sy), vec2i(0), last), 0));
+        sh_l0_z[i] = t.x;
+        sh_l0_k[i] = t.y;
+    }
+    workgroupBarrier();
+
+    let q = vec2i(wid.xy * 16u + lid.xy);
+    if (q.x >= dims.x || q.y >= dims.y) {
+        return;
+    }
+    let ci = (lid.y + 1u) * 18u + (lid.x + 1u);
+    let z = sh_l0_z[ci];
+    let kind = sh_l0_k[ci];
+    let h = vec2f(q) + 0.5;
+    if (z <= 0.0 || h.x < u.p[2].x || h.y < u.p[2].y || h.x > u.p[2].z || h.y > u.p[2].w) {
+        textureStore(out_raw, q, vec4f(1.0, z, 0.0, 0.0));
+        return;
+    }
+    let p = cs_view_point(h, z);
+    let zl = select(0.0, sh_l0_z[ci - 1u], q.x > 0);
+    let zr = select(0.0, sh_l0_z[ci + 1u], q.x < last.x);
+    let zu = select(0.0, sh_l0_z[ci - 18u], q.y > 0);
+    let zd = select(0.0, sh_l0_z[ci + 18u], q.y < last.y);
+    if ((zl <= 0.0 && zr <= 0.0) || (zu <= 0.0 && zd <= 0.0)) {
+        textureStore(out_raw, q, vec4f(1.0, z, 0.0, 0.0));
+        return;
+    }
+    let inv_k = select(0.0, 1.0 / u.p[5].x, u.p[5].x > 0.0);
+    let slope_x = cs_planar_inv_z_slope(q, vec2i(1, 0), z, zl, zr, dims, tile_origin, inv_k);
+    let slope_y = cs_planar_inv_z_slope(q, vec2i(0, 1), z, zu, zd, dims, tile_origin, inv_k);
+    let dx = cs_axis_tangent(h, p, vec2f(1.0, 0.0), z, zl, zr, slope_x);
+    let dy = cs_axis_tangent(h, p, vec2f(0.0, 1.0), z, zu, zd, slope_y);
+    let v = normalize(-p);
+    let raw_n = cross(dy, dx);
+    let n2 = dot(raw_n, raw_n);
+    if (!(n2 > 1e-20)) {
+        textureStore(out_raw, q, vec4f(1.0, z, 0.0, 0.0));
+        return;
+    }
+    var n = raw_n * inverseSqrt(n2);
+    if (dot(n, v) < 0.0) {
+        n = -n;
+    }
+    let small = cs_screen_radius(u.p[1].x, z, u.p[1].z);
+    let small_longest = max(small.x, small.y);
+    if (small_longest < 1.0) {
+        textureStore(out_raw, q, vec4f(1.0, z, 0.0, 0.0));
+        return;
+    }
+    let large = cs_screen_radius(u.p[4].x, z, u.p[4].z);
+    let large_longest = max(large.x, large.y);
+    let large_steps = select(0u, u32(u.p[4].w), u.p[4].x > 0.0 && large_longest > small_longest * 1.25);
+    let receiver_painted = kind < 0.75;
+    let fade = select(smoothstep(1.0 / 12.0, 0.25, small.z / u.p[1].x), 1.0, receiver_painted);
+    let small_lit = select(small.z, small.z * u.p[3].z, receiver_painted);
+    let large_lit = 0.0;
+    let inner = small_longest / max(large_longest, 1.0);
+    let frame = u.p[1].w;
+    let noise_slice = fract(gradient_noise(h) + frame * 0.61803399);
+    let noise_step = fract(gradient_noise(h + vec2f(17.0, 23.0)) + frame * 0.75487767);
+    let slices = u32(u.p[3].x);
+    let steps = u32(u.p[3].y);
+    let inv_steps = 1.0 / f32(steps);
+    let inv_small_longest = 1.0 / small_longest;
+    let inv_large_steps = select(0.0, 1.0 / f32(large_steps), large_steps > 0u);
+    let small_thick = small.z * u.p[1].y;
+    let large_thick = large.z * u.p[4].y;
+    var s: CsSearch;
+    s.h = h;
+    s.p = p;
+    s.v = v;
+    s.n = n;
+    s.texel_size = u.p[5].y * max(u.p[0].z, u.p[0].w);
+    s.size = vec2f(dims);
+    s.inv_k = inv_k;
+    s.tile_origin = tile_origin;
+    var visible_small = 0.0;
+    var visible_large = 0.0;
+    for (var slice = 0u; slice < slices; slice = slice + 1u) {
+        let phi = (f32(slice) + noise_slice) * (PI / f32(slices));
+        let omega = vec2f(cos(phi), sin(phi));
+        let direction = vec3f(omega.x, -omega.y, 0.0);
+        let ortho = direction - dot(direction, v) * v;
+        let axis = normalize(cross(direction, v));
+        let projected = n - axis * dot(n, axis);
+        let length_projected = max(length(projected), 1e-4);
+        s.n_angle = sign(dot(ortho, projected)) * acos(clamp(dot(projected, v) / length_projected, -1.0, 1.0));
+        var mask = 0u;
+        var mask_large = 0u;
+        for (var side = 0u; side < 2u; side = side + 1u) {
+            s.sign_side = select(-1.0, 1.0, side == 0u);
+            let jitter = fract(noise_step + f32(side) * 0.5);
+            for (var t = 0u; t < steps; t = t + 1u) {
+                var f = (f32(t) + jitter) * inv_steps;
+                f = max(f * f, inv_small_longest);
+                mask = mask | cs_hidden(s, omega * small.xy * f * s.sign_side, small.z, small_lit, 0.6,
+                                        small_thick);
+            }
+            if (large_steps > 0u) {
+                for (var t = 0u; t < large_steps; t = t + 1u) {
+                    let u_t = (f32(t) + jitter) * inv_large_steps;
+                    let f = mix(inner, 1.0, u_t * sqrt(u_t));
+                    mask_large = mask_large | cs_hidden(s, omega * large.xy * f * s.sign_side, large.z,
+                                                        large_lit, 0.4, large_thick);
+                }
+            }
+        }
+        mask = mask & 0x3FFFFFFCu;
+        mask_large = (mask_large | mask) & 0x3FFFFFFCu;
+        visible_small = visible_small + (1.0 - f32(countOneBits(mask)) * (1.0 / 28.0));
+        visible_large = visible_large + (1.0 - f32(countOneBits(mask_large)) * (1.0 / 28.0));
+    }
+    let visible = mix(visible_small, visible_large, select(0.0, u.p[3].w, large_steps > 0u)) / f32(slices);
+    textureStore(out_raw, q, vec4f(mix(1.0, visible, fade), z, 0.0, 0.0));
+}
+
+// ---- program cs_occ_resolve
+// Compute version of occlusion_resolve with an 18 x 18 shared-memory tile preload of raw occlusion
+// and exp2 depth weighting, batched into the same compute pass as depth pyramid, main and factor.
+// p[0]: history weight limit, 1 on cut, d; p[1..2]: projection now/before; p[3..8]: camera rows.
+@group(0) @binding(2) var raw_tex: texture_2d<f32>;
+@group(0) @binding(3) var half_depth: texture_2d<f32>;
+@group(0) @binding(4) var history: texture_2d<f32>;
+@group(0) @binding(5) var out_history: texture_storage_2d<rgba16float, write>;
+
+var<workgroup> sh_raw: array<vec2f, 324>;
+
+@compute @workgroup_size(16, 16, 1)
+fn cs_occ_resolve(
+    @builtin(workgroup_id) wid: vec3u,
+    @builtin(local_invocation_id) lid: vec3u,
+    @builtin(local_invocation_index) lidx: u32,
+) {
+    let dims = vec2i(textureDimensions(raw_tex));
+    let last = dims - vec2i(1);
+    let tile_origin = vec2i(wid.xy * 16u) - vec2i(1);
+    for (var i = lidx; i < 324u; i = i + 256u) {
+        let sx = i32(i % 18u);
+        let sy = i32(i / 18u);
+        sh_raw[i] = textureLoad(raw_tex, clamp(tile_origin + vec2i(sx, sy), vec2i(0), last), 0).rg;
+    }
+    workgroupBarrier();
+
+    let q = vec2i(wid.xy * 16u + lid.xy);
+    if (q.x >= dims.x || q.y >= dims.y) {
+        return;
+    }
+    let level = textureLoad(half_depth, q, 0);
+    let here = vec2f(level.x + level.z, level.y);
+    if (here.x <= 0.0) {
+        textureStore(out_history, q, vec4f(1.0, 0.0, 0.0, 0.0));
+        return;
+    }
+    let z = here.x;
+    var sum = 0.0;
+    var sum2 = 0.0;
+    var weights = 0.0;
+    var low = 1.0;
+    var high = 0.0;
+    for (var dy = 0u; dy < 3u; dy = dy + 1u) {
+        let row = (lid.y + dy) * 18u + lid.x;
+        for (var dx = 0u; dx < 3u; dx = dx + 1u) {
+            let s = sh_raw[row + dx];
+            if (s.y <= 0.0) {
+                continue;
+            }
+            let w = exp(-abs(s.y - z) / (0.03 * z)) * select(0.6, 1.0, dx == 1u && dy == 1u);
+            sum = sum + s.x * w;
+            sum2 = sum2 + s.x * s.x * w;
+            weights = weights + w;
+            if (w > 0.3) {
+                low = min(low, s.x);
+                high = max(high, s.x);
+            }
+        }
+    }
+    let now = select(1.0, sum / weights, weights > 0.0);
+    low = min(low, now);
+    high = max(high, now);
+    let sigma = select(0.0, sqrt(max(sum2 / weights - now * now, 0.0)), weights > 0.0);
+    var count = 1.0;
+    var result = now;
+    if (u.p[0].y < 0.5) {
+        let full = (vec2f(q) + 0.5) * u.p[0].z;
+        let c = vec4f((full.x - u.p[1].x) * u.p[1].z * z, -(full.y - u.p[1].y) * u.p[1].w * z, -z, 1.0);
+        let w = vec4f(dot(u.p[3], c), dot(u.p[4], c), dot(u.p[5], c), 1.0);
+        let b = vec3f(dot(u.p[6], w), dot(u.p[7], w), dot(u.p[8], w));
+        let z_before = -b.z;
+        let before = vec2f(b.x / (u.p[2].z * z_before) + u.p[2].x, -b.y / (u.p[2].w * z_before) + u.p[2].y) / u.p[0].z;
+        let hsize = vec2f(dims);
+        if (z_before > 0.0 && before.x >= 0.0 && before.y >= 0.0 && before.x < hsize.x && before.y < hsize.y) {
+            let p_hist = before - vec2f(0.5);
+            let base = vec2i(floor(p_hist));
+            let frac = p_hist - vec2f(base);
+            var h_vis = 0.0;
+            var h_cnt = 0.0;
+            var h_w = 0.0;
+            for (var hy = 0; hy <= 1; hy = hy + 1) {
+                for (var hx = 0; hx <= 1; hx = hx + 1) {
+                    let hc = base + vec2i(hx, hy);
+                    if (hc.x < 0 || hc.y < 0 || hc.x >= dims.x || hc.y >= dims.y) {
+                        continue;
+                    }
+                    let tap = textureLoad(history, hc, 0);
+                    if (tap.a > 0.0 && abs(tap.g - z_before) < 0.02 * z_before && abs(tap.b - here.y) < 0.25) {
+                        let bw = select(1.0 - frac.x, frac.x, hx == 1) * select(1.0 - frac.y, frac.y, hy == 1);
+                        h_vis = h_vis + tap.r * bw;
+                        h_cnt = h_cnt + tap.a * bw;
+                        h_w = h_w + bw;
+                    }
+                }
+            }
+            if (h_w > 0.25) {
+                let old_vis = h_vis / h_w;
+                let old_cnt = h_cnt / h_w;
+                let max_cnt = mix(1.0, u.p[0].x, h_w);
+                count = min(old_cnt + 1.0, max_cnt);
+                let band = max(2.2 * sigma, 0.04);
+                let c_low = max(low - 0.02, now - band);
+                let c_high = min(high + 0.02, now + band);
+                let held = clamp(old_vis, c_low, c_high);
+                result = mix(held, now, 1.0 / count);
+            }
+        }
+    }
+    textureStore(out_history, q, vec4f(result, z, here.y, count));
+}
+
+// ---- program cs_occ_factor
+// Compute version of occlusion_factor, batched into the same compute pass as cs_occ_resolve.
+// p[0]: strength_map, strength_object, power_map, power_object; p[1].x: ZOHAR_PICTURE_VIEW.
+@group(0) @binding(2) var resolved: texture_2d<f32>;
+@group(0) @binding(3) var picture: texture_2d<f32>;
+@group(0) @binding(4) var out_factor: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(16, 16, 1)
+fn cs_occ_factor(@builtin(global_invocation_id) gid: vec3u) {
+    let dims = vec2i(textureDimensions(resolved));
+    let q = vec2i(gid.xy);
+    if (q.x >= dims.x || q.y >= dims.y) {
+        return;
+    }
+    let s = textureLoad(resolved, q, 0);
+    let uv = (vec2f(q) + 0.5) / vec2f(dims);
+    let color = clamp(textureSampleLevel(picture, linear_clamp, uv, 0.0).rgb, vec3f(0.0), vec3f(1.0));
+    let bright = luma(color);
+    if (u.p[1].x > 0.5) {
+        let shown = select(select(fract(s.g / 10.0), s.b, u.p[1].x < 2.5), s.r, u.p[1].x < 1.5);
+        textureStore(out_factor, q, vec4f(vec3f(shown), 1.0));
+        return;
+    }
+    if (s.g <= 0.0) {
+        textureStore(out_factor, q, vec4f(1.0, 1.0, 1.0, bright));
+        return;
+    }
+    let painted = s.b < 0.75;
+    let kept = clamp((s.b - select(0.8, 0.3, painted)) / (0.2 * 0.6), 0.0, 1.0);
+    var strength = select(u.p[0].y, u.p[0].x, painted) * kept;
+    if (painted) {
+        strength = strength * mix(0.5, 1.0, smoothstep(0.02, 0.2, bright));
+    }
+    let a = pow(clamp(s.r, 0.0, 1.0), select(u.p[0].w, u.p[0].z, painted));
+    let rho = color;
+    let ca = 2.0404 * rho - 0.3324;
+    let cb = -4.7951 * rho + 0.6417;
+    let cc = 2.7552 * rho + 0.6903;
+    let bounce = max(vec3f(a), ((ca * a + cb) * a + cc) * a);
+    let factor_rgb = mix(vec3f(1.0), min(bounce, vec3f(1.0)), strength);
+    textureStore(out_factor, q, vec4f(factor_rgb, bright));
+}
+
 // ---- program occlusion_depth
 // The small depth of the occlusion: of each d x d pixels of the target (d: 2, more for a large picture;
 // "half size" below stands for that size whatever d is), from four of them, the distance of the
@@ -117,7 +693,7 @@ fn occlusion_depth(in: ImageOut) -> @location(0) vec4f {
             continue;
         }
         let z = view_distance(textureLoad(depth_full, p, 0).r, u.p[0].x, u.p[0].y);
-        if (z > 0.0 && (best.x == 0.0 || z < best.x)) {
+        if (z > 0.0 && z <= 65000.0 && (best.x == 0.0 || z < best.x)) {
             best = vec2f(z, kind);
         }
     }
@@ -220,7 +796,7 @@ struct Search {
 // where nothing was drawn, on the surface's own plane, or farther than the reach in the world (for
 // a character's surface, the reach of characters). Each is taken from its front to its back, the
 // thickness behind it.
-fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) -> u32 {
+fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, fade_start: f32, thickness: f32) -> u32 {
     let at = s.h + offset;
     let size = vec2f(textureDimensions(level0));
     if (at.x < 0.0 || at.y < 0.0 || at.x >= size.x || at.y >= size.y) {
@@ -239,19 +815,33 @@ fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) 
     // camera, as under a long lens, is a stair of such steps, whose edges are no higher than a step
     // or two.
     let depth_step = select(0.0, found.x * found.x / u.p[5].x, u.p[5].x > 0.0);
-    if (dot(delta, s.n) < found.x * s.texel_size * (found.z + 1.0) + 2.0 * depth_step) {
+    let level_guard = found.z + 1.0 + select(0.0, found.z * 0.5 * sqrt(max(1.0 - s.n.z * s.n.z, 0.0)), found.z > 1.5);
+    if (dot(delta, s.n) < found.x * s.texel_size * level_guard + 2.0 * depth_step) {
         return 0u;
     }
-    if (distance < 1e-5 || distance > select(reach, reach_lit, found.y > 0.75)) {
+    let max_r = select(reach, reach_lit, found.y > 0.75);
+    if (distance < 1e-5 || distance > max_r) {
+        return 0u;
+    }
+    let att = 1.0 - smoothstep(max_r * fade_start, max_r, distance);
+    if (att <= 0.0) {
         return 0u;
     }
     let front = acos(clamp(dot(delta / distance, s.v), -1.0, 1.0));
     let back = acos(clamp(dot(normalize(delta - s.v * thickness), s.v), -1.0, 1.0));
     let a = s.sign_side * front;
     let b = s.sign_side * back;
-    let low = (min(a, b) - (s.n_angle - PI * 0.5)) / PI;
-    let high = (max(a, b) - (s.n_angle - PI * 0.5)) / PI;
-    return sectors(clamp(low, 0.0, 1.0), clamp(high, 0.0, 1.0));
+    var low = clamp((min(a, b) - (s.n_angle - PI * 0.5)) / PI, 0.0625, 0.9375);
+    var high = clamp((max(a, b) - (s.n_angle - PI * 0.5)) / PI, 0.0625, 0.9375);
+    if (high <= low) {
+        return 0u;
+    }
+    if (s.sign_side > 0.0) {
+        low = mix(high, low, att);
+    } else {
+        high = mix(low, high, att);
+    }
+    return sectors(low, high);
 }
 
 // The radius on the screen along each axis for a radius in the world at distance z, in half-size
@@ -267,6 +857,87 @@ fn screen_radius(radius: f32, z: f32, largest: f32) -> vec3f {
     return vec3f(r, world);
 }
 
+fn l0_depth(c: vec2i, dims: vec2i) -> f32 {
+    if (c.x < 0 || c.y < 0 || c.x >= dims.x || c.y >= dims.y) {
+        return 0.0;
+    }
+    return level_texel(textureLoad(level0, c, 0)).x;
+}
+
+fn planar_inv_z_slope(q: vec2i, axis: vec2i, z: f32, zm1: f32, zp1: f32, dims: vec2i, inv_k: f32) -> f32 {
+    let iz = 1.0 / z;
+    let tol = max(2.2 * inv_k, 0.002 * iz);
+    let zm4 = l0_depth(q - axis * 4, dims);
+    let zp4 = l0_depth(q + axis * 4, dims);
+    if (zm4 > 0.0 && zp4 > 0.0) {
+        let izm4 = 1.0 / zm4;
+        let izp4 = 1.0 / zp4;
+        if (abs(0.5 * (izm4 + izp4) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(mix(iz, izm4, 0.25) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(mix(iz, izp4, 0.25) - 1.0 / zp1) <= tol)) {
+            return (izp4 - izm4) * 0.125;
+        }
+    }
+    let zm2 = l0_depth(q - axis * 2, dims);
+    let zp2 = l0_depth(q + axis * 2, dims);
+    if (zm2 > 0.0 && zp2 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izp2 = 1.0 / zp2;
+        if (abs(0.5 * (izm2 + izp2) - iz) <= tol &&
+            (zm1 <= 0.0 || abs(0.5 * (iz + izm2) - 1.0 / zm1) <= tol) &&
+            (zp1 <= 0.0 || abs(0.5 * (iz + izp2) - 1.0 / zp1) <= tol)) {
+            return (izp2 - izm2) * 0.25;
+        }
+    }
+    var best_err = tol + 1.0;
+    var best_slope = 0.0;
+    if (zm2 > 0.0 && zm4 > 0.0 && zm1 > 0.0) {
+        let izm2 = 1.0 / zm2;
+        let izm4 = 1.0 / zm4;
+        let e1 = abs(0.5 * (iz + izm4) - izm2);
+        let e2 = abs(0.5 * (iz + izm2) - 1.0 / zm1);
+        let e = max(e1, e2);
+        if (e <= tol) {
+            best_err = e;
+            best_slope = (iz - izm4) * 0.25;
+        }
+    }
+    if (zp2 > 0.0 && zp4 > 0.0 && zp1 > 0.0) {
+        let izp2 = 1.0 / zp2;
+        let izp4 = 1.0 / zp4;
+        let e1 = abs(0.5 * (iz + izp4) - izp2);
+        let e2 = abs(0.5 * (iz + izp2) - 1.0 / zp1);
+        let e = max(e1, e2);
+        if (e <= tol && e < best_err) {
+            best_err = e;
+            best_slope = (izp4 - iz) * 0.25;
+        }
+    }
+    if (best_err <= tol) {
+        return best_slope;
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return iz - 1.0 / zm1;
+    }
+    return 1.0 / zp1 - iz;
+}
+
+fn axis_tangent(h: vec2f, p: vec3f, axis: vec2f, z: f32, zm1: f32, zp1: f32, slope: f32) -> vec3f {
+    let iz = 1.0 / z;
+    let iz_p = iz + slope;
+    if (iz_p > iz * 0.25) {
+        return view_point(h + axis, 1.0 / iz_p) - p;
+    }
+    let iz_m = iz - slope;
+    if (iz_m > iz * 0.25) {
+        return p - view_point(h - axis, 1.0 / iz_m);
+    }
+    if (zp1 <= 0.0 || (zm1 > 0.0 && abs(zm1 - z) < abs(zp1 - z))) {
+        return p - view_point(h - axis, zm1);
+    }
+    return view_point(h + axis, zp1) - p;
+}
+
 @fragment
 fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
@@ -277,8 +948,9 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     }
     let z = here.x;
     let p = view_point(h, z);
-    // The plane of the surface from the depth around it: on each axis the side nearer in depth.
-    let size = vec2i(textureDimensions(level0)) - vec2i(1);
+    // The plane of the surface from the depth around it using planar inverse-depth (1/z) slopes.
+    let dims = vec2i(textureDimensions(level0));
+    let size = dims - vec2i(1);
     let zl = select(0.0, level_texel(textureLoad(level0, max(q - vec2i(1, 0), vec2i(0)), 0)).x, q.x > 0);
     let zr = select(0.0, level_texel(textureLoad(level0, min(q + vec2i(1, 0), size), 0)).x, q.x < size.x);
     let zu = select(0.0, level_texel(textureLoad(level0, max(q - vec2i(0, 1), vec2i(0)), 0)).x, q.y > 0);
@@ -286,14 +958,11 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     if ((zl <= 0.0 && zr <= 0.0) || (zu <= 0.0 && zd <= 0.0)) {
         return vec4f(1.0, z, 0.0, 0.0);
     }
-    var dx = view_point(h + vec2f(1.0, 0.0), zr) - p;
-    if (zr <= 0.0 || (zl > 0.0 && abs(zl - z) < abs(zr - z))) {
-        dx = p - view_point(h - vec2f(1.0, 0.0), zl);
-    }
-    var dy = view_point(h + vec2f(0.0, 1.0), zd) - p;
-    if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
-        dy = p - view_point(h - vec2f(0.0, 1.0), zu);
-    }
+    let inv_k = select(0.0, 1.0 / u.p[5].x, u.p[5].x > 0.0);
+    let slope_x = planar_inv_z_slope(q, vec2i(1, 0), z, zl, zr, dims, inv_k);
+    let slope_y = planar_inv_z_slope(q, vec2i(0, 1), z, zu, zd, dims, inv_k);
+    let dx = axis_tangent(h, p, vec2f(1.0, 0.0), z, zl, zr, slope_x);
+    let dy = axis_tangent(h, p, vec2f(0.0, 1.0), z, zu, zd, slope_y);
     let v = normalize(-p);
     let raw_n = cross(dy, dx);
     let n2 = dot(raw_n, raw_n);
@@ -327,8 +996,8 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     // The share of the large radius inside the small one, where the large scale's samples start.
     let inner = small_longest / max(large_longest, 1.0);
     let frame = u.p[1].w;
-    let noise_slice = gradient_noise(in.position.xy + vec2f(5.588238 * frame, 0.0));
-    let noise_step = gradient_noise(in.position.xy + vec2f(17.0, 23.0 + 5.588238 * frame));
+    let noise_slice = fract(gradient_noise(in.position.xy) + frame * 0.61803399);
+    let noise_step = fract(gradient_noise(in.position.xy + vec2f(17.0, 23.0)) + frame * 0.75487767);
     let slices = u32(u.p[3].x);
     let steps = u32(u.p[3].y);
     var s: Search;
@@ -356,18 +1025,13 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
             for (var t = 0u; t < steps; t = t + 1u) {
                 var f = (f32(t) + jitter) / f32(steps);
                 f = max(f * f, 1.0 / small_longest);
-                // The fade toward the radius, spread by the noise across the frames.
-                let reach = 0.6 + 0.4 * fract(noise_step * 7.0 + f);
-                mask = mask | hidden(s, omega * small.xy * f * s.sign_side, small.z * reach, small_lit * reach,
+                mask = mask | hidden(s, omega * small.xy * f * s.sign_side, small.z, small_lit, 0.6,
                                      small.z * u.p[1].y);
             }
             for (var t = 0u; t < large_steps; t = t + 1u) {
                 let f = mix(inner, 1.0, pow((f32(t) + jitter) / f32(large_steps), 1.5));
-                // A longer fade, from a fifth of the radius, as the large scale's occluders weigh less
-                // with their distance.
-                let reach = 0.4 + 0.6 * fract(noise_step * 11.0 + f);
-                mask_large = mask_large | hidden(s, omega * large.xy * f * s.sign_side, large.z * reach,
-                                                 large_lit * reach, large.z * u.p[4].y);
+                mask_large = mask_large | hidden(s, omega * large.xy * f * s.sign_side, large.z,
+                                                 large_lit, 0.4, large.z * u.p[4].y);
             }
         }
         // The two sectors at each end, within about 11 degrees of the surface's plane, are left open:
@@ -406,8 +1070,10 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
         return vec4f(1.0, 0.0, 0.0, 0.0);
     }
     let z = here.x;
-    let size = vec2i(textureDimensions(raw)) - vec2i(1);
+    let dims = vec2i(textureDimensions(raw));
+    let size = dims - vec2i(1);
     var sum = 0.0;
+    var sum2 = 0.0;
     var weights = 0.0;
     var low = 1.0;
     var high = 0.0;
@@ -419,6 +1085,7 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
             }
             let w = exp(-abs(s.y - z) / (0.03 * z)) * select(0.6, 1.0, x == 0 && y == 0);
             sum = sum + s.x * w;
+            sum2 = sum2 + s.x * s.x * w;
             weights = weights + w;
             if (w > 0.3) {
                 low = min(low, s.x);
@@ -427,6 +1094,9 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
         }
     }
     let now = select(1.0, sum / weights, weights > 0.0);
+    low = min(low, now);
+    high = max(high, now);
+    let sigma = select(0.0, sqrt(max(sum2 / weights - now * now, 0.0)), weights > 0.0);
     var count = 1.0;
     var result = now;
     if (u.p[0].y < 0.5) {
@@ -437,12 +1107,39 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
         let b = vec3f(dot(u.p[6], w), dot(u.p[7], w), dot(u.p[8], w));
         let z_before = -b.z;
         let before = vec2f(b.x / (u.p[2].z * z_before) + u.p[2].x, -b.y / (u.p[2].w * z_before) + u.p[2].y) / u.p[0].z;
-        let hsize = vec2f(textureDimensions(history));
+        let hdims = vec2i(textureDimensions(history));
+        let hsize = vec2f(hdims);
         if (z_before > 0.0 && before.x >= 0.0 && before.y >= 0.0 && before.x < hsize.x && before.y < hsize.y) {
-            let old = textureLoad(history, vec2i(before), 0);
-            if (old.a > 0.0 && abs(old.g - z_before) < 0.04 * z_before && abs(old.b - here.y) < 0.25) {
-                count = min(old.a + 1.0, u.p[0].x);
-                let held = clamp(old.r, low - 0.05, high + 0.05);
+            let p_hist = before - vec2f(0.5);
+            let base = vec2i(floor(p_hist));
+            let frac = p_hist - vec2f(base);
+            var h_vis = 0.0;
+            var h_cnt = 0.0;
+            var h_w = 0.0;
+            for (var hy = 0; hy <= 1; hy = hy + 1) {
+                for (var hx = 0; hx <= 1; hx = hx + 1) {
+                    let hc = base + vec2i(hx, hy);
+                    if (hc.x < 0 || hc.y < 0 || hc.x >= hdims.x || hc.y >= hdims.y) {
+                        continue;
+                    }
+                    let tap = textureLoad(history, hc, 0);
+                    if (tap.a > 0.0 && abs(tap.g - z_before) < 0.02 * z_before && abs(tap.b - here.y) < 0.25) {
+                        let bw = select(1.0 - frac.x, frac.x, hx == 1) * select(1.0 - frac.y, frac.y, hy == 1);
+                        h_vis = h_vis + tap.r * bw;
+                        h_cnt = h_cnt + tap.a * bw;
+                        h_w = h_w + bw;
+                    }
+                }
+            }
+            if (h_w > 0.25) {
+                let old_vis = h_vis / h_w;
+                let old_cnt = h_cnt / h_w;
+                let max_cnt = mix(1.0, u.p[0].x, h_w);
+                count = min(old_cnt + 1.0, max_cnt);
+                let band = max(2.2 * sigma, 0.04);
+                let c_low = max(low - 0.02, now - band);
+                let c_high = min(high + 0.02, now + band);
+                let held = clamp(old_vis, c_low, c_high);
                 result = mix(held, now, 1.0 / count);
             }
         }
@@ -582,7 +1279,7 @@ fn glow_down(in: ImageOut) -> @location(0) vec4f {
             let at = corner + (vec2f(f32(x), f32(y)) + 0.5) * step;
             let uv = at / u.p[0].xy;
             if (uv.x >= u.p[2].x && uv.x < u.p[2].z && uv.y >= u.p[2].y && uv.y < u.p[2].w) {
-                sum = sum + textureSampleLevel(glow_source, linear_clamp, uv, 0.0).rgb;
+                sum = sum + max(textureSampleLevel(glow_source, linear_clamp, uv, 0.0).rgb, vec3f(0.0));
             }
         }
     }
@@ -631,7 +1328,7 @@ fn cs_glow_down(
             let uv_y = (corner.y + (f32(y) + 0.5) * step.y) * inv_src.y;
             for (var x = i32(lid.x); x < taps.x; x = x + 8) {
                 let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
-                sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+                sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
             }
         }
     } else {
@@ -643,7 +1340,7 @@ fn cs_glow_down(
             for (var x = i32(lid.x); x < taps.x; x = x + 8) {
                 let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
                 if (uv_x >= u.p[2].x && uv_x < u.p[2].z) {
-                    sum = sum + textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb;
+                    sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
                 }
             }
         }
@@ -659,6 +1356,130 @@ fn cs_glow_down(
     if (lidx == 0u) {
         textureStore(glow_out, q, vec4f(sh_glow[0] / f32(taps.x * taps.y) * u.p[1].x, 1.0));
     }
+}
+
+// ---- program cs_glow_down_1t
+// Single-thread-per-texel compute version of glow_down for small-to-medium reduction factors
+// (taps.x * taps.y <= 36, including 4K -> 384 x 224 and all pyramid downsamples).
+// p[0]: source size, output size; p[1].x: factor; p[2]: normalized source window.
+@group(0) @binding(2) var glow_source: texture_2d<f32>;
+@group(0) @binding(3) var glow_out: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_glow_down_1t(@builtin(global_invocation_id) gid: vec3u) {
+    let q = vec2i(gid.xy);
+    let dw = i32(u.p[0].z);
+    let dh = i32(u.p[0].w);
+    if (q.x >= dw || q.y >= dh) {
+        return;
+    }
+    let ratio = u.p[0].xy / u.p[0].zw;
+    let taps = vec2i(max(ceil(ratio * 0.5), vec2f(1.0)));
+    let corner = vec2f(q) * ratio;
+    let step = ratio / vec2f(taps);
+    let inv_src = 1.0 / u.p[0].xy;
+    let uv_min = (corner + 0.5 * step) * inv_src;
+    let uv_max = (corner + (vec2f(taps) - 0.5) * step) * inv_src;
+    if (uv_max.x < u.p[2].x || uv_min.x >= u.p[2].z || uv_max.y < u.p[2].y || uv_min.y >= u.p[2].w) {
+        textureStore(glow_out, q, vec4f(0.0, 0.0, 0.0, 1.0));
+        return;
+    }
+    let all_inside = uv_min.x >= u.p[2].x && uv_max.x < u.p[2].z &&
+                     uv_min.y >= u.p[2].y && uv_max.y < u.p[2].w;
+    var sum = vec3f(0.0);
+    if (all_inside) {
+        for (var y = 0; y < taps.y; y = y + 1) {
+            let uv_y = (corner.y + (f32(y) + 0.5) * step.y) * inv_src.y;
+            for (var x = 0; x < taps.x; x = x + 1) {
+                let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
+                sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
+            }
+        }
+    } else {
+        for (var y = 0; y < taps.y; y = y + 1) {
+            let uv_y = (corner.y + (f32(y) + 0.5) * step.y) * inv_src.y;
+            if (uv_y < u.p[2].y || uv_y >= u.p[2].w) {
+                continue;
+            }
+            for (var x = 0; x < taps.x; x = x + 1) {
+                let uv_x = (corner.x + (f32(x) + 0.5) * step.x) * inv_src.x;
+                if (uv_x >= u.p[2].x && uv_x < u.p[2].z) {
+                    sum = sum + max(textureSampleLevel(glow_source, linear_clamp, vec2f(uv_x, uv_y), 0.0).rgb, vec3f(0.0));
+                }
+            }
+        }
+    }
+    textureStore(glow_out, q, vec4f(sum / f32(taps.x * taps.y) * u.p[1].x, 1.0));
+}
+
+// ---- program cs_glow_spread
+// Compute version of glow_spread, batched into the same compute pass as cs_glow_down.
+@group(0) @binding(2) var spread_before: texture_2d<f32>;
+@group(0) @binding(3) var spread_copies: texture_2d<f32>;
+@group(0) @binding(4) var spread_out: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_glow_spread(@builtin(global_invocation_id) gid: vec3u) {
+    let p = vec2i(gid.xy);
+    let out_dims = vec2i(textureDimensions(spread_out));
+    if (p.x >= out_dims.x || p.y >= out_dims.y) {
+        return;
+    }
+    let q = vec2f(p) + 0.5;
+    var rgb = vec3f(0.0);
+    if (u.p[0].x > 0.0) {
+        rgb = textureLoad(spread_before, p, 0).rgb * u.p[0].x;
+    }
+    let scale = u.p[1].xy / vec2f(textureDimensions(spread_copies));
+    let o = u.p[0].z;
+    let copies = i32(u.p[0].w);
+    let factor = u.p[0].y;
+    for (var i = 0; i < copies; i = i + 1) {
+        let a = select(-o, o, (i & 1) == 1);
+        let b = select(-o, o, (i & 2) == 2);
+        var shift = vec2f(a, b);
+        if (i >= 4) {
+            shift = select(vec2f(a, 0.0), vec2f(0.0, a), (i & 2) == 2);
+        }
+        rgb = rgb + dead_zone(textureSampleLevel(spread_copies, linear_clamp, (q - shift) * scale, 0.0).rgb * factor);
+    }
+    textureStore(spread_out, p, vec4f(min(rgb, vec3f(1.0)), 1.0));
+}
+
+// ---- program cs_glow_bloom_upsample
+// Compute version of glow_bloom_upsample. p[0].xy: output texture size.
+@group(0) @binding(2) var glow_pyramid: texture_2d<f32>;
+@group(0) @binding(3) var bloom_up_out: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_glow_bloom_upsample(@builtin(global_invocation_id) gid: vec3u) {
+    let p = vec2i(gid.xy);
+    let out_dims = vec2i(u.p[0].xy);
+    if (p.x >= out_dims.x || p.y >= out_dims.y) {
+        return;
+    }
+    let uv = (vec2f(p) + 0.5) / u.p[0].xy;
+    let k = 127.0 / 128.0;
+    let rgb = dead_zone(bspline(glow_pyramid, uv) * (k * k));
+    textureStore(bloom_up_out, p, vec4f(rgb, 1.0));
+}
+
+// ---- program cs_glow_light_combine
+// Compute version of glow_light_combine. p[0].xy: output texture size.
+@group(0) @binding(2) var combine_near: texture_2d<f32>;
+@group(0) @binding(3) var combine_far: texture_2d<f32>;
+@group(0) @binding(4) var combine_out: texture_storage_2d<rgba16float, write>;
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_glow_light_combine(@builtin(global_invocation_id) gid: vec3u) {
+    let p = vec2i(gid.xy);
+    let out_dims = vec2i(u.p[0].xy);
+    if (p.x >= out_dims.x || p.y >= out_dims.y) {
+        return;
+    }
+    let uv = (vec2f(p) + 0.5) / u.p[0].xy;
+    let light = bspline(combine_near, uv) * 0.5 + bspline(combine_far, uv) * 0.5;
+    textureStore(combine_out, p, vec4f(light, 1.0));
 }
 
 // ---- program glow_spread
@@ -813,11 +1634,14 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
     if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
         discard;
     }
+    let light = textureSampleLevel(light_combined, linear_clamp, uv, 0.0).rgb;
+    if (all(light <= vec3f(0.0))) {
+        discard;
+    }
     let base = textureLoad(light_base, vec2i(in.position.xy), 0);
     if (base.a < 0.25) {
         discard;
     }
-    let light = textureSampleLevel(light_combined, linear_clamp, uv, 0.0).rgb;
     var rgb = light * base.rgb * (1.5 * u.p[0].x);
     if (all(rgb <= vec3f(0.0))) {
         discard;
@@ -826,6 +1650,43 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
         rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
     }
     return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
+}
+
+// ---- program glow_light_safe
+// Read-modify-write version of glow_light for RGBA16F targets (both Classic and HDR): reads the
+// current picture from light_picture and composites glow light with safe screen (dst + src *
+// max(1 - max(dst, 0), 0)) so [0, 1] matches Classic SCREEN identically while dst > 1.0 (e.g.
+// right after glow_apply ADD) never subtracts or over-brightens.
+@group(0) @binding(2) var light_combined: texture_2d<f32>;
+@group(0) @binding(3) var light_base: texture_2d<f32>;
+@group(0) @binding(4) var light_picture: texture_2d<f32>;
+
+@fragment
+fn glow_light_safe(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(in.position.xy);
+    let own = textureLoad(light_picture, p, 0);
+    let uv = in.position.xy / u.p[1].xy;
+    if (uv.x < u.p[2].x || uv.x >= u.p[2].z || uv.y < u.p[2].y || uv.y >= u.p[2].w) {
+        return own;
+    }
+    let light = textureSampleLevel(light_combined, linear_clamp, uv, 0.0).rgb;
+    if (all(light <= vec3f(0.0))) {
+        return own;
+    }
+    let base = textureLoad(light_base, p, 0);
+    if (base.a < 0.25) {
+        return own;
+    }
+    var rgb = light * base.rgb * (1.5 * u.p[0].x);
+    if (all(rgb <= vec3f(0.0))) {
+        return own;
+    }
+    if (u.p[0].y > 0.5) {
+        rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
+    }
+    let contrib = clamp(rgb, vec3f(0.0), vec3f(1.0));
+    let atten = max(vec3f(1.0) - max(own.rgb, vec3f(0.0)), vec3f(0.0));
+    return vec4f(own.rgb + contrib * atten, own.a);
 }
 
 // ---- program area_resolve
@@ -838,7 +1699,10 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
 fn area_resolve(in: ImageOut) -> @location(0) vec4f {
     let ratio = u.p[0].xy;
     let lo = u.p[0].zw + floor(in.position.xy) * ratio;
-    return area_mean_linear(area_source, linear_clamp, lo, lo + ratio, 1e30);
+    if (u.p[1].x > 0.5) {
+        return area_mean_linear(area_source, linear_clamp, lo, lo + ratio, 1e30);
+    }
+    return area_mean(area_source, lo, lo + ratio, 1e30);
 }
 
 // ---- program smaa_edges
@@ -859,28 +1723,34 @@ fn area_resolve(in: ImageOut) -> @location(0) vec4f {
 // p[0]: 1 / width, 1 / height, width, height. p[1].x: the threshold.
 @group(0) @binding(2) var smaa_color: texture_2d<f32>;
 
-fn smaa_luma(p: vec2i) -> f32 {
-    let last = vec2i(textureDimensions(smaa_color)) - vec2i(1);
-    return dot(textureLoad(smaa_color, clamp(p, vec2i(0), last), 0).rgb, vec3f(0.2126, 0.7152, 0.0722));
+fn smaa_luma(p: vec2i, last: vec2i) -> f32 {
+    let raw = textureLoad(smaa_color, clamp(p, vec2i(0), last), 0).rgb;
+    var c = select(vec3f(0.0), min(raw, vec3f(65504.0)), raw > vec3f(0.0));
+    if (u.p[2].x > 0.5) {
+        let excess = max(c - vec3f(1.0), vec3f(0.0));
+        c = select(c, vec3f(1.0) + excess / (vec3f(1.0) + excess), c > vec3f(1.0));
+    }
+    return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
 
 @fragment
 fn smaa_edges(in: ImageOut) -> @location(0) vec4f {
     let p = vec2i(floor(in.position.xy));
+    let last = vec2i(u.p[0].zw) - vec2i(1);
     let threshold = vec2f(u.p[1].x);
-    let l = smaa_luma(p);
-    let left = smaa_luma(p + vec2i(-1, 0));
-    let top = smaa_luma(p + vec2i(0, -1));
+    let l = smaa_luma(p, last);
+    let left = smaa_luma(p + vec2i(-1, 0), last);
+    let top = smaa_luma(p + vec2i(0, -1), last);
     let near = abs(vec2f(l) - vec2f(left, top));
     var edges = step(threshold, near);
     if (edges.x + edges.y == 0.0) {
         discard;
     }
-    let right = smaa_luma(p + vec2i(1, 0));
-    let bottom = smaa_luma(p + vec2i(0, 1));
+    let right = smaa_luma(p + vec2i(1, 0), last);
+    let bottom = smaa_luma(p + vec2i(0, 1), last);
     var max_delta = max(near, abs(vec2f(l) - vec2f(right, bottom)));
-    let left_left = smaa_luma(p + vec2i(-2, 0));
-    let top_top = smaa_luma(p + vec2i(0, -2));
+    let left_left = smaa_luma(p + vec2i(-2, 0), last);
+    let top_top = smaa_luma(p + vec2i(0, -2), last);
     max_delta = max(max_delta, abs(vec2f(left, top) - vec2f(left_left, top_top)));
     let final_delta = max(max_delta.x, max_delta.y);
     // The local contrast adaptation of the reference (a factor of 2).
@@ -1190,7 +2060,7 @@ fn smaa_weights(in: ImageOut) -> @location(0) vec4f {
 @fragment
 fn smaa_blend(in: ImageOut) -> @location(0) vec4f {
     let p = vec2i(floor(in.position.xy));
-    let last = vec2i(textureDimensions(smaa_blend_tex)) - vec2i(1);
+    let last = vec2i(u.p[0].zw) - vec2i(1);
     let here = textureLoad(smaa_blend_tex, p, 0);
     let a = vec4f(textureLoad(smaa_blend_tex, vec2i(min(p.x + 1, last.x), p.y), 0).a,
                   textureLoad(smaa_blend_tex, vec2i(p.x, min(p.y + 1, last.y)), 0).g, here.z, here.x);
@@ -1272,7 +2142,7 @@ fn clip_to_box(p: vec3f, low: vec3f, high: vec3f) -> vec3f {
 fn taa_resolve(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(floor(in.position.xy));
     let last = vec2i(textureDimensions(taa_current)) - vec2i(1);
-    let current = textureLoad(taa_current, q, 0).rgb;
+    let current = max(textureLoad(taa_current, q, 0).rgb, vec3f(0.0));
     if (u.p[0].w > 0.5) {
         return vec4f(current, 1.0);
     }
@@ -1280,7 +2150,7 @@ fn taa_resolve(in: ImageOut) -> @location(0) vec4f {
     var m2 = vec3f(0.0);
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            let c = rgb_to_ycocg(textureLoad(taa_current, clamp(q + vec2i(x, y), vec2i(0), last), 0).rgb);
+            let c = rgb_to_ycocg(max(textureLoad(taa_current, clamp(q + vec2i(x, y), vec2i(0), last), 0).rgb, vec3f(0.0)));
             m1 += c;
             m2 += c * c;
         }
@@ -1327,6 +2197,100 @@ fn taa_apply(in: ImageOut) -> @location(0) vec4f {
                  textureLoad(taa_result, clamp(q + vec2i(1, 0), vec2i(0), last), 0).rgb +
                  textureLoad(taa_result, clamp(q + vec2i(0, -1), vec2i(0), last), 0).rgb +
                  textureLoad(taa_result, clamp(q + vec2i(0, 1), vec2i(0), last), 0).rgb;
-    let sharp = clamp(c + u.p[0].x * (c - around * 0.25), vec3f(0.0), vec3f(1.0));
+    let raw_sharp = c + u.p[0].x * (c - around * 0.25);
+    let sharp = select(clamp(raw_sharp, vec3f(0.0), vec3f(1.0)), max(raw_sharp, vec3f(0.0)), u.p[0].y > 0.5);
     return vec4f(sharp, textureLoad(taa_picture, q, 0).a);
+}
+
+// ---- program copy_format
+// Copies a texture into a target of another color format (e.g. RGBA16F to RGBA8), clamping to [0, 1].
+@group(0) @binding(2) var copy_source: texture_2d<f32>;
+
+@fragment
+fn copy_format(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(floor(in.position.xy));
+    let last = vec2i(textureDimensions(copy_source)) - vec2i(1);
+    return clamp(textureLoad(copy_source, clamp(p, vec2i(0), last), 0), vec4f(0.0), vec4f(1.0));
+}
+
+// ---- program tonemap
+// Maps the HDR RGBA16F target (extended sRGB working space, values >= 0, highlights > 1) into
+// display sRGB [0, 1] (SDR) or extended sRGB preserving HDR headroom up to hdr_peak (HDR scRGB
+// displays) using AgX (mode 1) or ACES (mode 2), preserving alpha.
+// p[0].x: tone mapping mode (1 = AgX, 2 = ACES), p[0].y: unused (dither lives in present.wgsl),
+// p[0].z: hdr_peak ratio (<= 1.01: SDR [0, 1]; > 1.01: display peak / paper white in linear light).
+@group(0) @binding(2) var tonemap_source: texture_2d<f32>;
+
+fn linear_to_srgb_ext(c: vec3f) -> vec3f {
+    let x = max(c, vec3f(0.0));
+    return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - vec3f(0.055), x * 12.92, x <= vec3f(0.0031308));
+}
+
+fn tonemap_agx(color: vec3f, peak: f32) -> vec3f {
+    // Troy Sobotka's AgX inset / outset matrices (column-major) for hue-preserving highlight
+    // desaturation, paired with a C1-continuous highlight shoulder starting at 0.65 linear:
+    // shadows, midtones, skin tones, and bright SDR whites stay faithful to the original art
+    // (no grey washout on bright white scenes) while HDR highlights roll smoothly up to peak.
+    const agx_mat = mat3x3f(
+        vec3f(0.842479062253094, 0.0423282422610123, 0.0423756549057051),
+        vec3f(0.0784335999999992, 0.878468636469772, 0.0784336),
+        vec3f(0.0792237451477643, 0.0791661274605434, 0.879142973793104),
+    );
+    const agx_mat_inv = mat3x3f(
+        vec3f(1.19687900512017, -0.0528968517574562, -0.0529716355144438),
+        vec3f(-0.0980208811401368, 1.15190312990417, -0.0980434501171241),
+        vec3f(-0.0990297440797205, -0.0989611768448433, 1.15107367264116),
+    );
+    const start: f32 = 0.65;
+    let d = max(peak - start, 1e-4);
+    let inset = max(agx_mat * max(color, vec3f(0.0)), vec3f(0.0));
+    let compressed = select(inset, vec3f(peak) - vec3f(d * d) / (inset + vec3f(d - start)), inset > vec3f(start));
+    return clamp(agx_mat_inv * compressed, vec3f(0.0), vec3f(peak));
+}
+
+fn tonemap_aces(color: vec3f, peak: f32) -> vec3f {
+    // ACES AP1 primaries with a subtle filmic toe for richer shadow contrast and a C1-continuous
+    // highlight shoulder starting at 0.58 linear so SDR whites remain crisp while HDR lights roll
+    // off cleanly toward peak with ACES's warm highlight chroma.
+    const aces_input = mat3x3f(
+        vec3f(0.59719, 0.07600, 0.02840),
+        vec3f(0.35458, 0.90834, 0.13383),
+        vec3f(0.04823, 0.01566, 0.83777),
+    );
+    const aces_output = mat3x3f(
+        vec3f(1.60475, -0.10208, -0.00327),
+        vec3f(-0.53108, 1.10813, -0.07276),
+        vec3f(-0.07367, -0.00605, 1.07602),
+    );
+    const toe_pivot: f32 = 0.22;
+    const start: f32 = 0.58;
+    let d = max(peak - start, 1e-4);
+    let raw = max(aces_input * max(color, vec3f(0.0)), vec3f(0.0));
+    var shaped = raw;
+    if (any(raw < vec3f(toe_pivot))) {
+        let toe = vec3f(toe_pivot) * pow(max(raw / toe_pivot, vec3f(0.0)), vec3f(1.10));
+        shaped = select(raw, toe, raw < vec3f(toe_pivot));
+    }
+    let mapped = select(shaped, vec3f(peak) - vec3f(d * d) / (shaped + vec3f(d - start)), shaped > vec3f(start));
+    return clamp(aces_output * mapped, vec3f(0.0), vec3f(peak));
+}
+
+@fragment
+fn tonemap(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(floor(in.position.xy));
+    let last = vec2i(textureDimensions(tonemap_source)) - vec2i(1);
+    let own = textureLoad(tonemap_source, clamp(p, vec2i(0), last), 0);
+    let safe_rgb = select(vec3f(0.0), min(own.rgb, vec3f(65504.0)), own.rgb > vec3f(0.0));
+    let linear_in = min(srgb_to_linear(safe_rgb), vec3f(65504.0));
+    let hdr_peak = u.p[0].z;
+    let peak = select(1.0, hdr_peak, hdr_peak > 1.01);
+    var mapped = min(linear_in, vec3f(peak));
+    if (u.p[0].x > 1.5) {
+        mapped = tonemap_aces(linear_in, peak);
+    } else if (u.p[0].x > 0.5) {
+        mapped = tonemap_agx(linear_in, peak);
+    }
+    let srgb_out = linear_to_srgb_ext(mapped);
+    let out_a = select(0.0, clamp(own.a, 0.0, 1.0), own.a > 0.0);
+    return vec4f(srgb_out, out_a);
 }

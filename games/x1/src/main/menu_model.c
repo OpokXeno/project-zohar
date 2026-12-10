@@ -1810,6 +1810,9 @@ Actor *x1_MenuModelWeaponActorGet(MenuModelUnit *unit, int weaponIndex) {
 }
 
 void x1_MenuModelMain(void) {
+    if ((x1_MenuModelFlag & MENU_MODEL_FLAG_BREAK) == 0) {
+        x1_frame_set_cinema(0);
+    }
     x1_MenuModelResourceMain();
     x1_xglTaskExecute(x1_MenuModelTask);
 }
@@ -1851,6 +1854,7 @@ static void MenuModelZClearDraw(void *user) {
     if (frame == 0) {
         return;
     }
+    x1_frame_set_cinema(0);
     zr_state_default(&state);
     state.alpha_test = ZR_ATEST_NEVER;
     state.alpha_fail = ZR_AFAIL_DEPTH_ONLY;

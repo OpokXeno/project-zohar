@@ -511,6 +511,7 @@ void *x1___JNT_computeMatrix(JntWork *joint, JntStaticChannel *first, void *cons
                         joint->flags |= 0x40;
                         if ((joint->animation_flags & 0x10000000) || (joint->flags & 0x200)) {
                             joint->flags |= 4;
+                            QuadwordCopyMatrix(joint->matrix_buffer, &savedRoot);
                             return 0;
                         }
                     }
@@ -676,6 +677,7 @@ void *x1___JNT_computeMatrix(JntWork *joint, JntStaticChannel *first, void *cons
                 joint->flags |= 0x40;
                 if ((joint->animation_flags & 0x10000000) || (joint->flags & 0x200)) {
                     joint->flags |= 4;
+                    QuadwordCopyMatrix(joint->matrix_buffer, &savedRoot);
                     return 0;
                 }
             }

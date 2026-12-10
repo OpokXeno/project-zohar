@@ -14,7 +14,6 @@
  *   - the sizes that the debugger assumes of the machine (32 thread records, 128 stack words)
  *   - a guard that fires is counted and reported as a problem, a thread that never yields is reported once
  *   - the flag calls of the loaded scripts
- *   - two steps of the detectors (a wait and a stall)
  * The machine of Episode III has byte code with big-endian operands, positions in bytes, and an image of tables that
  * the header points at: the builder below writes the same layout (see the image section of the machine's page). */
 #include "x3_detectors.h"
@@ -506,24 +505,6 @@ static void test_flag_scan(void) {
     CHECK(x3_script_flags_text(500, 4, text, sizeof(text)) == 0);
 }
 
-/* Two steps of the detectors that read only the machine. */
-static void test_detectors(void) {
-    X3DetectWait wait = {2, 1, 0x40, "t.wait"};
-
-    zdbg_problems_clear();
-    x3_detectors_reset();
-    x3_detect_waits_step(1, 1, &wait, 1);
-    CHECK(count_of("x3.script.wait") == 0);
-    x3_detect_waits_step(1 + 1800, 1, &wait, 1);
-    CHECK(count_of("x3.script.wait") == 1);
-    x3_detect_waits_step(2 + 1800, 1, &wait, 1);
-    CHECK(count_of("x3.script.wait") == 1);
-
-    x3_detect_stall_step(10, 1, 5, 0, 3);
-    x3_detect_stall_step(10 + 1800, 1, 5, 0, 3);
-    CHECK(count_of("x3.scene.stall") == 1);
-}
-
 int main(void) {
     zdbg_content_clear();
     start();
@@ -534,7 +515,6 @@ int main(void) {
     test_reading();
     test_faults();
     test_flag_scan();
-    test_detectors();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

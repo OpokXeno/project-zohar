@@ -30,6 +30,7 @@
 #include "zohar/zrt.h"
 
 #include <algorithm>
+#include <unordered_set>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -180,12 +181,26 @@ struct Run {
 };
 
 struct Block {
+    /* Tight local AABB of all vertices in this block that reference a given bone index. */
+    struct BoneBound {
+        uint16_t bone = 0;
+        float min[3] = {0, 0, 0};
+        float max[3] = {0, 0, 0};
+    };
     ZrModelBlockInfo info = {};
     uint32_t first_vertex = 0;
     uint32_t first[8] = {}; /* where the block starts in the sections 6 to 13 */
     uint32_t layout = 0;    /* the vertex layout word: kLayoutShapeBlend says the strips ask for the blend */
     uint32_t morph_quadwords = 0;
     uint8_t shape_bytes[4] = {}; /* parameter, mode, weight and target kind */
+    /* Exact conservative vertex-derived bounds for frustum culling (computed in parse_model). */
+    float local_min[3] = {0, 0, 0};
+    float local_max[3] = {0, 0, 0};
+    bool bounds_valid = false;
+    bool skin_bounds_valid = false;
+    uint32_t skin_max_bone = 0;
+    float skin_weight_slack = 0.0f;
+    std::vector<BoneBound> skin_bones;
 };
 
 const uint32_t kLayoutShapeBlend = 0x400;
@@ -287,6 +302,7 @@ struct ZrTextureSet {
     ZfsSystem *fs = nullptr;
     uint8_t source_key[16] = {};
     uint32_t made = 0; /* images made */
+    uint64_t last_use_frame = 0; /* submitted frame when bytes were last opened or read */
     uint8_t key[16] = {};
     uint64_t serial = 0;
     std::vector<Image> images;
@@ -577,6 +593,114 @@ bool parse_model(ZrModel &m, const char *&error) {
             }
         }
         o.first_material = o.run_count ? m.runs[o.first_run].material : 0;
+
+        /* Precompute exact vertex-derived local AABB (and per-bone AABBs for convex skinned blocks)
+         * for conservative frustum culling in draw_item. */
+        if (o.run_count > 0 && o.vertex_count > 0) {
+            const float *positions = reinterpret_cast<const float *>(m.section[kSecPositions]);
+            const bool has_skin = (o.arrays & ZR_ARRAY_SKIN) && o.joint_mode != 0;
+            const uint8_t *joint_indices = has_skin ? m.section[kSecJointIndices] : nullptr;
+            const float *joint_weights =
+                has_skin ? reinterpret_cast<const float *>(m.section[kSecJointWeights]) : nullptr;
+            const uint32_t joint_limit = o.joint_mode == 1 ? 1u : o.joint_mode == 2 ? 2u : 4u;
+            float lmin[3] = {FLT_MAX, FLT_MAX, FLT_MAX};
+            float lmax[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+            bool bounds_ok = true;
+            bool skin_ok = has_skin;
+            uint32_t max_bone = 0;
+            float max_slack = 0.0f;
+            int bone_slot[255];
+            if (skin_ok)
+                std::fill_n(bone_slot, 255, -1);
+            std::vector<Block::BoneBound> bone_bounds;
+            uint32_t run_vertices = 0;
+            for (uint32_t r = 0; r < o.run_count && bounds_ok; r++) {
+                const Run &run = m.runs[o.first_run + r];
+                for (uint32_t vi = run.first_vertex; vi < run.first_vertex + run.vertex_count; vi++) {
+                    const float *pos = positions + static_cast<size_t>(vi) * 4ull;
+                    if (!std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(pos[2]) ||
+                        std::fabs(pos[0]) > 1e15f || std::fabs(pos[1]) > 1e15f || std::fabs(pos[2]) > 1e15f) {
+                        bounds_ok = false;
+                        break;
+                    }
+                    run_vertices++;
+                    for (int c = 0; c < 3; c++) {
+                        if (pos[c] < lmin[c])
+                            lmin[c] = pos[c];
+                        if (pos[c] > lmax[c])
+                            lmax[c] = pos[c];
+                    }
+                    if (!skin_ok)
+                        continue;
+                    const uint32_t bi = vi - b.first_vertex;
+                    const uint8_t *idx_ptr = joint_indices + (static_cast<size_t>(b.first[5]) + bi) * 4ull;
+                    const float *w_ptr = joint_weights + (static_cast<size_t>(b.first[6]) + bi) * 4ull;
+                    float sum_w = 0.0f;
+                    uint32_t active = 0;
+                    for (uint32_t k = 0; k < joint_limit; k++) {
+                        const uint8_t idx = idx_ptr[k];
+                        if (idx == 0xFF) {
+                            if (o.joint_mode == 4)
+                                break;
+                            continue;
+                        }
+                        if (idx > max_bone)
+                            max_bone = idx;
+                        const float w = o.joint_mode == 1 ? 1.0f : w_ptr[k];
+                        if (!std::isfinite(w) || w < 0.0f || w > 1.02f) {
+                            skin_ok = false;
+                            break;
+                        }
+                        if (w == 0.0f)
+                            continue;
+                        int slot = bone_slot[idx];
+                        if (slot < 0) {
+                            if (bone_bounds.size() >= 64) {
+                                skin_ok = false;
+                                break;
+                            }
+                            slot = static_cast<int>(bone_bounds.size());
+                            bone_slot[idx] = slot;
+                            Block::BoneBound bb;
+                            bb.bone = idx;
+                            for (int c = 0; c < 3; c++)
+                                bb.min[c] = bb.max[c] = pos[c];
+                            bone_bounds.push_back(bb);
+                        } else {
+                            Block::BoneBound &bb = bone_bounds[static_cast<size_t>(slot)];
+                            for (int c = 0; c < 3; c++) {
+                                if (pos[c] < bb.min[c])
+                                    bb.min[c] = pos[c];
+                                if (pos[c] > bb.max[c])
+                                    bb.max[c] = pos[c];
+                            }
+                        }
+                        sum_w += w;
+                        active++;
+                    }
+                    if (skin_ok) {
+                        const float slack = std::fabs(sum_w - 1.0f);
+                        if (active == 0 || slack > 0.02f)
+                            skin_ok = false;
+                        else if (slack > max_slack)
+                            max_slack = slack;
+                    }
+                }
+            }
+            if (bounds_ok && run_vertices > 0) {
+                for (int c = 0; c < 3; c++) {
+                    b.local_min[c] = lmin[c];
+                    b.local_max[c] = lmax[c];
+                }
+                b.bounds_valid = true;
+                if (skin_ok && !bone_bounds.empty()) {
+                    b.skin_bones = std::move(bone_bounds);
+                    b.skin_max_bone = max_bone;
+                    b.skin_weight_slack = max_slack;
+                    b.skin_bounds_valid = true;
+                }
+            }
+        }
     }
 
     m.bindings.resize(m.section_count[kSecBindings]);
@@ -3826,16 +3950,47 @@ struct PreparedRun {
     int range[4] = {0, 255, 0, 255};
 };
 
-/* Releases the bytes of a set opened from the file system once every image is made and, under
- * video.mipmaps "scenery", every image without levels of its own has its generated ones. */
+/* Texture sets whose uncompressed twin bytes are currently held in RAM and backed by a file system.
+ * Released immediately once every image is made, or after an idle window without new image
+ * realizations on partially-made sets, so lazy camera pans do not repeatedly re-decompress twins
+ * while long-idle sets do not pin tens of megabytes of twin RGBA pixels. */
+constexpr uint64_t kResidentSetIdleFrames = 90;
+std::mutex resident_sets_mutex;
+std::unordered_set<ZrTextureSet *> resident_sets;
+
+uint64_t resident_set_frame(const ZrTextureSet *set) {
+    return set && set->context ? zr_context_submitted(set->context) : 0;
+}
+
+void note_resident_set(ZrTextureSet *set) {
+    if (!set || !set->fs || !set->bytes.data)
+        return;
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    set->last_use_frame = resident_set_frame(set);
+    resident_sets.insert(set);
+}
+
+void touch_resident_set(ZrTextureSet *set) {
+    if (!set || !set->fs || !set->bytes.data)
+        return;
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    set->last_use_frame = resident_set_frame(set);
+}
+
+void drop_resident_set(ZrTextureSet *set) {
+    if (!set)
+        return;
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    resident_sets.erase(set);
+}
+
+/* Releases the bytes of a set opened from the file system once every image is made; give_levels()
+ * re-opens the twin on demand if scenery mipmaps are requested later. */
 void release_made_set(ZrTextureSet *set) {
     if (!set->fs || !set->bytes.data || set->made < set->images.size())
         return;
-    if (level_options(set->context).mipmaps.load() == ZR_MIPMAPS_SCENERY)
-        for (const ZrTextureSet::Image &image : set->images)
-            if (image.levels == 0 && !image.generated)
-                return;
     set->bytes.release();
+    drop_resident_set(set);
 }
 
 /* The image of a set with levels for video.mipmaps "scenery": the levels zr_texture_levels_generate
@@ -3854,8 +4009,13 @@ void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
     if (levels < 2)
         return;
     /* The bytes of a set released before video.mipmaps became "scenery" are read again. */
-    if (!set->bytes.data && !open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
-        return;
+    if (!set->bytes.data) {
+        if (!open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
+            return;
+        note_resident_set(set);
+    } else {
+        touch_resident_set(set);
+    }
     std::vector<uint8_t> pixels(zr_texture_levels_bytes(width, height, levels));
     zr_texture_levels_generate(set->bytes.data + image.offset, width, height, alpha_reference, pixels.data());
     zr_image_update_levels(made, levels, pixels.data());
@@ -4510,7 +4670,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         pr.reflection_state = reflection_state;
         if (variant == ZR_VARIANT_SPECULAR_TWO_STRIPS || reflect || six_second)
             pr.second_state = second_strip_state(reflect || six_second, state, reflection_state, extra);
-        if (reflect || (six_second && in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT))
+        if (!(item.flags & ZR_ITEM_NO_SSR) && (reflect || (six_second && in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT)))
             pr.reflect_share =
                 static_cast<uint8_t>(reflection_share(pr.second_state, reflect ? in.reflection_color : 0));
         if (ranges) {
@@ -4727,6 +4887,166 @@ const PreparedItem &prepared_item(Scene &scene, const ZrDrawItem &item) {
     return *items[0];
 }
 
+/* Conservative homogeneous clip-space frustum test of an axis-aligned box [bmin, bmax] before
+ * clip_matrix. Returns true only when all 8 corners lie strictly outside at least one shared
+ * separating half-space of the visible target volume (with pixel, depth and w safety margins).
+ * Because L(c) + margin * |w| is convex in homogeneous clip space, all 8 corners < -eps proves
+ * every point of the box (even across w = 0) lies outside the visible clip cone. */
+bool aabb_outside_frustum(const ZrViewParams &view, int space_w, int space_h, const float clip_matrix[16],
+                          const double bmin[3], const double bmax[3]) {
+    for (int i = 0; i < 16; i++)
+        if (!std::isfinite(clip_matrix[i]))
+            return false;
+    const double sx = view.screen_scale[0], sy = view.screen_scale[1], sz = view.screen_scale[2];
+    const double ox = view.screen_offset[0], oy = view.screen_offset[1], oz = view.screen_offset[2];
+    if (!std::isfinite(sx) || !std::isfinite(sy) || !std::isfinite(sz) || !std::isfinite(ox) || !std::isfinite(oy) ||
+        !std::isfinite(oz) || !std::isfinite(view.draw_origin[0]) || !std::isfinite(view.draw_origin[1]))
+        return false;
+    if (!(std::fabs(sx) > 1e-4) || !(std::fabs(sy) > 1e-4) || space_w <= 0 || space_h <= 0)
+        return false;
+    const double dx_orig = static_cast<double>(static_cast<int32_t>(view.draw_origin[0] * 16.0f)) * 0.0625;
+    const double dy_orig = static_cast<double>(static_cast<int32_t>(view.draw_origin[1] * 16.0f)) * 0.0625;
+    const double off_x = ox - dx_orig;
+    const double off_y = oy - dy_orig;
+    const double w_target = static_cast<double>(space_w);
+    const double h_target = static_cast<double>(space_h);
+    const bool test_depth = std::fabs(sz) > 1.0;
+
+    constexpr double kMarginXY = 4.0;
+    constexpr double kMarginZ = 256.0;
+    constexpr double kEps = 1e-3;
+    constexpr double kBehindW = -static_cast<double>(kDirectClipW);
+
+    double base[4], ex[4], ey[4], ez[4];
+    for (int j = 0; j < 4; j++) {
+        const double m0 = clip_matrix[j], m1 = clip_matrix[4 + j], m2 = clip_matrix[8 + j], m3 = clip_matrix[12 + j];
+        base[j] = m0 * bmin[0] + m1 * bmin[1] + m2 * bmin[2] + m3;
+        ex[j] = m0 * (bmax[0] - bmin[0]);
+        ey[j] = m1 * (bmax[1] - bmin[1]);
+        ez[j] = m2 * (bmax[2] - bmin[2]);
+    }
+
+    uint32_t out_mask = 0x1Fu | (test_depth ? 0x60u : 0u) | 0x80u;
+    for (int corner = 0; corner < 8; corner++) {
+        double c[4];
+        for (int j = 0; j < 4; j++) {
+            c[j] = base[j] + ((corner & 1) ? ex[j] : 0.0) + ((corner & 2) ? ey[j] : 0.0) +
+                   ((corner & 4) ? ez[j] : 0.0);
+            if (!std::isfinite(c[j]))
+                return false;
+        }
+        const double x = c[0], y = c[1], z = c[2], w = c[3];
+        const double aw = std::fabs(w);
+        uint32_t m = 0;
+        if (w < kBehindW)
+            m |= 0x01u;
+        if (sx * x + off_x * w + kMarginXY * aw < -kEps)
+            m |= 0x02u;
+        if (-sx * x + (w_target - off_x) * w + kMarginXY * aw < -kEps)
+            m |= 0x04u;
+        if (sy * y + off_y * w + kMarginXY * aw < -kEps)
+            m |= 0x08u;
+        if (-sy * y + (h_target - off_y) * w + kMarginXY * aw < -kEps)
+            m |= 0x10u;
+        if (test_depth) {
+            if (sz * z + oz * w + kMarginZ * aw < -kEps)
+                m |= 0x20u;
+            if (-sz * z + (16777216.0 - oz) * w + kMarginZ * aw < -kEps)
+                m |= 0x40u;
+        }
+        if (w > 0.0 && z > w * (1.0 + 1e-4) + kEps)
+            m |= 0x80u;
+        out_mask &= m;
+        if (out_mask == 0)
+            return false;
+    }
+    return true;
+}
+
+/* Conservative per-item frustum culling before prepared_item / vertex-stage / GPU draw emission.
+ * Never culls during shadow passes, auxiliary targets, non-camera views, free-cam draw-all,
+ * break-up items, position shape-blending blocks, or blocks without valid finite bounds. */
+bool item_frustum_culled(const ZrFrame *f, const Scene &scene, const ZrDrawItem &item, const Block &block,
+                         const float clip_matrix[16]) {
+    if (scene.shadow.open)
+        return false;
+    const uint32_t cam_flags = scene.view.camera.flags;
+    if (!(cam_flags & ZR_VIEW_CAMERA_VALID) || (cam_flags & ZR_VIEW_CAMERA_DRAW_ALL))
+        return false;
+    if (item.break_up || item.role == ZR_ROLE_AUX)
+        return false;
+    const uint32_t family = item.family;
+    if (family != ZR_FAMILY_PLAIN && family != ZR_FAMILY_ENV && family != ZR_FAMILY_ADD &&
+        family != ZR_FAMILY_ADD_ENV && !(family == ZR_FAMILY_PROREAL && item.projection))
+        return false;
+    if (zr_step_scan::on() || alpha_check_on() || prepare_check_on())
+        return false;
+    int space_w = 0, space_h = 0;
+    bool aux_open = false;
+    zr_frame_space_size(f, &space_w, &space_h, &aux_open);
+    if (aux_open)
+        return false;
+    const uint32_t arrays = block.info.arrays;
+    if ((arrays & ZR_ARRAY_MORPH) && (block.layout & kLayoutShapeBlend) && block.shape_bytes[3] != kShapeColors &&
+        block.morph_quadwords == 4u)
+        return false;
+    const bool skin_family = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV || family == ZR_FAMILY_PROREAL;
+    const bool wants_skin = skin_family && (arrays & ZR_ARRAY_SKIN) && block.info.joint_mode != 0;
+    double bmin[3], bmax[3];
+    if (wants_skin) {
+        if (!item.bone_matrices || item.bone_count <= 0 || !block.skin_bounds_valid ||
+            block.skin_max_bone >= static_cast<uint32_t>(item.bone_count))
+            return false;
+        bmin[0] = bmin[1] = bmin[2] = DBL_MAX;
+        bmax[0] = bmax[1] = bmax[2] = -DBL_MAX;
+        for (const Block::BoneBound &bb : block.skin_bones) {
+            const float *bm = item.bone_matrices + static_cast<size_t>(bb.bone) * 16ull;
+            for (int c = 0; c < 3; c++) {
+                double lo = bm[12 + c], hi = bm[12 + c];
+                for (int a = 0; a < 3; a++) {
+                    const double m = bm[a * 4 + c];
+                    const double v0 = m * static_cast<double>(bb.min[a]);
+                    const double v1 = m * static_cast<double>(bb.max[a]);
+                    lo += v0 < v1 ? v0 : v1;
+                    hi += v0 > v1 ? v0 : v1;
+                }
+                if (!std::isfinite(lo) || !std::isfinite(hi))
+                    return false;
+                if (lo < bmin[c])
+                    bmin[c] = lo;
+                if (hi > bmax[c])
+                    bmax[c] = hi;
+            }
+        }
+        if (block.skin_weight_slack > 0.0f) {
+            const double slack = static_cast<double>(block.skin_weight_slack);
+            for (int c = 0; c < 3; c++) {
+                const double mag = std::max(std::fabs(bmin[c]), std::fabs(bmax[c]));
+                const double pad = slack * mag + 1e-3;
+                bmin[c] -= pad;
+                bmax[c] += pad;
+            }
+        }
+        const bool face_skinned = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
+        uint32_t sides = family == ZR_FAMILY_PROREAL ? static_cast<uint32_t>(ZR_SIDES_BOTH) : item.sides;
+        if (sides > ZR_SIDES_BACK)
+            sides = ZR_SIDES_BOTH;
+        if ((item.flags & ZR_ITEM_MIRROR_Y) && face_skinned && sides != ZR_SIDES_BOTH) {
+            const double y0 = bmin[1], y1 = bmax[1];
+            bmin[1] = -y1;
+            bmax[1] = -y0;
+        }
+    } else {
+        if (!block.bounds_valid)
+            return false;
+        for (int c = 0; c < 3; c++) {
+            bmin[c] = block.local_min[c];
+            bmax[c] = block.local_max[c];
+        }
+    }
+    return aabb_outside_frustum(scene.view, space_w, space_h, clip_matrix, bmin, bmax);
+}
+
 void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     ZrSceneStats &stats = scene.stats;
     stats.items++;
@@ -4751,6 +5071,16 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     std::memcpy(record->model_name, model->info.name, sizeof(record->model_name));
     std::memcpy(record->block_name, block.info.name, sizeof(record->block_name));
     record->joint_mode = static_cast<uint8_t>(block.info.joint_mode);
+    float clip_matrix[16];
+    if (item.part_matrix)
+        matrix_multiply(clip_matrix, item.part_matrix, scene.view.clip_matrix);
+    else
+        std::memcpy(clip_matrix, scene.view.clip_matrix, sizeof(clip_matrix));
+    if (item_frustum_culled(f, scene, item, block, clip_matrix)) {
+        stats.items_skipped++;
+        stats.items_culled++;
+        return;
+    }
     const PreparedItem &p = prepared_item(scene, item);
     if (p.skip) {
         stats.items_skipped++;
@@ -4778,10 +5108,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     /* The draws of a surface's main item and of its depth pass describe the surface in the extra
      * outputs. The others, and every second strip, write their motion alone. */
     const bool surface_outputs = item.role == ZR_ROLE_MAIN || item.role == ZR_ROLE_DEPTH_PREPASS;
-    if (item.part_matrix)
-        matrix_multiply(in.clip_matrix, item.part_matrix, scene.view.clip_matrix);
-    else
-        std::memcpy(in.clip_matrix, scene.view.clip_matrix, sizeof(in.clip_matrix));
+    std::memcpy(in.clip_matrix, clip_matrix, sizeof(in.clip_matrix));
     in.uv_scroll[0] = item.uv_scroll[0];
     in.uv_scroll[1] = item.uv_scroll[1];
     in.lights = item.lights;
@@ -5230,7 +5557,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     if (second_strip) {
                         second_state = pr.second_state;
                         layered = zr_frame_scene_second(f, &second_state, pixel_lit && second_lit ? lit_highlight : 0,
-                                                        range[2], range[3]);
+                                                        range[2], range[3], range[0], range[1]);
                     }
                     left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
                     zr_frame_scene_texture_levels(f, nullptr);
@@ -5421,15 +5748,17 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             }
             second_state = pr.second_state;
             /* The alphas of the vertices that triangles draw: those inside the clip volume. */
-            int alpha_low = 255, alpha_high = 0;
+            int first_low = 255, first_high = 0, alpha_low = 255, alpha_high = 0;
             for (uint32_t i = 0; i < count; i++) {
                 if (scene.clip[i])
                     continue;
+                first_low = std::min<int>(first_low, static_cast<int>(scene.strip[i].rgba >> 24));
+                first_high = std::max<int>(first_high, static_cast<int>(scene.strip[i].rgba >> 24));
                 alpha_low = std::min<int>(alpha_low, static_cast<int>(scene.second[i].rgba >> 24));
                 alpha_high = std::max<int>(alpha_high, static_cast<int>(scene.second[i].rgba >> 24));
             }
             layered = zr_frame_scene_second(f, &second_state, run_lit && second_lit ? lit_highlight : 0, alpha_low,
-                                            alpha_high);
+                                            alpha_high, first_low, first_high);
         }
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(count), scene.triangles.data(),
                                static_cast<int>(scene.triangles.size()), scene.xyz.data(), surface,
@@ -5634,7 +5963,10 @@ ZrTextureSet *zr_texture_set_open(ZrContext *c, ZfsSystem *fs, const uint8_t key
     }
     s->fs = fs;
     std::memcpy(s->source_key, key, sizeof(s->source_key));
-    return finish_texture_set(s);
+    ZrTextureSet *out = finish_texture_set(s);
+    if (out)
+        note_resident_set(out);
+    return out;
 }
 
 ZrTextureSet *zr_texture_set_open_path(ZrContext *c, ZfsSystem *fs, const char *game_path) {
@@ -5668,6 +6000,7 @@ ZrTextureSet *zr_texture_set_open_memory(ZrContext *c, const void *twin, size_t 
 void zr_texture_set_close(ZrTextureSet *set) {
     if (!set)
         return;
+    drop_resident_set(set);
     for (ZrTextureSet::Image &image : set->images)
         zr_image_destroy(image.image);
     set->bytes.release();
@@ -5687,6 +6020,13 @@ ZrImage *zr_texture_set_image(ZrTextureSet *set, uint32_t index) {
         return nullptr;
     ZrTextureSet::Image &image = set->images[index];
     if (!image.image && set->context) {
+        if (!set->bytes.data) {
+            if (!set->fs || !open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
+                return nullptr;
+            note_resident_set(set);
+        } else {
+            touch_resident_set(set);
+        }
         image.image = image.levels > 0 ? zr_image_create_levels(set->context, static_cast<int>(image.width),
                                                                  static_cast<int>(image.height),
                                                                  static_cast<int>(image.levels) + 1)
@@ -5924,6 +6264,24 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count) {
 
 void zr_scene_end_view(ZrFrame *f) {
     scene_of(f)->view_open = false;
+    /* Release uncompressed twin bytes of texture sets once all images are materialized, or after
+     * an idle window without new image realizations on partially-made sets; any image or mipmap
+     * requested on a later frame re-opens its twin from fs on demand. */
+    ZrContext *ctx = zr_frame_context(f);
+    const uint64_t frame = ctx ? zr_context_submitted(ctx) : 0;
+    std::lock_guard<std::mutex> lock(resident_sets_mutex);
+    for (auto it = resident_sets.begin(); it != resident_sets.end();) {
+        ZrTextureSet *set = *it;
+        const bool all_made = set->made >= set->images.size();
+        const bool idle_partial = set->made > 0 && frame >= set->last_use_frame &&
+                                  (frame - set->last_use_frame) >= kResidentSetIdleFrames;
+        if (set->context == ctx && (all_made || idle_partial)) {
+            set->bytes.release();
+            it = resident_sets.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void zr_scene_stats(ZrFrame *f, ZrSceneStats *out) {
@@ -6086,10 +6444,10 @@ void zr_scene_inspector_panel(void *) {
                 stats.triangles_out, stats.triangles_in);
     tip("The items of the last frame's 3D scene: one block of one model each. A triangle does not reach the "
                  "picture when it lies outside the view or faces away.");
-    ImGui::Text("The game's view rule left out %u models and %u blocks. The views drew %u of the %u blocks given "
-                "to them. %u 2D draws wrote depth after the scene.",
-                stats.models_culled_by_caller, stats.blocks_culled_by_caller, stats.blocks_given - stats.blocks_hidden,
-                stats.blocks_given, stats.depth_writes_after_scene);
+    ImGui::Text("The game's view rule left out %u models and %u blocks (%u culled by frustum). The views drew %u of the "
+                "%u blocks given to them. %u 2D draws wrote depth after the scene.",
+                stats.models_culled_by_caller, stats.blocks_culled_by_caller, stats.items_culled,
+                stats.blocks_given - stats.blocks_hidden, stats.blocks_given, stats.depth_writes_after_scene);
     tip("Models and blocks that lay outside the game's own view by the game's rule. They still reach the scene "
         "renderer, which draws them only in the views of other cameras. The 2D draws count those into the game "
         "picture that write depth after its first scene draw, so that the depth at the end of the frame is not the "
@@ -6122,9 +6480,9 @@ void zr_scene_inspector_panel(void *) {
                            gpu.upload_rate_mib_s);
     tip("Measured once when the graphics device was made. Below 512 MiB/s every frame crawls.");
     if (ImGui::CollapsingHeader("Details")) {
-        ImGui::Text("%u views, %u items (%u skipped), %u strips, %u vertices (%u skinned, %u blended)", stats.views,
-                    stats.items, stats.items_skipped, stats.runs, stats.vertices_in, stats.vertices_skinned,
-                    stats.vertices_blended);
+        ImGui::Text("%u views, %u items (%u skipped, %u culled), %u strips, %u vertices (%u skinned, %u blended)",
+                    stats.views, stats.items, stats.items_skipped, stats.items_culled, stats.runs, stats.vertices_in,
+                    stats.vertices_skinned, stats.vertices_blended);
         ImGui::Text("triangles: %u in, %u drawn, %u outside the clip volume, %u by the face test", stats.triangles_in,
                     stats.triangles_out, stats.triangles_rejected, stats.triangles_culled);
         ImGui::Text("%u draws, %u highlight strips, %u reflection strips (%u of them in their run's draw), %u strips "
@@ -7192,8 +7550,15 @@ int zr_scene_shadows(ZrContext *c) {
 }
 
 void zr_scene_set_shadow_size(ZrContext *c, int size) {
-    if (c)
-        zr_context_shadow_size(c).store(std::clamp(size, 512, 4096));
+    if (!c)
+        return;
+    const int clamped = std::clamp(size, 512, 4096);
+    int pot = 512;
+    while (pot < 4096 && pot * 2 <= clamped)
+        pot *= 2;
+    if (pot < 4096 && clamped - pot > pot * 2 - clamped)
+        pot *= 2;
+    zr_context_shadow_size(c).store(pot);
 }
 
 void zr_scene_set_shadow_strength(ZrContext *c, float strength) {
@@ -7724,6 +8089,8 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
         record.owner = static_cast<uint32_t>(sp.owners.size());
     }
     if (record.owner != 0) {
+        if (record.owner > out.max_owner)
+            out.max_owner = record.owner;
         std::array<float, 6> &box = sp.owner_bounds[record.owner - 1];
         for (int i = 0; i < 3; i++) {
             box[i] = std::min(box[i], sphere[i] - r);

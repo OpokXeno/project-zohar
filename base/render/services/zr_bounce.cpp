@@ -61,16 +61,21 @@ float history_share(int picture_rate) {
 struct State {
     /* The programs, made once and kept while the context lives. */
     bool tried = false;
-    ZrGpuImageCompute *cs_light = nullptr, *cs_reduce = nullptr;
-    ZrGpuImageProgram *light = nullptr, *reduce = nullptr, *gather = nullptr,
-                      *resolve = nullptr, *apply = nullptr;
+    ZrGpuImageCompute *cs_light = nullptr, *cs_reduce = nullptr, *cs_gather = nullptr, *cs_resolve = nullptr;
+    ZrGpuImageProgram *light = nullptr, *reduce = nullptr, *gather = nullptr, *resolve = nullptr;
+    /* Indexed by format == RGBA16F (0 = RGBA8 hardware SCREEN, 1 = RGBA16F safe-screen REPLACE). */
+    bool apply_tried[2] = {};
+    ZrGpuImageProgram *apply[2] = {};
+    /* Copy of the target for safe-screen compositing on RGBA16F targets. */
+    ZrGpuTexture *apply_copy = nullptr;
     /* The three levels of the light, the light gathered and its history (two, in turn). */
     ZrGpuTexture *level[4] = {}, *gathered = nullptr, *history[2] = {};
     int history_now = 0;
     bool history_valid = false;
-    /* The light on the scenery (Inputs.scenery): its levels, which hold every surface, the light gathered
-     * on the painted pixels and its history; made only while it is on. */
-    ZrGpuTexture *scenery_level[4] = {}, *scenery_gathered = nullptr, *scenery_history[2] = {};
+    /* The light on the scenery (Inputs.scenery): its levels, which hold every surface, and its
+     * history; made only while it is on. Reuses s->gathered since character and scenery gathers
+     * never overlap. */
+    ZrGpuTexture *scenery_level[4] = {}, *scenery_history[2] = {};
     bool scenery_valid = false;
     /* The main view's camera of the picture before and its centre and pixel size in the target. */
     ZrViewCamera camera_before = {};
@@ -158,7 +163,6 @@ void release_scenery(ZrGpuDevice *gpu, State *s) {
         return;
     for (ZrGpuTexture *&t : s->scenery_level)
         free_texture(gpu, t);
-    free_texture(gpu, s->scenery_gathered);
     free_texture(gpu, s->scenery_history[0]);
     free_texture(gpu, s->scenery_history[1]);
     s->scenery_valid = false;
@@ -176,6 +180,7 @@ void release(ZrGpuDevice *gpu, State *s) {
     free_texture(gpu, s->gathered);
     free_texture(gpu, s->history[0]);
     free_texture(gpu, s->history[1]);
+    free_texture(gpu, s->apply_copy);
     s->history_valid = false;
     release_scenery(gpu, s);
 }
@@ -184,10 +189,12 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     if (!s)
         return;
     release(gpu, s);
-    for (ZrGpuImageCompute *c : {s->cs_light, s->cs_reduce})
+    for (ZrGpuImageCompute *c : {s->cs_light, s->cs_reduce, s->cs_gather, s->cs_resolve})
         zr_gpu_image_compute_destroy(gpu, c);
-    for (ZrGpuImageProgram *p : {s->light, s->reduce, s->gather, s->resolve, s->apply})
+    for (ZrGpuImageProgram *p : {s->light, s->reduce, s->gather, s->resolve})
         zr_gpu_image_program_destroy(gpu, p);
+    for (int f = 0; f < 2; f++)
+        zr_gpu_image_program_destroy(gpu, s->apply[f]);
     delete s;
 }
 
@@ -207,27 +214,40 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
                   S = ZR_GPU_IMAGE_STORAGE_RGBA16F;
         s->cs_light = make_compute(gpu, "cs_bounce_level", {U, U, D, S});
         s->cs_reduce = make_compute(gpu, "cs_bounce_reduce", {F, S});
+        s->cs_gather = make_compute(gpu, "cs_bounce_gather", {F, F, F, D, U, U, S});
+        s->cs_resolve = make_compute(gpu, "cs_bounce_resolve", {U, U, S});
         if (!s->cs_light || !s->cs_reduce) {
             s->light = make_program(gpu, "bounce_level", ZR_GPU_IMAGE_REPLACE, {U, U, D});
             s->reduce = make_program(gpu, "bounce_reduce", ZR_GPU_IMAGE_REPLACE, {F});
         }
-        s->gather = make_program(gpu, "bounce_gather", ZR_GPU_IMAGE_REPLACE, {F, F, F, D, U, U});
-        s->resolve = make_program(gpu, "bounce_resolve", ZR_GPU_IMAGE_REPLACE, {U, U});
-        s->apply = nullptr;
-        {
-            /* The last pass writes the picture itself, screened over it. */
-            const std::string source = program_source("bounce_apply");
-            const int kinds[5] = {U, D, U, U, U};
-            s->apply = source.empty() ? nullptr
-                                      : zr_gpu_image_program_create(gpu, source.c_str(), "bounce_apply",
-                                                                    ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_SCREEN, kinds, 5,
-                                                                    ZR_GPU_TIMED_BOUNCE);
-            if (!s->apply)
-                zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the picture cannot be made", "bounce_apply");
+        if (!s->cs_gather || !s->cs_resolve) {
+            s->gather = make_program(gpu, "bounce_gather", ZR_GPU_IMAGE_REPLACE, {F, F, F, D, U, U});
+            s->resolve = make_program(gpu, "bounce_resolve", ZR_GPU_IMAGE_REPLACE, {U, U});
         }
     }
+    const int target_fmt = zr_gpu_texture_format(in.target);
+    const int fmt_idx = target_fmt == ZR_GPU_FORMAT_RGBA16F ? 1 : 0;
+    const bool use_safe_screen = fmt_idx == 1;
+    if (!s->apply_tried[fmt_idx]) {
+        s->apply_tried[fmt_idx] = true;
+        const int U = ZR_GPU_IMAGE_UNFILTERED, D = ZR_GPU_IMAGE_DEPTH;
+        const char *entry = use_safe_screen ? "bounce_apply_safe" : "bounce_apply";
+        const std::string source = program_source(entry);
+        const int kinds[6] = {U, D, U, U, U, U};
+        const int count = use_safe_screen ? 6 : 5;
+        const int blend = use_safe_screen ? ZR_GPU_IMAGE_REPLACE : ZR_GPU_IMAGE_SCREEN;
+        s->apply[fmt_idx] =
+            source.empty() ? nullptr
+                           : zr_gpu_image_program_create(gpu, source.c_str(), entry, target_fmt, blend, kinds, count,
+                                                         ZR_GPU_TIMED_BOUNCE);
+        if (!s->apply[fmt_idx])
+            zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the picture cannot be made", entry);
+    }
+    ZrGpuImageProgram *apply_prog = s->apply[fmt_idx];
     const bool use_compute = s->cs_light && s->cs_reduce;
-    if ((!use_compute && (!s->light || !s->reduce)) || !s->gather || !s->resolve || !s->apply)
+    const bool use_gather_compute = s->cs_gather && s->cs_resolve;
+    if ((!use_compute && (!s->light || !s->reduce)) || (!use_gather_compute && (!s->gather || !s->resolve)) ||
+        !apply_prog)
         return false;
     /* The passes work on a grid of about 1080 lines: each of its pixels stands for grid x grid of the
      * target, so that the light, which has nothing finer to show, costs the same at 4K and in a
@@ -235,7 +255,10 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     const int grid = std::max(1, static_cast<int>(std::lround(in.height / 1080.0)));
     const float cell = static_cast<float>(grid);
     const Levels l = levels((in.width + grid - 1) / grid, (in.height + grid - 1) / grid);
-    const int level_usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_STORAGE;
+    const int level_usage = use_compute ? (ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_STORAGE)
+                                        : (ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+    const int gather_usage = use_gather_compute ? (ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_STORAGE)
+                                                : (ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
     for (int k = 0; k < 4; k++)
         if (!sized(gpu, s->level[k], 2 * l.half[k], l.height[k], level_usage))
             return false;
@@ -243,17 +266,18 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     if (s->history[0])
         zr_gpu_texture_size(s->history[0], &hist_w, &hist_h);
     const bool resized = hist_w != l.half[0] || hist_h != l.height[0];
-    if (!sized(gpu, s->gathered, l.half[0], l.height[0]) || !sized(gpu, s->history[0], l.half[0], l.height[0]) ||
-        !sized(gpu, s->history[1], l.half[0], l.height[0]))
+    if (!sized(gpu, s->gathered, l.half[0], l.height[0], gather_usage) ||
+        !sized(gpu, s->history[0], l.half[0], l.height[0], gather_usage) ||
+        !sized(gpu, s->history[1], l.half[0], l.height[0], gather_usage))
         return false;
     bool scenery = in.scenery > 0.0f;
     if (!scenery)
         release_scenery(gpu, s);
     for (int k = 1; scenery && k < 4; k++)
         scenery = sized(gpu, s->scenery_level[k], 2 * l.half[k], l.height[k], level_usage) != nullptr;
-    scenery = scenery && sized(gpu, s->scenery_gathered, l.half[0], l.height[0]) &&
-              sized(gpu, s->scenery_history[0], l.half[0], l.height[0]) &&
-              sized(gpu, s->scenery_history[1], l.half[0], l.height[0]);
+    scenery = scenery &&
+              sized(gpu, s->scenery_history[0], l.half[0], l.height[0], gather_usage) &&
+              sized(gpu, s->scenery_history[1], l.half[0], l.height[0], gather_usage);
 
     /* The view's projection in pixels of the target: its centre, the size of a pixel at distance 1 along
      * each axis and the half sizes of its visible window, from that window in the drawing space. */
@@ -369,8 +393,17 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++)
             g[16 + i * 4 + j] = camera.view[j * 4 + i];
-    ZrGpuTexture *gather_inputs[6] = {s->level[1], s->level[2], s->level[3], in.depth, in.normal, in.base};
-    zr_gpu_image_pass(gpu, s->gather, s->gathered, gather_inputs, g, sizeof(g));
+    const uint32_t gather_gx = static_cast<uint32_t>((l.half[0] + 7) / 8);
+    const uint32_t gather_gy = static_cast<uint32_t>((l.height[0] + 7) / 8);
+    const uint32_t resolve_gx = static_cast<uint32_t>((l.half[0] + 15) / 16);
+    const uint32_t resolve_gy = static_cast<uint32_t>((l.height[0] + 15) / 16);
+    if (use_gather_compute) {
+        ZrGpuTexture *tex[7] = {s->level[1], s->level[2], s->level[3], in.depth, in.normal, in.base, s->gathered};
+        zr_gpu_image_compute_dispatch(gpu, s->cs_gather, tex, g, sizeof(g), gather_gx, gather_gy, 1);
+    } else {
+        ZrGpuTexture *gather_inputs[6] = {s->level[1], s->level[2], s->level[3], in.depth, in.normal, in.base};
+        zr_gpu_image_pass(gpu, s->gather, s->gathered, gather_inputs, g, sizeof(g));
+    }
     /* The history: this picture's share as 100 ms of pictures give it, found through the cameras. */
     float h[64] = {};
     h[0] = cut ? 1.0f : history_share(in.picture_rate);
@@ -385,21 +418,37 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
         h[0] = 1.0f;
     ZrGpuTexture *before = s->history[s->history_now];
     ZrGpuTexture *now = s->history[s->history_now ^ 1];
-    ZrGpuTexture *resolve_inputs[2] = {s->gathered, before};
-    zr_gpu_image_pass(gpu, s->resolve, now, resolve_inputs, h, sizeof(h));
+    if (use_gather_compute) {
+        ZrGpuTexture *tex[3] = {s->gathered, before, now};
+        zr_gpu_image_compute_dispatch(gpu, s->cs_resolve, tex, h, sizeof(h), resolve_gx, resolve_gy, 1);
+    } else {
+        ZrGpuTexture *resolve_inputs[2] = {s->gathered, before};
+        zr_gpu_image_pass(gpu, s->resolve, now, resolve_inputs, h, sizeof(h));
+    }
     /* The light on the scenery: the same passes on the painted pixels, from the set of every surface, with
      * a history of its own that also starts again when it was off. */
     ZrGpuTexture *scenery_now = now;
     if (scenery) {
         g[28] = 1.0f;
-        ZrGpuTexture *inputs[6] = {s->scenery_level[1], s->scenery_level[2], s->scenery_level[3], in.depth, in.normal,
-                                   in.base};
-        zr_gpu_image_pass(gpu, s->gather, s->scenery_gathered, inputs, g, sizeof(g));
+        if (use_gather_compute) {
+            ZrGpuTexture *tex[7] = {s->scenery_level[1], s->scenery_level[2], s->scenery_level[3], in.depth,
+                                    in.normal,           in.base,             s->gathered};
+            zr_gpu_image_compute_dispatch(gpu, s->cs_gather, tex, g, sizeof(g), gather_gx, gather_gy, 1);
+        } else {
+            ZrGpuTexture *inputs[6] = {s->scenery_level[1], s->scenery_level[2], s->scenery_level[3], in.depth,
+                                       in.normal,           in.base};
+            zr_gpu_image_pass(gpu, s->gather, s->gathered, inputs, g, sizeof(g));
+        }
         if (!s->scenery_valid)
             h[0] = 1.0f;
         scenery_now = s->scenery_history[s->history_now ^ 1];
-        ZrGpuTexture *scenery_resolve[2] = {s->scenery_gathered, s->scenery_history[s->history_now]};
-        zr_gpu_image_pass(gpu, s->resolve, scenery_now, scenery_resolve, h, sizeof(h));
+        if (use_gather_compute) {
+            ZrGpuTexture *tex[3] = {s->gathered, s->scenery_history[s->history_now], scenery_now};
+            zr_gpu_image_compute_dispatch(gpu, s->cs_resolve, tex, h, sizeof(h), resolve_gx, resolve_gy, 1);
+        } else {
+            ZrGpuTexture *scenery_resolve[2] = {s->gathered, s->scenery_history[s->history_now]};
+            zr_gpu_image_pass(gpu, s->resolve, scenery_now, scenery_resolve, h, sizeof(h));
+        }
         s->scenery_valid = true;
     }
     s->history_now ^= 1;
@@ -419,8 +468,20 @@ bool run(ZrGpuDevice *gpu, State *s, const Inputs &in) {
     }
     a[6] = scenery ? std::clamp(in.scenery, 0.0f, 2.0f) : 0.0f;
     a[7] = 4.0f * cell;
+    if (use_safe_screen) {
+        const int copy_usage =
+            ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE;
+        ZrGpuTexture *copy = sized(gpu, s->apply_copy, in.width, in.height, copy_usage);
+        if (!copy)
+            return false;
+        zr_gpu_copy(gpu, in.target, copy);
+        ZrGpuTexture *apply_inputs[6] = {now, in.depth, in.base, s->level[0], scenery_now, copy};
+        return zr_gpu_image_pass(gpu, apply_prog, in.target, apply_inputs, a, sizeof(a));
+    }
+    if (s->apply_copy)
+        free_texture(gpu, s->apply_copy);
     ZrGpuTexture *apply_inputs[5] = {now, in.depth, in.base, s->level[0], scenery_now};
-    return zr_gpu_image_pass(gpu, s->apply, in.target, apply_inputs, a, sizeof(a));
+    return zr_gpu_image_pass(gpu, apply_prog, in.target, apply_inputs, a, sizeof(a));
 }
 
 } // namespace zr_bounce

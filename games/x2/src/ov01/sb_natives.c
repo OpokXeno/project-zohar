@@ -11,6 +11,7 @@
 #include "ov01/sb_vm.h"
 #include "ov01/sb_natives.h"
 #include "ov01/handle_state.h"
+#include "x2_release.h"
 #include "x2_sb_ref.h"
 #include "ov01/cmd_exec.h"
 
@@ -87,6 +88,10 @@ int x2_vmArgTagIsZero(SbThread *thread, int argIndex) {
 /* Address of the keyed-table entry a tagged key names, or 0 for an untagged
  * value or a key past the table. */
 char *x2_vmKeyedEntryGet(SbThread *thread, int key) {
+    if (x2_release_is_japanese()) {
+        /* In the Japanese release, script strings lie inline after global_offset inside the SB image. */
+        return (char *)thread->image + thread->image->global_offset + key;
+    }
     /* The keyed table is the SBL library image: entry counts its entries, code_offset locates the index array of
      * offsets and global_offset the data they point into (both offsets from the image start). */
     struct SbImageHeader *table = x2_sb_deref(thread->image->keys);

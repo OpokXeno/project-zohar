@@ -10,6 +10,7 @@
 #include "x3_options.h"
 #include "x3_overlay.h"
 #include "x3_port.h"
+#include "x3_release.h"
 #include "x3_save_card.h"
 #include "x3_saves.h"
 #include "x3_text.h"
@@ -112,6 +113,7 @@ static int run(const ZGameRunArgs *args) {
     }
     if (x3_run_report_start)
         x3_run_report_start(args->report_path);
+    x3_release_set(args->program);
     x3_saves_set_program(args->program);
     x3_files_set_disc_service(args->look_for_discs, args->wait_for_disc, args->service_user);
     x3_files_set_system(args->files);
@@ -139,8 +141,8 @@ extern const ZGameConverter x3_game_converter;
 
 /* The two discs boot the same program under two names. */
 static const ZGameDiscSpec discs[] = {
-    {"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
-    {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"},
+    {"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk", "SLPS-25640"},
+    {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk", "SLPS-25641"},
 };
 
 static const char argument_help[] =

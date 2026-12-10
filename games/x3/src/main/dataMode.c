@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/databaseContext.h"
+#include "x3_text.h"
 #include "main/fontQueue.h"
 #include "main/gameLoop.h"
 #include "main/gs_packet_setup.h"
@@ -178,6 +179,19 @@ void x3_tableSubmitRequest(void) {
 const char *x3_stateSlotKeyLookup(s32 slotKey) {
     s32 slotKeyTableOffset;
 
+    /* PORT: word the Event Theater disc notices for converted PC disc data instead of disc trays. */
+    switch (slotKey) {
+    case 17: return x3_text(X3_TEXT_MAIN_DATA_PC_DISC_TITLE);
+    case 18: return x3_text(X3_TEXT_MAIN_DISC_PC_CHECKING);
+    case 19: return x3_text(X3_TEXT_MAIN_DATA_PC_DISC_MISSING);
+    case 20:
+    case 23:
+    case 24: return x3_text(X3_TEXT_MAIN_DISC_PC_WAIT_1);
+    case 21:
+    case 22:
+    case 25: return x3_text(X3_TEXT_MAIN_DISC_PC_WAIT_2);
+    default: break;
+    }
     slotKeyTableOffset = x3_tableGetWord(x3_stateKeyTableRoot, 0x19);
     return x3_tableResolveEntry(&x3_stateKeyTableRoot[slotKeyTableOffset], slotKey);
 }
@@ -208,7 +222,21 @@ const char *x3_groupPairKeyValueGet(s32 groupId, s32 pairMember) {
         return x3_tableResolveEntry(groupPairKeyTable, (groupId * 4) + 1);
     }
     if (pairMember == 1) {
-        return x3_tableResolveEntry(groupPairKeyTable, (groupId * 4) + 3);
+        const char *text = x3_tableResolveEntry(groupPairKeyTable, (groupId * 4) + 3);
+        const char *discNote = text != 0 ? strstr(text, " You will need ") : 0;
+
+        /* PORT: omit the trailing "You will need ... DISC 1/2." sentence from Event Theater chapter help. */
+        if (discNote != 0) {
+            static char chapterHelpText[128];
+            size_t len = (size_t)(discNote - text);
+
+            if (len < sizeof(chapterHelpText)) {
+                memcpy(chapterHelpText, text, len);
+                chapterHelpText[len] = 0;
+                return chapterHelpText;
+            }
+        }
+        return text;
     }
     return 0;
 }

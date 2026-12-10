@@ -997,13 +997,15 @@ static void state_set_clip(void) {
     y0 = y0 < 0 ? 0 : y0 > ZR_GAME_HEIGHT ? ZR_GAME_HEIGHT : y0;
     x1 = x1 < x0 ? x0 : x1 > ZR_GAME_WIDTH ? ZR_GAME_WIDTH : x1;
     /* A clip that reaches a side of the original picture is one that lets everything on that
-     * side through: in a wider picture it reaches that side of the wide picture. */
+     * side through: in a wider picture it reaches that side of the wide picture under every
+     * anchor (zr_2d_set_state shifts the clip by up to +/- extend and clamps to the picture). */
     if (x1_frame_picture_extend() != 0) {
+        const int open = 2 * x1_frame_picture_extend();
         if (x0 <= 0) {
-            x0 = -x1_frame_picture_extend();
+            x0 = -open;
         }
         if (x1 >= ZR_GAME_WIDTH) {
-            x1 = ZR_GAME_WIDTH + x1_frame_picture_extend();
+            x1 = ZR_GAME_WIDTH + open;
         }
     }
     y1 = y1 < y0 ? y0 : y1 > ZR_GAME_HEIGHT ? ZR_GAME_HEIGHT : y1;
@@ -2291,6 +2293,9 @@ void x1_xglFontFlush(void) {
                 const unsigned short own = offset;
 
                 offset = record[0] + (record[1] << 8);
+                if (fontRecordAnchor[own] != x1_frame_anchor_applied()) {
+                    fontDraw.changed = 1;
+                }
                 x1_frame_anchor_apply(fontRecordAnchor[own]);
                 xglFontFlushCore(x1_cursor, text);
                 /* The last record that the logic frame's code printed in this bucket. */

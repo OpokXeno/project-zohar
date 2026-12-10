@@ -131,7 +131,8 @@ bool hook_feeds_twins(const char *path) {
         return false;
     const std::string lower = lower_text(path);
     return ends_with(lower, ".xtx") || ends_with(lower, ".txy") || ends_with(lower, ".pxy") ||
-           ends_with(lower, ".bin") || is_effect_path(lower) || lower == "font0.us" || lower == "font1.us";
+           ends_with(lower, ".bin") || is_effect_path(lower) || lower == "font0.us" || lower == "font1.us" ||
+           lower == "font0.tex" || lower == "font1.tex";
 }
 
 int hook_build_twins(ZGameTwinJob *job) {
@@ -169,9 +170,10 @@ uint32_t proportional_slot(uint32_t code) {
 }
 
 const zgc::GlyphPatchRules kGlyphRules = {kFontLayout, "proportional", 384, proportional_slot};
+const zgc::GlyphPatchRules kGlyphRulesJapanese = {kFontLayoutJapanese, "proportional", 256, proportional_slot};
 
-/* A glyph patch of font0.us or font1.us: the font file, its twin under its content key and the path
- * entry twin:<font> by which the font code finds the twin. */
+/* A glyph patch of font0.us / font1.us (or font0.tex / font1.tex): the font file, its twin under
+ * its content key and the path entry twin:<font> by which the font code finds the twin. */
 int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
                      void (*file)(void *user, const char *key, const void *data, size_t size),
                      void (*note)(void *user, const char *text), void *user, char *error, size_t error_size) {
@@ -194,8 +196,10 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
         copy_error(error, error_size, "the game has no font file " + font);
         return Z_ERROR_NOT_FOUND;
     }
+    const zgc::GlyphPatchRules &rules =
+        bytes.size() == kFontLayoutJapanese.file_size() ? kGlyphRulesJapanese : kGlyphRules;
     zgc::GlyphPatchResult result;
-    if (!zgc::apply_glyph_patch(kGlyphRules, patch_path, bytes, result, why)) {
+    if (!zgc::apply_glyph_patch(rules, patch_path, bytes, result, why)) {
         copy_error(error, error_size, why);
         return Z_ERROR_FORMAT;
     }

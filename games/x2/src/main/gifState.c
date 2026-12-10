@@ -1492,6 +1492,7 @@ static GifBreakShard gifEffectKeptShards[GIF_BREAK_SHARDS];
 void x2_gifStateDrawBreakShards(XglPacket *packet);
 static GifBreakPoint gifEffectKeptPoints[3];
 static float gifEffectFromRatio;
+static uint64_t gifEffectKeptLogic = 0;
 static int gifEffectKept;
 /* PORT: the ratio that the shards and the last blend are drawn at, below 0 for the logic frame's own: the logic frame's
  * picture of a screen that advances by pieces runs the effect once, deciding by the logic frame's ratio and drawing at
@@ -1525,8 +1526,9 @@ static void gifEffectDrawAt(XglPacket *packet, float ratio) {
 void x2_gifStateEffectDraw(XglPacket *packet) {
     void (*const hook)(XglPacket *) = x2_gifStateEffectHook[0];
     const float shown = x2_StepShown < 1.0f ? x2_StepShown : 1.0f;
+    const uint64_t logic = x2_xglStepPictureLogicFrame();
 
-    if (hook != x2_gifStateDrawBreakShards || !zstep_active()) {
+    if (!zstep_active()) {
         gifEffectKept = 0;
         if (hook != 0 && !x2_StepDrawRun) {
             hook(packet);
@@ -1534,16 +1536,31 @@ void x2_gifStateEffectDraw(XglPacket *packet) {
         return;
     }
     if (x2_StepDrawRun) {
-        if (gifEffectKept) {
-            gifEffectDrawAt(packet, gifEffectFromRatio + (gifEffectKeptStatus.ratio - gifEffectFromRatio) * shown);
+        if (hook == x2_gifStateDrawBreakShards || (gifEffectKept && gifEffectKeptLogic == logic)) {
+            if (gifEffectKept) {
+                gifEffectDrawAt(packet, gifEffectFromRatio + (gifEffectKeptStatus.ratio - gifEffectFromRatio) * shown);
+            }
+        } else {
+            gifEffectKept = 0;
         }
         return;
     }
-    gifEffectFromRatio = gifEffectKept ? gifEffectKeptStatus.ratio : x2_gifStatus.ratio;
+    if (hook != x2_gifStateDrawBreakShards) {
+        gifEffectKept = 0;
+        if (hook != 0) {
+            hook(packet);
+        }
+        return;
+    }
+    gifEffectFromRatio =
+        (gifEffectKept && gifEffectKeptLogic + 1 == logic && x2_gifStatus.ratio <= gifEffectKeptStatus.ratio)
+            ? gifEffectKeptStatus.ratio
+            : x2_gifStatus.ratio;
     gifEffectKeptStatus = x2_gifStatus;
     gifEffectKeptRandom = x2_xglRandStateGet();
     memcpy(gifEffectKeptShards, gifBreakShards, sizeof(gifEffectKeptShards));
     memcpy(gifEffectKeptPoints, gifBreakPoints, sizeof(gifEffectKeptPoints));
+    gifEffectKeptLogic = logic;
     gifEffectKept = 1;
     if (shown >= 1.0f) {
         hook(packet);
@@ -2005,6 +2022,7 @@ void x2_gifStateClearScreenAndMessages(void) {
  * the break shard hook, state GIF_EFFECT_BREAK_SHARDS and ratio 1, then shows panel entry 0x151 at x 0x151, y 0x4E
  * (msg_state.c's msgPanelShowDefault shows the same entry at y 8). */
 void x2_gifStateEnableEffect(void) {
+    gifEffectKept = 0;
     x2_pxySkipOverlayDraw();
     x2_gifStateSetEffectAlpha(0, 0x80);
     x2_gifStateSetDecrease(0.01334f);
@@ -2037,6 +2055,7 @@ int x2_gifStateBreakEffectLive(void) {
 }
 
 void x2_gifStateDisableEffect(void) {
+    gifEffectKept = 0;
     x2_gifStatus.ratio = 0.0f;
     x2_gifStateEffectHook[0] = 0;
 }

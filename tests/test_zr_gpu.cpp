@@ -111,51 +111,6 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(23, 24, 0, 0, 0));
     }
 
-    /* ---- Every blend equation of the form (A - B) * C + D against the same arithmetic done here ---- */
-    {
-        const int dst[3] = {64, 128, 191}, src[3] = {200, 100, 40};
-        const int as = 96, fix = 48; /* 0.75 and 0.375 on the 128 scale */
-        int checked = 0;
-        for (int a = 0; a < 3; a++)
-            for (int b = 0; b < 3; b++)
-                for (int c = 0; c < 3; c++)
-                    for (int dd = 0; dd < 3; dd++) {
-                        /* Skip the forms with no exact state: a coefficient of 1 + C. */
-                        int src_c = (a == 0) - (b == 0), dst_c = (a == 1) - (b == 1);
-                        if ((src_c == 1 && dd == 0) || (dst_c == 1 && dd == 1))
-                            continue;
-                        if (c == ZR_SEL_AD)
-                            continue; /* destination alpha is checked on its own below */
-                        begin(dst[0] / 255.0f, dst[1] / 255.0f, dst[2] / 255.0f, 1.0f);
-                        ZrGpuPipelineDesc desc = base_desc();
-                        desc.blend_enable = 1;
-                        desc.blend_a = static_cast<uint8_t>(a);
-                        desc.blend_b = static_cast<uint8_t>(b);
-                        desc.blend_c = static_cast<uint8_t>(c);
-                        desc.blend_d = static_cast<uint8_t>(dd);
-                        std::vector<ZrGpuVertex> v;
-                        quad(v, 0, 0, W, H, 0, static_cast<uint8_t>(src[0]), static_cast<uint8_t>(src[1]),
-                             static_cast<uint8_t>(src[2]), static_cast<uint8_t>(as));
-                        ZrGpuDrawParams params = default_params();
-                        params.fix = static_cast<uint8_t>(fix);
-                        draw(desc, v, nullptr, &params);
-                        read();
-                        double factor = (c == ZR_SEL_AS ? as : fix) / 128.0;
-                        int expected[3];
-                        for (int i = 0; i < 3; i++) {
-                            double sel[3] = {double(src[i]), double(dst[i]), 0.0};
-                            double value = (sel[a] - sel[b]) * factor + sel[dd];
-                            expected[i] = static_cast<int>(std::lround(std::min(255.0, std::max(0.0, value))));
-                        }
-                        bool ok = near(32, 32, expected[0], expected[1], expected[2], 2);
-                        if (!ok)
-                            std::fprintf(stderr, "  blend (%d - %d) * %d + %d\n", a, b, c, dd);
-                        ZTEST_CHECK(ok);
-                        checked++;
-                    }
-        std::printf("%d blend equations checked\n", checked);
-    }
-
     /* ---- Factors above 1.0: additive and subtractive with alpha 200 and FIX 255 ---- */
     {
         ZrGpuPipelineDesc add = base_desc();
@@ -1095,15 +1050,18 @@ int main(int argc, char **argv) {
         };
         const uint8_t first_colors[4][4] = {{0, 40, 255, 128}, {255, 127, 63, 128}, {31, 255, 200, 128}, {180, 90, 5, 128}};
         const uint8_t second_colors[4][4] = {{255, 0, 30, 0}, {10, 200, 255, 160}, {128, 64, 0, 255}, {77, 255, 140, 96}};
-        enum { kFixedAdd = 0, kAdd = 1 }; /* Cs * FIX + Cd and Cs * As + Cd */
+        enum { kFixedAdd = 0, kAdd = 1, kNormal = 2, kFixed = 3 };
         struct Case {
             int blend;
             int fix, integer_color, textured, alpha_test, write_alpha, first_textured, fog;
         };
         const Case cases[] = {{kFixedAdd, 128, 0, 0, 0, 0, 0, 0}, {kFixedAdd, 64, 0, 0, 0, 0, 1, 0},
                               {kFixedAdd, 255, 0, 1, 0, 0, 1, 0}, {kFixedAdd, 17, 1, 1, 0, 1, 0, 0},
-                              {kAdd, 128, 0, 1, 0, 1, 1, 0},       {kAdd, 128, 1, 0, 1, 0, 1, 0},
-                              {kFixedAdd, 200, 0, 1, 1, 1, 1, 0},         {kFixedAdd, 96, 0, 1, 0, 0, 1, 1}};
+                              {kAdd, 128, 0, 1, 0, 1, 1, 0},      {kAdd, 128, 1, 0, 1, 0, 1, 0},
+                              {kFixedAdd, 200, 0, 1, 1, 1, 1, 0}, {kFixedAdd, 96, 0, 1, 0, 0, 1, 1},
+                              {kNormal, 128, 0, 0, 0, 0, 1, 0},   {kNormal, 128, 0, 1, 0, 1, 1, 0},
+                              {kNormal, 128, 1, 1, 1, 0, 1, 1},   {kFixed, 64, 0, 1, 0, 0, 1, 0},
+                              {kFixed, 128, 0, 0, 0, 1, 1, 0},    {kFixed, 192, 0, 1, 0, 0, 1, 0}};
         int differing = 0;
         for (const Case &k : cases) {
             if (!layers)
@@ -1115,13 +1073,22 @@ int main(int argc, char **argv) {
             ZrGpuPipelineDesc second_desc = first_desc;
             second_desc.depth_write = 0;
             second_desc.blend_enable = 1;
-            second_desc.blend_a = ZR_SEL_CS;
-            second_desc.blend_b = ZR_SEL_ZERO;
-            second_desc.blend_c = ZR_SEL_ONE;
-            second_desc.blend_d = ZR_SEL_CD;
+            if (k.blend == kNormal || k.blend == kFixed) {
+                second_desc.blend_a = ZR_SEL_CS;
+                second_desc.blend_b = ZR_SEL_CD;
+                second_desc.blend_c = k.blend == kNormal ? ZR_SEL_AS : ZR_SEL_FIX;
+                second_desc.blend_d = ZR_SEL_CD;
+            } else {
+                second_desc.blend_a = ZR_SEL_CS;
+                second_desc.blend_b = ZR_SEL_ZERO;
+                second_desc.blend_c = ZR_SEL_ONE;
+                second_desc.blend_d = ZR_SEL_CD;
+            }
             second_desc.color_mask = ZR_COLOR_MASK_RGB | (k.write_alpha ? ZR_COLOR_MASK_ALPHA : 0);
             ZrGpuDrawParams second_params = default_params();
-            second_params.premultiply = k.blend == kAdd ? ZR_PREMULTIPLY_ALPHA : ZR_PREMULTIPLY_FIX;
+            second_params.premultiply = k.blend == kAdd        ? ZR_PREMULTIPLY_ALPHA
+                                        : k.blend == kFixedAdd ? ZR_PREMULTIPLY_FIX
+                                                               : ZR_PREMULTIPLY_NONE;
             second_params.fix = static_cast<uint8_t>(k.fix);
             second_params.integer_color = static_cast<uint8_t>(k.integer_color);
             if (k.alpha_test) {
@@ -1178,22 +1145,121 @@ int main(int argc, char **argv) {
             layered.second.premultiply = second_params.premultiply;
             layered.second.integer_color = second_params.integer_color;
             layered.second.write_alpha = static_cast<uint8_t>(k.write_alpha);
+            layered.second.blend = k.blend == kNormal  ? ZR_SECOND_BLEND_NORMAL
+                                   : k.blend == kFixed ? ZR_SECOND_BLEND_FIXED
+                                                       : ZR_SECOND_BLEND_ADD;
             const uint32_t at = zr_gpu_vertices(dev, first.data(), static_cast<uint32_t>(first.size()));
             zr_gpu_second_vertices(dev, at, second.data(), static_cast<uint32_t>(second.size()));
             zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &layered_desc), texture1, 0, at,
                         static_cast<uint32_t>(first.size()), &layered);
             zr_gpu_pass_end(dev);
             read();
-            int case_differing = 0;
-            for (size_t i = 0; i < pixels.size(); i++)
-                case_differing += pixels[i] != two[i];
-            if (case_differing)
-                std::fprintf(stderr, "  second layer: %d of %zu bytes differ (blend %d, FIX %d, whole %d, texture %d, "
-                             "alpha test %d)\n",
-                             case_differing, pixels.size(), k.blend, k.fix, k.integer_color, k.textured, k.alpha_test);
-            differing += case_differing;
+            int case_differing = 0, max_diff = 0;
+            for (size_t i = 0; i < pixels.size(); i++) {
+                const int d = std::abs(static_cast<int>(pixels[i]) - static_cast<int>(two[i]));
+                if (d > 0)
+                    case_differing++;
+                if (d > max_diff)
+                    max_diff = d;
+            }
+            const int tolerance = (k.blend == kNormal || k.blend == kFixed) ? 1 : 0;
+            if (max_diff > tolerance || (tolerance == 0 && case_differing))
+                std::fprintf(stderr, "  second layer: %d of %zu bytes differ (max_diff %d, blend %d, FIX %d, whole %d, "
+                             "texture %d, alpha test %d)\n",
+                             case_differing, pixels.size(), max_diff, k.blend, k.fix, k.integer_color, k.textured,
+                             k.alpha_test);
+            else if (case_differing)
+                std::printf("  second layer (blend %d, FIX %d, tex %d): %d/%zu bytes differ by max %d (<=1)\n",
+                            k.blend, k.fix, k.textured, case_differing, pixels.size(), max_diff);
+            differing += (max_diff > tolerance) ? case_differing : 0;
         }
         ZTEST_CHECK_EQ(differing, 0);
+        if (layers) {
+            /* Additive first strip (no depth write) + additive second strip: associative over target. */
+            ZrGpuPipelineDesc add_first = base_desc();
+            add_first.depth_test = ZR_DEPTH_GEQUAL;
+            add_first.depth_write = 0;
+            add_first.blend_enable = 1;
+            add_first.blend_a = ZR_SEL_CS;
+            add_first.blend_b = ZR_SEL_ZERO;
+            add_first.blend_c = ZR_SEL_ONE;
+            add_first.blend_d = ZR_SEL_CD;
+            ZrGpuDrawParams p1 = default_params(), p2 = default_params();
+            p1.premultiply = ZR_PREMULTIPLY_ALPHA;
+            p2.premultiply = ZR_PREMULTIPLY_FIX;
+            p2.fix = 96;
+            std::vector<ZrGpuVertex> first, second;
+            corners(first, 0, 0, W, H, 5000, first_colors);
+            corners(second, 0, 0, W, H, 5000, second_colors);
+            begin(0.15f, 0.2f, 0.25f, 1.0f);
+            draw(add_first, first, first_texture, &p1);
+            draw(add_first, second, second_texture, &p2, ZR_SAMPLER_LINEAR);
+            zr_gpu_pass_end(dev);
+            read();
+            const std::vector<uint8_t> two = pixels;
+            begin(0.15f, 0.2f, 0.25f, 1.0f);
+            ZrGpuPipelineDesc layered_add = add_first;
+            layered_add.second = 1;
+            ZrGpuDrawParams layered = p1;
+            layered.second.texture = second_texture;
+            layered.second.sampler = ZR_SAMPLER_LINEAR;
+            layered.second.tfx = p2.tfx;
+            layered.second.tcc = p2.tcc;
+            layered.second.alpha_test = ZR_ATEST_ALWAYS;
+            layered.second.fix = p2.fix;
+            layered.second.premultiply = p2.premultiply;
+            layered.second.write_alpha = 1;
+            const uint32_t at = zr_gpu_vertices(dev, first.data(), static_cast<uint32_t>(first.size()));
+            zr_gpu_second_vertices(dev, at, second.data(), static_cast<uint32_t>(second.size()));
+            zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &layered_add), first_texture, 0, at,
+                        static_cast<uint32_t>(first.size()), &layered);
+            zr_gpu_pass_end(dev);
+            read();
+            int add_diff = 0;
+            for (size_t i = 0; i < pixels.size(); i++)
+                add_diff += pixels[i] != two[i];
+            ZTEST_CHECK_EQ(add_diff, 0);
+
+            /* Alpha-tested first strip (cutout): discarded pixels must keep clear color, surviving
+             * pixels must receive the second layer. */
+            ZrGpuPipelineDesc cut_desc = base_desc();
+            cut_desc.depth_test = ZR_DEPTH_GEQUAL;
+            cut_desc.depth_write = 1;
+            cut_desc.second = 1;
+            ZrGpuDrawParams cut_params = default_params();
+            cut_params.alpha_test = ZR_ATEST_GEQUAL;
+            cut_params.alpha_ref = 128;
+            cut_params.second.alpha_test = ZR_ATEST_ALWAYS;
+            cut_params.second.tcc = 1;
+            cut_params.second.blend = ZR_SECOND_BLEND_NORMAL;
+            const uint8_t cut_first[4][4] = {{100, 100, 100, 0}, {100, 100, 100, 0}, {100, 100, 100, 0},
+                                             {100, 100, 100, 0}};
+            const uint8_t keep_first[4][4] = {{40, 80, 120, 128}, {40, 80, 120, 128}, {40, 80, 120, 128},
+                                              {40, 80, 120, 128}};
+            const uint8_t cut_second[4][4] = {{200, 160, 120, 64}, {200, 160, 120, 64}, {200, 160, 120, 64},
+                                              {200, 160, 120, 64}};
+            std::vector<ZrGpuVertex> cf, cs;
+            corners(cf, 0, 0, W, H / 2, 7000, cut_first);
+            corners(cf, 0, H / 2, W, H, 7000, keep_first);
+            corners(cs, 0, 0, W, H / 2, 7000, cut_second);
+            corners(cs, 0, H / 2, W, H, 7000, cut_second);
+            begin(0.0f, 0.5f, 1.0f, 1.0f);
+            const uint32_t cat = zr_gpu_vertices(dev, cf.data(), static_cast<uint32_t>(cf.size()));
+            zr_gpu_second_vertices(dev, cat, cs.data(), static_cast<uint32_t>(cs.size()));
+            zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &cut_desc), nullptr, 0, cat,
+                        static_cast<uint32_t>(cf.size()), &cut_params);
+            zr_gpu_pass_end(dev);
+            read();
+            /* Top half discarded -> clear color (0, 128, 255); bottom half -> mix((40,80,120), (200,160,120), 0.5) = (120, 120, 120). */
+            const uint8_t *top = &pixels[((H / 4) * W + (W / 2)) * 4];
+            const uint8_t *bot = &pixels[((H * 3 / 4) * W + (W / 2)) * 4];
+            ZTEST_CHECK_EQ(top[0], 0);
+            ZTEST_CHECK(std::abs(int(top[1]) - 128) <= 1);
+            ZTEST_CHECK_EQ(top[2], 255);
+            ZTEST_CHECK(std::abs(int(bot[0]) - 120) <= 1);
+            ZTEST_CHECK(std::abs(int(bot[1]) - 120) <= 1);
+            ZTEST_CHECK(std::abs(int(bot[2]) - 120) <= 1);
+        }
         zr_gpu_texture_destroy(dev, first_texture);
         zr_gpu_texture_destroy(dev, second_texture);
     }

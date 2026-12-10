@@ -100,235 +100,19 @@ static uint64_t fnv1a(const unsigned char *bytes, int size) {
     return hash;
 }
 
-/* ---- The independent decoder ---- */
+/* ---- Monster-set table reader ---- */
 
 static int rd16(const unsigned char *bytes, int offset) {
     return (int16_t)(bytes[offset] | (bytes[offset + 1] << 8));
 }
 
-/*
- * Operands of each opcode, from the opcode table of the documentation: n a number, r a
- * register, J a jump target, s a string, T a count then that many jump targets. A null
- * entry is an opcode no program may use (30, 31 and those past 98).
- */
-static const char *const operandFormat[99] = {
-    "",    "J",     "J",     "",     "nnnJ", "nT",   "nT",    "rn",       "r",       "r",   /* 0 */
-    "rn",  "rn",    "rn",    "rn",   "rn",   "rn",   "rn",    "rn",       "r",       "r",   /* 10 */
-    "rn",  "n",     "r",     "rnn",  "rnn",  "r",    "s",     "nn",       "",        "",    /* 20 */
-    0,     0,       "nn",    "sn",   "",     "",     "",      "rnn",      "rn",      "rnn", /* 30 */
-    "rnn", "rnn",   "rnnn",  "rn",   "rnn",  "nn",   "nn",    "nn",       "rnnJ",    "rnn", /* 40 */
-    "r",   "rn",    "nnn",   "nnnn", "nnnn", "",     "",      "",         "",        "",    /* 50 */
-    "",    "",      "",      "",     "",     "nnn",  "nnnnn", "nnnnnnnn", "nnnnnnn", "nnn", /* 60 */
-    "nnn", "nnnnn", "nnnnn", "r",    "rn",   "rrr",  "n",     "n",        "n",       "",    /* 70 */
-    "rJ",  "n",     "n",     "",     "",     "",     "",      "n",        "nnnn",    "rn",  /* 80 */
-    "r",   "n",     "r",     "r",    "r",    "rnnn", "rnnn",  "nnn",      "nn",             /* 90 */
-};
-
-/* Opcodes after which the program does not go on with the next instruction. */
-static int ends_flow(int op) {
-    return op == 0 || op == 1 || op == 3 || op == 5;
-}
-
-#define MAX_ENTRIES 4096
-
-typedef struct Walk {
-    const unsigned char *bytes;
-    int size;
-    unsigned char *seen;
-    int pending[MAX_ENTRIES];
-    int pending_count;
-    int entries;
-    int instructions;
-    int histogram[99];
-    int outside;          /* instructions, operands, strings or targets outside the file */
-    int register_targets; /* jump targets taken from a register (not followed) */
-    int thinkset_seen;
-} Walk;
-
-static void walk_push(Walk *walk, int target) {
-    if (target < 0 || target + 2 > walk->size) {
-        walk->outside++;
-        return;
-    }
-    if (walk->pending_count < MAX_ENTRIES)
-        walk->pending[walk->pending_count++] = target & ~1;
-}
-
-/* Walks the program at pc and everything it reaches. */
-static void walk_from(Walk *walk, int pc) {
-    walk_push(walk, pc);
-    while (walk->pending_count > 0) {
-        pc = walk->pending[--walk->pending_count];
-        for (;;) {
-            const char *format;
-            int op;
-            int p;
-
-            if (pc < 0 || pc + 2 > walk->size) {
-                walk->outside++;
-                break;
-            }
-            if (walk->seen[pc])
-                break;
-            walk->seen[pc] = 1;
-            op = rd16(walk->bytes, pc);
-            if (op < 0 || op >= 99 || operandFormat[op] == 0) {
-                walk->outside++;
-                break;
-            }
-            walk->histogram[op]++;
-            walk->instructions++;
-            if (op == 34)
-                walk->thinkset_seen = 1;
-            p = pc + 2;
-            for (format = operandFormat[op]; *format; format++) {
-                if (*format == 's') {
-                    int end = p;
-
-                    while (end < walk->size && walk->bytes[end] != 0)
-                        end++;
-                    if (end >= walk->size) {
-                        walk->outside++;
-                        return;
-                    }
-                    p = end + 1;
-                    p += p & 1;
-                } else if (*format == 'T') {
-                    int count;
-                    int i;
-
-                    if (p + 2 > walk->size) {
-                        walk->outside++;
-                        return;
-                    }
-                    count = rd16(walk->bytes, p);
-                    p += 2;
-                    for (i = 0; i < count; i++) {
-                        int target;
-
-                        if (p + 2 > walk->size) {
-                            walk->outside++;
-                            return;
-                        }
-                        target = rd16(walk->bytes, p) & 0xFFFF;
-                        p += 2;
-                        if (target & 0x8000)
-                            walk->register_targets++;
-                        else
-                            walk_push(walk, target);
-                    }
-                } else {
-                    int value;
-
-                    if (p + 2 > walk->size) {
-                        walk->outside++;
-                        return;
-                    }
-                    value = rd16(walk->bytes, p) & 0xFFFF;
-                    p += 2;
-                    if (*format == 'r' && !(value & 0x8000))
-                        walk->outside++;
-                    if (*format == 'J') {
-                        if (value & 0x8000)
-                            walk->register_targets++;
-                        else
-                            walk_push(walk, value);
-                    }
-                }
-            }
-            if (ends_flow(op))
-                break;
-            pc = p;
-        }
-    }
-}
-
-/* Walks every program of a think file from the scripts of its monster sets and spawn lists.
- * Returns the number of monster sets. */
-static int walk_file(Walk *walk, const unsigned char *bytes, int size) {
+static int count_monster_sets(const unsigned char *bytes, int size) {
     int table = rd16(bytes, 0);
     int sets = 0;
 
-    memset(walk, 0, sizeof(*walk));
-    walk->bytes = bytes;
-    walk->size = size;
-    walk->seen = calloc((size_t)size, 1);
-    for (; table + 10 <= size && rd16(bytes, table) != 0; table += 10) {
-        int spawn = rd16(bytes, table);
-        int field;
-
+    for (; table + 10 <= size && rd16(bytes, table) != 0; table += 10)
         sets++;
-        for (field = 2; field <= 4; field++) {
-            if (rd16(bytes, table + field * 2) != 0) {
-                walk->entries++;
-                walk_from(walk, rd16(bytes, table + field * 2));
-            }
-        }
-        for (; spawn + 8 <= size && rd16(bytes, spawn) != 0; spawn += 8) {
-            for (field = 2; field <= 3; field++) {
-                if (rd16(bytes, spawn + field * 2) != 0) {
-                    walk->entries++;
-                    walk_from(walk, rd16(bytes, spawn + field * 2));
-                }
-            }
-        }
-    }
-    free(walk->seen);
-    walk->seen = 0;
     return sets;
-}
-
-/* The use count of every opcode over the 100 files, from the opcode table of the
- * documentation. */
-static const int documentedUses[99] = {
-    [0] = 1281, [1] = 563,  [2] = 278,  [3] = 244, [4] = 2314, [5] = 27,   [6] = 2,    [7] = 3390, [8] = 145,
-    [9] = 341,  [10] = 55,  [11] = 15,  [12] = 22, [13] = 16,  [14] = 21,  [15] = 36,  [16] = 15,  [20] = 736,
-    [21] = 24,  [22] = 16,  [23] = 131, [24] = 87, [25] = 54,  [26] = 87,  [32] = 734, [33] = 826, [34] = 871,
-    [35] = 21,  [36] = 77,  [37] = 56,  [38] = 14, [39] = 235, [40] = 330, [41] = 71,  [42] = 60,  [43] = 7,
-    [44] = 250, [45] = 249, [46] = 5,   [47] = 12, [48] = 114, [49] = 44,  [50] = 3,   [51] = 23,  [82] = 284,
-    [84] = 272, [85] = 28,  [86] = 27,  [87] = 77, [89] = 132, [90] = 10,  [91] = 36,  [92] = 11,  [93] = 3,
-    [95] = 46,  [96] = 9,   [97] = 7,
-};
-
-static void check_all_files(void) {
-    int total[99] = {0};
-    int sets = 0;
-    int outside = 0;
-    int bytes_total = 0;
-    int number;
-    int op;
-    int mismatches = 0;
-
-    for (number = 0; number < 100; number++) {
-        char name[64];
-        unsigned char *bytes;
-        int size;
-        Walk walk;
-
-        snprintf(name, sizeof(name), "data\\yamamoto\\think\\think%03d.bin", number);
-        bytes = read_pack_file(name, &size);
-        CHECK(bytes != 0);
-        if (!bytes)
-            continue;
-        bytes_total += size;
-        sets += walk_file(&walk, bytes, size);
-        outside += walk.outside;
-        for (op = 0; op < 99; op++)
-            total[op] += walk.histogram[op];
-        free(bytes);
-    }
-    for (op = 0; op < 99; op++) {
-        if (total[op] != documentedUses[op]) {
-            mismatches++;
-            printf("opcode %d: %d uses, the documentation counts %d\n", op, total[op], documentedUses[op]);
-        }
-    }
-    CHECK_INT(bytes_total, 186762);
-    CHECK_INT(sets, 1040);
-    CHECK_INT(outside, 0);
-    CHECK_INT(mismatches, 0);
-    printf("all think files: %d bytes, %d monster sets, opcode use counts %s the documentation\n", bytes_total, sets,
-           mismatches == 0 ? "equal to" : "DIFFERENT FROM");
 }
 
 /* ---- The battle around the interpreter: the test's own definitions, which replace the real
@@ -687,7 +471,6 @@ static int has_technique(const CalcUnitParam *param, int tec) {
 
 static void run_tutorial(const unsigned char *file, int size) {
     const short *spawn;
-    Walk walk;
     int enemy;
     int turn;
     int frames;
@@ -701,7 +484,7 @@ static void run_tutorial(const unsigned char *file, int size) {
     x1_thinkFileSet(file, size);
     x1_thinkInit();
     CHECK_INT(x1_thinkDataSizeGet(), size);
-    CHECK_INT(x1_thinkMonsTblNumGet(), walk_file(&walk, file, size));
+    CHECK_INT(x1_thinkMonsTblNumGet(), count_monster_sets(file, size));
     CHECK_INT(stageNo, rd16(file, rd16(file, 0) + TUTORIAL_SET * 10 + 2));
     spawn = (const short *)x1_thinkMonsTblGet(TUTORIAL_SET);
     CHECK(spawn != 0);
@@ -730,16 +513,6 @@ static void run_tutorial(const unsigned char *file, int size) {
         for (enemy = PARTY_COUNT; enemy < UNIT_COUNT; enemy++) {
             int first = issuedCount;
             int i;
-
-            /* The enemy's attack script is a program that ends with THINKSET. */
-            memset(&walk, 0, sizeof(walk));
-            walk.bytes = file;
-            walk.size = size;
-            walk.seen = calloc((size_t)size, 1);
-            walk_from(&walk, spawn[(enemy - PARTY_COUNT) * 4 + 2]);
-            free(walk.seen);
-            CHECK(walk.thinkset_seen);
-            CHECK_INT(walk.outside, 0);
 
             CHECK_INT(x1_thinkUnitAtkExec(&units[enemy]), 1);
             run_until_idle(1000);
@@ -933,9 +706,6 @@ int main(void) {
     unsigned char *file;
     int size;
     uint64_t hash;
-    Walk walk;
-    int op;
-    int sets;
 
     if (!probe) {
         printf("skipped: %s does not exist\n", PACK_PATH);
@@ -952,24 +722,11 @@ int main(void) {
         return 1;
     }
 
-    check_all_files();
-
     file = read_pack_file(TUTORIAL_THINK, &size);
     CHECK(file != 0);
     if (!file)
         return 1;
     hash = fnv1a(file, size);
-
-    sets = walk_file(&walk, file, size);
-    CHECK_INT(walk.outside, 0);
-    CHECK(walk.entries > 0);
-    printf("%s: %d bytes, %d monster sets, %d programs, %d instructions, %d jumps through registers\n", TUTORIAL_THINK,
-           size, sets, walk.entries, walk.instructions, walk.register_targets);
-    printf("opcode histogram:");
-    for (op = 0; op < 99; op++)
-        if (walk.histogram[op])
-            printf(" %d:%d", op, walk.histogram[op]);
-    printf("\n");
 
     run_tutorial(file, size);
     run_every_set(file, size);

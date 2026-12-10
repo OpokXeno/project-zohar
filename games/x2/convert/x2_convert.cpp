@@ -64,15 +64,32 @@ const Variant kVariants[] = {
      2,
      {"8bbe5bfdbb3b70bc5840b0b63f795322", "cf66bd2999b6988eaa98f35d37513d7d"},
      {8605, 192}},
+    {"SLPS-25368",
+     "SLPS_253.68",
+     "c5b3aa2db8825ed3d0e1f013eb2d3e18",
+     1,
+     {"5737a9e1cf952f6c34a61e2ce7bb65ee", "76a3c380c6829e3fdbd53f1600095fe0"},
+     {8233, 233}},
+    {"SLPS-25369",
+     "SLPS_253.69",
+     "c5b3aa2db8825ed3d0e1f013eb2d3e18",
+     2,
+     {"5737a9e1cf952f6c34a61e2ce7bb65ee", "f25997992deca3540f4032e48a771327"},
+     {8233, 192}},
 };
 
 /* The files of the common group that the module's code reads on its way to the title screen,
- * which it cannot start without: the font, the system sounds, the credits and the title. Checked
- * for the program the code follows; another program reads files of its own. */
+ * which it cannot start without: the font (font1.us for North America, font1.tex for Japan), the
+ * system sounds, the credits and the title. Checked for the programs the code plays; another
+ * program reads files of its own. */
 const char *const kNeededFiles[] = {
-    "font1.us",          "sound\\vsf\\SYS_SE.vsf", "sound\\vsf\\SYS_SE.prj", "credit.bin", "yajima\\titleobj.xtx",
-    "yajima\\title.bin", "yajima\\titlebg2.bin",   "yajima\\M-01.adx",
+    "sound\\vsf\\SYS_SE.vsf", "sound\\vsf\\SYS_SE.prj", "credit.bin", "yajima\\titleobj.xtx",
+    "yajima\\title.bin",      "yajima\\titlebg2.bin",   "yajima\\M-01.adx",
 };
+
+const char *needed_font_file(const char *program) {
+    return program && std::strcmp(program, "SLPS-25368") == 0 ? "font1.tex" : "font1.us";
+}
 
 bool same_path(const std::string &a, const char *b) {
     if (a.size() != std::strlen(b))
@@ -288,6 +305,15 @@ const char *pack_name(int group) {
 }
 
 const char kProgram[] = "SLUS-20892";
+const char *const kPlayedPrograms[] = {kProgram, "SLPS-25368"};
+const size_t kPlayedProgramCount = sizeof(kPlayedPrograms) / sizeof(kPlayedPrograms[0]);
+
+bool program_played(const std::string &program) {
+    for (size_t i = 0; i < kPlayedProgramCount; i++)
+        if (program == kPlayedPrograms[i])
+            return true;
+    return false;
+}
 
 int identify(ZdDisc *disc, DiscIdentity &out) {
     return identify(disc, out, kVariants, sizeof(kVariants) / sizeof(kVariants[0]));
@@ -304,7 +330,7 @@ int identify(ZdDisc *disc, DiscIdentity &out, const Variant *catalog, size_t cou
     if (result != Z_OK)
         return result;
     out.release = find_release(info.boot_file);
-    out.supported = out.release && std::strcmp(out.release->program, kProgram) == 0;
+    out.supported = out.release && program_played(out.release->program);
     if (!out.release)
         out.missing += "the boot program " + out.boot_file + " is not one of the game's releases\n";
     /* The structure: the common group and one story group open and parse, the story group is that
@@ -330,14 +356,17 @@ int identify(ZdDisc *disc, DiscIdentity &out, const Variant *catalog, size_t cou
         common.directory_hash(out.directory_hash[0]);
         out.file_count[0] = common.files().size();
         if (out.supported) {
-            for (const char *needed : kNeededFiles) {
+            auto check_needed = [&](const char *needed) {
                 bool found = false;
                 for (const zgc::ArchiveFile &f : common.files())
                     if ((found = same_path(f.path, needed)))
                         break;
                 if (!found)
                     out.missing += std::string("the file ") + needed + " is missing\n";
-            }
+            };
+            check_needed(needed_font_file(out.release->program));
+            for (const char *needed : kNeededFiles)
+                check_needed(needed);
         }
     }
     if (out.story_group != 0) {
@@ -426,8 +455,12 @@ int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &rep
 
 namespace {
 
-/* The files that get a font twin. */
-const char *const kFontPaths[] = {"font0.us", "font1.us"};
+/* The files that get a font twin: font0.us and font1.us on North American packs, font0.tex and
+ * font1.tex on Japanese ones. */
+const char *const kFontSets[2][2] = {
+    {"font0.us", "font1.us"},
+    {"font0.tex", "font1.tex"},
+};
 const char kTwinPathPrefix[] = "twin:";
 
 bool has_suffix(const char *text, const char *suffix) {
@@ -497,7 +530,12 @@ int build_twins(const zgc::TwinSource &source, const zgc::TwinScope &scope, ZpkW
         result = Z_ERROR_BUSY;
         return true;
     };
-    for (const char *path : kFontPaths) {
+    const char *const *font_paths = kFontSets[0];
+    if (source.find(kFontSets[0][0]) < 0 && source.find(kFontSets[0][1]) < 0 &&
+        (source.find(kFontSets[1][0]) >= 0 || source.find(kFontSets[1][1]) >= 0))
+        font_paths = kFontSets[1];
+    for (int fi = 0; fi < 2; fi++) {
+        const char *path = font_paths[fi];
         if (result != Z_OK || stopped())
             break;
         int64_t index = source.find(path);
@@ -509,7 +547,8 @@ int build_twins(const zgc::TwinSource &source, const zgc::TwinScope &scope, ZpkW
         }
         if (!scope.has(path))
             continue;
-        if (size != kFontLayout.file_size()) {
+        const zgc::FontFileLayout *layout = font_layout(static_cast<size_t>(size));
+        if (!layout) {
             report.notes.push_back(std::string(path) + ": the size is not that of a font file");
             continue;
         }
@@ -517,7 +556,7 @@ int build_twins(const zgc::TwinSource &source, const zgc::TwinScope &scope, ZpkW
         if (result != Z_OK)
             break;
         std::string why;
-        if (!zgc::build_font_twin(kFontLayout, bytes.data(), bytes.size(), twin, why)) {
+        if (!zgc::build_font_twin(*layout, bytes.data(), bytes.size(), twin, why)) {
             report.notes.push_back(std::string(path) + ": " + why);
             continue;
         }
@@ -998,7 +1037,7 @@ int game_identify(ZdDisc *disc, ZGameDiscIdentity *out) {
     out->disc = release->disc;
     copy_text(out->release, sizeof(out->release), release->code);
     copy_text(out->program, sizeof(out->program), release->program);
-    out->supported = std::strcmp(release->program, kProgram) == 0;
+    out->supported = program_played(release->program);
     DiscIdentity id;
     result = identify(disc, id);
     if (result != Z_OK) {
@@ -1101,7 +1140,7 @@ int game_data_identity(const char *folder, ZGameDataIdentity *out) {
     }
     copy_text(out->program, sizeof(out->program), program);
     copy_text(out->variant, sizeof(out->variant), variants);
-    out->supported = program == kProgram;
+    out->supported = program_played(program);
     return Z_OK;
 }
 

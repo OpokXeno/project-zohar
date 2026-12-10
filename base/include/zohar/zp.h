@@ -122,6 +122,11 @@ void zp_window_move_to_display(ZpWindow *w, int display);
 void zp_window_get_drawable(ZpWindow *w, int *width, int *height, float *scale);
 int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out);
 int zp_window_display(ZpWindow *w); /* index into zp_display_list */
+/* Whether the window's display has HDR output enabled in the system settings. When non-null,
+ * sdr_white_nits receives the SDR white reference luminance in nits (80 when unknown) and
+ * max_nits receives the display's peak luminance in nits (sdr_white_nits when HDR is off or
+ * unknown). Returns false safely when headless or no display is attached. */
+bool zp_window_hdr_enabled(const ZpWindow *w, float *sdr_white_nits, float *max_nits);
 /* The place and size the window has, or last had, in the windowed mode, in desktop coordinates
  * and window units: what a later zp_window_create should get to open it there again. */
 void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height);
@@ -253,6 +258,10 @@ void zp_open_folder_dialog(ZpWindow *w, const char *title, void (*chosen)(void *
 
 /* Opens a folder in the system's file manager. Returns false when the system cannot open it. */
 bool zp_open_folder(const char *path);
+
+/* Opens a web URL (http:// or https://) in the system's browser. Returns false when the URL is
+ * invalid or the system cannot open it. */
+bool zp_open_url(const char *url);
 
 /* Shows a blocking message box, for errors before a window exists. */
 void zp_message_box(const char *title, const char *text, bool is_error);

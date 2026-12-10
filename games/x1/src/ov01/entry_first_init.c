@@ -165,6 +165,8 @@ extern PadPrefix x1_PadData;
 
 extern void x1_MBattleExec(void);
 extern void x1_MBattleShow(float reached);
+extern void x1_MCamShow(float reached);
+extern void x1_xglStudioFlushActiveCamera(void);
 /* The effects' logic of one logic frame, their placing at the part of it that a frame reaches,
  * and the values of the logic frame given back before the next logic frame (sef.c). */
 extern void x1_sefExecEffectLogic(void);
@@ -200,8 +202,14 @@ static int battleEffectsShow = 1;
 /* A piece of a frame that starts no logic frame: the units go on along their steps and the poses
  * follow them. The logic and its counters wait for the next logic frame. */
 static void battlePiece(void) {
+    const float reached = x1_StepPhase + x1_Step.dt;
+
     x1_FieldStepPiece();
-    x1_ACT_stepMotion(x1_StepPhase + x1_Step.dt);
+    if (battleDispMode == 1) {
+        x1_MCamShow(reached);
+        x1_xglStudioFlushActiveCamera();
+    }
+    x1_ACT_stepMotion(reached);
 }
 
 /*
@@ -223,6 +231,7 @@ void x1_battleProc(void) {
     const float outerPhase = x1_StepPhase;
     const float outerSince = x1_StepSince;
     const int outerDrawTick = x1_StepDrawTick;
+    const int outerUndrawn = x1_StepUndrawn;
     const float outerFrameDt = x1_StepFrameDt;
 
     printf(x1_entryFirstInitBattleStartText);
@@ -253,6 +262,7 @@ void x1_battleProc(void) {
 
         for (piece = 0; piece < piece_count; piece++) {
             x1_Step = pieces[piece];
+            x1_StepUndrawn = (piece < piece_count - 1);
             x1_StepSince = battlePieceBefore;
             battlePieceBefore = x1_Step.dt;
             /* The developer's check of the step layer (x1_step_audit.h): no time goes by on a
@@ -325,6 +335,10 @@ void x1_battleProc(void) {
                 const float since = x1_StepSince;
                 const int tick = x1_Step.tick;
 
+                if (battleDispMode == 1) {
+                    x1_MCamShow(x1_Step.dt);
+                    x1_xglStudioFlushActiveCamera();
+                }
                 x1_StepSince = 0.0f;
                 x1_Step.tick = 0;
                 x1_ACT_stepMotion(x1_Step.dt);
@@ -335,6 +349,7 @@ void x1_battleProc(void) {
             x1_xglFontTickEnd();
             x1_StepPhase += x1_Step.dt;
         }
+        x1_StepUndrawn = 0;
         if (leave) {
             break;
         }
@@ -389,6 +404,7 @@ void x1_battleProc(void) {
     x1_StepPhase = outerPhase;
     x1_StepSince = outerSince;
     x1_StepDrawTick = outerDrawTick;
+    x1_StepUndrawn = outerUndrawn;
     x1_StepFrameDt = outerFrameDt;
 }
 
@@ -1090,7 +1106,6 @@ void x1_cfSnap(void) {
     x1_vramCopyObjCreate(dispIdx, x1_grBBIdxGet());
 }
 
-extern void x1_xglStudioFlushActiveCamera(void);
 extern void x1_mapDisp(int mapNo);
 extern void x1_ACT_draw(void);
 extern void x1_GameDrawShadow(void);

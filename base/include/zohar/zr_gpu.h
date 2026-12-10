@@ -62,8 +62,9 @@ enum {
     ZR_GPU_OUTPUT_ID = 3, /* RG32UI: a 64-bit identity of the surface's object, low word first, 0 for none */
     /* RG8: how much the surface mirrors the scene, in red: the share of its reflection strip that
      * the original added over it (ZrGpuDrawParams.reflect / 255), 0 for a surface without one; in
-     * green its class: 1 lit by the scene's lights, 0.5 its light painted (as the base color's alpha
-     * tells them); 0 in both where no surface wrote it. Drawn only for the screen-space reflections
+     * green its class and packed roughness: 0.05..0.50 painted scenery (0.50 - 0.45 * roughness,
+     * 0.50 in classic), 0.55..1.00 lit character/object (1.00 - 0.45 * roughness, 1.00 in classic);
+     * 0 in both where no surface wrote it. Drawn only for the screen-space reflections
      * (zr_reflect.h). */
     ZR_GPU_OUTPUT_REFLECT = 4,
     /* R16UI: packed contact-shadow receiver data (kind in bits 0..1, object class in bits 2..3,
@@ -95,7 +96,7 @@ enum { ZR_SEL_CS = 0, ZR_SEL_CD = 1, ZR_SEL_ZERO = 2 }; /* A, B and D */
  * draws of their own, as the console's equation gives them (docs/base/render-device.md). */
 enum { ZR_SEL_AS = 0, ZR_SEL_AD = 1, ZR_SEL_FIX = 2, ZR_SEL_ONE = 3 };
 enum { ZR_PREMULTIPLY_NONE = 0, ZR_PREMULTIPLY_ALPHA = 1, ZR_PREMULTIPLY_FIX = 2 };
-enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3 };
+enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3, ZR_DEPTH_EQUAL = 4 };
 /* The mask bit: the top alpha bit of the original frame buffer, kept in the stencil buffer. */
 enum { ZR_MASK_TEST_OFF = 0, ZR_MASK_TEST_SET = 1, ZR_MASK_TEST_CLEAR = 2 };
 enum { ZR_MASK_WRITE_KEEP = 0, ZR_MASK_WRITE_SET = 1, ZR_MASK_WRITE_CLEAR = 2 };
@@ -143,6 +144,16 @@ typedef struct ZrGpuPipelineDesc {
      * multiplies the pixel's color before the blend by its factor at the pixel's depth, for
      * translucent scene draws after the occlusion passes. Not for the debug views. */
     uint8_t occlude;
+    /* 1: vertex-only depth prepass pipeline with no fragment stage and no color targets, for a
+     * pass opened with color = null and a depth_mask attachment. */
+    uint8_t depth_only;
+    /* Color attachment format: 0 for ZR_GPU_FORMAT_RGBA8, 1 for ZR_GPU_FORMAT_RGBA16F.
+     * Normalized to 0 when depth_only is 1. */
+    uint8_t color_format;
+    /* 1: the fragment stage reads the pass's read-only depth texture (zr_gpu_set_soft_depth) and
+     * softens intersections with opaque geometry, for blended non-depth-writing effects in a
+     * depth-read-only pass. Not for the debug views or draws that write depth or extra outputs. */
+    uint8_t soft_particle;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -221,6 +232,12 @@ enum {
     ZR_ATEST_NOTEQUAL = 7
 };
 enum { ZR_SAMPLER_LINEAR = 1 << 0, ZR_SAMPLER_CLAMP_U = 1 << 1, ZR_SAMPLER_CLAMP_V = 1 << 2 };
+/* Second-layer blend mode (ZrGpuDrawParams.second.blend). */
+enum {
+    ZR_SECOND_BLEND_ADD = 0,    /* Cd + Cs * C (C from premultiply: alpha or FIX) */
+    ZR_SECOND_BLEND_NORMAL = 1, /* (Cs - Cd) * As + Cd */
+    ZR_SECOND_BLEND_FIXED = 2   /* (Cs - Cd) * FIX + Cd */
+};
 
 /* The level of detail of a texture with smaller levels (zr_gpu_texture_create_levels), chosen as the
  * original's rasteriser chose it: from the pixel's perspective term q, interpolated across the
@@ -292,12 +309,14 @@ typedef struct ZrGpuDrawParams {
     /* For a pipeline with ZrGpuPipelineDesc.lighting: n names the record n - 1 of those given with
      * zr_gpu_lighting since the last flush or present. */
     uint32_t lighting;
-    /* For a pipeline with ZrGpuPipelineDesc.second: the second layer, an addition over the first
-     * layer's color as the target stores it, Cd + Cs * C with C the alpha or FIX
-     * (ZR_PREMULTIPLY_ALPHA or _FIX) and the result clamped, which is what a second draw with the
-     * blend Cs * C + Cd and no depth write gives on the pixels the first draw wrote. The layer has
-     * its own texture (an image or none), fog color and lighting record. A pixel whose layer fails
-     * its alpha test keeps the first layer's color. */
+    /* For a pipeline with ZrGpuPipelineDesc.second: the second layer, blended over the first
+     * layer's color as the target stores it:
+     *   ZR_SECOND_BLEND_ADD:    Cd + Cs * C with C the alpha or FIX (ZR_PREMULTIPLY_ALPHA or _FIX)
+     *   ZR_SECOND_BLEND_NORMAL: (Cs - Cd) * As + Cd
+     *   ZR_SECOND_BLEND_FIXED:  (Cs - Cd) * FIX + Cd
+     * clamped, which is what a second draw with no depth write gives on the pixels the first draw
+     * wrote. The layer has its own texture (an image or none), fog color and lighting record. A
+     * pixel whose layer fails its alpha test keeps the first layer's color. */
     struct {
         ZrGpuTexture *texture; /* the layer's texture, an image (null for none) */
         int sampler;           /* ZR_SAMPLER_ bits of the layer's texture */
@@ -309,6 +328,7 @@ typedef struct ZrGpuDrawParams {
         uint8_t premultiply;
         uint8_t integer_color;
         uint8_t write_alpha; /* 1: the layer's alpha replaces the first layer's */
+        uint8_t blend;       /* ZR_SECOND_BLEND_ */
         uint32_t lighting;   /* the layer's lighting record as ZrGpuDrawParams.lighting names one, or 0 */
     } second;
     /* The level of detail of the texture where it has smaller levels. Zero: level 0. */
@@ -318,6 +338,16 @@ typedef struct ZrGpuDrawParams {
     uint8_t reflect;
     /* For a draw that writes ZR_GPU_OUTPUT_CONTACT: packed 16-bit receiver word (kind | obj<<2 | owner<<4). */
     uint16_t contact;
+    /* 1: allow HDR color values above 255.0 (1.0) in per-pixel lighting, modulation and additive
+     * second strips when rendering into an RGBA16F target for tone mapping. */
+    uint8_t hdr;
+    /* Analytical fwidth edge anti-aliasing for alpha-tested normal-blended cutouts at raised
+     * internal resolution: 0 off, 1 centered edge smoothing (non-depth-writing), 2 conservative
+     * inner-edge smoothing (depth-writing, never admits pixels below the cutout threshold). */
+    uint8_t alpha_aa;
+    /* 1: enable physically-based material shading (GGX specular, roughness/metallic derivation,
+     * character skin subsurface scattering, close-up micro-detail, and roughness-aware SSR). */
+    uint8_t pbr;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -418,6 +448,13 @@ enum {
     ZR_VSYNC_OFF = 0,     /* present at once, the picture may tear */
     ZR_VSYNC_ON = 1,      /* wait for the display's refresh */
     ZR_VSYNC_ADAPTIVE = 2 /* wait for the refresh, but present at once when a refresh was missed */
+};
+/* High dynamic range / wide-color presentation (video.hdr). */
+enum {
+    ZR_HDR_OFF = 0,  /* 8-bit SDR swapchain */
+    ZR_HDR_AUTO = 1, /* HDR / wide-color swapchain when the window's display has HDR enabled */
+    ZR_HDR_ON = 2,   /* HDR / wide-color swapchain whenever the surface offers one */
+    ZR_HDR_COUNT = 3
 };
 /* Present modes of the graphics library. */
 enum {
@@ -606,6 +643,12 @@ void zr_gpu_set_vsync(ZrGpuDevice *d, bool enabled);
 void zr_gpu_set_vsync_mode(ZrGpuDevice *d, int vsync);
 /* The ZR_GPU_PRESENT_ mode in use, -1 without a window. */
 int zr_gpu_present_mode(ZrGpuDevice *d);
+/* Sets the HDR / wide-color presentation mode (ZR_HDR_), whether the window's display reports HDR
+ * enabled, and the SDR paper-white luminance in nits (clamped to 80..500, default 200). Reconfigures
+ * the window's surface when the desired surface format changes. */
+void zr_gpu_set_hdr(ZrGpuDevice *d, int mode, bool display_hdr, float paper_white);
+/* True when the window's surface is currently configured for extended linear HDR (RGBA16Float). */
+bool zr_gpu_hdr_active(const ZrGpuDevice *d);
 
 ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage);
 /* zr_gpu_texture_create with levels levels: level n has each side halved n times, at least 1.
@@ -623,6 +666,8 @@ void zr_gpu_trim(ZrGpuDevice *d);
  * presented any number of times, also never. */
 uint32_t zr_gpu_styled_make_textures(ZrGpuDevice *d, const ZrGpuStyledList *list, ZrGpuStyledOp *ops);
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height);
+/* The ZR_GPU_FORMAT_ the texture was created with (ZR_GPU_FORMAT_RGBA8 for null). */
+int zr_gpu_texture_format(const ZrGpuTexture *t);
 /* zr_gpu_texture_create for a large target whose creation may fail: null when the size is above
  * the device's limit or the device reports an error (out of memory) while creating it.
  * ZOHAR_GPU_TARGET_LIMIT=N in the environment refuses more than N pixels (for tests). */
@@ -641,6 +686,11 @@ void zr_gpu_texture_space(const ZrGpuTexture *t, int *width, int *height);
  * texture, which has the factor's more detail than level n of the own size would have. */
 void zr_gpu_texture_set_scale(ZrGpuTexture *t, int scale);
 int zr_gpu_texture_scale(const ZrGpuTexture *t);
+/* Attaches optional linear PBR companion textures (tangent-space normal map and packed
+ * roughness/metallic/height RGBA8 map) to a sampled diffuse texture. Null clears a companion
+ * (falling back to the device's flat normal / default RMH). The caller owns the companion
+ * textures and must detach them (or destroy t first) before destroying them. */
+void zr_gpu_texture_set_pbr(ZrGpuDevice *d, ZrGpuTexture *t, ZrGpuTexture *normal, ZrGpuTexture *pbr_rmh);
 /* The point sampling bias of a target whose side has target pixels for space units, in units of
  * the drawing space: a sample that lies exactly on a texel border takes the texel after it. At
  * one pixel per unit it is a thirty-second; another scale places the samples at multiples of
@@ -681,11 +731,18 @@ void zr_gpu_vertex_surface(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuSur
  * name increasing vertices. Copied like the vertices. */
 void zr_gpu_second_vertices(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuVertex *second, uint32_t count);
 
+/* Opens a render pass. color may be null when depth_mask is given for a depth-only pass
+ * (drawn with ZrGpuPipelineDesc.depth_only pipelines). */
 void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
 /* A pass with extra outputs: outputs[k] the texture of the output kind k (of the target's size and
  * the kind's format, made with ZR_GPU_USAGE_TARGET) or null when the pass has none of that kind. */
 void zr_gpu_pass_begin_outputs(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *const *outputs,
                                ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
+/* A pass that loads color (and any optional extra outputs) while binding depth_mask read-only
+ * (depthReadOnly and stencilReadOnly), allowing simultaneous depth testing and sampling of
+ * depth_mask via zr_gpu_set_soft_depth. Draws in this pass must not write depth or mask. */
+void zr_gpu_pass_begin_depth_read_only(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *const *outputs,
+                                       ZrGpuTexture *depth_mask);
 /* Whether the device can draw passes with the extra outputs of a set (bit k: kind k): it tries
  * their formats and a pipeline once per set. ZOHAR_GPU_OUTPUTS=0 in the
  * environment says no (for tests of the path without them). */
@@ -745,7 +802,7 @@ bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p);
  * adds to it, multiplies it or screens over it, adding the color times one minus the target's
  * (ZR_GPU_IMAGE_). Each pass is timed as the kind given (ZR_GPU_TIMED_).
  * Null when the device cannot build the program, with a line in the log. */
-enum { ZR_GPU_IMAGE_INPUTS = 6, ZR_GPU_IMAGE_UNIFORM_BYTES = 256 };
+enum { ZR_GPU_IMAGE_INPUTS = 8, ZR_GPU_IMAGE_UNIFORM_BYTES = 256 };
 enum {
     ZR_GPU_IMAGE_FLOAT = 0,
     ZR_GPU_IMAGE_UNFILTERED = 1,
@@ -1062,8 +1119,10 @@ typedef struct ZrGpuShadowReceive {
 typedef struct ZrGpuShadowMap ZrGpuShadowMap;
 /* Whether the device can draw and read shadow maps: it tries the pipelines once. */
 bool zr_gpu_shadows_supported(ZrGpuDevice *d);
-/* A shadow map of size x size texels and layers cascades (32-bit depth), or null. */
+/* A shadow map of size x size texels and layers cascades (32-bit depth), or null.
+ * Uses 8-bit owner IDs by default (wide_owners = false); pass wide_owners = true when >255 casters exist. */
 ZrGpuShadowMap *zr_gpu_shadow_map_create(ZrGpuDevice *d, int size, int layers);
+ZrGpuShadowMap *zr_gpu_shadow_map_create_for(ZrGpuDevice *d, int size, int layers, bool wide_owners);
 void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map);
 /* The bytes the map takes in video memory. */
 uint64_t zr_gpu_shadow_map_bytes(const ZrGpuShadowMap *map);
@@ -1091,6 +1150,11 @@ void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShado
  * depth mapping (k, c, half-size cell step) that draws with ZrGpuPipelineDesc.occlude read from
  * now on, until the next call, or null for none. */
 void zr_gpu_set_occlusion(ZrGpuDevice *d, ZrGpuTexture *factor, ZrGpuTexture *distance, float k, float c, float cell);
+/* The depth texture (created with ZR_GPU_USAGE_SAMPLED) and linearisation parameters (k, c, fade
+ * distance in world units) that draws with ZrGpuPipelineDesc.soft_particle read from now on, until
+ * the next call, or null for none. Must be bound read-only (zr_gpu_pass_begin_depth_read_only) in
+ * passes that execute soft_particle draws. */
+void zr_gpu_set_soft_depth(ZrGpuDevice *d, ZrGpuTexture *depth, float k, float c, float fade_distance);
 
 ZOHAR_EXTERN_C_END
 

@@ -2,6 +2,7 @@
 #include "main/xgl_mc_request.h"
 #include "main/xgl_cd.h"
 #include "engine/zgs_card.h"
+#include "x2_release.h"
 #include "x2_save_picture.h"
 #include "x2_saves.h"
 #include "zohar/zdbg_problems.h"
@@ -129,8 +130,13 @@ void x2_xglMcSetEntryNumbers(unsigned char *object, int value, const XglClock *s
 
     entry_text = object + 0x40;
     if (value > 0) {
-        entry_text[0xDD] = (signed char)((value % 10) + 0x4F);
-        entry_text[0xDB] = (signed char)(((value / 10) % 10) + 0x4F);
+        if (x2_release_is_japanese()) {
+            entry_text[0xD7] = (signed char)((value % 10) + 0x4F);
+            entry_text[0xD5] = (signed char)(((value / 10) % 10) + 0x4F);
+        } else {
+            entry_text[0xDD] = (signed char)((value % 10) + 0x4F);
+            entry_text[0xDB] = (signed char)(((value / 10) % 10) + 0x4F);
+        }
         if (source != 0) {
             first_value = source->hour;
             source_text = object + 0x120;

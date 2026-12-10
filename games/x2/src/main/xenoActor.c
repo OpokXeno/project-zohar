@@ -31,6 +31,7 @@
 #include "x2_step_audit.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 
 typedef struct PxyRange {
@@ -70,6 +71,7 @@ typedef struct PxyGeometry {
 
 /* PORT: see the poses of the pictures between two logic frames below. */
 static void xenoPoseForget(const XenoActor *actor);
+static void xenoStepForget(const XenoActor *actor);
 static void xenoStepPoolReset(void);
 
 int x2_XenoActorPoolCount = 48;
@@ -241,6 +243,7 @@ int x2_XenoActorAllocMatrices(XenoActor *actor) {
 
     /* PORT: the buffers of the pose kept for the pictures between two logic frames go. */
     xenoPoseForget(actor);
+    xenoStepForget(actor);
     if (actor->pLocalMat != 0) {
         x2_RgHeapFree(actor->pLocalMat, x2_xenoActorAssertFile, 0xB5);
         actor->pLocalMat = 0;
@@ -846,9 +849,14 @@ static void xenoPoseKeep(XenoActor *actor) {
     record->at = xenoPoseArenaUsed;
     if (matrices > 0) {
         unsigned char *kept = xenoPoseArena + xenoPoseArenaUsed;
+        const void *beforeGlobal = pack->globalMat;
 
+        if ((actor->flags & XENO_FLAG_BLEND_SWAPPED) && pack->blendMat != 0 &&
+            ((actor->motion[0].flags & 6) == 2 || (actor->motion[1].flags & 6) == 2)) {
+            beforeGlobal = pack->blendMat;
+        }
         memcpy(kept, pack->localMat, (size_t)matrices * sizeof(XenoMatrix));
-        memcpy(kept + (size_t)matrices * sizeof(XenoMatrix), pack->globalMat, (size_t)matrices * sizeof(XenoMatrix));
+        memcpy(kept + (size_t)matrices * sizeof(XenoMatrix), beforeGlobal, (size_t)matrices * sizeof(XenoMatrix));
         if (dynamics > 0) {
             memcpy(kept + (size_t)matrices * 2 * sizeof(XenoMatrix), pack->dynMat, (size_t)dynamics * sizeof(TiDynamicsOut));
         }
@@ -1103,6 +1111,7 @@ void x2_XenoActorRelease(XenoActor *actor) {
     }
     /* PORT: the buffers of the pose kept for the pictures between two logic frames go. */
     xenoPoseForget(actor);
+    xenoStepForget(actor);
     if (actor->pLocalMat != 0) {
         x2_RgHeapFree(actor->pLocalMat, x2_xenoActorAssertFile, 0x333);
         actor->pLocalMat = 0;
@@ -1662,10 +1671,14 @@ static uint64_t xenoTickDrawLogic = ~(uint64_t)0;
 
 typedef struct XenoStepForm {
     const void *pack;
+    const XenoActor *parent;
+    int slotIndex;
+    const void *overrideMatrix;
     XenoMatrix local;
     Vector4 root;
     Vector4 position;
     float rotationY;
+    float renderValue;
     int joints, parts;
     /* The same actor's form in the logic frame before, or -1 when it is shown at once. */
     int before;
@@ -1674,6 +1687,7 @@ typedef struct XenoStepForm {
     XenoMatrix *logicJoints;
     void *logicParts;
     int shown;
+    int skipped;
     /* Interpolated pose kept from xenoStepShow for the shadow pass (x2_ACT_DrawShadow). */
     XenoMatrix shownLocal;
     Vector4 shownRoot;
@@ -1705,6 +1719,8 @@ static void xenoStepLogicBegin(uint64_t logic, uint64_t before) {
     xenoStepBank ^= 1;
     xenoStepCount[xenoStepBank] = 0;
     xenoStepPrevCursor = 0;
+    xenoStepShownPool ^= 1;
+    xenoStepShownCount = 0;
     memset(xenoStepPaired, 0, sizeof(xenoStepPaired));
     /* Forms of a logic frame that is not the one just before pair with nothing. */
     if (before == ~(uint64_t)0 || logic != before + 1) {
@@ -1727,14 +1743,19 @@ static void xenoStepKeep(XenoActor *actor, int index) {
     xenoStepActors[xenoStepBank][index] = actor;
     xenoStepCount[xenoStepBank] = index + 1;
     form->pack = XenoActorPack(actor);
+    form->parent = actor->parent;
+    form->slotIndex = actor->slotIndex;
+    form->overrideMatrix = actor->overrideMatrix;
     form->local = actor->localMatrix;
     form->root = actor->vector80;
     form->position = actor->position;
     form->rotationY = actor->rotation.y;
+    form->renderValue = actor->renderValue;
     form->joints = 0;
     form->parts = 0;
     form->before = -1;
     form->move = 0.0f;
+    form->skipped = 1;
     form->shownJoints = 0;
     form->shadowValid = 0;
     if (actor->pHrcData != 0 && actor->pMotionGlobalMat != 0) {
@@ -1743,10 +1764,13 @@ static void xenoStepKeep(XenoActor *actor, int index) {
     if (actor->pPamData != 0 && actor->pPartsMat != 0 && form->pack != 0) {
         form->parts = ((const PxyHeader *)form->pack)->geometryCount;
     }
+    if ((actor->drawFlags & (XENO_DRAW_SKIP_ONCE | XENO_DRAW_HIDDEN)) != 0) {
+        return;
+    }
     /* The same actor drawn by the logic frame before, in the order of the draws. */
     for (i = 0; i < xenoStepCount[other]; i++) {
         j = (xenoStepPrevCursor + i) % xenoStepCount[other];
-        if (xenoStepActors[other][j] == actor && !xenoStepPaired[j]) {
+        if (xenoStepActors[other][j] == actor && !xenoStepPaired[j] && !xenoStepForms[other][j].skipped) {
             break;
         }
     }
@@ -1758,10 +1782,69 @@ static void xenoStepKeep(XenoActor *actor, int index) {
     {
         const XenoStepForm *old = &xenoStepForms[other][j];
 
-        if (old->pack == form->pack && old->joints == form->joints && old->parts == form->parts) {
+        if (old->pack == form->pack && old->joints == form->joints && old->parts == form->parts &&
+            old->parent == form->parent && old->slotIndex == form->slotIndex &&
+            old->overrideMatrix == form->overrideMatrix) {
             /* Paired for now; the move decides once the draw has made the actor's matrix. */
             form->before = j;
         }
+    }
+}
+
+static const XenoStepForm *xenoStepFindCurrentForm(const XenoActor *actor, int limit) {
+    int k;
+
+    if (actor == 0) {
+        return 0;
+    }
+    if (limit > xenoStepCount[xenoStepBank]) {
+        limit = xenoStepCount[xenoStepBank];
+    }
+    for (k = limit - 1; k >= 0; k--) {
+        if (xenoStepActors[xenoStepBank][k] == actor) {
+            return &xenoStepForms[xenoStepBank][k];
+        }
+    }
+    return 0;
+}
+
+static int xenoStepCanAttachFromParent(const XenoActor *actor, const XenoStepForm *parentForm) {
+    const XenoActor *parent = actor->parent;
+
+    return parent != 0 && parentForm != 0 && parentForm->shadowValid && parent->parent == 0 &&
+           parent->overrideMatrix == 0 && parent->slotIndex < 2;
+}
+
+/* Rebuilds an attached child's localMatrix from its parent's interpolated transform and joints at r,
+ * matching x2_XenoActorPushMatrix. */
+static void xenoStepAttachFromParent(XenoActor *actor, const XenoStepForm *parentForm) {
+    XenoActor *parent = actor->parent;
+
+    actor->localMatrix = parentForm->shownLocal;
+    if (actor->overrideMatrix != 0) {
+        XenoMatrix *overrideMat = (XenoMatrix *)actor->overrideMatrix;
+
+        if (parentForm->logicJoints != 0 && parentForm->shownJoints != 0 && parentForm->joints > 0) {
+            const uintptr_t base = (uintptr_t)parentForm->logicJoints;
+            const uintptr_t ptr = (uintptr_t)overrideMat;
+            const uintptr_t span = (uintptr_t)parentForm->joints * sizeof(XenoMatrix);
+
+            if (ptr >= base && ptr < base + span && (ptr - base) % sizeof(XenoMatrix) == 0) {
+                overrideMat = &parentForm->shownJoints[(ptr - base) / sizeof(XenoMatrix)];
+            }
+        }
+        x2_xglMatrixMul(actor->localMatrix.m, actor->localMatrix.m, overrideMat->m);
+    }
+    if (actor->slotIndex >= 2 && parent->pMotionGlobalMat != 0) {
+        PxyHeader *pack = XenoActorPack(parent);
+        XenoMatrix *parentJoints = (parentForm->shownJoints != 0 && actor->slotIndex < parentForm->joints)
+                                       ? parentForm->shownJoints
+                                       : parent->pMotionGlobalMat;
+
+        x2_xglMatrixStackLoad(actor->localMatrix.m);
+        x2_xglMatrixStackMul(parentJoints[actor->slotIndex].m);
+        x2_xglMatrixStackMul(((XenoMatrix *)((unsigned char *)pack + pack->jointMatrixOffset))[actor->slotIndex - 2].m);
+        x2_xglMatrixStackSave(actor->localMatrix.m);
     }
 }
 
@@ -1771,6 +1854,7 @@ static void xenoStepKeep(XenoActor *actor, int index) {
 static XenoStepForm *xenoStepDrawing;
 static int xenoStepDrawingTick;
 static XenoActor *xenoStepShownActor;
+static float xenoStepShownAnimTime;
 
 static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r);
 
@@ -1782,11 +1866,26 @@ static void xenoStepAfterPush(XenoActor *actor) {
     }
     xenoStepDrawing = 0;
     if (xenoStepDrawingTick) {
+        form->skipped = 0;
         form->local = actor->localMatrix;
         if (form->before >= 0) {
             if (xenoPoseWasCut(actor, xenoTickDrawLogic)) {
                 form->before = -1;
-            } else {
+            } else if (actor->parent != 0) {
+                const int formIndex = (int)(form - xenoStepForms[xenoStepBank]);
+                const XenoActor *p;
+
+                for (p = actor->parent; p != 0; p = p->parent) {
+                    const XenoStepForm *parentForm = xenoStepFindCurrentForm(p, formIndex);
+
+                    if (xenoPoseWasCut(p, xenoTickDrawLogic) ||
+                        (parentForm != 0 && (parentForm->before < 0 || parentForm->skipped))) {
+                        form->before = -1;
+                        break;
+                    }
+                }
+            }
+            if (form->before >= 0) {
                 const XenoStepForm *old = &xenoStepForms[xenoStepBank ^ 1][form->before];
                 const float last = old->before >= 0 ? old->move : 0.0f;
                 const float localMove = xenoStepDistance(form->local.m[3], old->local.m[3]);
@@ -1811,6 +1910,19 @@ static XenoActor *xenoStepPlaceActors[XENO_STEP_PLACES];
 static Vector4 xenoStepPlacePositions[XENO_STEP_PLACES], xenoStepPlaceRotations[XENO_STEP_PLACES];
 static int xenoStepPlaceCount;
 
+/* Invalidates kept draw-step entries for a released actor so a reused pool slot never pairs with it. */
+static void xenoStepForget(const XenoActor *actor) {
+    int bank, i;
+
+    for (bank = 0; bank < 2; bank++) {
+        for (i = 0; i < xenoStepCount[bank]; i++) {
+            if (xenoStepActors[bank][i] == actor) {
+                xenoStepActors[bank][i] = 0;
+            }
+        }
+    }
+}
+
 /* Clears all kept sub-frame pose and draw-step state when the actor pool is re-initialized. */
 static void xenoStepPoolReset(void) {
     xenoStepCount[0] = 0;
@@ -1824,6 +1936,7 @@ static void xenoStepPoolReset(void) {
     xenoStepPlaceCount = 0;
     xenoStepShownCount = 0;
     xenoStepShownActor = 0;
+    xenoStepShownAnimTime = 0.0f;
     xenoStepDrawing = 0;
     xenoStepDrawingTick = 0;
 }
@@ -1843,6 +1956,10 @@ void x2_XenoActorStepPlace(XenoActor *actor, const Vector4 *position, const Vect
 static int xenoStepPlaced(XenoActor *actor, Vector4 *outPosition, Vector4 *outRotation) {
     int i;
 
+    /* Attached children take their base transform from actor->parent, not actor->position/rotation. */
+    if (actor->parent != 0) {
+        return 0;
+    }
     for (i = 0; i < xenoStepPlaceCount; i++) {
         if (xenoStepPlaceActors[i] == actor) {
             const Vector4 position = actor->position, rotation = actor->rotation;
@@ -2042,44 +2159,72 @@ static XenoMatrix *xenoStepShownMatrices(int count) {
 /* Puts in the actor's form at r (the actor holds the logic frame's form, whose matrix its draw has
  * just made). */
 static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r) {
-    const XenoStepForm *old;
+    const XenoStepForm *old = 0;
+    const XenoStepForm *parentForm = 0;
     const int other = xenoStepBank ^ 1;
+    const int formIndex = (int)(form - xenoStepForms[xenoStepBank]);
     const XenoPoseRecord *record;
     XenoMatrix *shownJoints = 0;
+    int paired, canAttach;
 
-    if (r >= 1.0f || form->before < 0 || form->before >= xenoStepCount[other]) {
+    if (r >= 1.0f) {
         return;
     }
-    old = &xenoStepForms[other][form->before];
+    paired = form->before >= 0 && form->before < xenoStepCount[other];
+    if (actor->parent != 0) {
+        parentForm = xenoStepFindCurrentForm(actor->parent, formIndex);
+    }
+    canAttach = xenoStepCanAttachFromParent(actor, parentForm);
+    if (!paired && !canAttach) {
+        return;
+    }
+    if (paired) {
+        old = &xenoStepForms[other][form->before];
+    }
     form->logicJoints = actor->pMotionGlobalMat;
     form->logicParts = actor->pPartsMat;
     form->shown = 1;
     xenoStepShownActor = actor;
-    record = xenoPoseKept(actor, xenoTickDrawLogic);
-    if (record != 0) {
-        XenoMatrix *joints = 0, *parts = 0;
+    xenoStepShownAnimTime = actor->renderValue;
+    if (paired) {
+        if (!x2_XenoActorHoldFlag && (actor->drawFlags & XENO_DRAW_NO_TREE_UPDATE) == 0) {
+            const float delta = form->renderValue - old->renderValue;
+            const float tol = fabsf(actor->renderValue) * 1.0e-5f + 1.0e-4f;
 
-        if (form->joints > 0 && record->matrices == form->joints) {
-            joints = xenoStepShownMatrices(form->joints);
-        }
-        if (form->parts > 0 && record->parts == form->parts) {
-            parts = xenoStepShownMatrices(form->parts);
-        }
-        xenoPoseSolve(record, r, joints, parts, form->logicJoints);
-        if (joints != 0) {
-            shownJoints = joints;
-            actor->pMotionGlobalMat = joints;
-            if (form->joints > 1) {
-                actor->vector80.x = joints[1].m[3][0];
-                actor->vector80.y = joints[1].m[3][1];
-                actor->vector80.z = joints[1].m[3][2];
+            if (delta != 0.0f && fabsf(delta - actor->renderValue2) <= tol) {
+                xenoStepShownAnimTime = old->renderValue + delta * r;
             }
         }
-        if (parts != 0) {
-            actor->pPartsMat = parts;
+        record = xenoPoseKept(actor, xenoTickDrawLogic);
+        if (record != 0) {
+            XenoMatrix *joints = 0, *parts = 0;
+
+            if (form->joints > 0 && record->matrices == form->joints) {
+                joints = xenoStepShownMatrices(form->joints);
+            }
+            if (form->parts > 0 && record->parts == form->parts) {
+                parts = xenoStepShownMatrices(form->parts);
+            }
+            xenoPoseSolve(record, r, joints, parts, form->logicJoints);
+            if (joints != 0) {
+                shownJoints = joints;
+                actor->pMotionGlobalMat = joints;
+                if (form->joints > 1) {
+                    actor->vector80.x = joints[1].m[3][0];
+                    actor->vector80.y = joints[1].m[3][1];
+                    actor->vector80.z = joints[1].m[3][2];
+                }
+            }
+            if (parts != 0) {
+                actor->pPartsMat = parts;
+            }
         }
     }
-    {
+    if (canAttach) {
+        xenoStepAttachFromParent(actor, parentForm);
+        form->shownPosition = parentForm->shownPosition;
+        form->shownRotationY = parentForm->shownRotationY;
+    } else {
         Vector4 placedPos, placedRot;
 
         if (xenoStepPlaced(actor, &placedPos, &placedRot)) {
@@ -2268,6 +2413,7 @@ static void xenoActorDrawMotionBody(XenoActor *actor) {
     int renderFlags;
     u32 flags;
     float scale;
+    float animTime;
     int joint;
     int part;
     int child;
@@ -2495,7 +2641,9 @@ static void xenoActorDrawMotionBody(XenoActor *actor) {
             renderFlags |= XENO_RENDER_FLAG_2;
         }
         subPack = XenoActorPack(actor);
-        x2_pxySetAnimTime(actor->renderValue);
+        animTime = (zstep_active() && x2_StepShown < 1.0f && xenoStepShownActor == actor) ? xenoStepShownAnimTime
+                                                                                          : actor->renderValue;
+        x2_pxySetAnimTime(animTime);
         x2_nmlModelSetRenderLevel(renderFlags);
         x2_pxySubmitModel(subPack);
         if (x2_pxyIsModelHidden() != 0) {
@@ -2516,7 +2664,7 @@ static void xenoActorDrawMotionBody(XenoActor *actor) {
             }
             x2_pxySetHideMask(actor->subVisibility);
             x2_pxySetSecondPartMask(actor->block520);
-            x2_pxySetAnimTime(actor->renderValue);
+            x2_pxySetAnimTime(animTime);
             x2_nmlModelSetRenderLevel(renderFlags);
             x2_pxySubmitModel((PxyHeader *)((char *)subPack + subPack->subPackOffset));
         }
@@ -2620,8 +2768,6 @@ void x2_XenoActorDisp(void) {
         xenoStepLogicBegin(x2_xglStepLogicFrame(), xenoTickDrawLogic);
         xenoTickDrawLogic = x2_xglStepLogicFrame();
         xenoTickDrawCount = 0;
-        xenoStepShownPool ^= 1;
-        xenoStepShownCount = 0;
     }
     for (i = 0; i < xenoStepCount[xenoStepBank]; i++) {
         xenoStepForms[xenoStepBank][i].shadowValid = 0;

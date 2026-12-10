@@ -45,6 +45,8 @@ fn owner_join(a: u32, b: u32) -> u32 {
     return SHADOW_MIXED;
 }
 
+// One thread per tile (8x8 threads = 64 tiles per workgroup): empty tiles exit immediately,
+// and touched tiles cache the last caster owner to skip redundant uniform ground-height loads.
 @compute @workgroup_size(8, 8, 1)
 fn cs_tiles(@builtin(global_invocation_id) gid: vec3u) {
     let tiles_dim = textureDimensions(out_tiles);
@@ -68,6 +70,7 @@ fn cs_tiles(@builtin(global_invocation_id) gid: vec3u) {
     var min_ground = 1e30;
     var max_ground = -1e30;
     var owner = 0u;
+    var last_w = 0xFFFFFFFFu;
     for (var y = 0u; y < tile; y = y + 2u) {
         for (var x = 0u; x < tile; x = x + 2u) {
             let point = (origin + vec2f(f32(x) + 1.0, f32(y) + 1.0)) * inv_side;
@@ -79,14 +82,17 @@ fn cs_tiles(@builtin(global_invocation_id) gid: vec3u) {
                 for (var c = 0; c < 4; c = c + 1) {
                     if (depths[c] < 1.0) {
                         let w = words[c];
-                        owner = owner_join(owner, select(SHADOW_MIXED, w, w != 0u));
-                        if (w >= 1u && w <= SHADOW_FLOORS) {
-                            let g = shadow.floors[(w - 1u) / 4u][(w - 1u) % 4u];
-                            min_ground = min(min_ground, g);
-                            max_ground = max(max_ground, g);
-                        } else {
-                            // An ownerless caster always keeps 1.0 regardless of receiver height.
-                            min_ground = -1e30;
+                        if (w != last_w) {
+                            last_w = w;
+                            owner = owner_join(owner, select(SHADOW_MIXED, w, w != 0u));
+                            if (w >= 1u && w <= SHADOW_FLOORS) {
+                                let g = shadow.floors[(w - 1u) >> 2u][(w - 1u) & 3u];
+                                min_ground = min(min_ground, g);
+                                max_ground = max(max_ground, g);
+                            } else {
+                                // An ownerless caster always keeps 1.0 regardless of receiver height.
+                                min_ground = -1e30;
+                            }
                         }
                     }
                 }
@@ -97,24 +103,39 @@ fn cs_tiles(@builtin(global_invocation_id) gid: vec3u) {
     textureStore(out_tile_owners, vec2i(gid.xy), layer, vec4u(owner, 0u, 0u, 0u));
 }
 
+var<workgroup> sp_vals: array<vec4f, 100>;
+var<workgroup> sp_owner: array<u32, 100>;
+
 @compute @workgroup_size(8, 8, 1)
-fn cs_spread(@builtin(global_invocation_id) gid: vec3u) {
+fn cs_spread(@builtin(workgroup_id) wid: vec3u,
+             @builtin(local_invocation_id) lid: vec3u,
+             @builtin(local_invocation_index) lidx: u32) {
     let dim = vec2i(textureDimensions(in_tiles));
-    let centre = vec2i(gid.xy);
+    let last = dim - vec2i(1);
+    let layer = wid.z;
+    let base = vec2i(wid.xy * 8u) - vec2i(1);
+    for (var i = lidx; i < 100u; i = i + 64u) {
+        let sx = i32(i % 10u);
+        let sy = i32(i / 10u);
+        let t = clamp(base + vec2i(sx, sy), vec2i(0), last);
+        sp_vals[i] = textureLoad(in_tiles, t, layer, 0);
+        sp_owner[i] = textureLoad(in_tile_owners, t, layer, 0).r;
+    }
+    workgroupBarrier();
+    let centre = vec2i(wid.xy * 8u + lid.xy);
     if (centre.x >= dim.x || centre.y >= dim.y) {
         return;
     }
-    let layer = gid.z;
-    let last = dim - vec2i(1);
-    var vals = textureLoad(in_tiles, centre, layer, 0);
+    var vals = vec4f(1.0, 0.0, 1e30, -1e30);
     var owner = 0u;
-    for (var y = -1; y <= 1; y = y + 1) {
-        for (var x = -1; x <= 1; x = x + 1) {
-            let t = clamp(centre + vec2i(x, y), vec2i(0), last);
-            let around = textureLoad(in_tiles, t, layer, 0);
+    for (var dy = 0u; dy < 3u; dy = dy + 1u) {
+        let row = (lid.y + dy) * 10u + lid.x;
+        for (var dx = 0u; dx < 3u; dx = dx + 1u) {
+            let idx = row + dx;
+            let around = sp_vals[idx];
             vals = vec4f(min(vals.x, around.x), max(vals.y, around.y),
                          min(vals.z, around.z), max(vals.w, around.w));
-            owner = owner_join(owner, textureLoad(in_tile_owners, t, layer, 0).r);
+            owner = owner_join(owner, sp_owner[idx]);
         }
     }
     textureStore(out_spread, centre, layer, vals);

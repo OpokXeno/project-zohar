@@ -83,8 +83,8 @@ Episode III's card (`cardFamilies` in `games/x3/src/main/xgl_mc_request.c`) regi
 
 | Family | Base name | Store | Rule |
 | --- | --- | --- | --- |
-| Episode III saves | `/BASLUS-21389Xeno3` | `x3_saves_store` | Read and written. Five side files: `icon.sys` (`0x3C4` bytes), `system.ico`, `copy.ico`, `delete.ico`, and `dummy.bin` |
-| Episode II saves | `/BASLUS-20892Xeno2` | `x3_saves_episode2_store` | Read only |
+| Episode III saves | `/BASLUS-21389Xeno3` (or `/BISLPS-25640Xeno3` on Japanese data) | `x3_saves_store` | Read and written. Five side files: `icon.sys` (`0x3C4` bytes), `system.ico`, `copy.ico`, `delete.ico`, and `dummy.bin` |
+| Episode II saves | `/BASLUS-20892Xeno2` (or `/BISLPS-25368Xeno2` on Japanese data) | `x3_saves_episode2_store` | Read only |
 | Japanese Episode I saves | `/BISLPS-29002Xeno` | `x3_saves_no_store`, always null | Read only, always empty |
 | Japanese Episode I Reloaded saves | `/BISLPS-29005Xeno` | `x3_saves_no_store`, always null | Read only, always empty |
 | Japanese Episode II saves | `/BISLPS-25353` | `x3_saves_no_store`, always null | Read only, always empty |
@@ -95,8 +95,8 @@ The card reports `0x10000` kilobytes (64 MiB) free. A read or write failure is r
 
 `games/x3/port/x3_saves.c` opens the stores on first use, once per run, through `engine/zgs_saves.h` (`zgs_save_home_x3`).
 
-- **Episode III's store** has 100 slots (matching the card module's 100 two-digit save numbers, `00` to `99`, of which the save screen exposes 50), game id `x3`, and the program label as data set (`ZGameRunArgs.program`, set via `x3_saves_set_program`). Both discs of a release share one store. For the North American program (`SLUS-21389`), the store lives in `x3/saves` under the user data folder. Another program uses `x3/saves-<program>`, keeping saves from incompatible releases separate.
-- **Episode II's store** is opened read-only in `x2/saves` with 100 slots, game id `x2`, and data set `SLUS-20892`, matching Episode II's North American store. It is offered only to Episode III's North American program (`SLUS-21389`), and nothing is written to it.
+- **Episode III's store** has 100 slots (matching the card module's 100 two-digit save numbers, `00` to `99`, of which the save screen exposes 50), game id `x3`, and the program label as data set (`ZGameRunArgs.program`, set via `x3_saves_set_program`). Both discs of a release share one store. For the North American program (`SLUS-21389`), the store lives in `x3/saves` under the user data folder. For the Japanese program (`SLPS-25640`) or another program, it lives in `x3/saves-<program>` (`x3/saves-SLPS-25640`), keeping saves from different releases separate.
+- **Episode II's store** is opened read-only with 100 slots and game id `x2`: `x2/saves` (`SLUS-20892`) for the North American program, and `x2/saves-SLPS-25368` (`SLPS-25368`) for the Japanese program. Nothing is written to it. Other programs get no Episode II store.
 - When a folder cannot be opened, the store pointer is null and the game sees no memory card.
 
 `x3_saves_set_stores` overrides both stores for tests, and passing null restores the user data folders.

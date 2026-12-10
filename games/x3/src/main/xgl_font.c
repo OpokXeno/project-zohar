@@ -7,6 +7,7 @@
 #include "main/xgl_font_codes.h"
 #include "x3_font.h"
 #include "x3_frame.h"
+#include "x3_release.h"
 #include "x3_symbols.h"
 #include "x3_ui2d.h"
 #include "zohar/zlog.h"
@@ -38,6 +39,7 @@ static int fontLog(void) {
 #define FONT_MODE_HAN 2
 /* Glyph indices below this have proportional bounds; others advance a fixed FONT_GLYPH_ADVANCE. */
 #define FONT_PROPORTIONAL_GLYPHS 0x180
+#define FONT_PROPORTIONAL_GLYPHS_JP 0xC0
 #define FONT_GLYPH_ADVANCE 19
 /* EUC-JP code points and rows. */
 #define FONT_JIS_ROW_SIZE 94
@@ -213,6 +215,9 @@ int x3_xglFontGetProportionalSize(int glyphCode) {
 /* True when the EUC-JP pair is drawn from the texture font (the rows and symbols its tests list); a zero column never
  * is. */
 int x3_xglFontIsTextureGlyphCode(unsigned char eucRow, unsigned char eucColumn) {
+    if (x3_release_is_japanese()) {
+        return eucRow >= 0xA0;
+    }
     if (eucColumn == 0) {
         return 0;
     }
@@ -998,7 +1003,8 @@ int x3_xglFontGetStringWidth2(const char *text, int delimiter) {
             glyph = x3_xglFontGetGlyphIndex(high, low);
             if (compact) {
                 glyph = x3_xglFontGetGlyphWidth(x3_xglFontGetProportionalSize(glyph), 0);
-            } else if ((xglFontState.text_mode & FONT_MODE_PROP) && glyph < FONT_PROPORTIONAL_GLYPHS) {
+            } else if ((xglFontState.text_mode & FONT_MODE_PROP) &&
+                       glyph < (x3_release_is_japanese() ? FONT_PROPORTIONAL_GLYPHS_JP : FONT_PROPORTIONAL_GLYPHS)) {
                 glyph = x3_xglFontGetGlyphWidth(glyph, 0);
             } else {
                 glyph = FONT_GLYPH_ADVANCE;
@@ -1945,7 +1951,7 @@ int x3_xglFontGetGlyphIndex(unsigned char eucRow, unsigned char eucColumn) {
             break;
         case EUC_ROW_CYRILLIC: glyph = (unsigned short)(eucColumn < 0xD0 ? eucColumn + 271 : eucColumn + 256); break;
         case EUC_ROW_BOX_DRAWING: glyph = eucColumn + 351; break;
-        case EUC_ROW_HALF_WIDTH: glyph = eucColumn + 256; break;
+        case EUC_ROW_HALF_WIDTH: glyph = x3_release_is_japanese() ? FONT_GLYPH_NONE : eucColumn + 256; break;
         case EUC_ROW_NEC_SPECIAL: glyph = eucColumn + 383; break;
         }
     } else if (eucRow < EUC_ROW_KANJI_LEVEL2) {
@@ -2389,7 +2395,7 @@ unsigned char *x3_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) 
             unsigned int code;
             int symbolButton = -1;
 
-            if ((signed char)high >= 0) {
+            if (x3_release_is_japanese() ? (high < 0xA0) : ((signed char)high >= 0)) {
                 if (cursor->drawFlags & FONT_CURSOR_WIDE_ASCII) {
                     code = x3_xglFontCharToEuc(high);
                     high = code >> 8;
@@ -2436,7 +2442,9 @@ unsigned char *x3_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) 
                     code = (unsigned short)x3_xglFontGetProportionalSize(code);
                     width = x3_xglFontGetGlyphWidth(code, &left);
                     x3_xglFontFlushSub(code + FONT_GLYPH_SPAN_BASE, left, width << 4, FONT_GLYPH_COMPACT_HEIGHT);
-                } else if ((cursor->drawFlags & FONT_CURSOR_PROPORTIONAL) && code < FONT_PROPORTIONAL_GLYPHS) {
+                } else if ((cursor->drawFlags & FONT_CURSOR_PROPORTIONAL) &&
+                           code < (unsigned int)(x3_release_is_japanese() ? FONT_PROPORTIONAL_GLYPHS_JP
+                                                                          : FONT_PROPORTIONAL_GLYPHS)) {
                     int left;
                     int width = x3_xglFontGetGlyphWidth(code, &left);
 
@@ -2532,6 +2540,8 @@ void x3_xglFontFlush(void) {
     unsigned char *text;
 
     *xglFontState.queue_cursor = 0;
+    /* Everything the font queue draws is interface: text, windows and menus. */
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
     memset(cursor, 0, sizeof(*cursor));
     cursor->depth = -1;
     cursor->blue = FONT_COLOR_INITIAL;
@@ -2560,6 +2570,7 @@ void x3_xglFontFlush(void) {
     }
     x3_frame_anchor_apply(x3_frame_anchor());
     x3_ui2d_blend(0, 1, 0, 1, 0);
+    x3_frame_layer_end();
     x3_xglFontBufferReset();
 }
 

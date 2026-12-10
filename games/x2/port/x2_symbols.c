@@ -3,6 +3,7 @@
 
 #include "x2_font.h"
 #include "x2_frame.h"
+#include "x2_release.h"
 #include "x2_text.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
@@ -51,11 +52,26 @@ static const Letter letters[] = {
     {'t', 3, {"######", "######", "..##..", "..##..", "..##..", "..##..", "..##..", "..##..", "..##.."}},
 };
 
+static const Letter even_letters[] = {
+    {'A', 0, {"..##..", ".#..#.", "#....#", "######", "#....#", "#....#", "#....#"}},
+    {'B', 0, {"#####.", "#....#", "#....#", "#####.", "#....#", "#....#", "#####."}},
+    {'X', 0, {"#....#", ".#..#.", "..##..", "..##..", ".#..#.", "#....#", "#....#"}},
+    {'Y', 0, {"#....#", "#....#", ".#..#.", "..##..", "..##..", "..##..", "..##.."}},
+};
+
 static const Letter *letter_find(char name, int weight) {
     size_t i;
     for (i = 0; i < sizeof(letters) / sizeof(letters[0]); i++)
         if (letters[i].name == name && letters[i].weight == weight)
             return &letters[i];
+    return 0;
+}
+
+static const Letter *even_letter_find(char name) {
+    size_t i;
+    for (i = 0; i < sizeof(even_letters) / sizeof(even_letters[0]); i++)
+        if (even_letters[i].name == name)
+            return &even_letters[i];
     return 0;
 }
 
@@ -789,22 +805,26 @@ int x2_symbols_paint(const char *path, unsigned int base_block, unsigned int buf
         if (palette_block == SAME || cell_drawn_with(&sheet->cells[i], palette_block))
             painted += paint_cell(&image, &original, sheet, &sheet->cells[i], palette_block, source_pixels,
                                   source_context);
-    for (i = 0; i < sheet->patch_count; i++) {
-        const Patch *patch = &sheet->patches[i];
-        Color clear = {0, 0, 0, 0};
-        int row, column;
-        for (row = 0; row < patch->h; row++)
-            for (column = 0; column < patch->w; column++)
-                if (patch->from_x == PATCH_CAPITAL_K) {
-                    Color white = {255, 255, 255, 255};
-                    white.a = (capitalK[row][column] * 128 + 127) / 255;
-                    if (row < 12 && column < 8 && white.a)
-                        put(&image, patch->x + column, patch->y + row, white);
-                } else {
-                    put(&image, patch->x + column, patch->y + row,
-                        patch->from_x == PATCH_CLEAR ? clear : pixel(&original, patch->from_x + column, patch->from_y + row));
-                }
-        painted++;
+    if (!x2_release_is_japanese()) {
+        for (i = 0; i < sheet->patch_count; i++) {
+            const Patch *patch = &sheet->patches[i];
+            Color clear = {0, 0, 0, 0};
+            int row, column;
+            for (row = 0; row < patch->h; row++)
+                for (column = 0; column < patch->w; column++)
+                    if (patch->from_x == PATCH_CAPITAL_K) {
+                        Color white = {255, 255, 255, 255};
+                        white.a = (capitalK[row][column] * 128 + 127) / 255;
+                        if (row < 12 && column < 8 && white.a)
+                            put(&image, patch->x + column, patch->y + row, white);
+                    } else {
+                        put(&image, patch->x + column, patch->y + row,
+                            patch->from_x == PATCH_CLEAR
+                                ? clear
+                                : pixel(&original, patch->from_x + column, patch->from_y + row));
+                    }
+            painted++;
+        }
     }
     free(original.rgba);
     return painted;
@@ -843,19 +863,28 @@ void x2_symbols_paint_font(unsigned char *coverage, int width, int height, const
         }
     if (right < 0)
         return;
-    for (button = 0; button < 4; button++) {
-        const Letter *letter = letter_find(face_letter(button), 0);
-        int rows = letter_height(letter), x0, y0;
-        unsigned char *cell = coverage + (size_t)cells[button][1] * width + cells[button][0];
+    {
+        const int ring_width = right - left + 1;
+        const int use_even = (ring_width % 2) == 0 && ring_width >= 10;
 
-        for (row = 0; row < cell_height; row++)
-            memcpy(cell + (size_t)row * width, ring + row * cell_width, (size_t)cell_width);
-        x0 = (left + right + 1 - letter_width(letter)) / 2;
-        y0 = (top + bottom + 1 - rows) / 2;
-        for (row = 0; row < rows; row++)
-            for (column = 0; letter->rows[row][column]; column++)
-                if (letter->rows[row][column] == '#')
-                    cell[(size_t)(y0 + row) * width + x0 + column] = 255;
+        for (button = 0; button < 4; button++) {
+            const char name = face_letter(button);
+            const Letter *letter = use_even ? even_letter_find(name) : letter_find(name, 0);
+            int rows, x0, y0;
+            unsigned char *cell = coverage + (size_t)cells[button][1] * width + cells[button][0];
+
+            if (!letter)
+                letter = letter_find(name, 0);
+            rows = letter_height(letter);
+            for (row = 0; row < cell_height; row++)
+                memcpy(cell + (size_t)row * width, ring + row * cell_width, (size_t)cell_width);
+            x0 = (left + right + 1 - letter_width(letter)) / 2;
+            y0 = (top + bottom + 1 - rows) / 2;
+            for (row = 0; row < rows; row++)
+                for (column = 0; letter->rows[row][column]; column++)
+                    if (letter->rows[row][column] == '#')
+                        cell[(size_t)(y0 + row) * width + x0 + column] = 255;
+        }
     }
 }
 
@@ -1076,7 +1105,7 @@ void x2_symbols_note(const ZrImage *image, ZgsTextureSet *set, unsigned int base
     for (i = 0; i < sheet->count; i++)
         if (palette_block == SAME || cell_drawn_with(&sheet->cells[i], palette_block))
             break;
-    if (i == sheet->count && sheet->patch_count == 0)
+    if (i == sheet->count && (sheet->patch_count == 0 || x2_release_is_japanese()))
         return;
     memset(&noted[notedCount], 0, sizeof(noted[0]));
     noted[notedCount].image = image;
@@ -1201,13 +1230,15 @@ ZrImage *x2_symbols_sprite_image(const ZrImage *image, int u0, int v0, int u1, i
                 *rgba = tint_to_hue(*rgba, face_hue(cell->mark));
             return entry->copy;
         }
-        for (c = 0; c < entry->sheet->patch_count; c++) {
-            const Patch *patch = &entry->sheet->patches[c];
-            if (u1 <= patch->x || u0 >= patch->x + patch->w || v1 <= patch->y || v0 >= patch->y + patch->h)
-                continue;
-            if (!entry->copy && !entry->failed && !make_copy(entry))
-                entry->failed = 1;
-            return entry->copy;
+        if (!x2_release_is_japanese()) {
+            for (c = 0; c < entry->sheet->patch_count; c++) {
+                const Patch *patch = &entry->sheet->patches[c];
+                if (u1 <= patch->x || u0 >= patch->x + patch->w || v1 <= patch->y || v0 >= patch->y + patch->h)
+                    continue;
+                if (!entry->copy && !entry->failed && !make_copy(entry))
+                    entry->failed = 1;
+                return entry->copy;
+            }
         }
         return 0;
     }
@@ -1360,7 +1391,7 @@ static size_t words_shown_part(const unsigned char *from, size_t from_length, co
  * text, and *out_shown receives the count of bytes of out that shows as much: a word that is
  * shown in part is shown in the same part. */
 static size_t words_apply(const unsigned char *text, size_t length, size_t shown, unsigned char *out, size_t size,
-                          size_t *out_shown) {
+                          size_t *out_shown, int controller_only) {
     size_t i = 0, o = 0;
     int mapped = 0;
 
@@ -1382,6 +1413,8 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
             continue;
         }
         for (k = 0; k < words.count && !matched; k++) {
+            if (controller_only && strncmp(words.pairs[k].from, "analog controller", 17) != 0)
+                continue;
             matched = pair_match(&words.pairs[k], text, length, i);
             if (matched) {
                 const WordPair *pair = &words.pairs[k];
@@ -1420,12 +1453,19 @@ size_t x2_symbols_words(const char *text, size_t length, char *out, size_t size)
     size_t shown;
     if (!text || !out || size == 0)
         return 0;
-    return words_apply((const unsigned char *)text, length, length, (unsigned char *)out, size, &shown);
+    return words_apply((const unsigned char *)text, length, length, (unsigned char *)out, size, &shown, 0);
 }
 
 size_t x2_symbols_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size,
                               size_t *out_shown) {
     if (!text || !out || size == 0 || !out_shown)
         return 0;
-    return words_apply((const unsigned char *)text, length, shown, (unsigned char *)out, size, out_shown);
+    return words_apply((const unsigned char *)text, length, shown, (unsigned char *)out, size, out_shown, 0);
+}
+
+size_t x2_symbols_controller_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size,
+                                         size_t *out_shown) {
+    if (!text || !out || size == 0 || !out_shown)
+        return 0;
+    return words_apply((const unsigned char *)text, length, shown, (unsigned char *)out, size, out_shown, 1);
 }

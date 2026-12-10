@@ -224,10 +224,6 @@ int main(void) {
     CHECK(x1_debug_light_state(0, 0) == 0);
     CHECK(near(x1_GameLoopState.map_color.x, 2.0f));
 
-    /* The text forms. */
-    CHECK(run("x1.light_text form=actions") == Z_OK);
-    CHECK(run("x1.light_text form=script") == Z_OK);
-
     /* Fog needs a field place. */
     x1_GameLoopState.kind = GAME_MODE_BATTLE;
     CHECK(run("x1.fog near=3") != Z_OK);

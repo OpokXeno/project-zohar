@@ -26,7 +26,7 @@ static inline uint32_t zgs_shr32(uint32_t value, unsigned int count) {
 }
 
 /* Console output of the game goes to the log. */
-int zgs_printf(const char *format, ...) __attribute__((format(printf, 1, 2)));
+int zgs_printf(const char *format, ...) __attribute__((format(__printf__, 1, 2)));
 int zgs_puts(const char *text);
 #define printf zgs_printf
 #define puts zgs_puts

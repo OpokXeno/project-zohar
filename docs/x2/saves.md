@@ -34,8 +34,8 @@ Episode II's card (`cardFamilies` in `src/main/xgl_mc_request.c`) has three fami
 
 | Family | Base name | Store | Rule |
 | --- | --- | --- | --- |
-| Its own saves | `/BASLUS-20892Xeno2` | `x2_saves_store` | Read and written. Five side files: `icon.sys` (0x3C4 bytes), the system, copy and delete icons, and a dummy file |
-| Episode I's saves | `/BASLUS-20469Xeno` | `x2_saves_episode1_store` | Read only |
+| Its own saves | `/BASLUS-20892Xeno2` (or `/BISLPS-25368Xeno2` on Japanese data) | `x2_saves_store` | Read and written. Five side files: `icon.sys` (0x3C4 bytes), the system, copy and delete icons, and a dummy file |
+| Episode I's saves | `/BASLUS-20469Xeno` (or `/BISLPS-29002Xeno` on Japanese data) | `x2_saves_episode1_store` | Read only |
 | Saves of the other release of Episode I | `/BISLPS-29005Xeno` | `x2_saves_no_store`, always null | Read only, always empty |
 
 The card reports 0x10000 kilobytes free. A read or write that fails goes to the base's problem report (`zdbg_report_save_failed`).
@@ -44,8 +44,8 @@ The card reports 0x10000 kilobytes free. A read or write that fails goes to the 
 
 `port/x2_saves.c` opens the stores the first time the game asks, once per run, so that a folder that cannot be used does not start working between two frames.
 
-- **Its own store** has 100 slots (the game's 100 save numbers), the game id `x2` and the label of the program of the game's data as the data set (`ZGameRunArgs.program`, set with `x2_saves_set_program`). Both discs of a release carry one program and share it, and so does every variant of that program. The store of the North American program, SLUS-20892, is in `x2/saves` under the user data folder, where the saves of earlier versions of the program are too. The store of another program, such as a Japanese release started with `--start-unsupported`, is in `x2/saves-<program>` (for example `x2/saves-SLPS-25368`), so neither program reads the other's saves.
-- **Episode I's store** is in `x1/saves`, with 99 slots, the game id `x1` and the data set `SLUS-20469`, the same folder and identity as the store of Episode I's North American program. Nothing is written to it. It is offered to the North American program only: another program gets no Episode I store.
+- **Its own store** has 100 slots (the game's 100 save numbers), the game id `x2` and the label of the program of the game's data as the data set (`ZGameRunArgs.program`, set with `x2_saves_set_program`). Both discs of a release carry one program and share it, and so does every variant of that program. The store of the North American program, `SLUS-20892`, is in `x2/saves` under the user data folder. The store of the Japanese program, `SLPS-25368` (or another program started with `--start-unsupported`), is in `x2/saves-<program>` (for example `x2/saves-SLPS-25368`), so neither program reads the other's saves.
+- **Episode I's store** is opened read-only with 99 slots and game id `x1`: `x1/saves` (`SLUS-20469`) for the North American program, and `x1/saves-SLPS-29002` (`SLPS-29002`) for the Japanese program. Nothing is written to it. Other programs get no Episode I store.
 - When a folder cannot be used, the store is null and the game sees no memory card.
 
 `x2_saves_set_stores` gives the module other stores for tests, and null returns it to the user's data folders. Where the user data folder lies is decided by the program option `--data-dir` ([running the program](../guide/running.md)).

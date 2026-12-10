@@ -31,8 +31,15 @@ namespace x2 {
 /* Bumped when the converter's output changes for the same disc. */
 const int kConverterVersion = 2;
 
-/* The label of the program the module's code follows, which both discs of its release carry. */
+/* The label of the program the module's code was made from. */
 extern const char kProgram[];
+/* The labels of the programs the module's code plays: kProgram and the Japanese program
+ * SLPS-25368, whose differences the code takes when its data are mounted (x2_release.h). A
+ * program of another label is converted and not started. */
+extern const char *const kPlayedPrograms[];
+extern const size_t kPlayedProgramCount;
+/* True when the code plays the program of this label. */
+bool program_played(const std::string &program);
 
 /* What a disc is (zgame.h describes the rules). */
 struct DiscIdentity {
@@ -126,9 +133,21 @@ int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &rep
  *   .manifest                 what the pack was built from
  */
 
-/* The layout of this game's font files: 384 pairs in the width table, the proportional glyphs
- * from cell row 18 and the strips of small glyphs in cell rows 30 and 31 of the first sheet. */
+/* The layout of this game's font files: the proportional glyphs from cell row 18 and the strips
+ * of small glyphs in cell rows 30 and 31 of the first sheet; 384 pairs in the width table for
+ * North American font files (font0.us, font1.us), 256 pairs for Japanese ones (font0.tex,
+ * font1.tex). */
 const zgc::FontFileLayout kFontLayout = {384, 18 * 32, 30 * 32};
+const zgc::FontFileLayout kFontLayoutJapanese = {256, 18 * 32, 30 * 32};
+
+/* The font layout that matches a font file of this size, or null for another size. */
+inline const zgc::FontFileLayout *font_layout(size_t size) {
+    if (size == kFontLayout.file_size())
+        return &kFontLayout;
+    if (size == kFontLayoutJapanese.file_size())
+        return &kFontLayoutJapanese;
+    return nullptr;
+}
 
 struct RenderPackReport {
     uint64_t twins_written = 0;

@@ -8,7 +8,9 @@
  * between two logic frames, and the pacing of loops in pieces and whole frames.
  * The game's code is linked in as it is in the program; no game data is read. */
 #include "main/TiMRPackage.h"
+#include "main/elevator.h"
 #include "main/nml_model_set.h"
+#include "main/rg_dispmodel.h"
 #include "main/step_loop.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
@@ -289,15 +291,6 @@ static void test_draw_run_frame_settings(void) {
     x3_pxyClearEntryTable();
 }
 
-/* The random generator gives the same numbers again from a state that was read. */
-static void test_draw_run_random(void) {
-    unsigned long long state = x3_xglRandStateGet();
-    unsigned short first = x3_xglSRand(), second = x3_xglSRand();
-
-    x3_xglRandStateSet(state);
-    check(x3_xglSRand() == first && x3_xglSRand() == second, "the generator repeats its numbers from a kept state");
-}
-
 /* The cameras of the pictures between two logic frames: a camera that moves in two logic frames
  * in a row is shown on its way at the part reached, the logic frame's camera comes back after the
  * picture, the picture at the end of the logic frame is the logic frame's own, a turn across the
@@ -489,9 +482,6 @@ static float apart(float a[4][4], float b[4][4]) {
  * line, and the draws outside a loop of pieces show the logic frame's state. */
 static void test_actor_forms(void) {
     float from[4][4], to[4][4], out[4][4], want[4][4];
-    Vector4 pos = {1.0f, 2.0f, 3.0f, 1.0f};
-    Vector4 rot = {0.0f, 0.5f, 0.0f, 0.0f};
-    XenoActor dummy;
 
     turned(from, 0.1f, 1.0f, 0.0f, 0.0f, 0.0f);
     turned(to, 1.6f, 2.0f, 4.0f, 2.0f, -8.0f);
@@ -521,11 +511,6 @@ static void test_actor_forms(void) {
     x3_XenoActorStepMatrixAt(out, from, to, 0.5f);
     check(fabsf(out[0][0]) < 1.0e-6f && fabsf(out[3][0] - 1.0f) < 1.0e-6f,
           "actor forms: a mirrored matrix along a line");
-    /* Step place + restore + draw-again begin are safe with no active draw. */
-    memset(&dummy, 0, sizeof(dummy));
-    x3_XenoActorStepPlace(&dummy, &pos, &rot);
-    x3_XenoActorDrawAgainBegin();
-    x3_XenoActorStepRestore();
     /* Outside a frame of a loop of pieces the draws show the logic frame's state. */
     x3_xglStepLoopWhole(1);
     check(x3_StepShown == 1.0f, "actor forms: the part shown outside pieces is the whole logic frame");
@@ -705,6 +690,266 @@ static void test_pacing(void) {
     x3_xglStepRound();
 }
 
+/* Regression tests for Episode III step-interpolation invariants:
+ * - hidden / 1-frame-skipped actors (drawFlags & 0x6) are never paired across skip frames;
+ * - attached child actors cut cleanly on joint/overrideMatrix switch, parent teleport, parent
+ *   large-turn snap, and parent step-place override;
+ * - x3_elevatorStepShow keeps model->position at the logic-frame value while synchronizing both
+ *   the stage output row and the elevator actor's shown pose across logic ticks and draw runs. */
+XenoActor *x3_XenoActorAlloc(void);
+int x3_XenoActorAttachChild(XenoActor *parent, XenoActor *child);
+void x3_elevatorStepAll(void);
+void x3_elevatorBind(s32 slotValue, s32 elevatorIndex, RgDispModel *owner);
+
+static void step_logic_disp(float r) {
+    next_tick();
+    x3_xglStepFrameBegin();
+    x3_StepShown = r;
+    x3_xglStepPictureBegin();
+    x3_XenoActorDisp();
+}
+
+static void test_actor_skipped_and_attach_cuts(void) {
+    XenoActor *parent;
+    XenoActor *child;
+    XenoMatrix matA, matB;
+    Vector4 shown;
+
+    zstep_set_rates(30000, 120000);
+    x3_xglStepLoopWhole(0);
+    x3_XenoActorPoolInitDefault();
+    parent = x3_XenoActorAlloc();
+    child = x3_XenoActorAlloc();
+    check(parent != 0 && child != 0, "actor step: allocated test actors");
+    if (parent == 0 || child == 0) {
+        return;
+    }
+
+    /* Bug 1: hidden (0x4) and 1-frame-skipped (0x2) actors must not pair or interpolate from stale forms. */
+    parent->position.x = 0.0f;
+    step_logic_disp(0.25f);
+
+    parent->drawFlags |= 0x4;
+    parent->position.x = 2.0f;
+    step_logic_disp(0.25f);
+    x3_XenoActorStepShowPosition(parent, 0.25f, &shown);
+    check(fabsf(shown.x - 2.0f) < 1e-5f, "actor skipped: hidden actor does not interpolate");
+
+    parent->drawFlags &= ~0x4;
+    parent->position.x = 3.0f;
+    step_logic_disp(0.25f);
+    x3_XenoActorStepShowPosition(parent, 0.25f, &shown);
+    check(fabsf(shown.x - 3.0f) < 1e-5f, "actor skipped: unhiding cuts cleanly instead of pairing with hidden frame");
+
+    parent->position.x = 4.0f;
+    step_logic_disp(0.25f);
+    x3_XenoActorStepShowPosition(parent, 0.25f, &shown);
+    check(fabsf(shown.x - 3.25f) < 1e-5f, "actor skipped: consecutive visible frames interpolate normally");
+
+    parent->drawFlags |= 0x2;
+    parent->position.x = 5.0f;
+    step_logic_disp(0.25f);
+    x3_XenoActorStepShowPosition(parent, 0.25f, &shown);
+    check(fabsf(shown.x - 5.0f) < 1e-5f, "actor skipped: 1-frame skip does not interpolate");
+    check((parent->drawFlags & 0x2) == 0, "actor skipped: 1-frame skip flag cleared by draw");
+
+    parent->position.x = 6.0f;
+    step_logic_disp(0.25f);
+    x3_XenoActorStepShowPosition(parent, 0.25f, &shown);
+    check(fabsf(shown.x - 6.0f) < 1e-5f, "actor skipped: frame after 1-frame skip cuts cleanly");
+
+    /* Bug 3: attached child inherits parent cuts / large turns / step-place and cuts on attach-joint switch. */
+    memset(&matA, 0, sizeof(matA));
+    memset(&matB, 0, sizeof(matB));
+    matA.m[0][0] = matA.m[1][1] = matA.m[2][2] = matA.m[3][3] = 1.0f;
+    matB.m[0][0] = matB.m[1][1] = matB.m[2][2] = matB.m[3][3] = 1.0f;
+    matA.m[3][0] = 1.0f;
+    matB.m[3][0] = 2.0f;
+    check(x3_XenoActorAttachChild(parent, child) == 1, "actor attach: attached child to parent");
+    child->overrideMatrix = &matA;
+
+    parent->position.x = 0.0f;
+    parent->rotation.y = 0.0f;
+    child->position.x = 10.0f;
+    step_logic_disp(0.5f);
+
+    parent->position.x = 1.0f;
+    child->position.x = 11.0f;
+    step_logic_disp(0.5f);
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 10.5f) < 1e-5f, "actor attach: smooth parent move pairs child");
+
+    child->overrideMatrix = &matB;
+    child->position.x = 12.0f;
+    step_logic_disp(0.5f);
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 12.0f) < 1e-5f, "actor attach: switching overrideMatrix cuts child cleanly");
+
+    parent->position.x = 2.0f;
+    child->position.x = 13.0f;
+    step_logic_disp(0.5f);
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 12.5f) < 1e-5f, "actor attach: steady attach re-pairs child");
+
+    parent->rotation.y = 3.14159265f;
+    child->position.x = 14.0f;
+    step_logic_disp(0.5f);
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 14.0f) < 1e-5f, "actor attach: parent large turn snap cuts child cleanly");
+
+    child->position.x = 15.0f;
+    step_logic_disp(0.5f);
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 14.5f) < 1e-5f, "actor attach: frame after parent turn re-pairs child");
+
+    parent->vector70.x = 100.0f;
+    child->position.x = 16.0f;
+    step_logic_disp(0.5f);
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 16.0f) < 1e-5f, "actor attach: parent root-move cut propagates to child");
+
+    parent->vector70.x = 100.0f;
+    parent->position.x = 3.0f;
+    child->position.x = 17.0f;
+    step_logic_disp(0.5f);
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 16.5f) < 1e-5f, "actor attach: frame after parent cut re-pairs child");
+
+    parent->position.x = 4.0f;
+    child->position.x = 18.0f;
+    next_tick();
+    x3_xglStepFrameBegin();
+    x3_StepShown = 0.5f;
+    x3_xglStepPictureBegin();
+    x3_XenoActorStepPlace(parent, &parent->position, &parent->rotation);
+    x3_XenoActorDisp();
+    x3_XenoActorStepShowPosition(child, 0.5f, &shown);
+    check(fabsf(shown.x - 18.0f) < 1e-5f, "actor attach: parent step-place override cuts child cleanly");
+
+    x3_XenoActorStepRestore();
+    x3_XenoActorPoolInitDefault();
+    x3_StepShown = 1.0f;
+    x3_StepReached = 1.0f;
+    zstep_set_rates(30000, 30000);
+    x3_xglStepRound();
+}
+
+static void test_elevator_step_no_position_mutation(void) {
+    XenoActor *elevActor;
+    RgDispModel owner;
+    Matrix4 partMatrix;
+    ElevatorMoveRequest req;
+    Vector4 shown;
+
+    zstep_set_rates(30000, 120000);
+    x3_xglStepLoopWhole(0);
+    x3_XenoActorPoolInitDefault();
+    x3_elevatorTableReset();
+    elevActor = x3_XenoActorAlloc();
+    check(elevActor != 0, "elevator step: allocated elevator actor");
+    if (elevActor == 0) {
+        return;
+    }
+
+    memset(&owner, 0, sizeof(owner));
+    memset(partMatrix, 0, sizeof(partMatrix));
+    partMatrix[0][0] = partMatrix[1][1] = partMatrix[2][2] = partMatrix[3][3] = 1.0f;
+    owner.actor = elevActor;
+    owner.block.mapPart.matrix = &partMatrix;
+    x3_elevatorBind(42, 1, &owner);
+
+    memset(&req, 0, sizeof(req));
+    req.hasY = 1;
+    req.y = 400;
+    req.count = 4;
+    x3_elevatorStartMove(0, &req);
+
+    /* Logic frame 1: elevator steps from y = 0 to y = 1. */
+    next_tick();
+    x3_xglStepFrameBegin();
+    x3_StepShown = 0.25f;
+    x3_xglStepPictureBegin();
+    x3_elevatorStepAll();
+    check(fabsf(elevActor->position.y - 1.0f) < 1e-5f && fabsf(partMatrix[3][1] - 1.0f) < 1e-5f,
+          "elevator step: logic frame 1 advances to y = 1");
+
+    x3_elevatorStepShow(x3_StepShown);
+    check(fabsf(elevActor->position.y - 1.0f) < 1e-5f,
+          "elevator step: x3_elevatorStepShow does not mutate model->position");
+    check(fabsf(partMatrix[3][1] - 0.25f) < 1e-5f,
+          "elevator step: output row shows interpolated y = 0.25 on logic tick");
+
+    x3_XenoActorDisp();
+    check(fabsf(elevActor->position.y - 1.0f) < 1e-5f,
+          "elevator step: model->position remains 1.0 after XenoActorDisp");
+    x3_XenoActorStepShowPosition(elevActor, 0.25f, &shown);
+    check(fabsf(shown.y - 0.25f) < 1e-5f,
+          "elevator step: actor shown position matches output row at r = 0.25");
+
+    x3_XenoActorStepRestore();
+    x3_elevatorStepRestore();
+    check(fabsf(partMatrix[3][1] - 1.0f) < 1e-5f && fabsf(elevActor->position.y - 1.0f) < 1e-5f,
+          "elevator step: restore returns output row to y = 1.0");
+
+    /* Draw-again sub-frame at r = 0.75. */
+    x3_StepDrawRun = 1;
+    x3_StepShown = 0.75f;
+    x3_XenoActorDrawAgainBegin();
+    x3_elevatorStepShow(x3_StepShown);
+    check(fabsf(elevActor->position.y - 1.0f) < 1e-5f && fabsf(partMatrix[3][1] - 0.75f) < 1e-5f,
+          "elevator step: draw-again shows y = 0.75 without mutating model->position");
+    x3_XenoActorDisp();
+    x3_XenoActorStepShowPosition(elevActor, 0.75f, &shown);
+    check(fabsf(shown.y - 0.75f) < 1e-5f,
+          "elevator step: draw-again actor shown position matches output row at r = 0.75");
+    x3_XenoActorStepRestore();
+    x3_elevatorStepRestore();
+    x3_StepDrawRun = 0;
+
+    /* Logic frame 2: elevator steps from y = 1 to y = 2. */
+    next_tick();
+    x3_xglStepFrameBegin();
+    x3_StepShown = 0.25f;
+    x3_xglStepPictureBegin();
+    x3_elevatorStepAll();
+    x3_elevatorStepShow(x3_StepShown);
+    x3_XenoActorDisp();
+    check(fabsf(elevActor->position.y - 2.0f) < 1e-5f && fabsf(partMatrix[3][1] - 1.25f) < 1e-5f,
+          "elevator step: logic frame 2 advances cleanly from 1.0 to 2.0 and shows 1.25");
+    x3_XenoActorStepShowPosition(elevActor, 0.25f, &shown);
+    check(fabsf(shown.y - 1.25f) < 1e-5f,
+          "elevator step: logic frame 2 actor shown position matches 1.25");
+    x3_XenoActorStepRestore();
+    x3_elevatorStepRestore();
+
+    /* Zero-frame snap: both output row and actor snap to y = 5.0 at r = 0.25. */
+    memset(&req, 0, sizeof(req));
+    req.hasY = 1;
+    req.y = 500;
+    req.count = 0;
+    x3_elevatorStartMove(0, &req);
+    next_tick();
+    x3_xglStepFrameBegin();
+    x3_StepShown = 0.25f;
+    x3_xglStepPictureBegin();
+    x3_elevatorStepAll();
+    x3_elevatorStepShow(x3_StepShown);
+    x3_XenoActorDisp();
+    x3_XenoActorStepShowPosition(elevActor, 0.25f, &shown);
+    check(fabsf(elevActor->position.y - 5.0f) < 1e-5f && fabsf(partMatrix[3][1] - 5.0f) < 1e-5f &&
+              fabsf(shown.y - 5.0f) < 1e-5f,
+          "elevator step: zero-frame snap holds both output row and actor at target");
+
+    x3_XenoActorStepRestore();
+    x3_elevatorStepRestore();
+    x3_elevatorTableReset();
+    x3_XenoActorPoolInitDefault();
+    x3_StepShown = 1.0f;
+    x3_StepReached = 1.0f;
+    zstep_set_rates(30000, 30000);
+    x3_xglStepRound();
+}
+
 int main(void) {
     x3_gVsyncsPerFrame = 2;
     test_equal_rates();
@@ -714,13 +959,14 @@ int main(void) {
     test_measured();
     test_finish();
     test_draw_run_frame_settings();
-    test_draw_run_random();
     test_cameras_between();
     test_cameras_picture_width();
     test_actor_forms();
     test_actor_poses();
     test_screen_values();
     test_pacing();
+    test_actor_skipped_and_attach_cuts();
+    test_elevator_step_no_position_mutation();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

@@ -594,8 +594,8 @@ void x3_placedRecordsDrawCallback(XglPacket *packet);
 void x3_messageFrameDraw(XglPacket *packet);
 
 /* The slots that draw again in a draw run: the effects' glow, 2D and 3D passes (slots 1, 4, 8 and 16, seft.c),
- * the model library's entry group five (slot 13), the screen effects and filters (gifState, filter, shatter,
- * gifFade), and the battle HUD hooks (which manage their own kept draws).
+ * the battle/E.S. face cut-ins (slot 9), the model library's entry group five (slot 13), the screen effects and
+ * filters (gifState, filter, shatter, gifFade), and the battle HUD hooks (which manage their own kept draws).
  * The frame copy of slot 14 belongs to the logic frame. */
 #define RENDER_CALLBACK_SEF_GLOW 1
 #define RENDER_CALLBACK_SEF_2D 4
@@ -605,11 +605,11 @@ void x3_messageFrameDraw(XglPacket *packet);
 static int renderHookDrawsAgain(int index, XglRenderFadeCallback function) {
     return index == RENDER_CALLBACK_SEF_GLOW || index == RENDER_CALLBACK_SEF_2D || index == RENDER_CALLBACK_SEF_3D ||
            index == RENDER_CALLBACK_SEF_FLAGGED_3D || index == RENDER_CALLBACK_PXY_ENTRY_GROUP ||
-           function == x3_gifStateDrawEchoBlur || function == x3_gifStateModeDraw || function == x3_slotSendFrame ||
-           function == x3_slotSetFixedValue || function == x3_sceneShatterTransitionUpdate ||
-           function == x3_gifFadeFrameCallback || function == x3_sceneDrawLayers ||
-           function == x3_sceneDispatchFrame || function == x3_placedRecordsDrawCallback ||
-           function == x3_messageFrameDraw;
+           index == X3_RENDER_HOOK_ROBO_SCENE || function == x3_gifStateDrawEchoBlur ||
+           function == x3_gifStateModeDraw || function == x3_slotSendFrame || function == x3_slotSetFixedValue ||
+           function == x3_sceneShatterTransitionUpdate || function == x3_gifFadeFrameCallback ||
+           function == x3_sceneDrawLayers || function == x3_sceneDispatchFrame ||
+           function == x3_placedRecordsDrawCallback || function == x3_messageFrameDraw;
 }
 
 static void xglRenderFinalPacketAgain(void) {

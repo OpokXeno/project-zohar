@@ -16,6 +16,7 @@
 #include "main/res_get_path.h"
 #include "main/sef.h"
 #include "ov01/effect_pos.h"
+#include "x2_release.h"
 
 /*
  * The name strings of the data tables (model, motion, voice and map names, battle paths): the tables
@@ -641,7 +642,7 @@ int x2_dataFileSlotLoad(struct DataFileRecord *file_record, char *path, char **n
 extern const char *x2_dataBatDatPath;
 
 void x2_dataBatDatLoad(void) {
-    x2_dataFileLoad(x2_dataBatDatPath, &batDat);
+    x2_dataFileLoad(x2_release_is_japanese() ? "yamamoto\\batdat.bin" : x2_dataBatDatPath, &batDat);
 }
 
 extern const char *x2_dataThinkPath;
@@ -657,6 +658,10 @@ void x2_dataThinkScriptLoad(int index) {
     x2_dataFileLoad(dataPathBuf, x2_ov01ScriptKeyGet());
     dataThinkRecord.buffer = buffer;
     dataThinkRecord.size = DATA_THINK_BUF_SIZE;
+    if (x2_release_is_japanese()) {
+        x2_gameLinks.imageEnd = 0;
+        return;
+    }
     size = (x2_xglCdGetFileSize(dataPathBuf) + (DATA_CD_SECTOR_SIZE - 1)) / DATA_CD_SECTOR_SIZE * DATA_CD_SECTOR_SIZE;
     sprintf(dataPathBuf, "%s%03d.sbl", x2_dataThinkJpPath, index);
     x2_dataFileLoad(dataPathBuf, (char *)x2_ov01ScriptKeyGet() + size);

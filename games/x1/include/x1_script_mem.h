@@ -58,10 +58,10 @@ int x1_script_in_range(const void *pointer);
 /* Reports a fault that a guard of the port caught where the script goes on (a native that gets
  * no object, a reference that names nothing): the problem "x1.script.guard". The text names what
  * happened. */
-void x1_script_fault(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void x1_script_fault(const char *format, ...) __attribute__((format(__printf__, 1, 2)));
 /* Reports a fault that stopped a script thread: counted as a fault and reported once, as the
  * problem of a script that stopped (zdbg_report_script_stopped). */
-void x1_script_stopped(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void x1_script_stopped(const char *format, ...) __attribute__((format(__printf__, 1, 2)));
 /* Number of faults of both kinds since the start and the text of the last one. */
 unsigned int x1_script_fault_count(void);
 const char *x1_script_last_fault(void);

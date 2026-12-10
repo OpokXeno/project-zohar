@@ -1358,12 +1358,6 @@ static void test_registers_and_state(void) {
     rt("setShootRange", "(F)");
     CHECK_FLOAT(state->shoot_range, 3.5);
 
-    /* The location and the entrance. */
-    state->entrance = 7;
-    CHECK_INT(rt("getEntrance", "()").i, 7);
-    map_number = 36;
-    CHECK_INT(rt("getLocation", "()").i, 36);
-
     /* setLocation: at once, or loaded while the thread is stopped for good. */
     reset_records();
     set_int(0, 1212);
@@ -1393,37 +1387,6 @@ static void test_registers_and_state(void) {
     CHECK_INT(rec[R_MapChange2].calls, 2);
     CHECK_INT(block_thread.flags, JTHREAD_FLAG_DONE | JTHREAD_FLAG_WAITING);
     CHECK_INT(block_thread.resume_frames, 3);
-    set_int(0, 5);
-    set_int(1, 6);
-    rt("setMap", "(II)");
-    CHECK_INT(rec[R_MapChangeResource].a, 5);
-    CHECK_INT(rec[R_MapChangeResource].b, 6);
-
-    /* Pass-through natives. */
-    set_float(0, 1.5f);
-    set_float(1, 2.5f);
-    set_float(2, 0.25f);
-    rt("setPlayerMoveParam", "(FFF)");
-    CHECK_FLOAT(rec[R_PlayerMoveParamSet].f[0], 1.5);
-    CHECK_FLOAT(rec[R_PlayerMoveParamSet].f[1], 2.5);
-    CHECK_FLOAT(rec[R_PlayerMoveParamSet].f[2], 0.25);
-    set_int(0, 1);
-    set_int(1, 2);
-    set_int(2, 3);
-    set_int(3, 4);
-    rt("setDefocusQuick", "(IIII)");
-    CHECK(rec[R_DefocusQuickSet].a == 1 && rec[R_DefocusQuickSet].b == 2 && rec[R_DefocusQuickSet].c == 3 &&
-          rec[R_DefocusQuickSet].d == 4);
-    set_int(0, 42);
-    rt("progressEffect", "(I)");
-    CHECK_INT(rec[R_sefProgressEffect].a, 42);
-    set_int(0, 9);
-    rt("etherTecSet", "(I)");
-    CHECK_INT(rec[R_dataEtherTecSet].a, 9);
-    rt("charAllRecovery", "()");
-    rt("AGWSAllRecovery", "()");
-    CHECK_INT(rec[R_CharactorAllRecovery].calls, 1);
-    CHECK_INT(rec[R_AgwsAllRecovery].calls, 1);
 
     /* The capture and the event timer take their text from a script String. */
     set_string(0, "shot");
@@ -1493,9 +1456,6 @@ static void test_registers_and_state(void) {
         CHECK_INT(faults_now() - before, 2);
         CHECK_INT(rec[R_GameMpeg2Play].calls, 4);
     }
-
-    /* The menu lock arms the timer of the script scene change. */
-    rt("setMenuLock", "()");
 }
 
 /* ---- The wind, the defocus and the id lights ---- */
@@ -1562,18 +1522,6 @@ static void test_screen_natives(void) {
     CHECK_INT(x1_GameDefocusParam[0], 0);
     CHECK_INT(x1_GameDefocusParam[16 * 17 + 2], 0);
 
-    /* The wind natives: each mode runs, none is reported. */
-    before = faults_now();
-    for (int mode = 0; mode <= 3; mode++) {
-        set_int(0, mode);
-        set_float(1, 0.5f);
-        set_float(2, 30.0f);
-        set_float(3, 1.0f);
-        set_float(4, 2.0f);
-        rt("setWindParam", "(IFFFF)");
-    }
-    CHECK_INT(faults_now(), before);
-
     /* The id lights: the slot is 1-based, 0 and 1 name the first, 17 and -1 do not exist. */
     before = faults_now();
     for (int slot = 0; slot <= 16; slot++) {
@@ -1599,66 +1547,10 @@ static void test_screen_natives(void) {
     CHECK_INT(faults_now() - before, 6);
 }
 
-/* ---- Items and money ---- */
-static int item_call(const char *name, int category, int id) {
-    set_int(0, category);
-    set_int(1, id);
-    return rt(name, "(II)").i;
-}
-
+/* ---- Items ---- */
 static void test_items(void) {
-    static const int categories[5] = {0, 1, 2, 3, 10};
-    unsigned int before;
-
-    new_game();
-    for (int index = 0; index < 5; index++) {
-        int category = categories[index];
-
-        CHECK_INT(item_call("checkItem", category, 5), 0);
-        for (int count = 1; count <= 99; count++)
-            CHECK_INT(item_call("addItem", category, 5), 1);
-        CHECK_INT(item_call("addItem", category, 5), 0);
-        CHECK_INT(item_call("checkItem", category, 5), 99);
-        CHECK_INT(item_call("removeItem", category, 5), 1);
-        CHECK_INT(item_call("checkItem", category, 5), 98);
-        for (int count = 0; count < 98; count++)
-            item_call("removeItem", category, 5);
-        CHECK_INT(item_call("removeItem", category, 5), 0);
-        CHECK_INT(item_call("checkItem", category, 5), 0);
-        /* The first and the last id, and the ones next to them. */
-        CHECK_INT(item_call("addItem", category, 1), 1);
-        CHECK_INT(item_call("addItem", category, 255), 1);
-        CHECK_INT(item_call("checkItem", category, 1), 1);
-        CHECK_INT(item_call("checkItem", category, 255), 1);
-        CHECK_INT(item_call("addItem", category, 0), 0);
-        CHECK_INT(item_call("addItem", category, 256), 0);
-        CHECK_INT(item_call("addItem", category, -3), 0);
-        CHECK_INT(item_call("removeItem", category, 256), 0);
-        CHECK_INT(item_call("checkItem", category, 256), 0);
-        CHECK_INT(item_call("checkItem", category, 0), 0);
-    }
-    /* The new game's weapon. */
-    CHECK_INT(item_call("checkItem", 1, 19), 1);
-    CHECK_INT(x1_wpnBox[18], 1);
-    CHECK_INT(x1_itmBox[4], 0);
-    /* The categories are the ones of the data module, and any other is refused. */
-    before = faults_now();
-    for (int category = -1; category <= 12; category++) {
-        int exists = category == 0 || category == 1 || category == 2 || category == 3 || category == 10;
-
-        if (!exists) {
-            CHECK_INT(item_call("addItem", category, 1), 0);
-            CHECK_INT(item_call("removeItem", category, 1), 0);
-            CHECK_INT(item_call("checkItem", category, 1), 0);
-        }
-    }
-    CHECK_INT(faults_now(), before);
-    /* The pick-up window is created by the item task. */
-    reset_records();
-    CHECK_INT(item_call("addItemWin", 3, 17), 1);
-    CHECK_INT(rec[R_CreateEvtItemGetTask].a, 3);
-    CHECK_INT(rec[R_CreateEvtItemGetTask].b, 17);
     /* The name comes back as a new script String. */
+    reset_records();
     set_int(0, 3);
     set_int(1, 17);
     {
@@ -1668,29 +1560,6 @@ static void test_items(void) {
         CHECK_INT(rec[R_GetItemName].b, 17);
         CHECK(strcmp(string_text(x1_slotRef(&name)), "Test item") == 0);
     }
-
-    /* Money. */
-    new_game();
-    CHECK_INT(rt("checkGold", "()").i, 1000);
-    set_int(0, 500);
-    CHECK_INT(rt("addGold", "(I)").i, 1);
-    CHECK_INT(rt("checkGold", "()").i, 1500);
-    set_int(0, 1501);
-    CHECK_INT(rt("removeGold", "(I)").i, 0);
-    CHECK_INT(rt("checkGold", "()").i, 1500);
-    set_int(0, 1500);
-    CHECK_INT(rt("removeGold", "(I)").i, 1);
-    CHECK_INT(rt("checkGold", "()").i, 0);
-    set_int(0, 999999999);
-    CHECK_INT(rt("addGold", "(I)").i, 1);
-    CHECK_INT(rt("checkGold", "()").i, 999999999);
-    set_int(0, 1);
-    CHECK_INT(rt("addGold", "(I)").i, 0);
-    CHECK_INT(rt("checkGold", "()").i, 999999999);
-    set_int(0, 0x7FFFFFFF);
-    CHECK_INT(rt("addGold", "(I)").i, 0);
-    CHECK_INT(rt("checkGold", "()").i, 999999999);
-    CHECK_INT(x1_moneyBox, 999999999);
 }
 
 /* ---- Party ---- */

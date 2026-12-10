@@ -141,8 +141,7 @@ void codec_checks() {
     const double adpcm_snr = snr(mono.samples, pcm);
     std::printf("ADPCM: a tone comes back at %.1f dB\n", adpcm_snr);
     ZTEST_CHECK(adpcm_snr > 25.0);
-    ZTEST_CHECK(!sample.looped && sample.blocks.size() == 100 * 16 && (sample.blocks.back() & 0) == 0 &&
-                sample.blocks[99 * 16 + 1] == zgc::kAdpcmEnd);
+    ZTEST_CHECK(!sample.looped && sample.blocks.size() == 100 * 16 && sample.blocks[99 * 16 + 1] == zgc::kAdpcmEnd);
     /* The same sound with the decoded samples of its first encoding keeps every block. */
     zgc::Sound again = mono;
     again.samples = pcm;
@@ -519,7 +518,7 @@ void x1_data(const std::string &folder, const fs::path &out) {
     write_manifest(only_bank, "x1-bank", "x1");
     write_file(mod_path(only_bank, bank_path + ".edit/00.wav"), edited_forms["00.wav"]);
     write_file(mod_path(only_bank, bank_path + ".edit/01.wav"), edited_forms["01.wav"]);
-    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr}};
+    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr, nullptr}};
     ZGameModule module = {};
     module.id = "x1";
     module.discs = discs;
@@ -638,8 +637,8 @@ void x2_data(const std::string &folder, const fs::path &out) {
     write_manifest(mod, "x2-tone", "x2");
     write_file(mod_path(mod, vsf_path + ".edit/" + first_name), wav_of(tone_sound));
     write_file(mod_path(mod, adx_path + ".edit/sound.wav"), wav_of(music_tone));
-    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr},
-                                   {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr}};
+    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr, nullptr},
+                                   {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr, nullptr}};
     ZGameModule module = {};
     module.id = "x2";
     module.discs = discs;
@@ -776,8 +775,8 @@ void x3_data(const std::string &folder, const fs::path &out) {
     write_manifest(mod, "x3-tone", "x3");
     write_file(mod_path(mod, dap_path + ".edit/" + first_name), wav_of(tone_sound));
     write_file(mod_path(mod, adx_path + ".edit/sound.wav"), wav_of(music_tone));
-    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
-                                   {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"}};
+    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk", nullptr},
+                                   {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk", nullptr}};
     ZGameModule module = {};
     module.id = "x3";
     module.discs = discs;

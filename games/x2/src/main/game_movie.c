@@ -19,6 +19,7 @@
 #include "main/xgl_cd_arena.h"
 #include "main/res_get_path.h"
 #include "x2_freecam.h"
+#include "x2_release.h"
 #include "x2_text.h"
 
 char *x2_caption_nextline(char *cursor);
@@ -298,9 +299,11 @@ void x2_GameMpeg2Play(const char *name) {
         while (*cursor != 0) {
             *dst++ = *cursor++;
         }
-        x2_xglGetLanguageCode(dst);
-        dst[2] = '/';
-        dst += 3;
+        if (!x2_release_is_japanese()) {
+            x2_xglGetLanguageCode(dst);
+            dst[2] = '/';
+            dst += 3;
+        }
         for (cursor = path; *cursor != 0; *dst++ = *cursor++) {
             if (*cursor == '.') {
                 dst[0] = '.';
@@ -337,22 +340,29 @@ void x2_GameMpeg2Play(const char *name) {
                         text = (char *)(entry + 2);
                     }
                     x2_xglFontPrint(0, 317, 0xFFFFFF, x2_movieCaptionControl);
-                    y = 370;
-                    lines = 1;
-                    line = text;
-                    while (*line != 0) {
-                        if (*line == '\n') {
-                            lines++;
+                    if (x2_release_is_japanese()) {
+                        if (x2_SaveData.caption_all != 0) {
+                            x2_xglFontPrintDirect(buffer);
+                            x2_xglFontPrintDirect(text);
                         }
-                        line = x2_xglFontCopyTextUnit(0, line, 0);
-                    }
-                    if (lines >= 3) {
-                        y -= (lines - 2) * 22;
-                    }
-                    sprintf(position_control, x2_movieCaptionPositionFormat, y);
-                    x2_xglFontPrintDirect(position_control);
-                    if (x2_SaveData.caption_all != 0 || text[2] == ' ') {
-                        x2_xglFontPrintDirect(text);
+                    } else {
+                        y = 370;
+                        lines = 1;
+                        line = text;
+                        while (*line != 0) {
+                            if (*line == '\n') {
+                                lines++;
+                            }
+                            line = x2_xglFontCopyTextUnit(0, line, 0);
+                        }
+                        if (lines >= 3) {
+                            y -= (lines - 2) * 22;
+                        }
+                        sprintf(position_control, x2_movieCaptionPositionFormat, y);
+                        x2_xglFontPrintDirect(position_control);
+                        if (x2_SaveData.caption_all != 0 || text[2] == ' ') {
+                            x2_xglFontPrintDirect(text);
+                        }
                     }
                 }
                 if (status < 0) {

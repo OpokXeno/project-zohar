@@ -42,6 +42,45 @@ A refused picture is left out with a warning in the game's log ([The log](troubl
 
 A larger picture is drawn in the place of the original. Its extra detail shows only when the game is drawn with more pixels than the console's: choose a higher internal resolution in the Graphics settings of the launcher (the setting `video.resolution`). A picture enlarged by repeating each pixel looks the same as the original, so an upscaler or careful painting decides what the extra pixels add.
 
+## PBR material maps
+
+Beside any 3D texture (`NN.png`), a mod can supply optional linear PBR companion maps that add surface relief, per-pixel roughness, metallic response and parallax depth. You do **not** have to replace `NN.png` to use them: a mod can keep the game's original colour texture and provide only companion maps.
+
+### Naming and channels
+
+Put each companion PNG in the same folder as the base picture, with a suffix before `.png`:
+
+```text
+textures/data/char/pc/kosmos.xtx/03.png        base colour (optional if keeping the original)
+textures/data/char/pc/kosmos.xtx/03_n.png      tangent-space normal map
+textures/data/char/pc/kosmos.xtx/03_r.png      roughness map
+textures/data/char/pc/kosmos.xtx/03_m.png      metallic map
+textures/data/char/pc/kosmos.xtx/03_orm.png    packed ORM map (G = roughness, B = metallic)
+textures/data/char/pc/kosmos.xtx/03_h.png      height / displacement map (parallax occlusion)
+```
+
+| Suffix | Map | Channels & values (linear, 0–255) |
+| --- | --- | --- |
+| `_n.png` | Normal map | Tangent-space **OpenGL** convention (`+R = +U` right, `+G = -V` up, `+B = +N` outward). Neutral flat normal is `(128, 128, 255)`. DirectX normal maps need their green channel inverted. |
+| `_r.png` | Roughness | Read from the red channel (greyscale works directly). `0` = mirror-smooth, `255` = fully matte. |
+| `_m.png` | Metallic | Read from the red channel (greyscale works directly). `0` = dielectric (cloth, skin, painted plastic), `255` = bare metal. |
+| `_orm.png` | Packed ORM | `G` = roughness, `B` = metallic (`R` is unused; ambient occlusion is computed dynamically by the renderer). If `_r.png` or `_m.png` is also present, the dedicated map wins for its channel. |
+| `_h.png` | Height (POM) | Read from the red channel (greyscale works directly). `255` = highest surface, `0` = deepest recess. Drives 6-step Parallax Occlusion Mapping with automatic distance fade. |
+
+### Companion map rules
+
+- **Format.** 8-bit PNG with **1, 2, 3 or 4 channels** (greyscale, greyscale+alpha, RGB or RGBA). 16-bit PNGs are refused. Unlike colour replacements, companion maps are always read as linear data with no console alpha scaling.
+- **Size.** Same size rule as colour pictures: the original picture's width and height times one whole factor on both sides, up to 8192 pixels a side. Each companion map may use a different whole factor from the colour picture and from the other companion maps (for example, a 4× `_n.png` with a 2× `_r.png`).
+- **Checking.** `zmod diff` copies companion maps into your mod automatically, and `zmod check` validates their format and dimensions the same way the game does. Invalid maps are refused with a warning in the log (`render.textures`) without breaking the base texture.
+
+### Which settings use each map
+
+- **Normal (`_n`) and Height/POM (`_h`)** apply whenever **Lighting** is set to **per pixel** (`video.lighting = pixel`), even with **Materials** set to `classic`. They affect per-pixel lighting, dynamic shadow shading, bounce light and screen-space reflections; height maps also offset UVs on painted scenery.
+- **Roughness (`_r` / `_orm.G`)** controls GGX highlight spread when **Materials = PBR** (`video.materials = pbr`, requires `video.lighting = pixel`), and also controls reflection sharpness when **Reflections** (`video.reflections`) are enabled even in `classic` materials mode.
+- **Metallic (`_m` / `_orm.B`)** applies when **Materials = PBR** (`video.materials = pbr`, requires `video.lighting = pixel`).
+
+Because each suffix is a separate file, one mod can provide colour textures (`03.png`) while another mod provides PBR maps (`03_n.png`, `03_r.png`, `03_m.png`) for the same asset without conflicting.
+
 ## Transparency
 
 In most pictures the alpha works as in any editor: 0 is fully transparent and 255 is fully opaque.

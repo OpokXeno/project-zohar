@@ -132,6 +132,7 @@ void x1_ACT_resetMatrix(Actor *x1_actor) {
     JntProducer *producer;
     JntWork *work = x1_JNT_getWork();
 
+    x1_ACT_clearPoseState(x1_actor);
     if (!(move && matrices)) {
         return;
     }
@@ -497,6 +498,8 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
     void *move = x1_actor->move;
     void *matrices = x1_actor->jointMatrices;
     float frame;
+    int didSwap = 0;
+    int pending;
 
     /* Rebuilds the joint matrix from the actor's transform. */
     x1_CUR_MATRIX_Unit4s();
@@ -522,6 +525,7 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
             x1_actor->staticValueRecords = valueTmp;
             x1_actor->valueRecords = swapTmp;
             QuadwordCopyMatrix(x1_actor->jointMatrices, x1_actor->previousJointMatrices);
+            didSwap = 1;
         }
     }
     x1_FCV2_setStep(slot->speed);
@@ -598,12 +602,35 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
     }
     x1_JNT_startProduction(frame, &x1_actor->jointProducer, x1_actor);
     x1_JNT_getRootTrans(&x1_actor->rootTranslation);
-    if ((x1_actor->jointProducer.pending_output & 0x10) != 0) {
+    pending = x1_actor->jointProducer.pending_output;
+    if ((pending & 0x10) != 0) {
         x1_actor->flags |= 0x2000;
+    } else if ((pending & 8) == 0 && didSwap) {
+        /* A buffer swap moved stale previousJointMatrices into jointMatrices, and joint
+         * production did not overwrite them (e.g. JNT_WORK_NO_PACK from an out-of-range motion
+         * index such as ST1862's Durandal pod door, or 0x08000000 skip). Undo the swap so
+         * jointMatrices keeps its previous valid pose, and clear any stale dirty bit. */
+        void *swapTmp = x1_actor->jointMatrices;
+        void *valueTmp = x1_actor->valueRecords;
+
+        x1_actor->jointMatrices = x1_actor->previousJointMatrices;
+        x1_actor->previousJointMatrices = swapTmp;
+        x1_actor->animation.slot.bufferIndex = (x1_actor->animation.slot.bufferIndex + 1u) & 1u;
+        swapTmp = x1_actor->staticValueRecords;
+        x1_actor->staticValueRecords = valueTmp;
+        x1_actor->valueRecords = swapTmp;
+        QuadwordCopyMatrix(x1_actor->jointMatrices, x1_actor->previousJointMatrices);
+        x1_actor->previous_joint_matrices = x1_actor->jointMatrices;
+        x1_actor->flags &= ~0x2000u;
     }
     flags = animFlags;
-    if ((flags & 0x10000000) != 0 && (x1_actor->jointProducer.pending_output & 0x40) != 0) {
-        x1_actor->flags = (x1_actor->flags | 0x1000) & 0xffffdfff;
+    if ((pending & 0x40) != 0) {
+        if ((flags & 0x10000000) != 0) {
+            x1_actor->flags = (x1_actor->flags | 0x1000) & 0xffffdfff;
+        } else if ((pending & 0x200) != 0) {
+            /* Hidden abort (pending & 0x200) returns early with partial joints. */
+            x1_actor->flags &= ~0x2000u;
+        }
     }
 }
 
@@ -642,7 +669,9 @@ static float ACT_poseMoment(float frame, float from, float speed, float reached,
  * logic frames can produce the pose of their own moment: the same motion, further along. */
 typedef struct ActorPoseRecord {
     unsigned char valid;
-    unsigned char posed; /* a pose of a later moment replaced the update's since */
+    unsigned char posed;         /* a pose of a later moment replaced the update's since */
+    unsigned char wokenFromClip; /* child woken from parent clip on a sub-frame; keep posing until next logic frame */
+    short inUseId;
     unsigned int slotFlags;
     unsigned int animFlags;
     float frame;
@@ -709,11 +738,46 @@ void x1_ACT_stepLogicFrame(void) {
 
     sPoseSerial++;
     for (index = 0; index < ACTOR_COUNT; index++) {
-        if (sPoseRecords[index].posed) {
+        if (sPoseRecords[index].posed && sActors[index].inUseId != 0 &&
+            sPoseRecords[index].inUseId == sActors[index].inUseId) {
             sActors[index].rootTranslation = sPoseRecords[index].rootTranslation;
         }
         sPoseRecords[index].valid = 0;
         sPoseRecords[index].posed = 0;
+        sPoseRecords[index].wokenFromClip = 0;
+    }
+}
+
+void x1_ACT_clearPoseState(Actor *actor) {
+    int index;
+
+    if (actor == 0 || (uintptr_t)actor < (uintptr_t)sActors ||
+        (uintptr_t)actor >= (uintptr_t)(sActors + ACTOR_COUNT)) {
+        return;
+    }
+    index = (int)(actor - sActors);
+    sPoseRecords[index].valid = 0;
+    sPoseRecords[index].posed = 0;
+    sPoseRecords[index].wokenFromClip = 0;
+    sPoseRecords[index].serial = 0;
+    sPoseRecords[index].inUseId = 0;
+    sHairRecords[index].serial = 0;
+    sHairRecords[index].in_use_id = 0;
+    sHairRecords[index].hair.chains = 0;
+}
+
+void x1_ACT_clearAllPoseStates(void) {
+    int index;
+
+    for (index = 0; index < ACTOR_COUNT; index++) {
+        sPoseRecords[index].valid = 0;
+        sPoseRecords[index].posed = 0;
+        sPoseRecords[index].wokenFromClip = 0;
+        sPoseRecords[index].serial = 0;
+        sPoseRecords[index].inUseId = 0;
+        sHairRecords[index].serial = 0;
+        sHairRecords[index].in_use_id = 0;
+        sHairRecords[index].hair.chains = 0;
     }
 }
 
@@ -730,7 +794,8 @@ static float ACT_rowLength(const float *row) {
 static void ACT_mixPose(JntMatrix *matrices, const JntMatrix *before, int joints, float reached) {
     int j;
 
-    for (j = 0; j < joints; j++) {
+    /* Joint 0 is the actor's world placement matrix (identical for both poses); mix skeleton joints 1..joints-1. */
+    for (j = 1; j < joints; j++) {
         const float (*a)[4] = before[j].elements;
         float (*m)[4] = matrices[j].elements;
         int row;
@@ -771,17 +836,28 @@ static void ACT_poseBetween(Actor *x1_actor, ActorPoseRecord *record, float reac
     Vector4 rootBefore;
     const float since = x1_StepSince;
     const int tick = x1_Step.tick;
+    int clippedFrom;
+    int clippedTo;
 
     /* Advance look tracking once on the first pose, then hold it fixed for the second so
      * ACT_mixPose blends the two skeleton poses without double-advancing look angles. */
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->from, 0);
-    memcpy(sPoseBefore, x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
-    rootBefore = x1_actor->rootTranslation;
+    clippedFrom = (x1_actor->flags & 0x1000u) != 0 || (x1_actor->jointProducer.pending_output & 0x240u) == 0x240u;
+    if (!clippedFrom) {
+        memcpy(sPoseBefore, x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
+        rootBefore = x1_actor->rootTranslation;
+    }
     x1_StepSince = 0.0f;
     x1_Step.tick = 0;
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->frame, 0);
     x1_StepSince = since;
     x1_Step.tick = tick;
+    clippedTo = (x1_actor->flags & 0x1000u) != 0 || (x1_actor->jointProducer.pending_output & 0x240u) == 0x240u;
+    if (clippedFrom || clippedTo) {
+        /* If either pose aborted early on frustum/hidden clip, its joints 1..N were not produced:
+         * never blend stale or partial joint matrices into the live pose. */
+        return;
+    }
     ACT_mixPose(x1_actor->jointMatrices, sPoseBefore, joints, reached);
     x1_actor->rootTranslation.x = rootBefore.x + (x1_actor->rootTranslation.x - rootBefore.x) * reached;
     x1_actor->rootTranslation.y = rootBefore.y + (x1_actor->rootTranslation.y - rootBefore.y) * reached;
@@ -795,7 +871,8 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
     void *move = x1_actor->move;
 
     /* A motion that the logic changed after the update starts with the next logic frame. */
-    if (!record->valid || x1_actor->inUseId == 0 || x1_actor->animation.animData != record->animData) {
+    if (!record->valid || x1_actor->inUseId == 0 || record->inUseId != x1_actor->inUseId ||
+        x1_actor->animation.animData != record->animData) {
         return;
     }
     if (0x408 == (x1_actor->flags & 0x408)) {
@@ -812,8 +889,14 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
     {
         const JntHairIdSource *skeleton = move;
         const int joints = skeleton != 0 ? skeleton->channel_limit : 0;
+        const unsigned int hadDirtyMatrix = x1_actor->flags & 0x2000u;
+        ActorHairRecord *hairRec = &sHairRecords[x1_actor - sActors];
+        const ExHairRecord *showHair =
+            (hairRec->serial == sPoseSerial && hairRec->in_use_id == x1_actor->inUseId && hairRec->hair.chains > 0)
+                ? &hairRec->hair
+                : 0;
 
-        x1_EXM_hairShow(&sHairRecords[x1_actor - sActors].hair, record->cut ? 1.0f : reached);
+        x1_EXM_hairShow(showHair, record->cut ? 1.0f : reached);
         if (!record->cut && reached < 1.0f && record->continuing && joints > 0 && joints <= ACT_POSE_KEEP_JOINTS) {
             ACT_poseBetween(x1_actor, record, reached, joints);
         } else {
@@ -823,6 +906,11 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
                                            record->reverseLimit, record->forwardLimit),
                             0);
             x1_FCV2_setBetween(0);
+        }
+        /* On an undrawn piece of a 2-piece frame (x1_StepUndrawn), do not
+         * leak a newly-set 0x2000 matrix-dirty flag into the following logic-frame piece. */
+        if (x1_StepUndrawn && !hadDirtyMatrix) {
+            x1_actor->flags &= ~0x2000u;
         }
     }
     /* The whole part of a shape weight picks the pair of shapes that its fraction mixes
@@ -842,6 +930,62 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
 }
 
 /*
+ * Poses a child whose parent is unclipped at the shown moment. When the parent was clipped on
+ * the logic frame, the child was flagged 0x1000 without running ACT_updateMotionSub and has no
+ * valid pose record; produce its pose at its current slot frame so its attachment updates and
+ * 0x1000 clears cleanly, and remember wokenFromClip so subsequent sub-frames of the same logic
+ * frame keep updating the child's attachment to the moving parent.
+ */
+static void ACT_poseChild(Actor *child, float reached) {
+    ActorPoseRecord *record;
+
+    if (child == 0 || child->inUseId == 0) {
+        return;
+    }
+    record = &sPoseRecords[child - sActors];
+    if (record->valid && record->inUseId == child->inUseId) {
+        ACT_poseMotionSub(child, reached);
+        return;
+    }
+    if (((child->flags & 0x1000) == 0 && !(record->wokenFromClip && record->inUseId == child->inUseId)) ||
+        0x408 == (child->flags & 0x408)) {
+        return;
+    }
+    if (child->jointMatrices == 0 ||
+        (child->modelResource != 0 && memcmp(child->modelResource, "lex", 3) != 0) ||
+        (child->move != 0 && memcmp(child->move, "JNT", 3) != 0)) {
+        return;
+    }
+    {
+        const unsigned int hadDirtyMatrix = child->flags & 0x2000u;
+        const float since = x1_StepSince;
+        const int tick = x1_Step.tick;
+
+        if (record->inUseId != child->inUseId) {
+            record->valid = 0;
+            record->posed = 0;
+            record->serial = 0;
+            record->inUseId = child->inUseId;
+        }
+        if (!record->posed) {
+            record->rootTranslation = child->rootTranslation;
+            record->posed = 1;
+        }
+        record->wokenFromClip = 1;
+        x1_StepSince = 0.0f;
+        x1_Step.tick = 0;
+        x1_EXM_hairSolve(0);
+        ACT_producePose(child, child->animation.slot.flags, child->animation.slot.flags,
+                        child->animation.slot.frame, 0);
+        x1_StepSince = since;
+        x1_Step.tick = tick;
+        if (x1_StepUndrawn && !hadDirtyMatrix) {
+            child->flags &= ~0x2000u;
+        }
+    }
+}
+
+/*
  * The pose of the picture that the piece which starts a logic frame belongs to: the update
  * produced the one of the logic frame's end and took the piece's time. Nothing at the original
  * rate, where the picture shows that end.
@@ -851,7 +995,8 @@ void x1_ACT_updateMotionShown(Actor *root) {
     const int tick = x1_Step.tick;
     int childIndex;
 
-    if (x1_Step.dt == 1.0f || root->parent != 0 || !sPoseRecords[root - sActors].valid) {
+    if (x1_Step.dt == 1.0f || root->inUseId == 0 || root->parent != 0 || !sPoseRecords[root - sActors].valid ||
+        sPoseRecords[root - sActors].inUseId != root->inUseId) {
         return;
     }
     x1_StepSince = 0.0f;
@@ -859,7 +1004,7 @@ void x1_ACT_updateMotionShown(Actor *root) {
     ACT_poseMotionSub(root, x1_Step.dt);
     for (childIndex = 0; childIndex < root->childCount; childIndex++) {
         if ((root->flags & 0x1000) == 0) {
-            ACT_poseMotionSub(root->children[childIndex], x1_Step.dt);
+            ACT_poseChild(root->children[childIndex], x1_Step.dt);
         } else {
             root->children[childIndex]->flags |= 0x1000;
         }
@@ -896,12 +1041,18 @@ static void ACT_produceLogicPose(Actor *x1_actor, unsigned int slotFlags) {
     x1_EXM_hairSolve(&record->hair);
     ACT_producePose(x1_actor, slotFlags, slot->flags, slot->frame, swap);
     x1_EXM_hairSolve(0);
-    x1_EXM_hairKeep(&record->hair, x1_actor->jointMatrices, joints, follows);
-    memcpy(record->produced, x1_actor->jointMatrices, (size_t)joints * sizeof(Matrix));
-    record->serial = sPoseSerial;
-    record->in_use_id = x1_actor->inUseId;
-    record->joints = joints;
-    record->matrices = x1_actor->jointMatrices;
+    if ((x1_actor->jointProducer.pending_output & 0x10) != 0 &&
+        (x1_actor->jointProducer.pending_output & 0x40) == 0) {
+        x1_EXM_hairKeep(&record->hair, x1_actor->jointMatrices, joints, follows);
+        memcpy(record->produced, x1_actor->jointMatrices, (size_t)joints * sizeof(Matrix));
+        record->serial = sPoseSerial;
+        record->in_use_id = x1_actor->inUseId;
+        record->joints = joints;
+        record->matrices = x1_actor->jointMatrices;
+    } else {
+        record->serial = 0;
+        record->hair.chains = 0;
+    }
 }
 
 /*
@@ -919,7 +1070,8 @@ static void ACT_auditPose(Actor *x1_actor) {
     const ZstepPiece piece = x1_Step;
     unsigned int word;
 
-    if (!record->valid || x1_actor->inUseId == 0 || x1_actor->animation.animData != record->animData) {
+    if (!record->valid || x1_actor->inUseId == 0 || record->inUseId != x1_actor->inUseId ||
+        x1_actor->animation.animData != record->animData) {
         return;
     }
     memcpy(&before, x1_actor, sizeof(Actor));
@@ -1053,7 +1205,8 @@ static void ACT_auditPass(void) {
         Actor *root = &sActors[index];
         int childIndex;
 
-        if (root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid) {
+        if (root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid ||
+            sPoseRecords[index].inUseId != root->inUseId) {
             continue;
         }
         ACT_auditPose(root);
@@ -1149,7 +1302,7 @@ static int ACT_familyHolds(Actor *root) {
             continue;
         }
         record = &sPoseRecords[child - sActors];
-        if (record->valid && child->animation.animData != record->animData) {
+        if (record->valid && record->inUseId == child->inUseId && child->animation.animData != record->animData) {
             return 1;
         }
     }
@@ -1161,14 +1314,14 @@ void x1_ACT_stepMotionActor(Actor *root, float reached) {
     int childIndex;
 
     if (index < 0 || index >= ACTOR_COUNT || root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid ||
-        ACT_familyHolds(root)) {
+        sPoseRecords[index].inUseId != root->inUseId || ACT_familyHolds(root)) {
         return;
     }
     ACT_poseMotionSub(root, reached);
     if (root->childCount > 0) {
         if ((root->flags & 0x1000) == 0) {
             for (childIndex = 0; childIndex < root->childCount; childIndex++) {
-                ACT_poseMotionSub(root->children[childIndex], reached);
+                ACT_poseChild(root->children[childIndex], reached);
             }
         } else {
             for (childIndex = 0; childIndex < root->childCount; childIndex++) {
@@ -1180,8 +1333,12 @@ void x1_ACT_stepMotionActor(Actor *root, float reached) {
 
 /* Poses again the actors that x1_FieldStepShow moved after their motion update (field_step.c). */
 void x1_ACT_stepMotionMoved(void) {
+    const float since = x1_StepSince;
+    const int tick = x1_Step.tick;
     int index;
 
+    x1_StepSince = 0.0f;
+    x1_Step.tick = 0;
     for (index = 0; index < ACTOR_COUNT; index++) {
         Actor *moved = &sActors[index];
         float reached;
@@ -1190,6 +1347,8 @@ void x1_ACT_stepMotionMoved(void) {
             x1_ACT_stepMotionActor(moved->parent != 0 ? moved->parent : moved, reached);
         }
     }
+    x1_StepSince = since;
+    x1_Step.tick = tick;
 }
 
 /*
@@ -1209,14 +1368,15 @@ void x1_ACT_stepMotion(float reached) {
         Actor *root = &sActors[index];
         int childIndex;
 
-        if (root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid || ACT_familyHolds(root)) {
+        if (root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid ||
+            sPoseRecords[index].inUseId != root->inUseId || ACT_familyHolds(root)) {
             continue;
         }
         ACT_poseMotionSub(root, reached);
         if (root->childCount > 0) {
             if ((root->flags & 0x1000) == 0) {
                 for (childIndex = 0; childIndex < root->childCount; childIndex++) {
-                    ACT_poseMotionSub(root->children[childIndex], reached);
+                    ACT_poseChild(root->children[childIndex], reached);
                 }
             } else {
                 for (childIndex = 0; childIndex < root->childCount; childIndex++) {
@@ -1280,7 +1440,8 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         /* The pose is produced from the clock as it stands before this update moves it. */
         ActorPoseRecord *record = &sPoseRecords[x1_actor - sActors];
         /* The motion goes on from the logic frame before when that one played the same data. */
-        record->continuing = record->serial + 1 == sPoseSerial && record->motion == animation->animData;
+        record->continuing = record->serial + 1 == sPoseSerial && record->inUseId == x1_actor->inUseId &&
+                             record->motion == animation->animData;
         record->cut = !record->continuing && (slotFlags & 2) == 0;
         /* A clock that started over shows its way to the end only when it is the same stretch
          * of the same motion that starts again: a loop. Anything else (another entry of the
@@ -1291,6 +1452,9 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
             record->continuing = (slot->flags & 8) != 0 && (slotFlags & 2) == 0 &&
                                  record->reverseLimit == slot->reverseLimit &&
                                  record->forwardLimit == slot->forwardLimit;
+        }
+        if (!record->continuing && (slotFlags & 2) == 0) {
+            record->cut = 1;
         }
         /* A clock that a script put further on in the same motion than it plays in a logic frame
          * does not run through what lies between, and an actor that was put elsewhere does not go
@@ -1311,6 +1475,7 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         }
         record->from = record->frame;
         record->serial = sPoseSerial;
+        record->inUseId = x1_actor->inUseId;
         record->motion = animation->animData;
         record->slotFlags = slotFlags;
         record->frame = slot->frame;
@@ -1325,6 +1490,7 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         }
         record->animData = animation->animData;
         record->posed = 0;
+        record->wokenFromClip = 0;
         record->valid = 1;
     }
     if ((slotFlags & 0x10000) != 0) {
@@ -1809,22 +1975,24 @@ void x1_ACT_setMotion2(Actor *x1_actor, int motionId, unsigned int flags) {
                         slot->forwardLimit = animation->blendEndFrame;
                         return;
                     }
-                    swapTmp = x1_actor->jointMatrices;
-                    valueTmp = x1_actor->valueRecords;
-                    x1_actor->jointMatrices = x1_actor->previousJointMatrices;
-                    x1_actor->previousJointMatrices = swapTmp;
-                    x1_actor->animation.slot.bufferIndex = (x1_actor->animation.slot.bufferIndex + 1) & 1;
-                    swapTmp = x1_actor->staticValueRecords;
-                    x1_actor->staticValueRecords = valueTmp;
-                    x1_actor->valueRecords = swapTmp;
-                    QuadwordCopyMatrix(x1_actor->jointMatrices, x1_actor->previousJointMatrices);
+                    bank = (motionId >> 8) & 7;
+                    if (x1_PACK_getEntry(x1_actor->animPackTables[bank], motionId & 0xff) != 0) {
+                        swapTmp = x1_actor->jointMatrices;
+                        valueTmp = x1_actor->valueRecords;
+                        x1_actor->jointMatrices = x1_actor->previousJointMatrices;
+                        x1_actor->previousJointMatrices = swapTmp;
+                        x1_actor->animation.slot.bufferIndex = (x1_actor->animation.slot.bufferIndex + 1) & 1;
+                        swapTmp = x1_actor->staticValueRecords;
+                        x1_actor->staticValueRecords = valueTmp;
+                        x1_actor->valueRecords = swapTmp;
+                        QuadwordCopyMatrix(x1_actor->jointMatrices, x1_actor->previousJointMatrices);
+                    }
                     animation->previousDataId = slot->currentDataId;
                     slot->nextDataId = ANIM_DATA_ID_NONE;
                     slot->currentDataId = motionId & ANIM_DATA_ID_MASK;
                     flags &= 0xdfffffff;
                     slot->flags = (slot->flags & 0xdffffff7) | flags;
                     slot->animQueuedFlags = 0;
-                    bank = (motionId >> 8) & 7;
                     x1_ANM_reset(&animation->clock, x1_actor->animPackTables[bank]);
                     return;
                 }

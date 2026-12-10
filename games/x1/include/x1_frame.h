@@ -84,6 +84,9 @@ int x1_frame_anchor_shift(int anchor);
  * its right edge moves right and its left edge moves left together. 0 for the original picture. */
 int x1_frame_span_widening(void);
 void x1_frame_layer_end(void);
+/* Enables (1) or disables (0) cinematic post-processing for the frame being built
+ * (zr_frame_set_cinema). Nothing without a session. */
+void x1_frame_set_cinema(int enabled);
 
 /* The game's count of camera cuts, which the scene views carry (ZrViewCamera.cut): the places
  * where what the cameras show does not follow on from the frame before call x1_frame_camera_cut. */

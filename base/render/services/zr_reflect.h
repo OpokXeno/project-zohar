@@ -26,9 +26,19 @@ struct Inputs {
      * tracing and filtering at half the base resolution under SSAA. */
     int base_height = 0;
     const zr_shadow::Frame *shadow = nullptr;
+    /* Optional ambient occlusion factor texture from zr_picture::occlusion_result (null when off):
+     * attenuates reflections inside occluded crevices via Lagarde specular occlusion. When
+     * occlusion_distance is also provided, samples AO with 2x2 depth-aware bilateral filtering. */
+    ZrGpuTexture *occlusion = nullptr;
+    ZrGpuTexture *occlusion_distance = nullptr;
+    int occlusion_d = 1;
     float strength = 0.3f;
     bool dither = false;
+    bool hdr = false;
 };
+
+/* Dimensions of the dynamic equirectangular ambient fallback probe (cs_reflect_env). */
+const int kEnvWidth = 64, kEnvHeight = 32;
 
 /* How far a ray reaches in the world, in units of the games' worlds (metres in both): far enough for
  * the far wall of a great hall; a reflection fades out over the last 40 % of it. The screen bounds a

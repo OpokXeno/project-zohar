@@ -45,6 +45,7 @@ struct Arena {
 struct Frame {
     int size = 0;     /* the map's texels along a side */
     int cascades = 0; /* 0: no shadow passes */
+    uint32_t max_owner = 0; /* highest caster owner ID in this frame */
     ZrGpuShadowReceive receive = {};
     /* The arena of the frame: its generation and size, and the arrays to write into it. */
     uint64_t generation = 0, vertex_capacity = 0, index_capacity = 0;
@@ -70,6 +71,7 @@ struct Frame {
     std::vector<uint32_t> receivers;
     void clear() {
         size = cascades = 0;
+        max_owner = 0;
         receive = ZrGpuShadowReceive{};
         vertex_offsets.clear();
         index_offsets.clear();

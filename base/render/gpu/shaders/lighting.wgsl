@@ -69,6 +69,21 @@ const LIGHT_FIELD: u32 = 128u;
 // the point: a Gaussian of a deviation of one spacing.
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
 const SHADOW_WEIGHT_TOTAL: f32 = 7.485696; // (0.368 + 1.0 + 1.0 + 0.368)^2
+// PCSS variable-penumbra constants: compact 8-tap Vogel disk (tap 0 at center so thin casters are
+// never missed) clamped within the conservative shadow_tiles halo (1.5 * max_spacing + 2 <= tile).
+const SHADOW_PCSS_MIN_PENUMBRA: f32 = 0.35;
+const SHADOW_PCSS_MAX_PENUMBRA: f32 = 1.5;
+const SHADOW_PCSS_LIGHT_SIZE: f32 = 0.05;
+const SHADOW_VOGEL = array<vec2f, 8>(
+    vec2f( 0.000000,  0.000000),
+    vec2f(-0.319290,  0.292502),
+    vec2f( 0.048870, -0.556878),
+    vec2f( 0.402454,  0.524921),
+    vec2f(-0.738534, -0.130650),
+    vec2f( 0.699596, -0.445044),
+    vec2f(-0.234538,  0.870343),
+    vec2f(-0.446537, -0.859142),
+);
 
 // The pixel's normal: the interpolated normal of its vertices brought to length 1, or none.
 fn lit_normal(in: VertexOutputs) -> vec3f {
@@ -86,26 +101,33 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
 // than depth of another object. Read from the tile of uv, which describes the texels of its tile and
 // of the tiles around it, when those texels, with one more on each side, lie there. When they do
 // not, x and z are false and y is true for an owner.
-fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec3<bool> {
-    let tile = u32(size) / max(textureDimensions(shadow_tiles).x, 1u);
+// Returns vec4<bool>(lit, read, whole, need_floor_keep).
+fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, height: f32) -> vec4<bool> {
+    let tiles_w = max(textureDimensions(shadow_tiles).x, 1u);
+    let shift = firstTrailingBit(u32(size)) - firstTrailingBit(tiles_w);
+    let tile = 1u << shift;
     let centre = uv * size - vec2f(0.5);
-    let reach = vec2f(1.5 * spacing);
     let last = vec2f(size - 1.0);
-    let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) / tile;
-    let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) / tile;
-    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) / tile;
-    if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
-        return vec3<bool>(false, true, false);
+    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) >> vec2u(shift);
+    let reach_s = 1.5 * spacing;
+    if (reach_s + 2.0 > f32(tile)) {
+        let reach = vec2f(reach_s);
+        let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) >> vec2u(shift);
+        let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) >> vec2u(shift);
+        if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
+            return vec4<bool>(false, true, false, true);
+        }
     }
     let depths = textureLoad(shadow_tiles, middle, layer, 0);
     if (depth <= depths.x) {
-        return vec3<bool>(true, false, false);
+        return vec4<bool>(true, false, false, false);
     }
     let casters = textureLoad(shadow_tile_owners, middle, layer, 0).r;
     let own = owner != 0u && (casters == owner || casters == SHADOW_MIXED);
     var lit = owner != 0u && (casters == owner || casters == 0u);
     var whole = depth > depths.y && !own;
     var read = own;
+    var need_floor = false;
     // Casters of several objects may stand on grounds the point lies below (shadow_floor_keep):
     // depths.zw hold the min and max caster ground heights in the 3x3 tile neighbourhood so
     // scenery pixels above every caster's floor fade still take the fast hardware-compare and
@@ -120,6 +142,7 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
             } else if (keep_worst < 1.0) {
                 whole = false;
                 read = true;
+                need_floor = true;
             }
         }
     } else if (casters != 0u) {
@@ -129,9 +152,10 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
         } else if (keep < 1.0) {
             whole = false;
             read = true;
+            need_floor = true;
         }
     }
-    return vec3<bool>(lit, read, whole);
+    return vec4<bool>(lit, read, whole, need_floor);
 }
 
 fn shadow_floor_keep_ground(ground: f32, height: f32) -> f32 {
@@ -177,14 +201,15 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         let texel = shadow.texel[k];
         let q = shadow.matrix[k] * vec4f(p + n * (texel.x * texel.y * (0.25 + turned)), 1.0);
         let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
-        let margin = (1.5 * texel.w + 2.0) / size;
+        let max_spacing = texel.w * SHADOW_PCSS_MAX_PENUMBRA;
+        let margin = (1.5 * max_spacing + 2.0) / size;
         if (any(uv < vec2f(margin)) || any(uv > vec2f(1.0 - margin)) || q.z > 1.0) {
             continue;
         }
         let depth = q.z - texel.z;
         // No texel of the samples below shadows the point: it is lit. Where no texel can hold a caster
         // of the point's own object, the owners need not be read.
-        let tiles = shadow_tiles_read(uv, size, texel.w, k, depth, owner, p.y);
+        let tiles = shadow_tiles_read(uv, size, max_spacing, k, depth, owner, p.y);
         if (tiles.x) {
             return 0.0;
         }
@@ -192,10 +217,64 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         if (tiles.z) {
             return weight_scale;
         }
-        var cover = 0.0;
         let inv_size = 1.0 / size;
+        // PCSS blocker search over a compact 8-tap Vogel disk (2x2 gather per tap = 32 texels)
+        // within the conservative tile halo: sharp shadows right at contact, smoothly softer
+        // penumbra further from the caster, and an early-out when no blocker lies in the disk.
+        var eff_spacing = texel.w;
+        if (texel.w > 1e-4) {
+            let search_radius = 1.5 * max_spacing;
+            let search_base = uv * size - vec2f(0.5);
+            var blocker_sum = 0.0;
+            var blocker_count = 0.0;
+            for (var b = 0; b < 8; b = b + 1) {
+                let at = search_base + SHADOW_VOGEL[b] * search_radius;
+                let point = (floor(at) + vec2f(1.0)) * inv_size;
+                let stored = textureGather(shadow_map, shadow_sampler, point, k);
+                let cmp = vec4f(depth) > stored;
+                if (!any(cmp)) {
+                    continue;
+                }
+                if (!tiles.y) {
+                    let mask = select(vec4f(0.0), vec4f(1.0), cmp);
+                    blocker_sum = blocker_sum + dot(stored, mask);
+                    blocker_count = blocker_count + dot(mask, vec4f(1.0));
+                } else {
+                    let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                    if (!tiles.w) {
+                        let valid = cmp & (vec4<bool>(owner == 0u) | (words != vec4u(owner)));
+                        let mask = select(vec4f(0.0), vec4f(1.0), valid);
+                        blocker_sum = blocker_sum + dot(stored, mask);
+                        blocker_count = blocker_count + dot(mask, vec4f(1.0));
+                    } else {
+                        for (var c = 0; c < 4; c = c + 1) {
+                            if (cmp[c] && (owner == 0u || words[c] != owner) && shadow_floor_keep(words[c], p.y) > 0.0) {
+                                blocker_sum = blocker_sum + stored[c];
+                                blocker_count = blocker_count + 1.0;
+                            }
+                        }
+                    }
+                }
+            }
+            if (blocker_count <= 0.0) {
+                if (search_radius <= 2.5) {
+                    return 0.0;
+                }
+                eff_spacing = texel.w * SHADOW_PCSS_MIN_PENUMBRA;
+            } else {
+                let avg_blocker = blocker_sum / blocker_count;
+                // Physical blocker-to-receiver separation in resolution-normalized shadow texels:
+                // texel.z = texel_world / cascade_depth, so (depth - avg_blocker) / texel.z cancels
+                // cascade_depth and yields exact separation in shadow texels (invariant to near_side).
+                let dz_texels = max(depth - avg_blocker, 0.0) / max(texel.z, 1e-6);
+                let penumbra = clamp(dz_texels * (2048.0 / size) * SHADOW_PCSS_LIGHT_SIZE,
+                                     SHADOW_PCSS_MIN_PENUMBRA, SHADOW_PCSS_MAX_PENUMBRA);
+                eff_spacing = texel.w * penumbra;
+            }
+        }
+        var cover = 0.0;
         if (!tiles.y) {
-            let step = texel.w * inv_size;
+            let step = eff_spacing * inv_size;
             for (var j = 0; j < 4; j = j + 1) {
                 let wy = SHADOW_WEIGHTS[j];
                 let oy = (f32(j) - 1.5) * step;
@@ -210,9 +289,9 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
         let base_at = uv * size - vec2f(0.5);
         for (var j = 0; j < 4; j = j + 1) {
             let wy = SHADOW_WEIGHTS[j];
-            let oy = (f32(j) - 1.5) * texel.w;
+            let oy = (f32(j) - 1.5) * eff_spacing;
             for (var i = 0; i < 4; i = i + 1) {
-                let at = base_at + vec2f((f32(i) - 1.5) * texel.w, oy);
+                let at = base_at + vec2f((f32(i) - 1.5) * eff_spacing, oy);
                 let corner = floor(at);
                 // The 2 x 2 texels from corner on, gathered at the point they share: x (0, 1), y (1, 1),
                 // z (1, 0) and w (0, 0).
@@ -226,9 +305,14 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 let f = at - corner;
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
                 let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
-                for (var c = 0; c < 4; c = c + 1) {
-                    if (cmp[c] && (owner == 0u || words[c] != owner)) {
-                        cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                if (!tiles.w) {
+                    let mask = select(vec4f(0.0), vec4f(1.0), cmp & (vec4<bool>(owner == 0u) | (words != vec4u(owner))));
+                    cover = cover + weight * dot(bilinear, mask);
+                } else {
+                    for (var c = 0; c < 4; c = c + 1) {
+                        if (cmp[c] && (owner == 0u || words[c] != owner)) {
+                            cover = cover + weight * bilinear[c] * shadow_floor_keep(words[c], p.y);
+                        }
                     }
                 }
             }
@@ -267,8 +351,9 @@ fn key_share(i: u32, n: vec3f) -> vec3f {
     return select(vec3f(0.0), clamp(key / max(all, vec3f(1e-6)), vec3f(0.0), vec3f(1.0)), all > vec3f(0.0));
 }
 
-// The red, green and blue of the draw's program at one pixel, before the clamp.
-fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
+// The red, green and blue of the draw's program at one pixel, before the clamp, with optional
+// specular occlusion multiplier (1.0 when unoccluded).
+fn lit_rgb_occ(i: u32, n: vec3f, p: vec3f, c: vec3f, spec_occ: f32) -> vec3f {
     let program = lighting[i].modes.x;
     let flags = lighting[i].modes.y;
     // P.
@@ -323,20 +408,21 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let along = dot(n, t);
     let a = n * along;
     let m = (a * r + a * r) - t * r;
-    var power = vec3f(0.0);
-    for (var k = 0u; k < 3u; k = k + 1u) {
-        var q = max(dot(m, lighting[i].direction[k].xyz), 0.0);
-        for (var step = 0u; step < lighting[i].modes.w; step = step + 1u) {
-            q = q * q;
-        }
-        power[k] = q;
+    var power = vec3f(max(dot(m, lighting[i].direction[0].xyz), 0.0),
+                      max(dot(m, lighting[i].direction[1].xyz), 0.0),
+                      max(dot(m, lighting[i].direction[2].xyz), 0.0));
+    let spec_steps = lighting[i].modes.w;
+    for (var step = 0u; step < spec_steps; step = step + 1u) {
+        power = power * power;
     }
-    let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
-                power.z * lighting[i].color[2].rgb;
+    let shine = ((power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
+                 power.z * lighting[i].color[2].rgb) * spec_occ;
     let s = lighting[i].specular.rgb;
+    let hdr = (draw.flags.w & 8u) != 0u;
     if ((flags & (LIGHT_SIX_SPLIT | LIGHT_FIELD)) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
         // The highlight routine of the six-light program: ((H (c S)) + P) + min(L c + U c, 255).
-        return (shine * (c * s) + points) + min(diffuse * c, vec3f(255.0));
+        let base_lit = select(min(diffuse * c, vec3f(255.0)), diffuse * c, hdr);
+        return (shine * (c * s) + points) + base_lit;
     }
     let front = (flags & LIGHT_FRONT) != 0u;
     let add_rigid = (flags & LIGHT_ADD_RIGID) != 0u;
@@ -353,20 +439,23 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
         if (program == LIGHT_PROGRAM_TWO_STRIPS) {
             return points + diffuse * c;
         }
-        return (points + min(shine * s, vec3f(1.0)) * 128.0) + diffuse * c;
+        let spec_term = select(min(shine * s, vec3f(1.0)), shine * s, hdr);
+        return (points + spec_term * 128.0) + diffuse * c;
     }
     if (add_rigid && program == LIGHT_PROGRAM_HIGHLIGHT) {
-        return (points + shine * s * c) + min(diffuse, vec3f(1.0)) * c;
+        let diff_term = select(min(diffuse, vec3f(1.0)), diffuse, hdr);
+        return (points + shine * s * c) + diff_term * c;
     }
     if (add_rigid && program == LIGHT_PROGRAM_REFLECTION) {
         let lit = min(min(diffuse * c, vec3f(255.0)), vec3f(128.0));
-        return (points + min(shine * s, vec3f(1.0)) * 128.0) + lit;
+        let spec_term = select(min(shine * s, vec3f(1.0)), shine * s, hdr);
+        return (points + spec_term * 128.0) + lit;
     }
     if (program == LIGHT_PROGRAM_TWO_STRIPS) {
         return points + diffuse * c;
     }
     // The highlight and reflection programs of ENV, PLAIN and ADD_ENV.
-    let lit = min(diffuse * c, vec3f(255.0));
+    let lit = select(min(diffuse * c, vec3f(255.0)), diffuse * c, hdr);
     var shined = shine * s * c;
     if (program == LIGHT_PROGRAM_REFLECTION) {
         shined = shine * s * 128.0;
@@ -377,26 +466,41 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     return lit + shined;
 }
 
+fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
+    return lit_rgb_occ(i, n, p, c, 1.0);
+}
+
 // The vertex data of draw_color with the color of the pixel's light in place of the vertices', and
-// that of the second layer's light where the second layer has a record of its own.
-fn lit_vertex(in: VertexOutputs) -> VertexOut {
+// that of the second layer's light where the second layer has a record of its own, attenuating
+// specular terms by spec_occ when ambient occlusion is active.
+fn lit_vertex_occ(in: VertexOutputs, n: vec3f, spec_occ: f32) -> VertexOut {
     var rgb = in.color.rgb * 255.0;
     let lit_first = lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE;
     let lit_second = SECOND_LAYER && draw.light.z != 0u;
     var color2 = in.color2;
     if (lit_first || lit_second) {
-        let n = lit_normal(in);
+        let hdr = (draw.flags.w & 8u) != 0u;
         let c = in.base.rgb * 255.0;
         if (lit_first) {
-            rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
+            let v1 = lit_rgb_occ(draw.light.x, n, in.world, c, spec_occ);
+            rgb = select(clamp(v1, vec3f(0.0), vec3f(255.0)), max(v1, vec3f(0.0)), hdr);
         }
         if (lit_second) {
-            color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0,
-                           in.color2.a);
+            let v2 = lit_rgb_occ(draw.light.z - 1u, n, in.world, c, spec_occ);
+            let rgb2 = select(clamp(v2, vec3f(0.0), vec3f(255.0)), max(v2, vec3f(0.0)), hdr);
+            color2 = vec4f(rgb2 / 255.0, in.color2.a);
         }
     }
     let color = vec4f(rgb / 255.0, in.color.a);
     return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2, in.q);
+}
+
+fn lit_vertex_n(in: VertexOutputs, n: vec3f) -> VertexOut {
+    return lit_vertex_occ(in, n, 1.0);
+}
+
+fn lit_vertex(in: VertexOutputs) -> VertexOut {
+    return lit_vertex_n(in, lit_normal(in));
 }
 
 struct LitShades {
@@ -404,35 +508,37 @@ struct LitShades {
     shade2: vec3f,
 }
 
-// The shadow attenuation of a surviving lit pixel (LIGHT_SHADOW) looked up at the surface's own
-// normal, or where the vertices have none at the plane of the triangle, which faces the camera:
-// 1 - c d, with c the shadow's cover and d the darkness, or with the key light's share s at that
-// normal 1 - c d s (LIGHT_SHADOW_SHARE).
-fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
-    let record = lighting[draw.light.x];
+// The shadow attenuation of a surviving lit pixel (LIGHT_SHADOW) looked up at the surface's
+// geometric normal (to avoid normal-map shadow acne) with key_share evaluated at shading_n:
+// 1 - c d, with c the shadow's cover and d the darkness, or with the key light's share s
+// 1 - c d s (LIGHT_SHADOW_SHARE).
+fn lit_shades_geom(in: VertexOutputs, plane: vec3f, geo_n: vec3f, shading_n: vec3f) -> LitShades {
+    let idx = draw.light.x;
+    let modes_y = lighting[idx].modes.y;
     // The second layer's record, when it has one: its light is shaded by the same shadow.
     var second_shadow = false;
     if (SECOND_LAYER && draw.light.z != 0u) {
         second_shadow = (lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW) != 0u;
     }
-    if (((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) || shadow.params.x <= 0.0 || shadow.params.y < 1.0) {
+    if (((modes_y & LIGHT_SHADOW) == 0u && !second_shadow) || shadow.params.x <= 0.0 || shadow.params.y < 1.0) {
         return LitShades(vec3f(1.0), vec3f(1.0));
     }
-    var n = lit_normal(in);
+    var n = geo_n;
     let square = dot(plane, plane);
     if (dot(n, n) == 0.0 && square > 0.0 && square < 3.0e38) {
         n = plane * inverseSqrt(square);
     }
-    let owner = select(lighting[max(draw.light.z, 1u) - 1u].shadow.x, record.shadow.x,
-                       (record.modes.y & LIGHT_SHADOW) != 0u);
+    let sn = select(n, shading_n, dot(shading_n, shading_n) > 1e-12);
+    let owner = select(lighting[max(draw.light.z, 1u) - 1u].shadow.x, lighting[idx].shadow.x,
+                       (modes_y & LIGHT_SHADOW) != 0u);
     let cover = shadow_cover(in.world, n, owner) * shadow.params.x;
     // Where no shadow covers the point, 1 - 0 s is 1 whatever the share (a number from 0 to 1): it is
     // not computed.
     var shade = vec3f(1.0);
-    if ((record.modes.y & LIGHT_SHADOW) != 0u) {
+    if ((modes_y & LIGHT_SHADOW) != 0u) {
         var share = vec3f(1.0);
-        if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u && cover != 0.0) {
-            share = key_share(draw.light.x, n);
+        if ((modes_y & LIGHT_SHADOW_SHARE) != 0u && cover != 0.0) {
+            share = key_share(idx, sn);
         }
         shade = vec3f(1.0) - cover * share;
     }
@@ -440,28 +546,510 @@ fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
     if (second_shadow) {
         var share = vec3f(1.0);
         if ((lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW_SHARE) != 0u && cover != 0.0) {
-            share = key_share(draw.light.z - 1u, n);
+            share = key_share(draw.light.z - 1u, sn);
         }
         shade2 = vec3f(1.0) - cover * share;
     }
     return LitShades(shade, shade2);
 }
 
-// The finished color of a pixel with a lighting record, taking a pre-sampled first-layer texel and
-// pre-computed triangle plane so fs_outputs never samples tex or differentiates world twice.
-fn lit_color_pre(in: VertexOutputs, texel: vec4f, plane: vec3f) -> vec4f {
-    let v = lit_vertex(in);
-    let stage = prepare_layered_texel(v, texel);
-    let shades = lit_shades(in, plane);
-    return finish_shaded(v, stage, shades.shade, shades.shade2);
+fn lit_shades_n(in: VertexOutputs, plane: vec3f, lit_n: vec3f) -> LitShades {
+    return lit_shades_geom(in, plane, lit_n, lit_n);
 }
 
-// The finished color of a pixel with a lighting record: derivatives and alpha-test discard run
-// before shadow evaluation so discarded pixels skip shadow map sampling.
+fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
+    return lit_shades_n(in, plane, lit_normal(in));
+}
+
+// ---- Physically-Based Material Shading (video.materials = pbr) ----
+
+const PBR_PI: f32 = 3.14159265;
+const PBR_SSS_RIM_TINT: vec3f = vec3f(0.08, 0.028, 0.012);
+const PBR_SKIN_WRAP: vec3f = vec3f(0.18, 0.08, 0.03);
+const PBR_SKIN_INV_WRAP_DENOM: vec3f = vec3f(
+    1.0 / (1.18 * (1.0 + 0.18 * 0.55)),
+    1.0 / (1.08 * (1.0 + 0.08 * 0.55)),
+    1.0 / (1.03 * (1.0 + 0.03 * 0.55)),
+);
+
+struct GgxPrep {
+    a2_m1: f32,
+    d_vis_scale: f32,
+    k: f32,
+    one_m_k: f32,
+}
+
+fn ggx_prepare(roughness: f32, ndotv: f32) -> GgxPrep {
+    let alpha = max(roughness * roughness, 0.015);
+    let a2 = alpha * alpha;
+    let d_peak = 1.0 / max(PBR_PI * a2, 1e-5);
+    let d_cap = mix(1.0, 5.5, 1.0 - clamp(roughness, 0.0, 1.0));
+    let d_scale = a2 * (d_cap / max(d_peak, d_cap));
+    let r = roughness + 1.0;
+    let k = (r * r) * 0.125;
+    let one_m_k = 1.0 - k;
+    let inv_4_vis_v = 0.25 / max(ndotv * one_m_k + k, 1e-5);
+    return GgxPrep(a2 - 1.0, (d_scale / PBR_PI) * inv_4_vis_v, k, one_m_k);
+}
+
+fn fresnel_schlick(cos_theta: f32, f0: vec3f) -> vec3f {
+    let x = clamp(1.0 - cos_theta, 0.0, 1.0);
+    let x2 = x * x;
+    return f0 + (vec3f(1.0) - f0) * (x2 * x2 * x);
+}
+
+// Cook-Torrance GGX specular BRDF * NdotL for one unit light direction L using hoisted per-pixel
+// roughness/view invariants (single division per light via cancelled Smith-Schlick G / 4*NdotV*NdotL).
+fn ggx_spec_light_pre(n: vec3f, v: vec3f, l: vec3f, ndotl: f32, f0: vec3f, gp: GgxPrep) -> vec3f {
+    let h_raw = v + l;
+    let h_sq = dot(h_raw, h_raw);
+    if (h_sq <= 1e-12) {
+        return vec3f(0.0);
+    }
+    let h = h_raw * inverseSqrt(h_sq);
+    let ndoth = max(dot(n, h), 0.0);
+    let vdoth = max(dot(v, h), 0.0);
+    let d_den = ndoth * ndoth * gp.a2_m1 + 1.0;
+    let denom = max(d_den * d_den, 1e-5 / PBR_PI) * max(ndotl * gp.one_m_k + gp.k, 1e-5);
+    let f = fresnel_schlick(vdoth, f0);
+    return (gp.d_vis_scale * ndotl / denom) * f;
+}
+
+// Soft skin-tone mask (0..1) for dynamically lit non-metallic character surfaces (in.base.a > 0.75).
+fn skin_likelihood(albedo: vec3f, base_a: f32, metallic: f32) -> f32 {
+    if (base_a <= 0.75 || metallic > 0.25) {
+        return 0.0;
+    }
+    let r = albedo.r;
+    let g = albedo.g;
+    let b = albedo.b;
+    let rg = smoothstep(0.02, 0.14, r - g);
+    let gb = smoothstep(0.01, 0.12, g - b);
+    let not_crimson = 1.0 - smoothstep(0.28, 0.48, r - g);
+    let not_yellow = 1.0 - smoothstep(0.22, 0.36, g - b);
+    let not_dark = smoothstep(0.18, 0.36, r);
+    let not_white = 1.0 - smoothstep(0.88, 0.98, b);
+    let non_metal = 1.0 - smoothstep(0.08, 0.25, metallic);
+    return rg * gb * not_crimson * not_yellow * not_dark * not_white * non_metal;
+}
+
+// Pre-integrated energy-conserving warm wrap diffuse across the shadow terminator for character skin SSS.
+fn skin_diffuse_term(ndotl_raw: f32, skin: f32) -> vec3f {
+    let lambert = max(ndotl_raw, 0.0);
+    if (skin <= 0.0) {
+        return vec3f(lambert);
+    }
+    // Normalize wrap so lit faces stay at exact classic exposure while gently softening the terminator.
+    let wrapped = max((vec3f(ndotl_raw) + PBR_SKIN_WRAP) * PBR_SKIN_INV_WRAP_DENOM, vec3f(0.0));
+    let band = exp(-ndotl_raw * ndotl_raw * 9.0) * 0.045;
+    let sss = wrapped + vec3f(band, band * 0.30, band * 0.10);
+    return mix(vec3f(lambert), sss, skin);
+}
+
+struct PbrMaterial {
+    roughness: f32,
+    metallic: f32,
+    skin: f32,
+}
+
+// Auto-derives physical roughness and metallic from PS2 lighting parameters (specular color,
+// squarings, program, reflection strip share) and overrides with companion _r/_m maps when present.
+fn pbr_derive_material(i: u32, albedo: vec3f, base_a: f32, rmh: vec4f, rmh_flags: u32) -> PbrMaterial {
+    let program = lighting[i].modes.x;
+    let flags = lighting[i].modes.y;
+    let s = select(lighting[i].specular.rgb, lighting[i].specular_color.rgb,
+                   program == LIGHT_PROGRAM_HIGHLIGHT_STRIP && (flags & LIGHT_FRONT) != 0u);
+    let reflect_share = f32(draw.light.w & 255u) / 255.0;
+    var rough = select(0.85, 0.78, base_a > 0.5);
+    var metal = 0.0;
+    if (program == LIGHT_PROGRAM_HIGHLIGHT || program == LIGHT_PROGRAM_REFLECTION ||
+        program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
+        let phong_n = f32(1u << min(lighting[i].modes.w, 8u));
+        rough = clamp(sqrt(2.0 / (phong_n + 2.0)), 0.16, 0.88);
+        let spec_peak = max(max(s.r, s.g), s.b);
+        rough = mix(min(rough + 0.18, 0.90), rough, clamp(spec_peak, 0.0, 1.0));
+        if (program == LIGHT_PROGRAM_REFLECTION) {
+            rough = min(rough, mix(0.62, 0.34, reflect_share));
+            metal = clamp(0.35 + 0.45 * reflect_share, 0.35, 0.80);
+        } else {
+            let gloss = clamp((0.55 - rough) / 0.40, 0.0, 1.0);
+            let spec_factor = smoothstep(0.35, 1.15, spec_peak);
+            metal = clamp(max(spec_factor * gloss * 0.72, reflect_share * 0.80), 0.0, 0.85);
+        }
+    } else if (reflect_share > 0.0) {
+        rough = mix(rough, 0.15, clamp(reflect_share * 1.35, 0.0, 1.0));
+        if (reflect_share > 0.05) {
+            metal = clamp(smoothstep(0.15, 0.75, reflect_share) * 0.75, 0.0, 0.85);
+        }
+    }
+    rough = clamp(rough, 0.15, 0.92);
+    let has_r = (rmh_flags & PBR_RMH_HAS_ROUGHNESS) != 0u;
+    let has_m = (rmh_flags & PBR_RMH_HAS_METALLIC) != 0u;
+    if (has_r) {
+        rough = clamp(rmh.r, 0.04, 1.0);
+    }
+    if (has_m) {
+        metal = clamp(rmh.g, 0.0, 1.0);
+    }
+    let skin = skin_likelihood(albedo, base_a, metal);
+    if (skin > 0.0) {
+        if (!has_m) {
+            metal = metal * (1.0 - skin);
+        }
+        if (!has_r) {
+            rough = mix(rough, 0.54, skin * 0.75);
+        }
+    }
+    return PbrMaterial(rough, metal, skin);
+}
+
+struct LitPbrResult {
+    diffuse: vec3f, // on 0..255 scale, to be modulated by texture in layer_color
+    spec: vec3f,    // on 0..255 scale, added post-modulation (not multiplied by diffuse texel)
+}
+
+// Physically-based lighting evaluation (energy-conserving GGX specular + skin SSS + metallic F0)
+// calibrated to preserve Xenosaga's exposure and artistic palette.
+fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial) -> LitPbrResult {
+    let program = lighting[i].modes.x;
+    let flags = lighting[i].modes.y;
+    let hdr = (draw.flags.w & 8u) != 0u;
+    let has_n = dot(n, n) > 1e-12;
+    if (!has_n) {
+        if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
+            return LitPbrResult(vec3f(0.0), vec3f(0.0));
+        }
+        var amb_ref = lighting[i].ambient.rgb;
+        if ((flags & LIGHT_SIX_SPLIT) != 0u) {
+            amb_ref = 0.5 * lighting[i].ambient.rgb + 0.5 * lighting[i].ambient_lower.rgb;
+        }
+        return LitPbrResult(amb_ref * c, vec3f(0.0));
+    }
+    let t = lighting[i].camera.xyz - p;
+    let t_sq = dot(t, t);
+    let v = select(n, t * inverseSqrt(t_sq), t_sq > 1e-12);
+    let ndotv = clamp(dot(n, v), 0.001, 1.0);
+    let dielec_f0 = mix(0.04, 0.028, mat.skin);
+    let f0 = mix(vec3f(dielec_f0), max(albedo, vec3f(0.04)), mat.metallic);
+
+    // Specular tint preserves artistic highlight coloring on dielectrics while metals tint via F0.
+    let front = (flags & LIGHT_FRONT) != 0u;
+    let s = select(lighting[i].specular.rgb, lighting[i].specular_color.rgb,
+                   program == LIGHT_PROGRAM_HIGHLIGHT_STRIP && front);
+    let spec_peak = max(max(s.r, s.g), s.b);
+    let spec_tint = select(vec3f(1.0), mix(clamp(s / max(spec_peak, 1e-4), vec3f(0.0), vec3f(1.0)), vec3f(1.0), mat.metallic),
+                           spec_peak > 1e-3);
+    let has_spec_program = program == LIGHT_PROGRAM_HIGHLIGHT || program == LIGHT_PROGRAM_REFLECTION ||
+                           program == LIGHT_PROGRAM_HIGHLIGHT_STRIP;
+    var spec_gain = 0.0;
+    if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
+        spec_gain = select(0.0, max(spec_peak, 0.5) * 1.15, spec_peak > 1e-3);
+    } else if (program == LIGHT_PROGRAM_REFLECTION) {
+        spec_gain = mix(0.45, 0.90, clamp(spec_peak, 0.0, 1.0));
+    } else if (has_spec_program) {
+        spec_gain = mix(0.55, 1.05, clamp(spec_peak, 0.0, 1.0));
+    } else if (program != LIGHT_PROGRAM_TWO_STRIPS) {
+        // Subtle dielectric/metallic GGX sheen on standard lit surfaces (subdued on matte cloth/skin
+        // so Ep1/Ep2/Ep3 characters keep exact classic brightness without looking glossy).
+        spec_gain = mix(0.10, 0.85, mat.metallic) * (1.0 - 0.55 * mat.skin);
+    }
+
+    // Point lights (diffuse + GGX specular).
+    let spec_scale = spec_tint * spec_gain;
+    let gp = ggx_prepare(mat.roughness, ndotv);
+    let rim = 1.0 - ndotv;
+    let sss_rim_scale = (rim * rim) * PBR_SSS_RIM_TINT * mat.skin;
+
+    var points_diff = vec3f(0.0);
+    var spec_accum = vec3f(0.0);
+    if ((flags & LIGHT_POINTS) != 0u) {
+        for (var k = 0u; k < min(lighting[i].modes.z, 3u); k = k + 1u) {
+            let p_base = lighting[i].point_color[k].rgb;
+            if (!any(p_base > vec3f(0.0))) {
+                continue;
+            }
+            let o = lighting[i].point_position[k].xyz - p;
+            let sq = dot(o, o);
+            if (sq > 1e-8) {
+                let inv_len = inverseSqrt(sq);
+                let l_dir = o * inv_len;
+                let atten = inv_len * lighting[i].material.w;
+                let ndotl_raw = dot(n, l_dir);
+                let d_term = skin_diffuse_term(ndotl_raw, mat.skin);
+                let p_col = p_base * atten;
+                points_diff = points_diff + d_term * p_col;
+                if (spec_gain > 0.0 && ndotl_raw > 0.0) {
+                    spec_accum = spec_accum + ggx_spec_light_pre(n, v, l_dir, ndotl_raw, f0, gp) *
+                                              (p_col * (1.0 / 128.0)) * spec_scale;
+                }
+            }
+        }
+    }
+
+    // Directional lights 0..2 (with skin SSS wrap, backlit rim, and GGX specular).
+    var dir_sum = vec3f(0.0);
+    var sss_rim = vec3f(0.0);
+    for (var k = 0u; k < 3u; k = k + 1u) {
+        let l_col = lighting[i].color[k].rgb;
+        if (!any(l_col > vec3f(0.0))) {
+            continue;
+        }
+        let l_dir = lighting[i].direction[k].xyz;
+        if (dot(l_dir, l_dir) > 1e-8) {
+            let ndotl_raw = dot(n, l_dir);
+            dir_sum = dir_sum + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
+            if (spec_gain > 0.0 && ndotl_raw > 0.0) {
+                spec_accum = spec_accum + ggx_spec_light_pre(n, v, l_dir, ndotl_raw, f0, gp) *
+                                          l_col * spec_scale;
+            }
+            if (mat.skin > 0.0) {
+                let b = clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0);
+                sss_rim = sss_rim + l_col * (b * b * b) * sss_rim_scale;
+            }
+        }
+    }
+
+    // Energy conservation on metals: shift a small portion of direct energy from diffuse toward
+    // specular while retaining the original's exposure without an IBL cubemap.
+    let kd_direct = 1.0 - 0.12 * mat.metallic;
+    let mat_col = lighting[i].material.rgb;
+    var diffuse = dir_sum * mat_col * kd_direct + lighting[i].ambient.rgb;
+    var amb_ref = lighting[i].ambient.rgb;
+
+    if ((flags & LIGHT_SIX_SPLIT) != 0u) {
+        var upper_dir = vec3f(0.0);
+        for (var k = 0u; k < 3u; k = k + 1u) {
+            let l_col = lighting[i].color_more[k].rgb;
+            if (!any(l_col > vec3f(0.0))) {
+                continue;
+            }
+            let l_dir = lighting[i].direction_more[k].xyz;
+            if (dot(l_dir, l_dir) > 1e-8) {
+                let ndotl_raw = dot(n, l_dir);
+                upper_dir = upper_dir + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
+                if (spec_gain > 0.0 && ndotl_raw > 0.0) {
+                    spec_accum = spec_accum + ggx_spec_light_pre(n, v, l_dir, ndotl_raw, f0, gp) *
+                                              l_col * spec_scale;
+                }
+                if (mat.skin > 0.0) {
+                    let b = clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0);
+                    sss_rim = sss_rim + l_col * (b * b * b) * sss_rim_scale;
+                }
+            }
+        }
+        let h = (dot(n, lighting[i].split_axis.xyz) + 1.0) * 0.5;
+        amb_ref = h * lighting[i].ambient.rgb + (1.0 - h) * lighting[i].ambient_lower.rgb;
+        diffuse = (upper_dir + dir_sum) * kd_direct + amb_ref;
+    } else if ((flags & LIGHT_FIELD) != 0u) {
+        diffuse = dir_sum * kd_direct + lighting[i].ambient.rgb;
+    }
+
+    if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
+        var strip_spec = spec_accum * 255.0;
+        if (!hdr) {
+            strip_spec = min(strip_spec, vec3f(255.0));
+        }
+        return LitPbrResult(strip_spec, vec3f(0.0));
+    }
+
+    // Grazing Fresnel ambient sheen for smooth metals and plastics (subdued on rough cloth/skin).
+    let fresnel_env = fresnel_schlick(ndotv, f0) * amb_ref * (1.0 - mat.roughness) *
+                      mix(0.08, 0.45, mat.metallic);
+    var spec_rgb = (spec_accum + fresnel_env + sss_rim) * 255.0;
+    if (!hdr) {
+        spec_rgb = min(spec_rgb, vec3f(255.0));
+    }
+
+    let diff_rgb = points_diff * kd_direct + diffuse * c;
+    return LitPbrResult(diff_rgb, spec_rgb);
+}
+
+struct LitSurface {
+    uv: vec2f,
+    texel: vec4f,
+    n: vec3f,
+    geo_n: vec3f,
+    albedo: vec3f,
+    roughness: f32,
+    metallic: f32,
+    skin: f32,
+    rmh: vec4f,
+    rmh_flags: u32,
+}
+
+// Prepares POM-adjusted UV, diffuse texel, normal-mapped world normal, and PBR
+// material parameters once per fragment for fs_lit, fs_lit_occlude, and lit fs_outputs.
+fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: vec2f, duv_dy: vec2f,
+                       dz_dx: f32, dz_dy: f32, facing: vec3f) -> LitSurface {
+    let has_rmh = (draw.flags.w & DRAW_FLAG_HAS_PBR_RMH) != 0u && draw.flags.x != 0u;
+    let has_norm = (draw.flags.w & DRAW_FLAG_HAS_NORMAL_MAP) != 0u && draw.flags.x != 0u;
+    let pbr = (draw.flags.w & DRAW_FLAG_PBR) != 0u;
+    let geo_n = lit_normal(in);
+    let has_geo = dot(geo_n, geo_n) > 1e-12;
+    let frame_n = select(surface_world_normal(in, facing), geo_n, has_geo);
+    if (!has_rmh && !has_norm && !pbr) {
+        return LitSurface(in.uv, texel_of(in.uv, in.position.w), frame_n, geo_n, vec3f(0.0), 0.0, 0.0, 0.0,
+                          vec4f(1.0, 0.0, 1.0, 0.0), 0u);
+    }
+    var uv = in.uv;
+    var rmh = vec4f(1.0, 0.0, 1.0, 0.0);
+    var rmh_flags = 0u;
+    var texel: vec4f;
+    var n = frame_n;
+    if (!has_rmh && !has_norm) {
+        // Fast path for vanilla PBR draws with no companion normal/RMH texture maps.
+        texel = texel_of(uv, in.position.w);
+    } else {
+        var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), frame_n);
+        if (dot(frame_n, frame_n) > 1e-12) {
+            tbn = cotangent_frame(frame_n, dpdx_w, dpdy_w, duv_dx, duv_dy);
+        }
+        if (has_rmh) {
+            rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
+            rmh_flags = u32(round(rmh.a * 255.0));
+            if ((rmh_flags & PBR_RMH_HAS_HEIGHT) != 0u && dot(frame_n, frame_n) > 1e-12) {
+                let cam = lighting[draw.light.x].camera;
+                var view_dir = approx_view_dir(dpdx_w, dpdy_w, dz_dx, dz_dy, frame_n);
+                if (cam.w > 0.5) {
+                    let to_cam = cam.xyz - in.world;
+                    let sq = dot(to_cam, to_cam);
+                    if (sq > 1e-12) {
+                        view_dir = to_cam * inverseSqrt(sq);
+                    }
+                }
+                uv = pom_uv(uv, view_dir, tbn, duv_dx, duv_dy);
+                rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
+            }
+            texel = texel_of_grad(uv, in.position.w, duv_dx, duv_dy);
+        } else {
+            texel = texel_of(uv, in.position.w);
+        }
+        if (has_norm) {
+            n = perturb_world_normal(frame_n, tbn, uv, duv_dx, duv_dy);
+        }
+    }
+    let idx = draw.light.x;
+    var albedo = clamp(in.base.rgb * (255.0 / 128.0), vec3f(0.0), vec3f(1.0));
+    if (draw.flags.x != 0u) {
+        if (draw.modes.x == 1u) {
+            albedo = texel.rgb;
+        } else {
+            albedo = clamp(texel.rgb * (in.base.rgb * (255.0 / 128.0)), vec3f(0.0), vec3f(1.0));
+        }
+    }
+    var rough = 0.0;
+    var metal = 0.0;
+    var skin = 0.0;
+    if (pbr) {
+        var mat_idx = idx;
+        if (SECOND_LAYER && draw.light.z != 0u && lighting[idx].modes.x == LIGHT_PROGRAM_TWO_STRIPS) {
+            mat_idx = draw.light.z - 1u;
+        }
+        let mat = pbr_derive_material(mat_idx, albedo, in.base.a, rmh, rmh_flags);
+        rough = mat.roughness;
+        metal = mat.metallic;
+        skin = mat.skin;
+    } else if ((rmh_flags & PBR_RMH_HAS_ROUGHNESS) != 0u) {
+        rough = clamp(rmh.r, 0.04, 1.0);
+    }
+    return LitSurface(uv, texel, n, geo_n, albedo, rough, metal, skin, rmh, rmh_flags);
+}
+
+// Finished color of a lit fragment with pre-prepared surface data, optional post-occlusion AO, and
+// physically-based specular occlusion in crevices.
+fn lit_color_surf_occ(in: VertexOutputs, surf: LitSurface, plane: vec3f, occ: vec3f) -> vec4f {
+    if (DISCARDS && !SECOND_LAYER && ((draw.flags.z >> 1u) & 3u) == 0u) {
+        discard_check_early(in.color.a, surf.texel);
+    }
+    let pbr = (draw.flags.w & DRAW_FLAG_PBR) != 0u;
+    let hdr = (draw.flags.w & 8u) != 0u;
+    let whole = (draw.flags.w & 4u) != 0u;
+    let idx = draw.light.x;
+    let program = lighting[idx].modes.x;
+    let lit_first = program != LIGHT_PROGRAM_SHADE;
+    let lit_second = SECOND_LAYER && draw.light.z != 0u;
+    let has_norm_map = (draw.flags.w & DRAW_FLAG_HAS_NORMAL_MAP) != 0u && draw.flags.x != 0u;
+    // Keep zero normal for vertices that carried no normal unless an explicit normal map was supplied.
+    let shade_n = select(vec3f(0.0), surf.n, dot(surf.geo_n, surf.geo_n) > 1e-12 || has_norm_map);
+    let ao = clamp(dot(occ, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    let ao_spec = clamp(ao * ao * 1.15, 0.0, 1.0);
+    let spec_extra = select(1.0, select(0.0, min(ao_spec / max(ao, 1e-4), 1.0), ao > 1e-4), ao < 0.999);
+
+    var rgb = in.color.rgb * 255.0;
+    var color2 = in.color2;
+    var pbr_spec = vec3f(0.0);
+    if (lit_first || lit_second) {
+        let c = in.base.rgb * 255.0;
+        let mat = PbrMaterial(surf.roughness, surf.metallic, surf.skin);
+        if (lit_first) {
+            if (pbr) {
+                let res = lit_pbr(idx, shade_n, in.world, c, surf.albedo, mat);
+                rgb = select(clamp(res.diffuse, vec3f(0.0), vec3f(255.0)), max(res.diffuse, vec3f(0.0)), hdr);
+                if (program != LIGHT_PROGRAM_HIGHLIGHT_STRIP && draw.modes.x != 1u) {
+                    pbr_spec = res.spec * spec_extra;
+                }
+            } else {
+                let v1 = lit_rgb_occ(idx, shade_n, in.world, c, spec_extra);
+                rgb = select(clamp(v1, vec3f(0.0), vec3f(255.0)), max(v1, vec3f(0.0)), hdr);
+            }
+        }
+        if (lit_second) {
+            let idx2 = draw.light.z - 1u;
+            if (pbr) {
+                let mat2 = pbr_derive_material(idx2, surf.albedo, in.base.a, surf.rmh, surf.rmh_flags);
+                let res2 = lit_pbr(idx2, shade_n, in.world, c, surf.albedo, mat2);
+                let v2 = res2.diffuse + res2.spec * spec_extra;
+                let rgb2 = select(clamp(v2, vec3f(0.0), vec3f(255.0)), max(v2, vec3f(0.0)), hdr);
+                color2 = vec4f(rgb2 / 255.0, in.color2.a);
+            } else {
+                let v2 = lit_rgb_occ(idx2, shade_n, in.world, c, spec_extra);
+                let rgb2 = select(clamp(v2, vec3f(0.0), vec3f(255.0)), max(v2, vec3f(0.0)), hdr);
+                color2 = vec4f(rgb2 / 255.0, in.color2.a);
+            }
+        }
+    }
+    let v = VertexOut(in.position, surf.uv, vec4f(rgb / 255.0, in.color.a), in.fog, in.uv2, color2, in.fog2, in.q);
+    var stage = prepare_layered_texel(v, surf.texel);
+    if (pbr && any(pbr_spec > vec3f(0.0))) {
+        var spec = pbr_spec;
+        if (draw.flags.y != 0u) {
+            spec = spec * clamp(in.fog, 0.0, 1.0);
+        }
+        if ((draw.light.y & 8u) == 0u) {
+            spec = premultiplied(spec, stage.alpha, draw.flags.w & 3u, draw.fog_color.a, whole, hdr);
+        }
+        let combined = stage.rgb + spec;
+        stage.rgb = select(min(combined, vec3f(255.0)), max(combined, vec3f(0.0)), hdr && !whole);
+    }
+    let shades = lit_shades_geom(in, plane, surf.geo_n, shade_n);
+    return finish_shaded(v, stage, shades.shade * occ, shades.shade2 * occ);
+}
+
+fn lit_color_surf(in: VertexOutputs, surf: LitSurface, plane: vec3f) -> vec4f {
+    return lit_color_surf_occ(in, surf, plane, vec3f(1.0));
+}
+
+// The finished color of a pixel with a lighting record: derivatives run at top in uniform control
+// flow before any discard; companion UV/depth derivatives are guarded by uniform draw flags.
 fn lit_color(in: VertexOutputs) -> vec4f {
-    // The plane of the triangle, outside the branches and before discard, where derivatives are defined.
-    let plane = cross(dpdy(in.world), dpdx(in.world));
-    return lit_color_pre(in, texel_of(in.uv, in.position.w), plane);
+    let dpdx_w = dpdx(in.world);
+    let dpdy_w = dpdy(in.world);
+    var duv_dx = vec2f(0.0);
+    var duv_dy = vec2f(0.0);
+    var dz_dx = 0.0;
+    var dz_dy = 0.0;
+    if ((draw.flags.w & (DRAW_FLAG_HAS_PBR_RMH | DRAW_FLAG_HAS_NORMAL_MAP)) != 0u && draw.flags.x != 0u) {
+        duv_dx = dpdx(in.uv);
+        duv_dy = dpdy(in.uv);
+        if ((draw.flags.w & DRAW_FLAG_HAS_PBR_RMH) != 0u) {
+            let z_inv = 1.0 / max(in.position.w, 1e-6);
+            dz_dx = dpdx(z_inv);
+            dz_dy = dpdy(z_inv);
+        }
+    }
+    let plane = cross(dpdy_w, dpdx_w);
+    let surf = lit_prepare_surface(in, dpdx_w, dpdy_w, duv_dx, duv_dy, dz_dx, dz_dy, plane);
+    return lit_color_surf(in, surf, plane);
 }
 
 // The color before light of a pixel lit here (the base color output): c times M. A record of the

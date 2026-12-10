@@ -993,13 +993,16 @@ int x3_Title(void) {
         if (zstep_active()) {
             x3_pxyFrameSettingsKeep();
         }
+        /* PORT: keep and apply the picture camera before XenoActorDisp so model/map culling matches
+         * the camera pxyFlush draws with, and notify the renderer on camera cuts. */
+        x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+        if (x3_xglStudioStepCut(0)) {
+            x3_frame_camera_cut();
+        }
+        x3_xglStudioStepShow(x3_StepReached);
         x3_XenoActorDisp();
         x3_titleDrawMenu();
         x3_frameEndHook();
-        /* PORT: the cameras the logic frame left, for the pictures of the rest of the logic frame,
-         * and the cameras of this picture. */
-        x3_xglStudioStepKeep(x3_xglStepLogicFrame());
-        x3_xglStudioStepShow(x3_StepReached);
         x3_xglSleepFrame();
     }
 accepted:

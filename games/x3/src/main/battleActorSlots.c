@@ -51,7 +51,7 @@ void x3_actorSlotsLoadAll(void) {
     gActorSlotsReady = 0;
 }
 
-void x3_actorSlotClampVector(AlignedVector4 *clampedPosition, struct XenoActor *actor, s32 tag);
+void x3_actorSlotClampVector(Vector4 *clampedPosition, struct XenoActor *actor, s32 tag);
 struct XenoActor *x3_battleSlotMotionActorGet(s32 actorSlotIndex);
 f32 x3_battleSlotRadiusGet(s32 actorSlotIndex);
 s32 x3_battleSlotLevelGet(s32 actorSlotIndex);
@@ -91,8 +91,9 @@ void x3_xglVectorScale(AlignedVector4 *dst, AlignedVector4 *src, f32 scale);
 
 /* Pulls *clampedPosition back to within limit of the actor position: limit is 0.2 in battle mode 0 and 2.0 in the other
  * modes. While gActorSlotsReady is set it copies the actor position instead. */
-void x3_actorSlotClampVector(AlignedVector4 *clampedPosition, struct XenoActor *actor, s32 tag) {
+void x3_actorSlotClampVector(Vector4 *clampedPosition, struct XenoActor *actor, s32 tag) {
     AlignedVector4 actorPosition;
+    AlignedVector4 currentPosition;
     AlignedVector4 offsetFromPosition;
     f32 limit;
 
@@ -104,16 +105,18 @@ void x3_actorSlotClampVector(AlignedVector4 *clampedPosition, struct XenoActor *
         limit = 2.0f;
     }
     if (gActorSlotsReady != 0) {
-        *clampedPosition = actorPosition;
+        memcpy(clampedPosition, &actorPosition, sizeof(Vector4));
         return;
     }
-    if (x3_xglPointLength(&actorPosition, clampedPosition) < limit) {
+    memcpy(&currentPosition, clampedPosition, sizeof(Vector4));
+    if (x3_xglPointLength(&actorPosition, &currentPosition) < limit) {
         return;
     }
-    Vu0SubVector(&offsetFromPosition, clampedPosition, &actorPosition);
+    Vu0SubVector(&offsetFromPosition, &currentPosition, &actorPosition);
     x3_xglVectorNormal(&offsetFromPosition, &offsetFromPosition);
     x3_xglVectorScale(&offsetFromPosition, &offsetFromPosition, limit);
-    Vu0AddVector(clampedPosition, &actorPosition, &offsetFromPosition);
+    Vu0AddVector(&currentPosition, &actorPosition, &offsetFromPosition);
+    memcpy(clampedPosition, &currentPosition, sizeof(Vector4));
 }
 
 /* Sets gActorSlotsReady; until actorSlotsLoadAll clears it, actorSlotClampVector copies the actor position

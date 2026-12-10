@@ -15,7 +15,7 @@
 #endif
 
 #if defined(__GNUC__) || defined(__clang__)
-#define ZOHAR_PRINTF(format_index, first_arg) __attribute__((format(printf, format_index, first_arg)))
+#define ZOHAR_PRINTF(format_index, first_arg) __attribute__((format(__printf__, format_index, first_arg)))
 #else
 #define ZOHAR_PRINTF(format_index, first_arg)
 #endif

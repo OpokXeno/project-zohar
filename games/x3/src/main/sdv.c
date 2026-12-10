@@ -996,7 +996,7 @@ void x3_sdvReleaseOwnerSpecials(SdvSlotOwner *owner) {
 }
 
 Matrix4 *x3_sefResolveKindPoint(Vector4 *dest, const Vector4 *sourcePoint, int kind);
-void x3_sefGetEmissionOffset(AlignedVector4 *dest, AlignedVector4 *params, AlignedVector4 *source, int kind);
+void x3_sefGetEmissionOffset(Vector4 *dest, const Vector4 *params, const Vector4 *source, int kind);
 extern const Matrix4 x3_MMathUnitMatrix;
 
 /* Fills the matrix and the integer vector of a special record from its key table: the matrix is the table's, or the

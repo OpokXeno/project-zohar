@@ -37,6 +37,7 @@ struct GlowInputs {
     ZrGpuTexture *target = nullptr, *page = nullptr, *base = nullptr;
     float light = 0, bloom = 0;
     bool dither = false;
+    bool hdr = false;
     /* Normalized window (x0, y0, x1, y1) of the picture that the glow reads and writes: outside it
      * (such as cutscene letterbox bars) the work page is ignored and no bloom or light is added. */
     float rect[4] = {0.0f, 0.0f, 1.0f, 1.0f};
@@ -83,12 +84,18 @@ struct AntialiasInputs {
      * blends directly from target into an internal target-compatible texture and swaps it into
      * *target_swap, avoiding a full-frame copy. */
     ZrGpuTexture **target_swap = nullptr;
+    /* Optional dead transient textures of matching size and format (RG8 for edges, RGBA8 for
+     * weights) that SMAA may reuse in place of allocating its own full-res scratch targets. */
+    ZrGpuTexture *edges_scratch = nullptr;
+    ZrGpuTexture *weights_scratch = nullptr;
+    bool hdr = false;
 };
 /* Records the passes of the anti-aliasing of the scene drawn so far (SMAA or TAA) into the target.
  * False when they could not run. */
 bool antialias(ZrGpuDevice *gpu, State *state, const AntialiasInputs &in);
-/* Frees what the anti-aliasing keeps (its textures and history) once it is off. */
-void release_antialias(ZrGpuDevice *gpu, State *state);
+/* Frees what the anti-aliasing keeps (its textures and history) once it is off. When keep_copy is
+ * true, retains the full-res copy texture so tonemap can continue reusing it without reallocating. */
+void release_antialias(ZrGpuDevice *gpu, State *state, bool keep_copy = false);
 /* The offset of TAA's scene for a picture, in pixels of the target from -0.5 to 0.5: the points of
  * the Halton sequence of bases 2 and 3, one of positions in turn (2, 4 or 8). */
 void taa_jitter(uint64_t picture, int positions, float out[2]);
@@ -120,6 +127,36 @@ void release_occlusion(ZrGpuDevice *gpu, State *state);
 bool occlusion_result(State *state, ZrGpuTexture **factor, ZrGpuTexture **distance, float *k = nullptr,
                       float *c = nullptr, float *d = nullptr);
 void release_glow(ZrGpuDevice *gpu, State *state);
+
+/* Tone mapping of the HDR game target into display sRGB [0, 1] or extended sRGB for HDR displays
+ * (ZR_TONE_MAPPING_AGX / _ACES). */
+struct TonemapInputs {
+    ZrGpuTexture *target = nullptr;
+    int mode = ZR_TONE_MAPPING_CLASSIC;
+    bool dither = false;
+    /* When true and hdr_peak_ratio > 1.01, preserves HDR highlight headroom up to hdr_peak_ratio
+     * (display max luminance / paper white) and encodes with extended sRGB instead of clamping to [0, 1]. */
+    bool hdr_display = false;
+    float hdr_peak_ratio = 1.0f;
+    /* Optional pointer to the caller's target slot: when non-null (and equal to target), tonemap
+     * writes directly into an internal target-compatible texture and swaps it into *target_swap,
+     * avoiding a full-frame copy. */
+    ZrGpuTexture **target_swap = nullptr;
+};
+bool tonemap(ZrGpuDevice *gpu, State *state, const TonemapInputs &in);
+/* Ensures state's full-res RGBA16F copy texture matches width x height (with STORAGE usage) and
+ * returns a pointer to its slot so zr_cinema can write directly into it and swap with the target
+ * zero-copy without allocating a second 4K scratch texture. */
+ZrGpuTexture **target_swap_scratch(ZrGpuDevice *gpu, State *state, int width, int height);
+
+/* Copies from to to (optionally restricted to rect = {x, y, w, h}): uses zr_gpu_copy /
+ * zr_gpu_copy_rect when formats match, and a format-converting image pass otherwise. */
+bool copy_format(ZrGpuDevice *gpu, State *state, ZrGpuTexture *from, ZrGpuTexture *to, const int rect[4] = nullptr);
+
+/* Reads RGBA8 pixels from a color texture of any supported format (RGBA8 directly, or RGBA16F via
+ * a cached RGBA8 staging texture). */
+int read_rgba8(ZrGpuDevice *gpu, State *state, ZrGpuTexture *from, int x, int y, int width, int height,
+               void *rgba_out);
 
 /* The source of a program of picture.wgsl by its name: the part every program shares and the
  * program's own section. Empty for a name the file does not have. */

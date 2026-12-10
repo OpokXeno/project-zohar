@@ -316,6 +316,25 @@ s32 x3_databaseRecordLoad(DatabaseRecord *record, s32 bank, s32 entry) {
         record->shortText[k] = x3_tableResolveEntry(dbfRecord, w + 8 + 2 * k);
         record->longText[k] = x3_tableResolveEntry(dbfRecord, w + 9 + 2 * k);
     }
+    /* PORT: the Save Points tutorial entry names the console memory card; splice out that clause
+     * while keeping the original's button glyph bytes intact. */
+    if (record->longText[0] != 0 && strstr(record->longText[0], "memory card (8MB)") != 0) {
+        const char *onA = strstr(record->longText[0], " on a");
+        const char *byPress = onA != 0 ? strstr(onA, "by pressing") : 0;
+
+        if (onA != 0 && byPress != 0) {
+            static char savePointsPcText[512];
+            size_t prefixLen = (size_t)(onA - record->longText[0]);
+            size_t suffixLen = strlen(byPress);
+
+            if (prefixLen + 1 + suffixLen < sizeof(savePointsPcText)) {
+                memcpy(savePointsPcText, record->longText[0], prefixLen);
+                savePointsPcText[prefixLen] = ' ';
+                memcpy(savePointsPcText + prefixLen + 1, byPress, suffixLen + 1);
+                record->longText[0] = savePointsPcText;
+            }
+        }
+    }
     /* The thresholds, then the link slots tier by tier: the file stores the first tier of the ten links, then the
        second, then the third. */
     record->thresholdBase = x3_tableGetWord(dbfRecord, w + 14);

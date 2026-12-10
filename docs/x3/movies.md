@@ -64,4 +64,4 @@ Movie export and import live in `games/x3/convert/x3_movie_form.cpp` (hooked via
 
 ## How it is checked
 
-The base video module and movie form round trips are tested in `tests/test_zv.cpp`, `tests/test_zv_sfd.cpp`, `tests/test_zv_movie_sound.cpp` and `tests/test_movie_forms.cpp` ([movies (zv)](../base/video.md#how-it-is-checked)). The ADX stream decoder and fed stream player used by story movies are covered by `tests/test_x3_sound.c` ([sound](sound.md#how-it-is-checked)).
+The base video module and movie form round trips are tested in `tests/test_zv_pss.cpp`, `tests/test_zv_sfd.cpp`, `tests/test_zv_movie_sound.cpp` and `tests/test_movie_forms.cpp` ([movies (zv)](../base/video.md#how-it-is-checked)). The ADX stream decoder and fed stream player used by story movies are covered by `tests/test_x3_sound.c` ([sound](sound.md#how-it-is-checked)).

@@ -2,7 +2,7 @@
  * rows of each, their texts in English and the changes the player makes.
  *
  * The tabs show the player's categories of the settings page (zsettings.h): display, graphics,
- * audio, and the speed and saves of gameplay. Options set by text (the audio device, the full-screen
+ * audio, and the speed, saves and field options of gameplay. Options set by text (the audio device, the full-screen
  * resolution) stay on the settings page. A change is kept until the game's next main turn, where it
  * goes into the settings, which apply it as a change on the settings page does. The screen's calls
  * come from the game's threads. One game runs at a time. */

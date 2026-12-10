@@ -342,6 +342,7 @@ void write_draw(ZreportWriter *w, const ZrSceneStats &stats) {
     zreport_uint(w, "untextured_runs", stats.untextured_runs);
     zreport_uint(w, "models_culled_by_caller", stats.models_culled_by_caller);
     zreport_uint(w, "blocks_culled_by_caller", stats.blocks_culled_by_caller);
+    zreport_uint(w, "items_culled", stats.items_culled);
     zreport_uint(w, "blocks_given", stats.blocks_given);
     zreport_uint(w, "blocks_hidden", stats.blocks_hidden);
     zreport_begin_array(w, "cull_kept_by_test", 0);

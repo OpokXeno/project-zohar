@@ -32,6 +32,9 @@ typedef struct ZGameDiscSpec {
      * disc's pack, beside it. The program mounts it with the disc's pack and counts the disc as there
      * only when both are mounted. Null when the main render pack holds every twin. */
     const char *render_pack;
+    /* Product code of the Japanese release's matching disc when the game's code plays it too
+     * (for example "SLPS-29002"), or null. */
+    const char *jp_product_code;
 } ZGameDiscSpec;
 
 /* ---- Conversion ----

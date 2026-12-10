@@ -602,6 +602,7 @@ static void fontObjEmitGlyph(const struct FontGlyphDraw *glyph) {
     memset(corners, 0, sizeof(corners));
     corners[0].z = corners[1].z = (u32)glyph->depth & 0xFFFFFF;
     corners[0].rgba = corners[1].rgba = glyph->rgba;
+    x2_frame_layer_begin(ZR_LAYER_INTERFACE);
     if (glyph->line || !glyph->clampRepeat) {
         corners[0].x = glyph->x0 << 4;
         corners[0].y = glyph->y0 << 4;
@@ -638,6 +639,7 @@ static void fontObjEmitGlyph(const struct FontGlyphDraw *glyph) {
             }
         }
     }
+    x2_frame_layer_end();
 }
 
 void x2_fontObjDraw(struct FontDrawItem *item) {

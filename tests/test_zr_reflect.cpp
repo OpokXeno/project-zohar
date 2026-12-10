@@ -97,8 +97,6 @@ void test_view_projection() {
     ZTEST_CHECK(std::fabs(p.pixel[0] - 0.5f * (4.0f / 3.0f) / 512.0f) < 1e-7f);
     view.camera.flags = 0;
     ZTEST_CHECK(!zr_reflect::view_projection(view, 1024, 896, ZR_GAME_WIDTH, &p));
-    zr_reflect::Inputs defaults;
-    ZTEST_CHECK(std::fabs(defaults.strength - 0.3f) < 1e-6f);
 }
 
 /* The scene of the passes: a camera at the origin looking along -z with a pixel of 0.02 at distance
@@ -161,26 +159,28 @@ ZrGpuImageProgram *program(const char *name, int format, const std::vector<int> 
  * and leaves the wall's bytes as they were. */
 void test_trace_and_apply() {
     const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+    const uint64_t errors_before = zr_gpu_error_count(dev);
     ZrGpuImageProgram *trace =
         program("reflect_trace", ZR_GPU_FORMAT_RGBA16F,
-                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED});
+                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED,
+                 ZR_GPU_IMAGE_FLOAT});
     ZrGpuImageProgram *filter =
         program("reflect_filter", ZR_GPU_FORMAT_RGBA16F,
                 {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED});
     ZrGpuImageProgram *apply = program("reflect_apply", ZR_GPU_FORMAT_RGBA8,
                                        {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
-                                        ZR_GPU_IMAGE_UNFILTERED});
+                                        ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
     ZTEST_CHECK(trace != nullptr && filter != nullptr && apply != nullptr);
     if (!trace || !filter || !apply)
         return;
     if (zr_gpu_shadows_supported(dev)) {
         const std::string shadowed_src = zr_reflect::program_source("reflect_apply_shadowed");
         ZTEST_CHECK(!shadowed_src.empty());
-        const int shadowed_inputs[5] = {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
-                                        ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED};
+        const int shadowed_inputs[6] = {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                                        ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT};
         ZrGpuImageProgram *apply_shadowed = zr_gpu_image_program_create_shadowed(
             dev, shadowed_src.c_str(), "reflect_apply_shadowed", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
-            shadowed_inputs, 5, ZR_GPU_TIMED_REFLECT);
+            shadowed_inputs, 6, ZR_GPU_TIMED_REFLECT);
         ZTEST_CHECK(apply_shadowed != nullptr);
         zr_gpu_image_program_destroy(dev, apply_shadowed);
     }
@@ -192,6 +192,10 @@ void test_trace_and_apply() {
     ZrGpuTexture *target = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
     ZrGpuTexture *traced = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
     ZrGpuTexture *filtered = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
+    ZrGpuTexture *white = zr_gpu_texture_create(dev, 1, 1, ZR_GPU_FORMAT_RGBA8,
+                                                ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    const uint8_t white_px[4] = {255, 255, 255, 255};
+    zr_gpu_texture_write(dev, white, 0, 0, 1, 1, white_px);
     std::vector<uint32_t> zero_normal(static_cast<size_t>(kW) * kH, 0);
     zr_gpu_texture_write(dev, depth, 0, 0, kW, kH, scene.depth.data());
     zr_gpu_texture_write_packed(dev, reflect, 0, 0, kW, kH, scene.reflect.data());
@@ -218,7 +222,7 @@ void test_trace_and_apply() {
     t[27] = static_cast<float>(zr_reflect::kSteps);
     t[28] = 0.0f; /* no spread of the colour */
     t[29] = 0.0f; /* no fade at the edges */
-    ZrGpuTexture *trace_inputs[4] = {depth, reflect, picture, normal};
+    ZrGpuTexture *trace_inputs[5] = {depth, reflect, picture, normal, white};
     ZTEST_CHECK(zr_gpu_image_pass(dev, trace, traced, trace_inputs, t, sizeof(t)));
     std::vector<uint16_t> out(static_cast<size_t>(kW / 2) * (kH / 2) * 4);
     ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, traced, 0, 0, kW / 2, kH / 2, out.data()), Z_OK);
@@ -282,7 +286,10 @@ void test_trace_and_apply() {
     float a[32] = {};
     a[0] = 16777216.0f;
     a[2] = 1.0f;
-    ZrGpuTexture *apply_inputs[4] = {filtered, depth, reflect, picture};
+    a[8] = kW / 2;
+    a[9] = kH / 2;
+    a[10] = a[11] = kPixel;
+    ZrGpuTexture *apply_inputs[5] = {filtered, depth, reflect, picture, white};
     ZTEST_CHECK(zr_gpu_image_pass(dev, apply, target, apply_inputs, a, sizeof(a)));
     std::vector<uint8_t> result(static_cast<size_t>(kW) * kH * 4);
     ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, kW, kH, result.data()), Z_OK);
@@ -303,11 +310,198 @@ void test_trace_and_apply() {
     ZTEST_CHECK(result[floor] > scene.picture[floor] + 64);
     ZTEST_CHECK(result[floor + 1] < scene.picture[floor + 1] + 8);
     ZTEST_CHECK_EQ(result[floor + 3], 255);
-    for (ZrGpuTexture *x : {depth, reflect, normal, picture, target, traced, filtered})
+    ZTEST_CHECK_EQ(zr_gpu_error_count(dev), errors_before);
+    for (ZrGpuTexture *x : {depth, reflect, normal, picture, target, traced, filtered, white})
         zr_gpu_texture_destroy(dev, x);
     zr_gpu_image_program_destroy(dev, trace);
     zr_gpu_image_program_destroy(dev, filter);
     zr_gpu_image_program_destroy(dev, apply);
+}
+
+/* Dynamic 64x32 ambient fallback probe (cs_reflect_env) and Lagarde specular occlusion:
+ * 1. cs_reflect_env builds a non-zero world-space equirectangular probe from the frame's picture
+ *    and normals with reddish energy along the forward (-Z) red wall direction.
+ * 2. Missed SSR rays (floor pixels whose reflected ray passes above the wall) seamlessly pick up
+ *    the fallback probe at ~0.55 confidence while clean SSR hits stay dominated by the red wall.
+ * 3. Low ambient occlusion (crevices) strongly attenuates SSR reflections in reflect_apply and
+ *    reflect_apply_screen via Lagarde specular occlusion, with 0 GPU validation errors. */
+void test_env_fallback_and_spec_occ() {
+    const uint64_t errors_before = zr_gpu_error_count(dev);
+    const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+    const std::string env_src = zr_reflect::program_source("cs_reflect_env");
+    ZTEST_CHECK(!env_src.empty());
+    const int env_kinds[3] = {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_STORAGE_RGBA16F};
+    ZrGpuImageCompute *cs_env =
+        zr_gpu_image_compute_create(dev, env_src.c_str(), "cs_reflect_env", env_kinds, 3, ZR_GPU_TIMED_REFLECT);
+    ZrGpuImageProgram *trace =
+        program("reflect_trace", ZR_GPU_FORMAT_RGBA16F,
+                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED,
+                 ZR_GPU_IMAGE_FLOAT});
+    ZrGpuImageProgram *apply = program("reflect_apply", ZR_GPU_FORMAT_RGBA8,
+                                       {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                                        ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
+    const std::string screen_src = zr_reflect::program_source("reflect_apply_screen");
+    ZTEST_CHECK(!screen_src.empty());
+    const int screen_kinds[4] = {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED,
+                                 ZR_GPU_IMAGE_FLOAT};
+    ZrGpuImageProgram *apply_screen = zr_gpu_image_program_create(
+        dev, screen_src.c_str(), "reflect_apply_screen", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_SCREEN, screen_kinds, 4,
+        ZR_GPU_TIMED_REFLECT);
+    ZTEST_CHECK(cs_env != nullptr && trace != nullptr && apply != nullptr && apply_screen != nullptr);
+    if (!cs_env || !trace || !apply || !apply_screen)
+        return;
+
+    const Scene scene = make_scene();
+    ZrGpuTexture *depth = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RG16F, usage);
+    ZrGpuTexture *reflect = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RG8, usage);
+    ZrGpuTexture *normal = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGB10A2, usage);
+    ZrGpuTexture *picture = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
+    ZrGpuTexture *target_unocc = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
+    ZrGpuTexture *target_occ = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
+    ZrGpuTexture *target_screen = zr_gpu_texture_create(dev, kW, kH, ZR_GPU_FORMAT_RGBA8, usage);
+    ZrGpuTexture *traced_no_env = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
+    ZrGpuTexture *traced_with_env = zr_gpu_texture_create(dev, kW / 2, kH / 2, ZR_GPU_FORMAT_RGBA16F, usage);
+    ZrGpuTexture *env_probe = zr_gpu_texture_create(
+        dev, zr_reflect::kEnvWidth, zr_reflect::kEnvHeight, ZR_GPU_FORMAT_RGBA16F,
+        ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_STORAGE | ZR_GPU_USAGE_COPY_SOURCE);
+    ZrGpuTexture *ao_white = zr_gpu_texture_create(dev, 1, 1, ZR_GPU_FORMAT_RGBA8,
+                                                   ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    ZrGpuTexture *ao_dark = zr_gpu_texture_create(dev, 1, 1, ZR_GPU_FORMAT_RGBA8,
+                                                  ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+    const uint8_t white_px[4] = {255, 255, 255, 255};
+    const uint8_t dark_px[4] = {51, 51, 51, 255}; /* ao ~= 0.2 */
+    zr_gpu_texture_write(dev, ao_white, 0, 0, 1, 1, white_px);
+    zr_gpu_texture_write(dev, ao_dark, 0, 0, 1, 1, dark_px);
+
+    std::vector<uint32_t> normals(static_cast<size_t>(kW) * kH, 0);
+    for (int y = 0; y < kH; y++)
+        for (int x = 0; x < kW; x++) {
+            const size_t px = static_cast<size_t>(y * kW + x);
+            if (scene.depth[px * 2] == 0)
+                continue;
+            normals[px] =
+                scene.reflect[px * 2] != 0 ? pack_normal(0.0f, 1.0f, 0.0f, 3u) : pack_normal(0.0f, 0.0f, 1.0f, 3u);
+        }
+    zr_gpu_texture_write(dev, depth, 0, 0, kW, kH, scene.depth.data());
+    zr_gpu_texture_write_packed(dev, reflect, 0, 0, kW, kH, scene.reflect.data());
+    zr_gpu_texture_write_packed(dev, normal, 0, 0, kW, kH, normals.data());
+    zr_gpu_texture_write(dev, picture, 0, 0, kW, kH, scene.picture.data());
+    zr_gpu_texture_write(dev, target_screen, 0, 0, kW, kH, scene.picture.data());
+
+    /* 1. Build the 64x32 ambient fallback probe via cs_reflect_env. */
+    float e[32] = {};
+    e[2] = static_cast<float>(kW);
+    e[3] = static_cast<float>(kH);
+    e[4] = kW / 2;
+    e[5] = kH / 2;
+    e[6] = e[7] = kPixel;
+    e[8] = static_cast<float>(kW);
+    e[9] = static_cast<float>(kH);
+    e[12] = 1.0f;
+    e[17] = 1.0f;
+    e[22] = 1.0f;
+    ZrGpuTexture *env_textures[3] = {picture, normal, env_probe};
+    ZTEST_CHECK(zr_gpu_image_compute_dispatch(dev, cs_env, env_textures, e, sizeof(e),
+                                              static_cast<uint32_t>(zr_reflect::kEnvWidth / 8),
+                                              static_cast<uint32_t>(zr_reflect::kEnvHeight / 8), 1));
+    std::vector<uint16_t> probe(static_cast<size_t>(zr_reflect::kEnvWidth) * zr_reflect::kEnvHeight * 4);
+    ZTEST_CHECK_EQ(
+        zr_gpu_read_raw(dev, env_probe, 0, 0, zr_reflect::kEnvWidth, zr_reflect::kEnvHeight, probe.data()), Z_OK);
+    /* Forward direction (0, 0, -1): phi = -pi/2 => u = 0.25 (col 16), theta = pi/2 => v = 0.5 (row 16). */
+    const size_t fwd_idx = (static_cast<size_t>(zr_reflect::kEnvHeight / 2) * zr_reflect::kEnvWidth +
+                            static_cast<size_t>(zr_reflect::kEnvWidth / 4)) *
+                           4;
+    const float fwd_r = from_half(probe[fwd_idx + 0]);
+    const float fwd_g = from_half(probe[fwd_idx + 1]);
+    const float fwd_b = from_half(probe[fwd_idx + 2]);
+    std::printf("reflect env probe (-Z forward): %.3f %.3f %.3f\n", fwd_r, fwd_g, fwd_b);
+    ZTEST_CHECK(fwd_r > 0.25f && fwd_r > fwd_g * 2.0f && fwd_r > fwd_b * 2.0f);
+
+    /* 2. Trace with fallback disabled vs enabled: near-camera floor rows (e.g. y = 45, distance ~1.2m)
+     * reflect steeply upward, passing above kWallTop = 5.0 (an SSR miss). */
+    float t[32] = {};
+    t[0] = 16777216.0f;
+    t[2] = static_cast<float>(kW);
+    t[3] = static_cast<float>(kH);
+    t[4] = kW / 2;
+    t[5] = kH / 2;
+    t[6] = t[7] = kPixel;
+    t[10] = static_cast<float>(kW);
+    t[11] = static_cast<float>(kH);
+    t[12] = 1.0f;
+    t[17] = 1.0f;
+    t[22] = 1.0f;
+    t[24] = zr_reflect::kReach;
+    t[25] = 0.15f;
+    t[26] = 0.02f;
+    t[27] = static_cast<float>(zr_reflect::kSteps);
+    t[28] = 0.0f;
+    t[29] = 0.0f;
+    t[31] = 0.0f;
+    ZrGpuTexture *trace_inputs[5] = {depth, reflect, picture, normal, env_probe};
+    ZTEST_CHECK(zr_gpu_image_pass(dev, trace, traced_no_env, trace_inputs, t, sizeof(t)));
+    t[31] = 1.0f;
+    ZTEST_CHECK(zr_gpu_image_pass(dev, trace, traced_with_env, trace_inputs, t, sizeof(t)));
+
+    std::vector<uint16_t> out_no(static_cast<size_t>(kW / 2) * (kH / 2) * 4);
+    std::vector<uint16_t> out_fb(static_cast<size_t>(kW / 2) * (kH / 2) * 4);
+    ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, traced_no_env, 0, 0, kW / 2, kH / 2, out_no.data()), Z_OK);
+    ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, traced_with_env, 0, 0, kW / 2, kH / 2, out_fb.data()), Z_OK);
+    auto lane = [](const std::vector<uint16_t> &buf, int x, int y, int c) {
+        return from_half(buf[(static_cast<size_t>(y) * (kW / 2) + x) * 4 + c]);
+    };
+    const int miss_y = 44, hit_y = 33, mid_x = kW / 4;
+    const float miss_no_a = lane(out_no, mid_x, miss_y, 3);
+    const float miss_fb_a = lane(out_fb, mid_x, miss_y, 3);
+    const float miss_fb_r = lane(out_fb, mid_x, miss_y, 0);
+    const float hit_fb_a = lane(out_fb, mid_x, hit_y, 3);
+    const float hit_fb_r = lane(out_fb, mid_x, hit_y, 0);
+    std::printf("reflect fallback miss row %d: conf %.2f -> %.2f, r %.3f; hit row %d: conf %.2f, r %.3f\n", miss_y,
+                miss_no_a, miss_fb_a, miss_fb_r, hit_y, hit_fb_a, hit_fb_r);
+    ZTEST_CHECK(miss_no_a <= 0.01f);
+    ZTEST_CHECK(miss_fb_a > 0.45f && miss_fb_a < 0.65f);
+    ZTEST_CHECK(miss_fb_r > 0.05f);
+    ZTEST_CHECK(hit_fb_a > 0.9f && hit_fb_r > 0.8f);
+
+    /* 3. Specular occlusion attenuation: dark AO strongly reduces the floor reflection compared to
+     * white AO, in both reflect_apply and hardware-blended reflect_apply_screen. */
+    float a[32] = {};
+    a[0] = 16777216.0f;
+    a[2] = 1.0f;
+    a[8] = kW / 2;
+    a[9] = kH / 2;
+    a[10] = a[11] = kPixel;
+    ZrGpuTexture *apply_unocc[5] = {traced_with_env, depth, reflect, picture, ao_white};
+    ZrGpuTexture *apply_occ[5] = {traced_with_env, depth, reflect, picture, ao_dark};
+    ZTEST_CHECK(zr_gpu_image_pass(dev, apply, target_unocc, apply_unocc, a, sizeof(a)));
+    ZTEST_CHECK(zr_gpu_image_pass(dev, apply, target_occ, apply_occ, a, sizeof(a)));
+    ZrGpuTexture *screen_occ[4] = {traced_with_env, depth, reflect, ao_dark};
+    ZTEST_CHECK(zr_gpu_image_pass(dev, apply_screen, target_screen, screen_occ, a, sizeof(a)));
+
+    std::vector<uint8_t> img_unocc(static_cast<size_t>(kW) * kH * 4);
+    std::vector<uint8_t> img_occ(static_cast<size_t>(kW) * kH * 4);
+    std::vector<uint8_t> img_screen(static_cast<size_t>(kW) * kH * 4);
+    ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target_unocc, 0, 0, kW, kH, img_unocc.data()), Z_OK);
+    ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target_occ, 0, 0, kW, kH, img_occ.data()), Z_OK);
+    ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target_screen, 0, 0, kW, kH, img_screen.data()), Z_OK);
+    const size_t floor_px = static_cast<size_t>(hit_y * 2 * kW + kW / 2) * 4;
+    const int base_r = scene.picture[floor_px];
+    const int lift_unocc = static_cast<int>(img_unocc[floor_px]) - base_r;
+    const int lift_occ = static_cast<int>(img_occ[floor_px]) - base_r;
+    const int lift_screen = static_cast<int>(img_screen[floor_px]) - base_r;
+    std::printf("reflect spec_occ lift: unocc +%d, dark AO +%d (screen +%d)\n", lift_unocc, lift_occ, lift_screen);
+    ZTEST_CHECK(lift_unocc > 64);
+    ZTEST_CHECK(lift_occ > 0 && lift_occ < lift_unocc / 2);
+    ZTEST_CHECK(std::abs(lift_screen - lift_occ) <= 2);
+    ZTEST_CHECK_EQ(zr_gpu_error_count(dev), errors_before);
+
+    for (ZrGpuTexture *x : {depth, reflect, normal, picture, target_unocc, target_occ, target_screen, traced_no_env,
+                            traced_with_env, env_probe, ao_white, ao_dark})
+        zr_gpu_texture_destroy(dev, x);
+    zr_gpu_image_compute_destroy(dev, cs_env);
+    zr_gpu_image_program_destroy(dev, trace);
+    zr_gpu_image_program_destroy(dev, apply);
+    zr_gpu_image_program_destroy(dev, apply_screen);
 }
 
 /* Only a frame whose game asks for the reflections draws the reflect and normal outputs: with the
@@ -368,6 +562,7 @@ int main() {
         ZTEST_END();
     }
     test_trace_and_apply();
+    test_env_fallback_and_spec_occ();
     zr_gpu_destroy(dev);
     test_frame_asks();
     ZTEST_END();

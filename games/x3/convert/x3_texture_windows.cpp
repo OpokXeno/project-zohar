@@ -42,7 +42,8 @@ const PaletteSheet kPaletteSheets[] = {
     /* The sheet of the minigame, which takes the place of the interface's sheet while it runs: its font and the
      * pictures of its records (ov04/transform_pool.c, x3_gRecordImages). */
     {"mg1\\**\\picture.xtx", 512, 256,
-     {768, 772, 776, 780, 784, 788, 796, 800, 804, 808, 812, 816, 820, 824, 832, 836, 840, 844, 848, 852, 864, 868, 880}},
+     {768, 772, 776, 780, 784, 788, 792, 796, 800, 804, 808, 812, 816, 820, 824, 832, 836, 840, 844, 848, 852, 864, 868,
+      880}},
 };
 
 /* True when path is the table's path, whatever its case, with any character at a '*'. */

@@ -561,11 +561,13 @@ void x1_EW_sendPacket(FontDrawCursor *x1_cursor, void *argument) {
     ew_send_mode = EW_PASS_PACKET;
     ewClip.enabled = 0;
     ewTexture.image = x1_window_texture(&ewTexture.width, &ewTexture.height);
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
     for (i = 0; i < EW_SLOT_COUNT; i++) {
         if ((x1_ewComponent[i].widget.flags & EW_FLAG_STATE_MASK) == EW_FLAG_TOP_LEVEL_VISIBLE) {
             x1_EW_drawComoponent(x1_cursor, &x1_ewComponent[i].widget);
         }
     }
+    x1_frame_layer_end();
     x1_xglFontReloadTexture(x1_cursor, 1);
     ew_send_mode = 0;
 }
@@ -648,7 +650,9 @@ static void mask_draw(FontDrawCursor *x1_cursor, EwMaskWidget *widget) {
  * toolkit come out the same.
  */
 static void mask_put(FontDrawCursor *x1_cursor, void *arg) {
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
     mask_draw(x1_cursor, (EwMaskWidget *)arg);
+    x1_frame_layer_end();
     x1_xglFontReloadTexture(x1_cursor, 0);
 }
 

@@ -21,6 +21,7 @@
 #include "ov04/backgroundModel.h"
 #include "ov04/helpers.h"
 #include "ov04/cd_read.h"
+#include "x3_release.h"
 #include "x3_text.h"
 
 /* Frames and counts. Timers count frames unless the comment says otherwise. */
@@ -211,14 +212,26 @@ void x3_titleScreenOpen(void) {
     x3_placedRecordSetTarget(4, 300, 213, 4.0f, 4.0f);
     x3_placedRecordSetTarget(5, 390, 213, 4.0f, 4.0f);
     x3_placedRecordSetTarget(6, 345, 234, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(7, 54, 172, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(8, 139, 172, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(9, 219, 172, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(10, 298, 174, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(11, 375, 172, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(12, 422, 172, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(13, 472, 172, 4.0f, 4.0f);
-    x3_placedRecordSetTarget(14, 370, 203, 4.0f, 4.0f);
+    if (x3_release_is_japanese()) {
+        /* Japanese OV04.OVL (0x00a8e37c..0x00a8e438): positions of the "GeMix!?" letters and banner. */
+        x3_placedRecordSetTarget(7, 51, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(8, 138, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(9, 229, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(10, 300, 174, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(11, 359, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(12, 419, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(13, 466, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(14, 364, 117, 4.0f, 4.0f);
+    } else {
+        x3_placedRecordSetTarget(7, 54, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(8, 139, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(9, 219, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(10, 298, 174, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(11, 375, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(12, 422, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(13, 472, 172, 4.0f, 4.0f);
+        x3_placedRecordSetTarget(14, 370, 203, 4.0f, 4.0f);
+    }
     x3_recordTextShowEntry(0x37A, 42, 40, 320, 24, 0.75f, 0, -1);
     x3_messageLogInit();
     x3_soundPlay(-1, 2, 3);

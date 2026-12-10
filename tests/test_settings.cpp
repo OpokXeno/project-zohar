@@ -17,7 +17,9 @@
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
+#include "zohar/zr_scene.h"
 #include "zohar/zsettings.h"
+#include "zohar/zsettings_page.h"
 #include "zohar/zstr.h"
 #include "ztest.h"
 
@@ -157,6 +159,48 @@ int main(int argc, char **argv) {
         zcfg_set_bool(field_options.quick_heal, true);
         ZTEST_CHECK(zsettings_enabled(r, o));
         zcfg_reset(field_options.quick_heal);
+    }
+    /* The dependent options of the HDR output and the materials (from main). */
+    ZTEST_CHECK(zsettings_dependent(display.hdr_paper_white));
+    ZTEST_CHECK(!zsettings_enabled(r, display.hdr_paper_white));
+    zcfg_set_int(display.hdr, ZR_HDR_AUTO);
+    ZTEST_CHECK(zsettings_enabled(r, display.hdr_paper_white));
+    zcfg_set_int(display.hdr, ZR_HDR_ON);
+    ZTEST_CHECK(zsettings_enabled(r, display.hdr_paper_white));
+    zcfg_reset(display.hdr);
+    ZTEST_CHECK(!zsettings_enabled(r, display.hdr_paper_white));
+    ZTEST_CHECK(zsettings_dependent(display.materials));
+    ZTEST_CHECK(!zsettings_enabled(r, display.materials));
+    zcfg_set_int(display.lighting, ZR_LIGHTING_PIXEL);
+    ZTEST_CHECK(zsettings_enabled(r, display.materials));
+    zcfg_reset(display.lighting);
+    ZTEST_CHECK(!zsettings_enabled(r, display.materials));
+    /* The game's own options screen: its Gameplay tab has the field options (the dependent ones while
+     * they act), and no option of a game. */
+    {
+        ZcfgOption *rows[64];
+        auto has_row = [](ZcfgOption *const *list, int n, const ZcfgOption *target) {
+            for (int i = 0; i < n; i++)
+                if (list[i] == target)
+                    return true;
+            return false;
+        };
+        int gameplay_tab = -1;
+        for (int t = 0; t < ZSETTINGS_PAGE_TAB_COUNT; t++)
+            if (!std::strcmp(zsettings_page_tab_name(t), "Gameplay"))
+                gameplay_tab = t;
+        ZTEST_CHECK(gameplay_tab > ZSETTINGS_PAGE_TAB_GAME);
+        zcfg_set_bool(field_options.quick_heal, true);
+        int n = zsettings_page_rows(r, gameplay_tab, rows, 64);
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal));
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal_priority));
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal_notice));
+        ZTEST_CHECK(!has_row(rows, n, game_bool));
+        zcfg_reset(field_options.quick_heal);
+        n = zsettings_page_rows(r, gameplay_tab, rows, 64);
+        ZTEST_CHECK(has_row(rows, n, field_options.quick_heal));
+        ZTEST_CHECK(!has_row(rows, n, field_options.quick_heal_priority));
+        ZTEST_CHECK(!has_row(rows, n, field_options.quick_heal_notice));
     }
     zcfg_set_bool(autosave_options.enabled, false);
     ZTEST_CHECK(!zsettings_enabled(r, autosave_options.minutes) && !zsettings_enabled(r, autosave_options.notice));

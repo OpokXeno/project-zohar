@@ -291,8 +291,11 @@ void set_size(State *s, int width, int height, int space) {
 }
 
 void keep_start_picture(State *s, ZrGpuTexture *target) {
-    if (color_target(*s, s->start))
-        zr_gpu_copy(s->gpu, target, s->start);
+    if (color_target(*s, s->start)) {
+        if (!s->picture && zr_gpu_texture_format(target) != zr_gpu_texture_format(s->start))
+            s->picture = zr_picture::create();
+        zr_picture::copy_format(s->gpu, s->picture, target, s->start);
+    }
 }
 
 void end_keep(State *s, uint64_t frame) {
@@ -822,7 +825,9 @@ ZrGpuTexture *compose(State &s, ZrGpuTexture *picture, ZrGpuTexture *game_depth)
         }
         return zr_gpu_vertices(d, s.geometry_vertices.data(), static_cast<uint32_t>(in.size()));
     };
-    zr_gpu_copy(d, picture, s.compose);
+    if (!s.picture && zr_gpu_texture_format(picture) != zr_gpu_texture_format(s.compose))
+        s.picture = zr_picture::create();
+    zr_picture::copy_format(d, s.picture, picture, s.compose);
     zr_gpu_pass_begin(d, s.compose, game_depth, nullptr);
     ZrGpuPipelineDesc desc = {};
     desc.blend_enable = 1;
@@ -1048,7 +1053,9 @@ ZrGpuTexture *highlight(State &s, ZrGpuTexture *picture, ZrGpuTexture *game_dept
     uint32_t base = 0;
     if (!s.mark_vertices.empty())
         base = zr_gpu_vertices(d, s.mark_vertices.data(), static_cast<uint32_t>(s.mark_vertices.size()));
-    zr_gpu_copy(d, picture, s.marked);
+    if (!s.picture && zr_gpu_texture_format(picture) != zr_gpu_texture_format(s.marked))
+        s.picture = zr_picture::create();
+    zr_picture::copy_format(d, s.picture, picture, s.marked);
     zr_gpu_pass_begin(d, s.marked, game_depth, nullptr);
     /* A magenta tint over the inside, then the edges in white where the device draws them. */
     for (int edges = 0; edges < 2; edges++) {

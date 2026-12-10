@@ -415,7 +415,7 @@ static void add(const void *data, void *twin, int kind, const char *path) {
         }
     }
     if (grow(&sFileTwins, &sFileTwinCapacity, sFileTwinCount + 1) != 0 || x1_nml_twin_set(data, twin) != 0) {
-        FileTwin lost = {data, 0, twin, kind, 0, ""};
+        FileTwin lost = {.data = data, .twin = twin, .kind = kind};
 
         zlog_write(twin_log_channel(), ZLOG_ERROR, "the twin table is full");
         close_twin(&lost);

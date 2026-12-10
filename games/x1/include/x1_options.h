@@ -48,9 +48,7 @@ typedef struct X1SystemOptions {
     int stereo;        /* sound output: 1 stereo, 0 mono */
     int cursor_memory; /* the menus keep their cursors */
     int vibration;
-    int radar;    /* the radar is shown in the field */
-    int screen_x; /* the screen position of the monitor settings, in the original's steps */
-    int screen_y;
+    int radar; /* the radar is shown in the field */
 } X1SystemOptions;
 
 /* The present values: those the game set last, or the settings when it set none since the last

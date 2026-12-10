@@ -403,7 +403,7 @@ void x3_faceCutInsDraw(XglPacket *packet) {
     savedAnchor = x3_frame_anchor();
     cutInTable = &gFaceCutIns;
     camera = x3_xglStudioGetCamera2(0);
-    if (cutInTable->startConfirmState == 3) {
+    if (!x3_StepDrawRun && cutInTable->startConfirmState == 3) {
         x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
         x3_xglFontPrint(0, 0, 0xFFFFFF, x3_gCaptionControlCodes);
         x3_captionPlayIndex(cutInTable->unk_128);

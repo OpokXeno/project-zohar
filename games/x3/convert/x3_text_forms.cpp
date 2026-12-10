@@ -1,6 +1,7 @@
 /* Episode III's text for mods: see x3_text_forms.h. */
 #include "x3_text_forms.h"
 
+#include "engine/zgc_game_text.h"
 #include "engine/zgc_text_table.h"
 #include "zohar/zfs.h"
 
@@ -25,6 +26,11 @@ namespace {
 const uint8_t kControlSizes[32] = {0, 1, 1, 1, 1, 1,   3, 0, 255, 0, 0, 0, 3, 1, 5, 3,
                                    5, 6, 2, 2, 0, 255, 4, 7, 1,   1, 0, 1, 0, 0, 0, 0};
 const uint8_t kPositionSizes[8] = {2, 2, 3, 2, 2, 0, 0, 0};
+
+const zgc::GameTextFont &jis_font() {
+    static const zgc::GameTextFont font = {kControlSizes, kPositionSizes, nullptr, nullptr, nullptr};
+    return font;
+}
 
 /* The size of the control code at p with its operands, at most left (x3_xglFontGetSPcodeSize). */
 size_t control_size(const uint8_t *p, size_t left) {
@@ -213,9 +219,18 @@ bool read_file(ZfsSystem *files, const std::string &path, std::vector<uint8_t> &
     return ok;
 }
 
+uint16_t le16(const uint8_t *p) {
+    return static_cast<uint16_t>(static_cast<uint16_t>(p[0]) | static_cast<uint16_t>(p[1]) << 8);
+}
+
 uint32_t le32(const uint8_t *p) {
     return static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 | static_cast<uint32_t>(p[2]) << 16 |
            static_cast<uint32_t>(p[3]) << 24;
+}
+
+void set16(std::vector<uint8_t> &out, size_t at, uint16_t v) {
+    out[at] = static_cast<uint8_t>(v & 0xFF);
+    out[at + 1] = static_cast<uint8_t>((v >> 8) & 0xFF);
 }
 
 void put32(std::vector<uint8_t> &out, uint32_t v) {
@@ -1096,17 +1111,26 @@ std::string caption_refusal(const std::string &bytes, bool mono) {
 
 /* ---- The puzzle game ----
  *
- * mg1\us\Message.Dat (loadingScreenRun of minigame_main.c): 1,024 offsets of texts from 0x2800, the
- * alignments and the default places of the messages, then the texts from 0x2800, each with its
- * zero, in the order of their numbers. The entries after the last text are 0. Texts 587 and 589 are
- * tables of the passwords (password.c, text_util.c), no rows. */
-const size_t kPuzzleTexts = 1024, kPuzzleData = 0x2800;
+ * mg1\us\Message.Dat (loadingScreenRun of minigame_main.c): 1,024 32-bit offsets of texts from
+ * 0x2800, the alignments and the default places of the messages, then the texts from 0x2800, each
+ * with its zero, in the order of their numbers. The entries after the last text are 0. Texts 0x24B
+ * and 0x24D are tables of the passwords (password.c, text_util.c), no rows.
+ * mg1\jp\Message.Dat: 1,024 16-bit offsets from 0x0800, no alignment or default-position tables,
+ * password tables at 0x248 and 0x24A. */
+const size_t kPuzzleTexts = 1024, kPuzzleData = 0x2800, kPuzzleDataJp = 0x800;
 const size_t kPuzzleTables[] = {0x24B, 0x24D};
+const size_t kPuzzleTablesJp[] = {0x248, 0x24A};
 
 std::vector<uint8_t> build_puzzle(const std::vector<uint8_t> &d, const std::vector<std::string> &texts) {
-    std::vector<uint8_t> out(d.begin(), d.begin() + kPuzzleData);
+    const bool jp = current_language == "jp";
+    const size_t base = jp ? kPuzzleDataJp : kPuzzleData;
+    std::vector<uint8_t> out(d.begin(), d.begin() + base);
     for (size_t i = 0; i < texts.size(); i++) {
-        set32(out, 4 * i, static_cast<uint32_t>(out.size() - kPuzzleData));
+        const size_t rel = out.size() - base;
+        if (jp)
+            set16(out, 2 * i, static_cast<uint16_t>(rel));
+        else
+            set32(out, 4 * i, static_cast<uint32_t>(rel));
         out.insert(out.end(), texts[i].begin(), texts[i].end());
         out.push_back(0);
     }
@@ -1115,15 +1139,18 @@ std::vector<uint8_t> build_puzzle(const std::vector<uint8_t> &d, const std::vect
 
 bool read_puzzle(const std::vector<uint8_t> &d, std::vector<std::string> &texts) {
     texts.clear();
-    if (d.size() < kPuzzleData)
+    const bool jp = current_language == "jp";
+    const size_t base = jp ? kPuzzleDataJp : kPuzzleData;
+    if (d.size() < base)
         return false;
     size_t used = 0;
     for (size_t i = 0; i < kPuzzleTexts; i++)
-        if (le32(d.data() + 4 * i))
+        if (jp ? le16(d.data() + 2 * i) : le32(d.data() + 4 * i))
             used = i + 1;
     for (size_t i = 0; i < used; i++) {
         std::string text;
-        if (!c_string(d.data(), d.size(), kPuzzleData + le32(d.data() + 4 * i), text))
+        const size_t off = jp ? le16(d.data() + 2 * i) : le32(d.data() + 4 * i);
+        if (!c_string(d.data(), d.size(), base + off, text))
             return false;
         texts.push_back(text);
     }
@@ -1131,7 +1158,8 @@ bool read_puzzle(const std::vector<uint8_t> &d, std::vector<std::string> &texts)
 }
 
 bool puzzle_row(const std::vector<std::string> &texts, size_t n) {
-    for (size_t t : kPuzzleTables)
+    const bool jp = current_language == "jp";
+    for (size_t t : (jp ? kPuzzleTablesJp : kPuzzleTables))
         if (t == n)
             return false;
     return n < texts.size() && shows_something(texts[n]);
@@ -1205,6 +1233,28 @@ std::string table_key(const Unit &u) {
 } // namespace
 
 std::string decode_text(const std::string &text_bytes, bool crlf) {
+    if (current_language == "jp") {
+        if (!crlf)
+            return zgc::decode_game_text(jis_font(), text_bytes);
+        std::string out;
+        size_t pos = 0;
+        while (pos < text_bytes.size()) {
+            const size_t next = text_bytes.find("\r\n", pos);
+            const size_t end = next == std::string::npos ? text_bytes.size() : next;
+            std::string piece = zgc::decode_game_text(jis_font(), text_bytes.substr(pos, end - pos));
+            for (size_t k = 0; k < piece.size(); k++) {
+                if (piece[k] == '\n')
+                    out += "{0a}";
+                else
+                    out += piece[k];
+            }
+            if (next == std::string::npos)
+                break;
+            out += '\n';
+            pos = next + 2;
+        }
+        return out;
+    }
     const Charset &set = charset();
     std::string out;
     const uint8_t *p = reinterpret_cast<const uint8_t *>(text_bytes.data());
@@ -1256,6 +1306,25 @@ std::string decode_text(const std::string &text_bytes, bool crlf) {
 }
 
 bool encode_text(const std::string &text, bool crlf, std::string &out, std::string &error) {
+    if (current_language == "jp") {
+        if (!crlf)
+            return zgc::encode_game_text(jis_font(), text, out, error);
+        out.clear();
+        size_t pos = 0;
+        while (pos <= text.size()) {
+            const size_t next = text.find('\n', pos);
+            const size_t end = next == std::string::npos ? text.size() : next;
+            std::string piece;
+            if (!zgc::encode_game_text(jis_font(), text.substr(pos, end - pos), piece, error))
+                return false;
+            out += piece;
+            if (next == std::string::npos)
+                break;
+            out += "\r\n";
+            pos = next + 1;
+        }
+        return true;
+    }
     const Charset &set = charset();
     out.clear();
     std::vector<size_t> singles; /* where a character became one byte from 0x80 */
