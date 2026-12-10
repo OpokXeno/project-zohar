@@ -255,10 +255,12 @@ extern void x1_eSpriteMain(void *sprite);
  * MenuInfoWindow draws do. */
 #define MENU_SYSTEM_HELP_LINE 24
 #define MENU_SYSTEM_HELP_PAGE_LINES 4
-#define MENU_SYSTEM_HELP_WIDTH 464
+/* Text starts at window.x + 35 (19) and the R2 page mark sits at window.x + width - 64 (464),
+ * leaving 445 px in 4:3; 436 keeps a clean gap before R2 across every picture width. */
+#define MENU_SYSTEM_HELP_WIDTH 436
 #define MENU_SYSTEM_HELP_BOTTOM 440
 #define MENU_SYSTEM_HELP_MORE_MARK 0x10D
-static char menuSystemTabHelpPage[512];
+static char menuSystemTabHelpPage[1024];
 /* How much wider than the original's the help bar was when the help was last laid out. */
 static int menuSystemTabHelpWiden;
 static int menuSystemTabHelpPageIndex;
