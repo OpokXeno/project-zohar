@@ -565,21 +565,31 @@ fn lit_shades(in: VertexOutputs, plane: vec3f) -> LitShades {
 
 const PBR_PI: f32 = 3.14159265;
 const PBR_SSS_RIM_TINT: vec3f = vec3f(0.08, 0.028, 0.012);
+const PBR_SKIN_WRAP: vec3f = vec3f(0.18, 0.08, 0.03);
+const PBR_SKIN_INV_WRAP_DENOM: vec3f = vec3f(
+    1.0 / (1.18 * (1.0 + 0.18 * 0.55)),
+    1.0 / (1.08 * (1.0 + 0.08 * 0.55)),
+    1.0 / (1.03 * (1.0 + 0.03 * 0.55)),
+);
 
-fn ggx_d(ndoth: f32, alpha: f32) -> f32 {
+struct GgxPrep {
+    a2_m1: f32,
+    d_vis_scale: f32,
+    k: f32,
+    one_m_k: f32,
+}
+
+fn ggx_prepare(roughness: f32, ndotv: f32) -> GgxPrep {
+    let alpha = max(roughness * roughness, 0.015);
     let a2 = alpha * alpha;
-    let d = ndoth * ndoth * (a2 - 1.0) + 1.0;
-    return a2 / max(PBR_PI * d * d, 1e-5);
-}
-
-fn ggx_g_schlick(ndotx: f32, k: f32) -> f32 {
-    return ndotx / max(ndotx * (1.0 - k) + k, 1e-5);
-}
-
-fn ggx_g_smith(ndotv: f32, ndotl: f32, roughness: f32) -> f32 {
+    let d_peak = 1.0 / max(PBR_PI * a2, 1e-5);
+    let d_cap = mix(1.0, 5.5, 1.0 - clamp(roughness, 0.0, 1.0));
+    let d_scale = a2 * (d_cap / max(d_peak, d_cap));
     let r = roughness + 1.0;
     let k = (r * r) * 0.125;
-    return ggx_g_schlick(ndotv, k) * ggx_g_schlick(ndotl, k);
+    let one_m_k = 1.0 - k;
+    let inv_4_vis_v = 0.25 / max(ndotv * one_m_k + k, 1e-5);
+    return GgxPrep(a2 - 1.0, (d_scale / PBR_PI) * inv_4_vis_v, k, one_m_k);
 }
 
 fn fresnel_schlick(cos_theta: f32, f0: vec3f) -> vec3f {
@@ -588,15 +598,9 @@ fn fresnel_schlick(cos_theta: f32, f0: vec3f) -> vec3f {
     return f0 + (vec3f(1.0) - f0) * (x2 * x2 * x);
 }
 
-// Cook-Torrance GGX specular BRDF * NdotL for one unit light direction L.
-// Preserves the exact GGX lobe shape and Fresnel tint while stabilizing peak energy at low
-// roughness so Dirac point/directional lights (on unit PS2 scales) do not blow smooth metals out
-// to solid white and erase underlying surface textures.
-fn ggx_spec_light(n: vec3f, v: vec3f, l: vec3f, ndotv: f32, roughness: f32, f0: vec3f) -> vec3f {
-    let ndotl = max(dot(n, l), 0.0);
-    if (ndotl <= 0.0) {
-        return vec3f(0.0);
-    }
+// Cook-Torrance GGX specular BRDF * NdotL for one unit light direction L using hoisted per-pixel
+// roughness/view invariants (single division per light via cancelled Smith-Schlick G / 4*NdotV*NdotL).
+fn ggx_spec_light_pre(n: vec3f, v: vec3f, l: vec3f, ndotl: f32, f0: vec3f, gp: GgxPrep) -> vec3f {
     let h_raw = v + l;
     let h_sq = dot(h_raw, h_raw);
     if (h_sq <= 1e-12) {
@@ -605,14 +609,10 @@ fn ggx_spec_light(n: vec3f, v: vec3f, l: vec3f, ndotv: f32, roughness: f32, f0: 
     let h = h_raw * inverseSqrt(h_sq);
     let ndoth = max(dot(n, h), 0.0);
     let vdoth = max(dot(v, h), 0.0);
-    let alpha = max(roughness * roughness, 0.015);
-    let d_raw = ggx_d(ndoth, alpha);
-    let d_peak = 1.0 / max(PBR_PI * alpha * alpha, 1e-5);
-    let d_cap = mix(1.0, 5.5, 1.0 - clamp(roughness, 0.0, 1.0));
-    let d = d_raw * (d_cap / max(d_peak, d_cap));
-    let g = ggx_g_smith(ndotv, ndotl, roughness);
+    let d_den = ndoth * ndoth * gp.a2_m1 + 1.0;
+    let denom = max(d_den * d_den, 1e-5 / PBR_PI) * max(ndotl * gp.one_m_k + gp.k, 1e-5);
     let f = fresnel_schlick(vdoth, f0);
-    return (d * g / max(4.0 * ndotv * ndotl, 1e-4)) * f * ndotl;
+    return (gp.d_vis_scale * ndotl / denom) * f;
 }
 
 // Soft skin-tone mask (0..1) for dynamically lit non-metallic character surfaces (in.base.a > 0.75).
@@ -639,9 +639,8 @@ fn skin_diffuse_term(ndotl_raw: f32, skin: f32) -> vec3f {
     if (skin <= 0.0) {
         return vec3f(lambert);
     }
-    let wrap = vec3f(0.18, 0.08, 0.03);
     // Normalize wrap so lit faces stay at exact classic exposure while gently softening the terminator.
-    let wrapped = max((vec3f(ndotl_raw) + wrap) / ((vec3f(1.0) + wrap) * (vec3f(1.0) + wrap * 0.55)), vec3f(0.0));
+    let wrapped = max((vec3f(ndotl_raw) + PBR_SKIN_WRAP) * PBR_SKIN_INV_WRAP_DENOM, vec3f(0.0));
     let band = exp(-ndotl_raw * ndotl_raw * 9.0) * 0.045;
     let sss = wrapped + vec3f(band, band * 0.30, band * 0.10);
     return mix(vec3f(lambert), sss, skin);
@@ -665,7 +664,7 @@ fn pbr_derive_material(i: u32, albedo: vec3f, base_a: f32, rmh: vec4f, rmh_flags
     var metal = 0.0;
     if (program == LIGHT_PROGRAM_HIGHLIGHT || program == LIGHT_PROGRAM_REFLECTION ||
         program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {
-        let phong_n = exp2(f32(min(lighting[i].modes.w, 8u)));
+        let phong_n = f32(1u << min(lighting[i].modes.w, 8u));
         rough = clamp(sqrt(2.0 / (phong_n + 2.0)), 0.16, 0.88);
         let spec_peak = max(max(s.r, s.g), s.b);
         rough = mix(min(rough + 0.18, 0.90), rough, clamp(spec_peak, 0.0, 1.0));
@@ -756,10 +755,19 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
     }
 
     // Point lights (diffuse + GGX specular).
+    let spec_scale = spec_tint * spec_gain;
+    let gp = ggx_prepare(mat.roughness, ndotv);
+    let rim = 1.0 - ndotv;
+    let sss_rim_scale = (rim * rim) * PBR_SSS_RIM_TINT * mat.skin;
+
     var points_diff = vec3f(0.0);
     var spec_accum = vec3f(0.0);
     if ((flags & LIGHT_POINTS) != 0u) {
         for (var k = 0u; k < min(lighting[i].modes.z, 3u); k = k + 1u) {
+            let p_base = lighting[i].point_color[k].rgb;
+            if (!any(p_base > vec3f(0.0))) {
+                continue;
+            }
             let o = lighting[i].point_position[k].xyz - p;
             let sq = dot(o, o);
             if (sq > 1e-8) {
@@ -768,11 +776,11 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
                 let atten = inv_len * lighting[i].material.w;
                 let ndotl_raw = dot(n, l_dir);
                 let d_term = skin_diffuse_term(ndotl_raw, mat.skin);
-                let p_col = lighting[i].point_color[k].rgb * atten;
+                let p_col = p_base * atten;
                 points_diff = points_diff + d_term * p_col;
                 if (spec_gain > 0.0 && ndotl_raw > 0.0) {
-                    spec_accum = spec_accum + ggx_spec_light(n, v, l_dir, ndotv, mat.roughness, f0) *
-                                              (p_col / 128.0) * spec_tint * spec_gain;
+                    spec_accum = spec_accum + ggx_spec_light_pre(n, v, l_dir, ndotl_raw, f0, gp) *
+                                              (p_col * (1.0 / 128.0)) * spec_scale;
                 }
             }
         }
@@ -782,20 +790,21 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
     var dir_sum = vec3f(0.0);
     var sss_rim = vec3f(0.0);
     for (var k = 0u; k < 3u; k = k + 1u) {
+        let l_col = lighting[i].color[k].rgb;
+        if (!any(l_col > vec3f(0.0))) {
+            continue;
+        }
         let l_dir = lighting[i].direction[k].xyz;
         if (dot(l_dir, l_dir) > 1e-8) {
-            let l_col = lighting[i].color[k].rgb;
             let ndotl_raw = dot(n, l_dir);
             dir_sum = dir_sum + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
             if (spec_gain > 0.0 && ndotl_raw > 0.0) {
-                spec_accum = spec_accum + ggx_spec_light(n, v, l_dir, ndotv, mat.roughness, f0) *
-                                          l_col * spec_tint * spec_gain;
+                spec_accum = spec_accum + ggx_spec_light_pre(n, v, l_dir, ndotl_raw, f0, gp) *
+                                          l_col * spec_scale;
             }
             if (mat.skin > 0.0) {
                 let b = clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0);
-                let rim = 1.0 - ndotv;
-                let back = (b * b * b) * (rim * rim);
-                sss_rim = sss_rim + l_col * back * PBR_SSS_RIM_TINT * mat.skin;
+                sss_rim = sss_rim + l_col * (b * b * b) * sss_rim_scale;
             }
         }
     }
@@ -810,20 +819,21 @@ fn lit_pbr(i: u32, n: vec3f, p: vec3f, c: vec3f, albedo: vec3f, mat: PbrMaterial
     if ((flags & LIGHT_SIX_SPLIT) != 0u) {
         var upper_dir = vec3f(0.0);
         for (var k = 0u; k < 3u; k = k + 1u) {
+            let l_col = lighting[i].color_more[k].rgb;
+            if (!any(l_col > vec3f(0.0))) {
+                continue;
+            }
             let l_dir = lighting[i].direction_more[k].xyz;
             if (dot(l_dir, l_dir) > 1e-8) {
-                let l_col = lighting[i].color_more[k].rgb;
                 let ndotl_raw = dot(n, l_dir);
                 upper_dir = upper_dir + skin_diffuse_term(ndotl_raw, mat.skin) * l_col;
                 if (spec_gain > 0.0 && ndotl_raw > 0.0) {
-                    spec_accum = spec_accum + ggx_spec_light(n, v, l_dir, ndotv, mat.roughness, f0) *
-                                              l_col * spec_tint * spec_gain;
+                    spec_accum = spec_accum + ggx_spec_light_pre(n, v, l_dir, ndotl_raw, f0, gp) *
+                                              l_col * spec_scale;
                 }
                 if (mat.skin > 0.0) {
                     let b = clamp(dot(v, -l_dir + n * 0.35), 0.0, 1.0);
-                    let rim = 1.0 - ndotv;
-                    let back = (b * b * b) * (rim * rim);
-                    sss_rim = sss_rim + l_col * back * PBR_SSS_RIM_TINT * mat.skin;
+                    sss_rim = sss_rim + l_col * (b * b * b) * sss_rim_scale;
                 }
             }
         }
@@ -859,6 +869,7 @@ struct LitSurface {
     texel: vec4f,
     n: vec3f,
     geo_n: vec3f,
+    albedo: vec3f,
     roughness: f32,
     metallic: f32,
     skin: f32,
@@ -877,39 +888,45 @@ fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: 
     let has_geo = dot(geo_n, geo_n) > 1e-12;
     let frame_n = select(surface_world_normal(in, facing), geo_n, has_geo);
     if (!has_rmh && !has_norm && !pbr) {
-        return LitSurface(in.uv, texel_of(in.uv, in.position.w), frame_n, geo_n, 0.0, 0.0, 0.0,
+        return LitSurface(in.uv, texel_of(in.uv, in.position.w), frame_n, geo_n, vec3f(0.0), 0.0, 0.0, 0.0,
                           vec4f(1.0, 0.0, 1.0, 0.0), 0u);
     }
     var uv = in.uv;
-    let need_tbn = has_rmh || has_norm;
-    var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), frame_n);
-    if (need_tbn && dot(frame_n, frame_n) > 1e-12) {
-        tbn = cotangent_frame(frame_n, dpdx_w, dpdy_w, duv_dx, duv_dy);
-    }
     var rmh = vec4f(1.0, 0.0, 1.0, 0.0);
     var rmh_flags = 0u;
-    if (has_rmh) {
-        rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
-        rmh_flags = u32(round(rmh.a * 255.0));
-        if ((rmh_flags & PBR_RMH_HAS_HEIGHT) != 0u && dot(frame_n, frame_n) > 1e-12) {
-            let cam = lighting[draw.light.x].camera;
-            var view_dir = approx_view_dir(dpdx_w, dpdy_w, dz_dx, dz_dy, frame_n);
-            if (cam.w > 0.5) {
-                let to_cam = cam.xyz - in.world;
-                let sq = dot(to_cam, to_cam);
-                if (sq > 1e-12) {
-                    view_dir = to_cam * inverseSqrt(sq);
-                }
-            }
-            uv = pom_uv(uv, view_dir, tbn, duv_dx, duv_dy);
-            rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
-        }
-    }
     var texel: vec4f;
-    if (has_rmh) {
-        texel = texel_of_grad(uv, in.position.w, duv_dx, duv_dy);
-    } else {
+    var n = frame_n;
+    if (!has_rmh && !has_norm) {
+        // Fast path for vanilla PBR draws with no companion normal/RMH texture maps.
         texel = texel_of(uv, in.position.w);
+    } else {
+        var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), frame_n);
+        if (dot(frame_n, frame_n) > 1e-12) {
+            tbn = cotangent_frame(frame_n, dpdx_w, dpdy_w, duv_dx, duv_dy);
+        }
+        if (has_rmh) {
+            rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
+            rmh_flags = u32(round(rmh.a * 255.0));
+            if ((rmh_flags & PBR_RMH_HAS_HEIGHT) != 0u && dot(frame_n, frame_n) > 1e-12) {
+                let cam = lighting[draw.light.x].camera;
+                var view_dir = approx_view_dir(dpdx_w, dpdy_w, dz_dx, dz_dy, frame_n);
+                if (cam.w > 0.5) {
+                    let to_cam = cam.xyz - in.world;
+                    let sq = dot(to_cam, to_cam);
+                    if (sq > 1e-12) {
+                        view_dir = to_cam * inverseSqrt(sq);
+                    }
+                }
+                uv = pom_uv(uv, view_dir, tbn, duv_dx, duv_dy);
+                rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
+            }
+            texel = texel_of_grad(uv, in.position.w, duv_dx, duv_dy);
+        } else {
+            texel = texel_of(uv, in.position.w);
+        }
+        if (has_norm) {
+            n = perturb_world_normal(frame_n, tbn, uv, duv_dx, duv_dy);
+        }
     }
     let idx = draw.light.x;
     var albedo = clamp(in.base.rgb * (255.0 / 128.0), vec3f(0.0), vec3f(1.0));
@@ -935,8 +952,7 @@ fn lit_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx: 
     } else if ((rmh_flags & PBR_RMH_HAS_ROUGHNESS) != 0u) {
         rough = clamp(rmh.r, 0.04, 1.0);
     }
-    let n = perturb_world_normal(frame_n, tbn, uv, duv_dx, duv_dy);
-    return LitSurface(uv, texel, n, geo_n, rough, metal, skin, rmh, rmh_flags);
+    return LitSurface(uv, texel, n, geo_n, albedo, rough, metal, skin, rmh, rmh_flags);
 }
 
 // Finished color of a lit fragment with pre-prepared surface data, optional post-occlusion AO, and
@@ -964,15 +980,10 @@ fn lit_color_surf_occ(in: VertexOutputs, surf: LitSurface, plane: vec3f, occ: ve
     var pbr_spec = vec3f(0.0);
     if (lit_first || lit_second) {
         let c = in.base.rgb * 255.0;
-        var albedo = clamp(c / 128.0, vec3f(0.0), vec3f(1.0));
-        if (draw.flags.x != 0u) {
-            albedo = select(clamp(surf.texel.rgb * (c / 128.0), vec3f(0.0), vec3f(1.0)), surf.texel.rgb,
-                            draw.modes.x == 1u);
-        }
         let mat = PbrMaterial(surf.roughness, surf.metallic, surf.skin);
         if (lit_first) {
             if (pbr) {
-                let res = lit_pbr(idx, shade_n, in.world, c, albedo, mat);
+                let res = lit_pbr(idx, shade_n, in.world, c, surf.albedo, mat);
                 rgb = select(clamp(res.diffuse, vec3f(0.0), vec3f(255.0)), max(res.diffuse, vec3f(0.0)), hdr);
                 if (program != LIGHT_PROGRAM_HIGHLIGHT_STRIP && draw.modes.x != 1u) {
                     pbr_spec = res.spec * spec_extra;
@@ -985,8 +996,8 @@ fn lit_color_surf_occ(in: VertexOutputs, surf: LitSurface, plane: vec3f, occ: ve
         if (lit_second) {
             let idx2 = draw.light.z - 1u;
             if (pbr) {
-                let mat2 = pbr_derive_material(idx2, albedo, in.base.a, surf.rmh, surf.rmh_flags);
-                let res2 = lit_pbr(idx2, shade_n, in.world, c, albedo, mat2);
+                let mat2 = pbr_derive_material(idx2, surf.albedo, in.base.a, surf.rmh, surf.rmh_flags);
+                let res2 = lit_pbr(idx2, shade_n, in.world, c, surf.albedo, mat2);
                 let v2 = res2.diffuse + res2.spec * spec_extra;
                 let rgb2 = select(clamp(v2, vec3f(0.0), vec3f(255.0)), max(v2, vec3f(0.0)), hdr);
                 color2 = vec4f(rgb2 / 255.0, in.color2.a);
@@ -1019,15 +1030,23 @@ fn lit_color_surf(in: VertexOutputs, surf: LitSurface, plane: vec3f) -> vec4f {
 }
 
 // The finished color of a pixel with a lighting record: derivatives run at top in uniform control
-// flow before any discard.
+// flow before any discard; companion UV/depth derivatives are guarded by uniform draw flags.
 fn lit_color(in: VertexOutputs) -> vec4f {
     let dpdx_w = dpdx(in.world);
     let dpdy_w = dpdy(in.world);
-    let duv_dx = dpdx(in.uv);
-    let duv_dy = dpdy(in.uv);
-    let z_inv = 1.0 / max(in.position.w, 1e-6);
-    let dz_dx = dpdx(z_inv);
-    let dz_dy = dpdy(z_inv);
+    var duv_dx = vec2f(0.0);
+    var duv_dy = vec2f(0.0);
+    var dz_dx = 0.0;
+    var dz_dy = 0.0;
+    if ((draw.flags.w & (DRAW_FLAG_HAS_PBR_RMH | DRAW_FLAG_HAS_NORMAL_MAP)) != 0u && draw.flags.x != 0u) {
+        duv_dx = dpdx(in.uv);
+        duv_dy = dpdy(in.uv);
+        if ((draw.flags.w & DRAW_FLAG_HAS_PBR_RMH) != 0u) {
+            let z_inv = 1.0 / max(in.position.w, 1e-6);
+            dz_dx = dpdx(z_inv);
+            dz_dy = dpdy(z_inv);
+        }
+    }
     let plane = cross(dpdy_w, dpdx_w);
     let surf = lit_prepare_surface(in, dpdx_w, dpdy_w, duv_dx, duv_dy, dz_dx, dz_dy, plane);
     return lit_color_surf(in, surf, plane);

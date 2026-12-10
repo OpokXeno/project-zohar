@@ -144,6 +144,10 @@ struct TonemapInputs {
     ZrGpuTexture **target_swap = nullptr;
 };
 bool tonemap(ZrGpuDevice *gpu, State *state, const TonemapInputs &in);
+/* Ensures state's full-res RGBA16F copy texture matches width x height (with STORAGE usage) and
+ * returns a pointer to its slot so zr_cinema can write directly into it and swap with the target
+ * zero-copy without allocating a second 4K scratch texture. */
+ZrGpuTexture **target_swap_scratch(ZrGpuDevice *gpu, State *state, int width, int height);
 
 /* Copies from to to (optionally restricted to rect = {x, y, w, h}): uses zr_gpu_copy /
  * zr_gpu_copy_rect when formats match, and a format-converting image pass otherwise. */

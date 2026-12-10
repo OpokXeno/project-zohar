@@ -2266,8 +2266,11 @@ fn tonemap_aces(color: vec3f, peak: f32) -> vec3f {
     const start: f32 = 0.58;
     let d = max(peak - start, 1e-4);
     let raw = max(aces_input * max(color, vec3f(0.0)), vec3f(0.0));
-    let shaped = select(raw, vec3f(toe_pivot) * pow(max(raw / toe_pivot, vec3f(0.0)), vec3f(1.10)),
-                        raw < vec3f(toe_pivot));
+    var shaped = raw;
+    if (any(raw < vec3f(toe_pivot))) {
+        let toe = vec3f(toe_pivot) * pow(max(raw / toe_pivot, vec3f(0.0)), vec3f(1.10));
+        shaped = select(raw, toe, raw < vec3f(toe_pivot));
+    }
     let mapped = select(shaped, vec3f(peak) - vec3f(d * d) / (shaped + vec3f(d - start)), shaped > vec3f(start));
     return clamp(aces_output * mapped, vec3f(0.0), vec3f(peak));
 }
@@ -2287,7 +2290,7 @@ fn tonemap(in: ImageOut) -> @location(0) vec4f {
     } else if (u.p[0].x > 0.5) {
         mapped = tonemap_agx(linear_in, peak);
     }
-    let srgb_out = select(linear_to_srgb(mapped), linear_to_srgb_ext(mapped), hdr_peak > 1.01);
+    let srgb_out = linear_to_srgb_ext(mapped);
     let out_a = select(0.0, clamp(own.a, 0.0, 1.0), own.a > 0.0);
     return vec4f(srgb_out, out_a);
 }

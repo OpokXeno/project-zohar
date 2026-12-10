@@ -1332,7 +1332,8 @@ void scaled_copy(ZrGpuDevice *gpu, ZrGpuTexture *from, ZrGpuTexture *to, int fro
     zr_gpu_pass_end(gpu);
 }
 
-const int kTargetUsage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+const int kTargetUsage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE |
+                         ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_STORAGE;
 /* The extra outputs the game target has: every kind. */
 const int kOutputSet = (1 << ZR_GPU_OUTPUT_KINDS) - 1;
 /* The outputs that describe a surface, which only the draws of a surface's main items write. */
@@ -1960,16 +1961,16 @@ void ZrContext::execute(ZrFrame *frame) {
     const bool pbr_active = picture_options.materials == ZR_MATERIALS_PBR &&
                             lighting.load(std::memory_order_relaxed) == ZR_LIGHTING_PIXEL &&
                             pbr_lighting.load(std::memory_order_relaxed);
-    const bool cinema_configured = picture_options.volumetric_light != ZR_VOLUMETRIC_OFF ||
-                                   picture_options.dof != ZR_DOF_OFF || picture_options.lens_flare != 0;
+    const bool cinema_configured = picture_options.dof != ZR_DOF_OFF || picture_options.lens_flare != 0;
     const bool cinema_on = cinema_configured && frame->cinema_enabled;
     if (cinema_state && !cinema_configured)
         zr_cinema::release(gpu, cinema_state);
     if (cinema_on && !cinema_state)
         cinema_state = zr_cinema::create();
     if (picture_state && !antialias_at_point)
-        zr_picture::release_antialias(gpu, picture_state, tonemap_on);
-    if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow || tonemap_on) &&
+        zr_picture::release_antialias(gpu, picture_state, tonemap_on || cinema_on);
+    if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow || tonemap_on ||
+         cinema_on) &&
         !picture_state)
         picture_state = zr_picture::create();
     const size_t reflect_after = reflect_on ? scene_point : SIZE_MAX;
@@ -2514,6 +2515,12 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuPipelineDesc last_desc = {};
     bool last_known = false;
     ZrGpuPipeline *last_pipeline = nullptr;
+    auto hdr_peak_for_display = [&]() -> float {
+        const float paper_white = std::max(frame_hdr_paper_white, 80.0f);
+        const float max_nits = hdr_max_nits.load(std::memory_order_relaxed);
+        const float peak_nits = (max_nits > paper_white * 1.25f) ? max_nits : 1000.0f;
+        return std::clamp(peak_nits / paper_white, 1.5f, 8.0f);
+    };
     auto run_cinema = [&]() {
         if (!cinema_pending)
             return;
@@ -2546,17 +2553,30 @@ void ZrContext::execute(ZrFrame *frame) {
         in.width = target_width;
         in.height = target_height;
         in.space_width = space_width;
-        in.shadow = frame->shadow;
-        in.shadow_active = !frame->lighting.empty() && shadow_map != nullptr && frame->shadow != nullptr &&
-                           frame->shadow->cascades > 0;
-        in.volumetric_light = picture_options.volumetric_light;
         in.dof = picture_options.dof;
         in.lens_flare = picture_options.lens_flare != 0;
         in.dither = picture_options.dither != 0;
         in.hdr = hdr_active;
+        in.tone_mapping = hdr_active ? picture_options.tone_mapping : ZR_TONE_MAPPING_CLASSIC;
+        in.hdr_display = hdr_active && zr_gpu_hdr_active(gpu);
+        if (in.hdr_display)
+            in.hdr_peak_ratio = hdr_peak_for_display();
+        if (!kept) {
+            if (!picture_state)
+                picture_state = zr_picture::create();
+            in.target_swap = &targets[target_index];
+            in.swap_scratch = zr_picture::target_swap_scratch(gpu, picture_state, target_width, target_height);
+        }
         in.picture_rate = picture_options.picture_rate;
         in.frame = frames.load() + 1;
-        zr_cinema::apply(gpu, cinema_state, in);
+        if (zr_cinema::apply(gpu, cinema_state, in)) {
+            if (in.tone_mapping != ZR_TONE_MAPPING_CLASSIC)
+                hdr_active = false;
+            target = targets[target_index];
+            if (target != in.target)
+                zr_gpu_texture_set_space(target, space_width, ZR_GAME_HEIGHT);
+            pass_color = target;
+        }
     };
     auto run_tonemap = [&]() {
         if (!hdr_active)
@@ -2569,12 +2589,8 @@ void ZrContext::execute(ZrFrame *frame) {
         in.mode = picture_options.tone_mapping;
         in.dither = picture_options.dither != 0;
         in.hdr_display = zr_gpu_hdr_active(gpu);
-        if (in.hdr_display) {
-            const float paper_white = std::max(frame_hdr_paper_white, 80.0f);
-            const float max_nits = hdr_max_nits.load(std::memory_order_relaxed);
-            const float peak_nits = (max_nits > paper_white * 1.25f) ? max_nits : 1000.0f;
-            in.hdr_peak_ratio = std::clamp(peak_nits / paper_white, 1.5f, 8.0f);
-        }
+        if (in.hdr_display)
+            in.hdr_peak_ratio = hdr_peak_for_display();
         if (!kept)
             in.target_swap = &targets[target_index];
         zr_picture::tonemap(gpu, picture_state, in);

@@ -542,17 +542,23 @@ fn draw_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx:
     let has_norm = (draw.flags.w & DRAW_FLAG_HAS_NORMAL_MAP) != 0u && draw.flags.x != 0u;
     let pbr = (draw.flags.w & DRAW_FLAG_PBR) != 0u;
     let base_n = surface_world_normal(in, facing);
-    if (!has_rmh && !has_norm && !pbr) {
-        return DrawSurface(in.uv, texel_of(in.uv, in.position.w), base_n, 0.0);
+    if (!has_rmh && !has_norm) {
+        var roughness = 0.0;
+        if (pbr) {
+            let share = f32(draw.light.w & 255u) / 255.0;
+            let base_r = select(0.85, 0.78, in.base.a > 0.5);
+            roughness = clamp(mix(base_r, 0.15, clamp(share * 1.35, 0.0, 1.0)), 0.15, 0.92);
+        }
+        return DrawSurface(in.uv, texel_of(in.uv, in.position.w), base_n, roughness);
     }
     var uv = in.uv;
-    let need_tbn = has_rmh || has_norm;
     var tbn = mat3x3f(vec3f(0.0), vec3f(0.0), base_n);
-    if (need_tbn && dot(base_n, base_n) > 1e-12) {
+    if (dot(base_n, base_n) > 1e-12) {
         tbn = cotangent_frame(base_n, dpdx_w, dpdy_w, duv_dx, duv_dy);
     }
     var rmh = vec4f(1.0, 0.0, 1.0, 0.0);
     var rmh_flags = 0u;
+    var texel: vec4f;
     if (has_rmh) {
         rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
         rmh_flags = u32(round(rmh.a * 255.0));
@@ -561,14 +567,11 @@ fn draw_prepare_surface(in: VertexOutputs, dpdx_w: vec3f, dpdy_w: vec3f, duv_dx:
             uv = pom_uv(uv, view_dir, tbn, duv_dx, duv_dy);
             rmh = textureSampleGrad(pbr_rmh_tex, samp, uv, duv_dx, duv_dy);
         }
-    }
-    var texel: vec4f;
-    if (has_rmh) {
         texel = texel_of_grad(uv, in.position.w, duv_dx, duv_dy);
     } else {
         texel = texel_of(uv, in.position.w);
     }
-    let n = perturb_world_normal(base_n, tbn, uv, duv_dx, duv_dy);
+    let n = select(base_n, perturb_world_normal(base_n, tbn, uv, duv_dx, duv_dy), has_norm);
     var roughness = 0.0;
     if (pbr) {
         let share = f32(draw.light.w & 255u) / 255.0;

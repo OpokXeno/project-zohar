@@ -97,9 +97,9 @@ ZrGpuTexture *sized_copy(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int heig
             return t;
         zr_gpu_texture_destroy(gpu, t);
     }
-    t = zr_gpu_texture_try_create(gpu, width, height, format,
-                                  ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST |
-                                      ZR_GPU_USAGE_COPY_SOURCE);
+    const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST |
+                      ZR_GPU_USAGE_COPY_SOURCE | (format == ZR_GPU_FORMAT_RGBA16F ? ZR_GPU_USAGE_STORAGE : 0);
+    t = zr_gpu_texture_try_create(gpu, width, height, format, usage);
     return t;
 }
 
@@ -1122,6 +1122,14 @@ bool tonemap(ZrGpuDevice *gpu, State *s, const TonemapInputs &in) {
     }
     zr_gpu_copy(gpu, in.target, copy);
     return zr_gpu_image_pass(gpu, s->tonemap_prog[fmt_idx], in.target, &copy, p, sizeof(p));
+}
+
+ZrGpuTexture **target_swap_scratch(ZrGpuDevice *gpu, State *s, int width, int height) {
+    if (!gpu || !s || width <= 0 || height <= 0)
+        return nullptr;
+    if (!sized_copy(gpu, s->aa_copy, width, height, ZR_GPU_FORMAT_RGBA16F))
+        return nullptr;
+    return &s->aa_copy;
 }
 
 bool copy_format(ZrGpuDevice *gpu, State *s, ZrGpuTexture *from, ZrGpuTexture *to, const int rect[4]) {

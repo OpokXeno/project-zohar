@@ -45,8 +45,6 @@ const char *const kToneMappingModes[] = {"classic", "agx", "aces"};
 static_assert(sizeof(kToneMappingModes) / sizeof(kToneMappingModes[0]) == ZR_TONE_MAPPING_COUNT, "one name per mode");
 const char *const kMaterialModes[] = {"classic", "pbr"};
 static_assert(sizeof(kMaterialModes) / sizeof(kMaterialModes[0]) == ZR_MATERIALS_COUNT, "one name per mode");
-const char *const kVolumetricModes[] = {"off", "low", "high"};
-static_assert(sizeof(kVolumetricModes) / sizeof(kVolumetricModes[0]) == ZR_VOLUMETRIC_COUNT, "one name per mode");
 const char *const kDofModes[] = {"off", "cutscenes", "on"};
 static_assert(sizeof(kDofModes) / sizeof(kDofModes[0]) == ZR_DOF_COUNT, "one name per mode");
 const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
@@ -189,9 +187,6 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.materials";
     o->materials =
         zcfg_register_enum(r, "video.materials", ZR_MATERIALS_CLASSIC, kMaterialModes, ZR_MATERIALS_COUNT, &now);
-    now.description_key = "settings.video.volumetric_light";
-    o->volumetric_light = zcfg_register_enum(r, "video.volumetric_light", ZR_VOLUMETRIC_OFF, kVolumetricModes,
-                                             ZR_VOLUMETRIC_COUNT, &now);
     now.description_key = "settings.video.dof";
     o->dof = zcfg_register_enum(r, "video.dof", ZR_DOF_OFF, kDofModes, ZR_DOF_COUNT, &now);
     now.description_key = "settings.video.lens_flare";
@@ -522,7 +517,6 @@ void apply_picture(void *user) {
     p.bounce_scenery = o.bounce_light_scenery && zcfg_get_bool(o.bounce_light_scenery) ? 1 : 0;
     p.tone_mapping = o.tone_mapping ? zcfg_get_int(o.tone_mapping) : ZR_TONE_MAPPING_CLASSIC;
     p.materials = o.materials ? zcfg_get_int(o.materials) : ZR_MATERIALS_CLASSIC;
-    p.volumetric_light = o.volumetric_light ? zcfg_get_int(o.volumetric_light) : ZR_VOLUMETRIC_OFF;
     p.dof = o.dof ? zcfg_get_int(o.dof) : ZR_DOF_OFF;
     p.lens_flare = o.lens_flare && zcfg_get_bool(o.lens_flare) ? 1 : 0;
     /* The pictures per second: the numbered frame rates, or the display's refresh rate. */
@@ -547,9 +541,8 @@ void apply_picture(void *user) {
     if (p.materials != ZR_MATERIALS_CLASSIC)
         zlog_write(d->log, ZLOG_INFO, "picture: materials %s",
                    kMaterialModes[std::clamp(p.materials, 0, ZR_MATERIALS_COUNT - 1)]);
-    if (p.volumetric_light != ZR_VOLUMETRIC_OFF || p.dof != ZR_DOF_OFF || p.lens_flare != 0)
-        zlog_write(d->log, ZLOG_INFO, "picture: volumetric %s, dof %s, lens flare %s",
-                   kVolumetricModes[std::clamp(p.volumetric_light, 0, ZR_VOLUMETRIC_COUNT - 1)],
+    if (p.dof != ZR_DOF_OFF || p.lens_flare != 0)
+        zlog_write(d->log, ZLOG_INFO, "picture: dof %s, lens flare %s",
                    kDofModes[std::clamp(p.dof, 0, ZR_DOF_COUNT - 1)], p.lens_flare ? "on" : "off");
 }
 
@@ -679,8 +672,8 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
               o.bounce_light_strength, o.bounce_light_radius, o.bounce_light_scenery})
             if (option)
                 zcfg_on_change(option, apply_picture, d);
-        for (ZcfgOption *option : {o.reflections, o.reflection_strength, o.tone_mapping, o.materials,
-                                   o.volumetric_light, o.dof, o.lens_flare})
+        for (ZcfgOption *option :
+             {o.reflections, o.reflection_strength, o.tone_mapping, o.materials, o.dof, o.lens_flare})
             if (option)
                 zcfg_on_change(option, apply_picture, d);
         apply_picture(d);

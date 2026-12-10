@@ -46,7 +46,6 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(zcfg_get_float(o.hdr_paper_white) == 200.0f);
     ZTEST_CHECK_EQ(zcfg_get_int(o.tone_mapping), ZR_TONE_MAPPING_CLASSIC);
     ZTEST_CHECK_EQ(zcfg_get_int(o.materials), ZR_MATERIALS_CLASSIC);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.volumetric_light), ZR_VOLUMETRIC_OFF);
     ZTEST_CHECK_EQ(zcfg_get_int(o.dof), ZR_DOF_OFF);
     ZTEST_CHECK(!zcfg_get_bool(o.lens_flare));
     ZTEST_CHECK_EQ(zcfg_get_int(o.window_x), DISPLAY_CENTERED);
@@ -90,7 +89,6 @@ int main(int argc, char **argv) {
     zcfg_set_float(o.hdr_paper_white, 280.0f);
     zcfg_set_int(o.tone_mapping, ZR_TONE_MAPPING_AGX);
     zcfg_set_int(o.materials, ZR_MATERIALS_PBR);
-    zcfg_set_int(o.volumetric_light, ZR_VOLUMETRIC_HIGH);
     zcfg_set_int(o.dof, ZR_DOF_CUTSCENES);
     zcfg_set_bool(o.lens_flare, true);
     zcfg_set_int(o.field_rate, DISPLAY_RATE_WHOLE);
@@ -120,7 +118,6 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(zcfg_get_float(l.hdr_paper_white) == 280.0f);
     ZTEST_CHECK_EQ(zcfg_get_int(l.tone_mapping), ZR_TONE_MAPPING_AGX);
     ZTEST_CHECK_EQ(zcfg_get_int(l.materials), ZR_MATERIALS_PBR);
-    ZTEST_CHECK_EQ(zcfg_get_int(l.volumetric_light), ZR_VOLUMETRIC_HIGH);
     ZTEST_CHECK_EQ(zcfg_get_int(l.dof), ZR_DOF_CUTSCENES);
     ZTEST_CHECK(zcfg_get_bool(l.lens_flare));
     ZTEST_CHECK_EQ(zcfg_get_int(l.field_rate), DISPLAY_RATE_WHOLE);

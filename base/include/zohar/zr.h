@@ -394,7 +394,7 @@ void zr_context_keep_clear(ZrContext *c, int slot);
 void zr_frame_layer_end(ZrFrame *f);
 /* The layer current in the frame now. */
 int zr_frame_layer(const ZrFrame *f);
-/* Enables or suppresses cinematic post-processing (volumetric light, depth of field, lens flare)
+/* Enables or suppresses cinematic post-processing (depth of field, lens flare)
  * for the current frame. Enabled by default; menu and battle-result screens pass 0 so 3D menu
  * backdrops and previews are never blurred or flared. */
 void zr_frame_set_cinema(ZrFrame *f, int enabled);
@@ -537,7 +537,6 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *                     shading requires pbr); pbr enables GGX specular, physical
  *                     roughness/metallic derivation, character skin subsurface scattering,
  *                     subtle close-up micro-detail, and roughness-aware SSR
- *   volumetric_light  volumetric light shafts and atmospheric haze (ZR_VOLUMETRIC_), off by default
  *   dof               physical HDR depth-of-field bokeh (ZR_DOF_), off by default
  *   lens_flare        anamorphic HDR lens flare streaks and ghosts (0 off, 1 on), off by default
  * The occlusion, glow and depth of field ask for the base color output, the bounce for the base
@@ -556,12 +555,6 @@ enum {
     ZR_MATERIALS_COUNT = 2
 };
 
-enum {
-    ZR_VOLUMETRIC_OFF = 0,
-    ZR_VOLUMETRIC_LOW = 1,
-    ZR_VOLUMETRIC_HIGH = 2,
-    ZR_VOLUMETRIC_COUNT = 3
-};
 enum {
     ZR_DOF_OFF = 0,
     ZR_DOF_CUTSCENES = 1,
@@ -585,7 +578,6 @@ typedef struct ZrPictureOptions {
     int bounce_scenery;
     int tone_mapping;
     int materials;
-    int volumetric_light;
     int dof;
     int lens_flare;
 } ZrPictureOptions;

@@ -78,7 +78,6 @@ struct DisplayOptions {
     ZcfgOption *bounce_light_scenery = nullptr; /* bool */
     ZcfgOption *tone_mapping = nullptr;         /* ZR_TONE_MAPPING_, applied at the next frame */
     ZcfgOption *materials = nullptr;            /* ZR_MATERIALS_, applied at the next frame */
-    ZcfgOption *volumetric_light = nullptr;     /* ZR_VOLUMETRIC_, applied at the next frame */
     ZcfgOption *dof = nullptr;                  /* ZR_DOF_, applied at the next frame */
     ZcfgOption *lens_flare = nullptr;           /* bool (off / on), applied at the next frame */
 };

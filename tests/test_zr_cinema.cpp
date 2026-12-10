@@ -1,7 +1,7 @@
 /* Optional cinematic HDR post-processing (zr_cinema.h): shader section loading, direct GPU pass
- * verification with all 3 effects active (volumetric_light=high, dof=on, lens_flare=on), finite
- * non-NaN RGBA16F output, clean resource release when toggled off, and end-to-end ZrContext frame
- * execution keeping ZR_LAYER_INTERFACE UI crisp. */
+ * verification with both effects active (dof=on, lens_flare=on), finite non-NaN RGBA16F output,
+ * clean resource release when toggled off, and end-to-end ZrContext frame execution keeping
+ * ZR_LAYER_INTERFACE UI crisp. */
 #include "zr_cinema.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -75,16 +75,17 @@ ZrViewParams make_test_view() {
 }
 
 void test_program_sources() {
-    const char *names[] = {"volumetric_shadowed", "cs_volumetric",   "cs_volumetric_temporal", "cs_volumetric_apply",
-                           "cs_dof_autofocus",    "cs_dof_coc",      "cs_dof_bokeh",           "cs_dof_composite",
-                           "cs_flare_extract",    "cs_flare_streak", "cs_flare_apply"};
+    const char *names[] = {"cs_dof_autofocus", "cs_dof_coc",    "cs_dof_bokeh",     "cs_dof_composite",
+                           "cs_flare_extract", "cs_flare_streak", "cs_flare_apply", "cs_cinema_composite"};
     for (const char *name : names) {
         std::string src = zr_cinema::program_source(name);
         ZTEST_CHECK(!src.empty());
         ZTEST_CHECK(src.find(name) != std::string::npos);
     }
-    ZTEST_CHECK(zr_cinema::program_source("volumetric_shadowed").find("shadow_map") != std::string::npos);
-    ZTEST_CHECK(zr_cinema::program_source("cs_volumetric").find("shadow_map") == std::string::npos);
+    ZTEST_CHECK(zr_cinema::program_source("volumetric_shadowed").empty());
+    ZTEST_CHECK(zr_cinema::program_source("cs_volumetric").empty());
+    ZTEST_CHECK(zr_cinema::program_source("cs_volumetric_temporal").empty());
+    ZTEST_CHECK(zr_cinema::program_source("cs_volumetric_apply").empty());
     ZTEST_CHECK(zr_cinema::program_source("cs_mb_tile").empty());
     ZTEST_CHECK(zr_cinema::program_source("cs_mb_apply").empty());
     ZTEST_CHECK(zr_cinema::program_source("nonexistent_pass").empty());
@@ -200,7 +201,6 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
         in.width = w;
         in.height = h;
         in.space_width = ZR_GAME_WIDTH;
-        in.volumetric_light = ZR_VOLUMETRIC_HIGH;
         in.dof = ZR_DOF_ON;
         in.lens_flare = true;
         in.dither = true;
@@ -251,157 +251,7 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
         return bad;
     };
 
-    /* ---- Standalone 1: Unshadowed volumetric_light = HIGH (shadow_active = false) ---- */
-    {
-        zr_cinema::release(dev, state);
-        zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
-        /* Orient camera toward the default directional light (l_world=(0.25,0.85,0.45)) so
-         * l_view ~ (0.0, 0.357, -0.933) projects into the bright sky strip with cos_theta > 0. */
-        ZrViewParams vol_view = view;
-        const float rot[16] = {
-            -0.874157f, -0.297977f, -0.383482f, 0.0f,
-             0.0f,       0.789638f, -0.613572f, 0.0f,
-             0.485643f, -0.536358f, -0.690268f, 0.0f,
-             0.0f,       0.0f,       0.0f,      1.0f,
-        };
-        std::memcpy(vol_view.camera.view, rot, sizeof(rot));
-        zr_cinema::Inputs vin;
-        vin.target = target;
-        vin.depth = depth;
-        vin.view = vol_view;
-        vin.view_valid = true;
-        vin.width = w;
-        vin.height = h;
-        vin.space_width = ZR_GAME_WIDTH;
-        vin.volumetric_light = ZR_VOLUMETRIC_HIGH;
-        vin.shadow_active = false;
-        vin.frame = 10;
-        ZTEST_CHECK(zr_cinema::apply(dev, state, vin));
-        ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
-        ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, out_raw.data()), Z_OK);
-        ZTEST_CHECK_EQ(check_finite(out_raw), 0);
-        float vol_px[3] = {};
-        rgb_at(64, 28, vol_px); /* background z=22 just below the bright sky strip (input 0.12,0.14,0.18) */
-        std::printf("cinema standalone vol(unshadowed): (%.3f,%.3f,%.3f)\n", vol_px[0], vol_px[1], vol_px[2]);
-        ZTEST_CHECK(vol_px[0] > 0.14f && vol_px[1] > 0.16f && vol_px[2] > 0.20f);
-    }
-
-    /* ---- Standalone 2: Shadowed volumetric_light = HIGH (shadow_active = true) ---- */
-    if (zr_gpu_shadows_supported(dev)) {
-        ZrGpuShadowMap *smap = zr_gpu_shadow_map_create(dev, 64, 1);
-        ZTEST_CHECK(smap != nullptr);
-        if (smap) {
-            ZrGpuLighting lit = {};
-            lit.direction[0][0] = 0.0f;
-            lit.direction[0][1] = 0.2f;
-            lit.direction[0][2] = -0.9798f;
-            lit.color[0][0] = lit.color[0][1] = lit.color[0][2] = 1.0f;
-            zr_gpu_lighting(dev, &lit, 1);
-
-            /* Orthographic cascade mapping view rays (x,y in [-13,13], z in [-22,0]) into (0, 1). */
-            zr_shadow::Frame sframe;
-            sframe.size = 64;
-            sframe.cascades = 1;
-            sframe.receive.direction[0] = 0.0f;
-            sframe.receive.direction[1] = 0.2f;
-            sframe.receive.direction[2] = -0.9798f;
-            sframe.receive.cascades = 1.0f;
-            sframe.receive.size = 64.0f;
-            sframe.receive.up = 1.0f;
-            sframe.receive.matrix[0][0] = 1.0f / 30.0f;
-            sframe.receive.matrix[0][5] = 1.0f / 30.0f;
-            sframe.receive.matrix[0][10] = -1.0f / 30.0f;
-            sframe.receive.matrix[0][14] = 0.05f;
-            sframe.receive.matrix[0][15] = 1.0f;
-            sframe.receive.texel[0][2] = 0.001f;
-            sframe.light_key = 0;
-            sframe.light_color[0][0] = 1.0f;
-            sframe.light_color[0][1] = 0.95f;
-            sframe.light_color[0][2] = 0.85f;
-
-            /* Run A: empty shadow map (unoccluded volume -> bright forward-scattered shafts). */
-            zr_gpu_shadow_pass_begin(dev, smap, 0);
-            zr_gpu_pass_end(dev);
-            zr_gpu_shadow_tiles(dev, smap, 1);
-            zr_gpu_shadow_receive(dev, smap, &sframe.receive);
-
-            zr_cinema::release(dev, state);
-            zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
-            zr_cinema::Inputs sin;
-            sin.target = target;
-            sin.depth = depth;
-            sin.view = view;
-            sin.view_valid = true;
-            sin.width = w;
-            sin.height = h;
-            sin.space_width = ZR_GAME_WIDTH;
-            sin.shadow = &sframe;
-            sin.shadow_active = true;
-            sin.volumetric_light = ZR_VOLUMETRIC_HIGH;
-            sin.frame = 20;
-            ZTEST_CHECK(zr_cinema::apply(dev, state, sin));
-            ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
-            ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, out_raw.data()), Z_OK);
-            ZTEST_CHECK_EQ(check_finite(out_raw), 0);
-            float lit_px[3] = {};
-            rgb_at(64, 32, lit_px);
-
-            /* Run B: draw a full-cascade occluder quad at z_world = +1 (shadow depth ~0.017) so
-             * every ray sample behind it (q.z >= 0.05) falls in shadow. */
-            ZrGpuShadowVertex verts[4] = {};
-            const float bx[4] = {-30.0f, 30.0f, -30.0f, 30.0f};
-            const float by[4] = {-30.0f, -30.0f, 30.0f, 30.0f};
-            for (int i = 0; i < 4; i++) {
-                verts[i].position[0] = bx[i];
-                verts[i].position[1] = by[i];
-                verts[i].position[2] = 1.0f;
-                verts[i].joints[0] = verts[i].joints[1] = verts[i].joints[2] = verts[i].joints[3] = 255;
-            }
-            const uint32_t idxs[12] = {0, 1, 2, 2, 1, 3, 0, 2, 1, 2, 3, 1};
-            ZrGpuBuffer *svb = zr_gpu_buffer_create_for(dev, sizeof(verts), ZR_GPU_BUFFER_VERTEX);
-            ZrGpuBuffer *sib = zr_gpu_buffer_create_for(dev, sizeof(idxs), ZR_GPU_BUFFER_INDEX);
-            ZTEST_CHECK(svb != nullptr && sib != nullptr);
-            if (svb && sib) {
-                zr_gpu_buffer_write(dev, svb, 0, verts, sizeof(verts));
-                zr_gpu_buffer_write(dev, sib, 0, idxs, sizeof(idxs));
-                ZrGpuShadowItem item = {};
-                item.matrix[0] = item.matrix[5] = item.matrix[10] = item.matrix[15] = 1.0f;
-                item.owner = 1;
-                ZrGpuShadowDraw sdraw = {};
-                sdraw.item = 0;
-                sdraw.cascade = 0;
-                sdraw.alpha_test = ZR_ATEST_ALWAYS;
-                float dummy_bone[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-                zr_gpu_shadow_casters(dev, sframe.receive.matrix[0], 1, &item, 1, dummy_bone, 1, &sdraw, 1);
-                zr_gpu_shadow_pass_begin(dev, smap, 0);
-                zr_gpu_shadow_draw(dev, svb, sib, 0, 12, 0, 0, nullptr, 0);
-                zr_gpu_pass_end(dev);
-                zr_gpu_shadow_tiles(dev, smap, 1);
-                zr_gpu_lighting(dev, &lit, 1);
-                zr_gpu_shadow_receive(dev, smap, &sframe.receive);
-
-                zr_cinema::release(dev, state);
-                zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
-                sin.frame = 30;
-                ZTEST_CHECK(zr_cinema::apply(dev, state, sin));
-                ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0u);
-                ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, target, 0, 0, w, h, out_raw.data()), Z_OK);
-                ZTEST_CHECK_EQ(check_finite(out_raw), 0);
-                float occ_px[3] = {};
-                rgb_at(64, 32, occ_px);
-                std::printf("cinema standalone vol(shadowed): lit=(%.3f,%.3f,%.3f) occluded=(%.3f,%.3f,%.3f)\n",
-                            lit_px[0], lit_px[1], lit_px[2], occ_px[0], occ_px[1], occ_px[2]);
-                ZTEST_CHECK(lit_px[0] > 0.18f);
-                ZTEST_CHECK(lit_px[0] > occ_px[0] + 0.05f);
-            }
-            zr_gpu_buffer_destroy(dev, svb);
-            zr_gpu_buffer_destroy(dev, sib);
-            zr_gpu_shadow_receive(dev, nullptr, nullptr);
-            zr_gpu_shadow_map_destroy(dev, smap);
-        }
-    }
-
-    /* ---- Standalone 3: dof = ZR_DOF_ON ---- */
+    /* ---- Standalone 1: dof = ZR_DOF_ON ---- */
     {
         zr_cinema::release(dev, state);
         zr_gpu_texture_write_packed(dev, target, 0, 0, w, h, hdr_pixels.data());
@@ -517,7 +367,7 @@ void test_cinema_gpu(ZrGpuDevice *dev) {
     zr_gpu_texture_destroy(dev, base);
 }
 
-/* Mid-run resolution changes on a live cinema_state with temporal volumetric + DoF + lens flare
+/* Mid-run resolution changes on a live cinema_state with DoF + lens flare
  * active must reallocate internal targets cleanly with zero GPU errors and finite output. */
 void test_cinema_resize(ZrGpuDevice *dev) {
     struct TargetSet {
@@ -628,7 +478,6 @@ void test_cinema_resize(ZrGpuDevice *dev) {
             in.width = ts.w;
             in.height = ts.h;
             in.space_width = ZR_GAME_WIDTH;
-            in.volumetric_light = ZR_VOLUMETRIC_HIGH;
             in.dof = ZR_DOF_ON;
             in.lens_flare = true;
             in.picture_rate = 60;
@@ -667,7 +516,6 @@ void test_cinema_frame() {
         return;
 
     ZrPictureOptions opt = {};
-    opt.volumetric_light = ZR_VOLUMETRIC_HIGH;
     opt.dof = ZR_DOF_ON;
     opt.lens_flare = 1;
     opt.tone_mapping = ZR_TONE_MAPPING_AGX;

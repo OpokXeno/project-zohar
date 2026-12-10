@@ -304,7 +304,7 @@ void x3_ui2d_draw(int kind, int flags, const X3DrawVertex *vertices, int count) 
         return;
     }
     /* Menu, HUD and dialogue primitives into the main game target belong to the interface layer so
-     * post-processing (tone mapping, DOF, motion blur, volumetric light) runs before them. Leave
+     * post-processing (tone mapping, DOF, lens flare) runs before them. Leave
      * offscreen pages, the balloon aux work target and unblended/untextured fullscreen clears
      * (x3_fontQueueSpriteReset / x3_fontQueueSpriteBlack) in the caller's layer. */
     interface_layer =

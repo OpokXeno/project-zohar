@@ -146,10 +146,6 @@ int main(int argc, char **argv) {
     zcfg_reset(display.lighting);
     ZTEST_CHECK(!settings_option_enabled(r, display.materials));
     /* Cinematic HDR post-processing options: defaults, widgets, and graphics/effects placement. */
-    ZTEST_CHECK_EQ(settings_widget_for(display.volumetric_light), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_group_for(display.volumetric_light), "graphics");
-    ZTEST_CHECK_STR(settings_section_for(display.volumetric_light), "effects");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.volumetric_light, zcfg_get_int(display.volumetric_light)), "off");
     ZTEST_CHECK_EQ(settings_widget_for(display.dof), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_STR(settings_group_for(display.dof), "graphics");
     ZTEST_CHECK_STR(settings_section_for(display.dof), "effects");

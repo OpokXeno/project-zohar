@@ -175,7 +175,7 @@ target_include_directories(test_zr_picture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 add_test(NAME test_zr_picture COMMAND test_zr_picture)
 set_tests_properties(test_zr_picture PROPERTIES LABELS gpu)
 
-# Optional cinematic HDR post-processing (zr_cinema.h): volumetric light, DoF bokeh, lens flare and motion blur.
+# Optional cinematic HDR post-processing (zr_cinema.h): DoF bokeh and anamorphic lens flare.
 add_executable(test_zr_cinema test_zr_cinema.cpp)
 target_link_libraries(test_zr_cinema PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr_cinema PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
