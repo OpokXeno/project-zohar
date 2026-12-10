@@ -4,7 +4,6 @@
 
 /* cfeNodePool points to a table of CFE_POOL_NODE_COUNT track nodes. cfeNodeAlloc allocates the first free
  * node, cfeNodeRelease frees one and cfeNodePoolCountInUse counts the nodes in use (CFE_TRACK_IN_USE). */
-#define CFE_POOL_NODE_COUNT 6144
 
 extern CfeTrackNode *x2_cfeNodePool;
 

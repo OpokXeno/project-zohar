@@ -800,7 +800,17 @@ static void ACT_mixPose(JntMatrix *matrices, const JntMatrix *before, int joints
         float (*m)[4] = matrices[j].elements;
         int row;
         int column;
+        int degenerate = 0;
 
+        for (row = 0; row < 3; row++) {
+            if (ACT_rowLength(a[row]) <= 1e-6f || ACT_rowLength(m[row]) <= 1e-6f) {
+                degenerate = 1;
+                break;
+            }
+        }
+        if (degenerate) {
+            continue;
+        }
         for (row = 0; row < 3; row++) {
             const float lengthBefore = ACT_rowLength(a[row]);
             const float lengthLast = ACT_rowLength(m[row]);

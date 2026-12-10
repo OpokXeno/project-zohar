@@ -138,14 +138,22 @@ static void stepLengths(const StepRecord *record, const Vector4 *position, const
     *turned = __builtin_sqrtf(way[3] * way[3] + way[4] * way[4] + way[5] * way[5]);
 }
 
-/* Whether the transform is a placement, not a step: far from where the logic frame found it, or,
- * for an actor, a sudden move. It shows at once. */
-static int stepPlaced(StepRecord *record, const Vector4 *position, const Vector4 *rotation) {
+/* Whether the transform is a placement, not a step: far from where the logic frame found it, a
+ * sudden scale toggle between hidden (< 0.05) and visible, or, for an actor, a sudden move. */
+static int stepPlaced(StepRecord *record, const Vector4 *position, const Vector4 *rotation, const Vector4 *scale) {
     float moved;
     float turned;
+    const float sc[3] = {scale->x, scale->y, scale->z};
+    int k;
 
     if (record->placed == sStepSerial && sStepSerial != 0)
         return 1;
+    for (k = 0; k < 3; k++) {
+        if ((__builtin_fabsf(record->start[6 + k]) < 0.05f) != (__builtin_fabsf(sc[k]) < 0.05f)) {
+            record->placed = sStepSerial;
+            return 1;
+        }
+    }
     if (!(record->jump > 0.0f))
         return 0;
     stepLengths(record, position, rotation, &moved, &turned);
@@ -215,7 +223,7 @@ static int stepShow(StepRecord *record, int owner, Vector4 *position, Vector4 *r
         return 0;
     }
     /* A placement is not a step: it shows at once. */
-    if (stepPlaced(record, position, rotation)) {
+    if (stepPlaced(record, position, rotation, scale)) {
         record->state = STEP_IDLE;
         return 0;
     }
@@ -361,6 +369,10 @@ static void valueShow(void) {
         float end = valueGet(i);
 
         if (stepSame(end, sValues.start[i]))
+            continue;
+        /* A one-tick movie alpha cut between transparent and opaque snaps instead of fading. */
+        if (i == VALUE_ALPHA && ((sValues.start[i] <= 0.5f && end >= 127.5f) ||
+                                 (sValues.start[i] >= 127.5f && end <= 0.5f)))
             continue;
         sValues.end[i] = end;
         sValues.shown[i] = sValues.start[i] + (end - sValues.start[i]) * sValues.theta;
@@ -663,7 +675,7 @@ void x1_ActStepBeginAll(float jump) {
 
     valueBegin();
     for (i = 0; i < ACTOR_COUNT; i++) {
-        if (x1_actor[i].inUseId == 0)
+        if (x1_actor[i].inUseId == 0 || (x1_actor[i].flags & 0x8) != 0)
             continue;
         x1_ActStepBegin(&x1_actor[i]);
         if (sActorStep[i].state == STEP_BEGUN && sActorStep[i].serial == sStepSerial) {
@@ -685,7 +697,7 @@ int x1_ActStepPlaced(const Actor *x1_actor) {
 
     if (record->placed == sStepSerial && sStepSerial != 0)
         return 1;
-    return stepBegun(record) && stepPlaced(record, &x1_actor->position, &x1_actor->rotation);
+    return stepBegun(record) && stepPlaced(record, &x1_actor->position, &x1_actor->rotation, &x1_actor->scale);
 }
 
 /* Whether x1_FieldStepShow of this logic frame moved the actor after its motion update posed it. reached
@@ -717,7 +729,7 @@ void x1_ActStepMotion(Actor *x1_actor) {
         return;
     }
     /* A placement is not posed along a step either. */
-    if (stepPlaced(record, &x1_actor->position, &x1_actor->rotation)) {
+    if (stepPlaced(record, &x1_actor->position, &x1_actor->rotation, &x1_actor->scale)) {
         record->state = STEP_IDLE;
         x1_ACT_updateMotionShown(x1_actor);
         return;
@@ -744,7 +756,7 @@ void x1_ActStepShownPosition(Actor *x1_actor, Vector4 *out) {
     *out = x1_actor->position;
     if (!stepBegun(record))
         return;
-    if (stepPlaced(record, &x1_actor->position, &x1_actor->rotation))
+    if (stepPlaced(record, &x1_actor->position, &x1_actor->rotation, &x1_actor->scale))
         return;
     if (!stepSame(out->x, record->start[0]))
         out->x = stepAt(record, 0, out->x, record->theta);

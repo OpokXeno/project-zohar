@@ -287,6 +287,9 @@ void x3_faceCutInsUpdate(void) {
     cutIn = cutInTable->cutIns;
     for (slotIndex = 0; slotIndex < FACE_CUT_IN_COUNT; slotIndex++, cutIn++) {
         const s32 wasVisible = cutIn->inUse != 0 && cutIn->enabled == 1;
+        /* On tick 0 (playState == 0, timer == 0) the cut-in has not been drawn yet; its initial
+         * unk_40 = {1, 0, 1} must not be interpolated backwards into keyframe 0 ({0.5, 0.01, 1}). */
+        const s32 hadDrawn = wasVisible && !(cutIn->playState == 0 && cutIn->timer == 0);
         const Vector4 prevScale = cutIn->unk_40;
         const f32 prevFade = cutIn->unk_7C;
 
@@ -322,7 +325,7 @@ void x3_faceCutInsUpdate(void) {
             }
             cutIn->timer++;
         }
-        if (wasVisible && cutIn->inUse != 0 && cutIn->enabled == 1) {
+        if (hadDrawn && cutIn->inUse != 0 && cutIn->enabled == 1) {
             sFaceCutInStep[slotIndex].prevScale = prevScale;
             sFaceCutInStep[slotIndex].curScale = cutIn->unk_40;
             sFaceCutInStep[slotIndex].prevFade = prevFade;

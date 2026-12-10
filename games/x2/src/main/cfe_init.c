@@ -14,7 +14,8 @@
 #include "main/cfe_init.h"
 
 void x2_cfeNodePoolInit(void) {
-    x2_cfeNodePoolSet(x2_GameResBufferAlloc(0x48000));
+    /* PORT: size by sizeof(CfeTrackNode) (64 B on 64-bit vs 48 B on PS2 32-bit, where 6144*48 == 0x48000). */
+    x2_cfeNodePoolSet(x2_GameResBufferAlloc(CFE_POOL_NODE_COUNT * (int)sizeof(CfeTrackNode)));
     x2_cfeNodePoolClear();
 }
 

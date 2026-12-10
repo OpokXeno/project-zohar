@@ -253,7 +253,10 @@ void *x3_pagedTablePoolAlloc(s32 requestedBytes) {
         return 0;
     }
     bumpAddress = (u8 *)x3_gPagedTablePoolHandle + gPagedTablePoolCounter;
-    gPagedTablePoolCounter = (gPagedTablePoolCounter + requestedBytes + 3) & ~3;
+    {
+        const s32 align = (s32)sizeof(void *);
+        gPagedTablePoolCounter = (gPagedTablePoolCounter + requestedBytes + align - 1) & ~(align - 1);
+    }
     return bumpAddress;
 }
 

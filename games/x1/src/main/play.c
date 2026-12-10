@@ -128,6 +128,7 @@ void x1_PLAY_loadCamera(void) {}
  */
 #define PLAY_CAMERA_CUT_DISTANCE 2.0f
 #define PLAY_CAMERA_CUT_TURN 0.5f
+#define PLAY_CAMERA_CUT_FOV 0.1f
 #define PLAY_CAMERA_CUT_RATIO 3.0f
 
 static struct {
@@ -137,8 +138,10 @@ static struct {
     float to;
     Vector4 last_position;
     Vector4 last_rotation;
+    float last_fov;
     float last_moved;
     float last_turned;
+    float last_fov_step;
     int has_last;
     int cut;
 } playCamera;
@@ -271,20 +274,25 @@ void x1_PLAY_ctrl(void) {
                     const float rz = PlayCameraAngleDiff(playCamera.last_rotation.z, camera->rotation.vector.z);
                     const float moved = __builtin_sqrtf(dx * dx + dy * dy + dz * dz);
                     const float turned = __builtin_sqrtf(rx * rx + ry * ry + rz * rz);
+                    const float fov_step = __builtin_fabsf(camera->fov - playCamera.last_fov);
 
                     if ((moved > PLAY_CAMERA_CUT_DISTANCE && moved > playCamera.last_moved * PLAY_CAMERA_CUT_RATIO) ||
-                        (turned > PLAY_CAMERA_CUT_TURN && turned > playCamera.last_turned * PLAY_CAMERA_CUT_RATIO)) {
+                        (turned > PLAY_CAMERA_CUT_TURN && turned > playCamera.last_turned * PLAY_CAMERA_CUT_RATIO) ||
+                        (fov_step > PLAY_CAMERA_CUT_FOV && fov_step > playCamera.last_fov_step * PLAY_CAMERA_CUT_RATIO)) {
                         playCamera.cut = 1;
                         playCamera.last_moved = 0.0f;
                         playCamera.last_turned = 0.0f;
+                        playCamera.last_fov_step = 0.0f;
                         x1_frame_camera_cut();
                     } else {
                         playCamera.last_moved = moved;
                         playCamera.last_turned = turned;
+                        playCamera.last_fov_step = fov_step;
                     }
                 }
                 playCamera.last_position = camera->position.vector;
                 playCamera.last_rotation = camera->rotation.vector;
+                playCamera.last_fov = camera->fov;
                 playCamera.has_last = 1;
                 if (phase < 1.0f && start_time != current_time && !playCamera.cut) {
                     PlayCameraSample(play, camera, start_time + (current_time - start_time) * phase, 1);

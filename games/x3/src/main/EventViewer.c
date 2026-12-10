@@ -169,6 +169,10 @@ void x3_eventViewerCdPoll(void);
 
 /* Size of the event area at gEventBlock. */
 #define EVENT_AREA_BYTES 0x80000
+/* Dedicated cutscene actor matrix heap (RG heap 5): expanded from EVENT_AREA_BYTES - heapUsed
+ * to cover larger 64-bit RgHeapBlock headers and TiSolverState records without shifting the
+ * payload offset at gEventBlock + EVENT_AREA_BYTES. */
+static _Alignas(16) u8 eventActorHeapBuffer[0x100000];
 
 /* Event-player boot: resets actors and the studio, sets camera 2 on pad port 1, then loads the event file into the
  * event block (sized by xenoActorEventAllocStreamPool when the files are loose, or after the CD poll otherwise) and
@@ -176,8 +180,6 @@ void x3_eventViewerCdPoll(void);
 void x3_eventViewerBoot(void) {
     XglCamera *camera;
     u8 *eventAreaBase;
-    u8 *heapBase;
-    s32 heapUsed;
 
     camera = x3_xglStudioGetCamera2(0);
     x3_XenoActorReleaseAll();
@@ -195,9 +197,8 @@ void x3_eventViewerBoot(void) {
         if (eventAreaBase == 0) {
             x3_assertFailed("g_pEvAddrTop!=0", "EventViewer.euc.c", 0xA8);
         }
-        heapBase = (u8 *)x3_captionLoadFile((char *)x3_gEventBlock, "evt/", x3_xenoActorEventGetBufferC());
-        heapUsed = heapBase - x3_gEventBlock;
-        x3_XenoActorInitHeap(heapBase, EVENT_AREA_BYTES - heapUsed);
+        (void)x3_captionLoadFile((char *)x3_gEventBlock, "evt/", x3_xenoActorEventGetBufferC());
+        x3_XenoActorInitHeap(eventActorHeapBuffer, sizeof(eventActorHeapBuffer));
         x3_xenoActorEventReadDispatch(x3_gEventBlock + EVENT_AREA_BYTES);
     } else if (x3_xevModeIsGame() != 0) {
         x3_eventViewerCdPoll();
@@ -205,9 +206,8 @@ void x3_eventViewerBoot(void) {
         } while (x3_xglCdServiceIfPending() != 0);
         x3_xenoActorEventPrefetchBlock();
         if (x3_xglCdGetCachedFileSize() > 0) {
-            heapBase = (u8 *)x3_captionLoadFile((char *)x3_gEventBlock, "evt/", x3_xenoActorEventGetBufferC());
-            heapUsed = heapBase - x3_gEventBlock;
-            x3_XenoActorInitHeap(heapBase, EVENT_AREA_BYTES - heapUsed);
+            (void)x3_captionLoadFile((char *)x3_gEventBlock, "evt/", x3_xenoActorEventGetBufferC());
+            x3_XenoActorInitHeap(eventActorHeapBuffer, sizeof(eventActorHeapBuffer));
             x3_xenoActorEventReadDispatch(x3_gEventBlock + EVENT_AREA_BYTES);
             x3_poolBlockWalkReport();
         }

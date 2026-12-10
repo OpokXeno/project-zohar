@@ -142,8 +142,9 @@ typedef struct XenoRsrcHeader {
 #define XENO_ACTOR_DEFAULT_COUNT 128
 static _Alignas(
     16) unsigned char xenoActorPoolBuffer[XENO_ACTOR_DEFAULT_COUNT * (sizeof(XenoActor) + sizeof(XenoActor *))];
-/* The memory of the actor matrix heap (RG heap 5, XenoActorInitHeap): one block of the original's 0x40000 bytes. */
-static _Alignas(16) unsigned char xenoActorHeapBuffer[0x40000];
+/* The memory of the actor matrix heap (RG heap 5, XenoActorInitHeap): expanded from the original's
+ * 0x40000 bytes to cover larger 64-bit RgHeapBlock headers and pointer-bearing structs. */
+static _Alignas(16) unsigned char xenoActorHeapBuffer[0x80000];
 void x3_tiGlobalCollClearCounters(void);
 void x3_XenoActorSetFadeDistanceScale(float value);
 void x3_tiMRStateSetValue(TiMRState *motionState, float channelValue);
@@ -1293,7 +1294,18 @@ static void xenoPoseMix(XenoMatrix *joints, const XenoMatrix *before, const Xeno
         const float (*a)[4] = before[j].m;
         const float (*b)[4] = logic[j].m;
         float (*m)[4] = joints[j].m;
+        int degenerate = 0;
 
+        for (row = 0; row < 3; row++) {
+            if (xenoRowLength(a[row]) <= 1.0e-6f || xenoRowLength(b[row]) <= 1.0e-6f) {
+                degenerate = 1;
+                break;
+            }
+        }
+        if (degenerate) {
+            joints[j] = logic[j];
+            continue;
+        }
         for (row = 0; row < 3; row++) {
             const float lengthBefore = xenoRowLength(a[row]);
             const float lengthLogic = xenoRowLength(b[row]);
@@ -2528,14 +2540,25 @@ static const XenoStepForm *xenoStepCurrentForm(const XenoActor *actor) {
     return 0;
 }
 
+static XenoStepForm *xenoStepLastTickForm;
+
+static void xenoStepMarkAborted(void) {
+    if (xenoStepLastTickForm != 0) {
+        xenoStepLastTickForm->skipped = 1;
+        xenoStepLastTickForm = 0;
+    }
+}
+
 static void xenoStepAfterPush(XenoActor *actor) {
     XenoStepForm *form = xenoStepDrawing;
 
+    xenoStepLastTickForm = 0;
     if (form == 0) {
         return;
     }
     xenoStepDrawing = 0;
     if (xenoStepDrawingTick) {
+        xenoStepLastTickForm = form;
         form->skipped = 0;
         form->snapped = 0;
         memcpy(form->local.m, actor->localMatrix, sizeof(form->local.m));
@@ -3176,6 +3199,7 @@ static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
                     drawAlpha = actor->parent->alphaScale;
                     keepDepthWrite = 1;
                     if (drawAlpha <= 0.0f) {
+                        xenoStepMarkAborted();
                         x3_pxyAbortModel();
                         return;
                     }
@@ -3202,6 +3226,7 @@ static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
                     drawAlpha = actor->alphaScale;
                     keepDepthWrite = 1;
                     if (drawAlpha <= 0.0f) {
+                        xenoStepMarkAborted();
                         x3_pxyAbortModel();
                         return;
                     }
@@ -3231,6 +3256,7 @@ static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
         }
         drawAlpha = drawAlpha * distanceFade * alphaFactor;
         if (drawAlpha <= 0.0f) {
+            xenoStepMarkAborted();
             x3_pxyAbortModel();
             return;
         }

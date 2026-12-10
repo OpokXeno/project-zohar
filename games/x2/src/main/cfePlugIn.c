@@ -1266,12 +1266,22 @@ static void cfeStepFogAt(Vector4 fog[2], float time) {
     }
 }
 
-/* The matrix of a part of a scene's map at the time: its record's tracks sampled into a copy of it. */
+/* The matrix of a part of a scene's map at the time: its record's tracks sampled into a copy of it.
+ * Parts toggled on/off via scale (< 0.05 on either tick) snap to the logic frame instead of shrinking/growing. */
 static int cfeStepPartAt(const CfeEvalRecord *record, float time, Matrix4 matrix) {
     CfeEvalRecord shown = *record;
     int moved = 0;
     int k;
 
+    for (k = 6; k < 9; k++) {
+        float curScale = record->evaluated[2].component[k - 6];
+        float prevScale = record->source[k] != 0
+                              ? x2_cfeTrackSampleAt(record->source[k], (float)(cfeStepTime - 1))
+                              : curScale;
+        if (__builtin_fabsf(curScale) < 0.05f || __builtin_fabsf(prevScale) < 0.05f) {
+            return 0;
+        }
+    }
     for (k = 0; k < 9; k++) {
         if (record->source[k] != 0) {
             shown.evaluated[k / 3].component[k % 3] = x2_cfeTrackSampleAt(record->source[k], time);
@@ -1312,7 +1322,8 @@ void x2_cfeStepShowPut(void) {
         x2_pxySetDefaultLight(&cfeStepLightShown);
         cfeStepLightPut = 1;
     }
-    if (x2_cfeFog.fogEnabled != 0 && !cfeStepFogPut) {
+    if (x2_cfeFog.fogEnabled != 0 && !cfeStepFogPut &&
+        (x2_cfeFog.source[7] == 0 || (int)x2_cfeTrackSampleStep(x2_cfeFog.source[7], cfeStepTime - 1) != 0)) {
         x2_nmlModelGlobalFogGet(&cfeStepFogLogic[0], &cfeStepFogLogic[1]);
         cfeStepFogAt(cfeStepFogShown, time);
         x2_nmlModelSetGlobalFogDist(cfeStepFogShown[1].x, cfeStepFogShown[1].y, cfeStepFogShown[1].z,
@@ -1324,6 +1335,10 @@ void x2_cfeStepShowPut(void) {
     if (cfeStepPartCount == 0) {
         for (i = 0; i < x2_cfeGroupCount; i++) {
             if (x2_cfeMaps[i].parts == 0) {
+                continue;
+            }
+            if (x2_cfeMaps[i].tracks[3] != 0 &&
+                (int)x2_cfeTrackSampleStep(x2_cfeMaps[i].tracks[3], cfeStepTime - 1) != 0) {
                 continue;
             }
             for (j = 0; j < x2_cfeMaps[i].parts->geometryCount && cfeStepPartCount < CFE_STEP_PARTS; j++) {
@@ -1361,9 +1376,25 @@ static void cfeStepMonitorsDraw(uint64_t logic) {
         }
         memcpy(logicValues, entry->evaluated, sizeof(logicValues));
         if (shown) {
-            for (k = 0; k < 9; k++) {
-                if (entry->source[k] != 0) {
-                    entry->evaluated[k / 3].component[k % 3] = x2_cfeTrackSampleAt(entry->source[k], time);
+            /* Do not interpolate a monitor in from hidden (scale < 0.05 at the previous tick):
+             * cutscenes swap between alternate monitor clips (e.g. talking vs idle) by toggling
+             * scale from 0 to full size in one tick, so interpolating from 0 causes a 1-tick
+             * shrink/fade glitch at frame rates above 30 FPS. */
+            int wasVisible = 1;
+            for (k = 6; k < 9; k++) {
+                float prevScale = entry->source[k] != 0
+                                      ? x2_cfeTrackSampleAt(entry->source[k], (float)(cfeStepTime - 1))
+                                      : entry->evaluated[2].component[k - 6];
+                if (__builtin_fabsf(prevScale) < 0.05f) {
+                    wasVisible = 0;
+                    break;
+                }
+            }
+            if (wasVisible) {
+                for (k = 0; k < 9; k++) {
+                    if (entry->source[k] != 0) {
+                        entry->evaluated[k / 3].component[k % 3] = x2_cfeTrackSampleAt(entry->source[k], time);
+                    }
                 }
             }
         }
@@ -1394,7 +1425,9 @@ void x2_cfeStepShowRender(void) {
         return;
     }
     map = cfeStepColorMap();
-    if (map < 0 || memcmp(&x2_pxyGlobalColor, &x2_cfeMaps[map].colorScale, sizeof(Vector4)) != 0) {
+    if (map < 0 || memcmp(&x2_pxyGlobalColor, &x2_cfeMaps[map].colorScale, sizeof(Vector4)) != 0 ||
+        (x2_cfeMaps[map].tracks[3] != 0 &&
+         (int)x2_cfeTrackSampleStep(x2_cfeMaps[map].tracks[3], cfeStepTime - 1) != 0)) {
         return;
     }
     cfeStepColorLogic = x2_pxyGlobalColor;

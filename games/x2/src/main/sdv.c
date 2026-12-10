@@ -6785,7 +6785,7 @@ SefEmitterFunc x2_sefUpdateHandlers[26] = {x2_sefUpdateBurstParticles,       x2_
 SdvCameraKeyLog x2_sdvCameraKeyLog = {0};
 
 /* The small-cell heap handed to smInitilizeSmall (0x20000 bytes), and the resource slot table behind it. */
-unsigned char x2_sefSmallHeap[0x20000] = {0};
+_Alignas(16) unsigned char x2_sefSmallHeap[0x20000] = {0};
 ResourceSlot x2_sefResourceTable[SEF_RESOURCE_SLOT_COUNT] = {0};
 
 /* Whether the address lies in the slot table or at its end (the test sefFreeSchedulerCf makes on a record). */

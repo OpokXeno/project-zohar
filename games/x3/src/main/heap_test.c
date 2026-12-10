@@ -24,8 +24,8 @@ void x3_InitRgHeap(struct RgHeap *pHeap, void *pMemory, int arenaSize);
 /* Size of one heap arena (the 2048 bytes InitRgHeap is given). */
 #define HEAP_ARENA_SIZE 0x800
 
-/* Smallest block a heap keeps: the 0x40-byte RgHeapBlock header plus one byte. */
-#define HEAP_MIN_BLOCK_SIZE 65
+/* Smallest block a heap keeps: one RgHeapBlock header (0x40 on 32-bit, 0x50 on 64-bit) plus one byte. */
+#define HEAP_MIN_BLOCK_SIZE ((u32)sizeof(struct RgHeapBlock) + 1)
 
 /* Length of the block magic stamp (RgHeapBlock.magic holds it plus a terminator). */
 #define HEAP_MAGIC_SIZE 15
@@ -115,7 +115,7 @@ struct RgHeapBlock *x3__SetHeapHead(struct RgHeapBlock *heapBlock, u32 blockLeng
  * flag per id. */
 static struct RgHeap heapInstances[HEAP_MAX];
 
-static unsigned char heapArenas[HEAP_MAX][HEAP_ARENA_SIZE];
+static _Alignas(16) unsigned char heapArenas[HEAP_MAX][HEAP_ARENA_SIZE];
 extern int x3_heapArenaInitialized[HEAP_MAX];
 
 struct RgHeap *x3_InstanceOfRgHeapById(u32 heapId);
@@ -399,7 +399,7 @@ void *x3_RgHeapAllocById(u32 heapId, u32 requestedBytes, const char *pSourceFile
         x3__InsertNext(pFit, pSplit);
     }
     if (pFit == pFreeHead) {
-        pHeap->freeHead = pFit->chainNext;
+        pHeap->freeHead = (pFit->chainNext == pFit) ? 0 : pFit->chainNext;
     }
     x3__Unlink(pFit);
     x3__SetHeapHead(pFit, requiredBlockSize);

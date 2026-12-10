@@ -10,8 +10,8 @@
 #define HEAP_MAX 6
 /* Size of one heap arena (the 2048 bytes InitRgHeap is given). */
 #define HEAP_ARENA_SIZE 0x800
-/* Smallest block a heap keeps: the 0x40-byte RgHeapBlock header plus one byte. */
-#define HEAP_MIN_BLOCK_SIZE 65
+/* Smallest block a heap keeps: one RgHeapBlock header (0x40 on 32-bit, 0x50 on 64-bit) plus one byte. */
+#define HEAP_MIN_BLOCK_SIZE ((u32)sizeof(struct RgHeapBlock) + 1)
 /* Length of the block magic stamp (RgHeapBlock.magic holds it plus a terminator). */
 #define HEAP_MAGIC_SIZE 15
 /* Heap map: 256 pixels wide, painted over the arena in colour HEAP_MAP_ARENA_COLOR and the blocks in
@@ -208,7 +208,7 @@ void x2__MergeBlocks(struct RgHeapBlock *pHead) {
  * pointers, so they are an array of the record); its 0x800-byte arena is set up by the first call, tracked
  * by a halfword flag per id. */
 static struct RgHeap heapInstances[HEAP_MAX];
-static unsigned char heapArenas[HEAP_MAX][HEAP_ARENA_SIZE];
+static _Alignas(16) unsigned char heapArenas[HEAP_MAX][HEAP_ARENA_SIZE];
 /* Not heap data: sefAppliedLightSet is the applied effect light set used by sef_light_set.c and sv_get_image_item.c;
    the original layout places it among this file's heap arrays. */
 static unsigned char sefAppliedLightSet[384];
@@ -313,7 +313,7 @@ void *x2_RgHeapAllocById(u32 heapId, u32 size, const char *pSourceFile, int line
         x2__InsertNext(pFit, pSplit);
     }
     if (pFit == pFreeHead) {
-        pHeap->freeHead = pFit->next;
+        pHeap->freeHead = (pFit->next == pFit) ? 0 : pFit->next;
     }
     x2__Unlink(pFit);
     x2__SetHeapHead(pFit, blockSize);

@@ -5,6 +5,8 @@
 
 #include "main/cfe_list.h"
 
+#define CFE_POOL_NODE_COUNT 6144
+
 CfeTrackNode *x2_cfeListTail(CfeTrackNode *node);
 void x2_cfeNodePoolSet(CfeTrackNode *records);
 void x2_cfeNodePoolClear(void);

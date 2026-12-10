@@ -546,6 +546,47 @@ void x1_FCV2_setBetween(int between) {
     fcv2Between = between;
 }
 
+/* True when the curve key covering `frame` is a step key (type == 3), which must snap instead of
+ * being linearly interpolated across sub-frames when fcv2Between is active. */
+static int fcv2IsStepKey(const FCV2Pack *pack, const void *key_data, s32 key_count, f32 frame) {
+    const FCV2Sample *previous = key_data;
+    const FCV2Sample *next = previous;
+    const FCV2Sample *near_previous = 0;
+    s32 index;
+    f32 frame_scale = pack->frame_scale;
+
+    if (key_count <= 1)
+        return 0;
+    frame += pack->frame_offset;
+    if (frame <= (f32)previous->frame * frame_scale)
+        return previous->type == 3;
+    switch (previous->type) {
+    case 0:
+    case 2:
+    case 3: next = (const FCV2Sample *)((const u16 *)previous + 4); break;
+    case 4: next = (const FCV2Sample *)((const u16 *)previous + 6); break;
+    case 1: next = previous + 1; break;
+    default: return 0;
+    }
+    for (index = 1; index < key_count; index++) {
+        f32 key_frame = (f32)next->frame * frame_scale;
+        if (near_previous == 0 && (frame - key_frame) < pack->step) {
+            near_previous = previous;
+            break;
+        }
+        previous = next;
+        switch (previous->type) {
+        case 0:
+        case 2:
+        case 3: next = (const FCV2Sample *)((const u16 *)previous + 4); break;
+        case 4: next = (const FCV2Sample *)((const u16 *)previous + 6); break;
+        case 1: next = previous + 1; break;
+        default: return 0;
+        }
+    }
+    return near_previous != 0 && near_previous->type == 3;
+}
+
 static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 frame) {
     /* x1_FCV2_setStep stores half the logic-frame step in pack->step. */
     const f32 step = __builtin_fabsf(pack->step) * 2.0f;
@@ -557,6 +598,8 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
 
         if (part > 0.001f && part < 0.999f) {
             const f32 before = FCV2_getPackValOnStep(pack, key_data, key_count, whole * step);
+            if (fcv2IsStepKey(pack, key_data, key_count, whole * step))
+                return before;
             const f32 after = FCV2_getPackValOnStep(pack, key_data, key_count, (whole + 1.0f) * step);
 
             return before + (after - before) * part;

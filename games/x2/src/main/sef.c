@@ -3991,7 +3991,7 @@ void x2_sefStartSystem(void) {
     x2_sefInitialized = 1;
 }
 
-unsigned char x2_sefDefaultMemoryBlock[0x152800] = {0};
+_Alignas(16) unsigned char x2_sefDefaultMemoryBlock[0x152800] = {0};
 
 /* Start with the built-in block sefDefaultMemoryBlock (0x152800 bytes): record limits 0x40 (sefEffectRecordCount), 0xC0
  * and 0x44C, step sefStepScale = 1.0f, then the common start. */

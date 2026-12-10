@@ -26,9 +26,8 @@
 #include <unistd.h>
 #endif
 #if defined(__linux__)
-#if defined(__linux__)
+#include <cstdlib>
 #include <pthread.h>
-#endif
 #endif
 
 struct ZpWindow {
@@ -185,6 +184,12 @@ int zp_init(const char *app_name) {
         return Z_OK;
     if (app_name)
         g.app_name = app_name;
+#if defined(__linux__)
+    /* On Wayland, libdecor-gtk loads title-bar button icons through GTK/gdk-pixbuf/GIO.
+     * Without this, GIO loads libgvfsdbus and makes synchronous D-Bus calls to gvfsd on the
+     * main thread inside SDL_PollEvent, which can freeze the window (e.g. clicking Close). */
+    setenv("GIO_USE_VFS", "local", 0);
+#endif
     SDL_SetAppMetadata(g.app_name.c_str(), nullptr, nullptr);
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS)) {

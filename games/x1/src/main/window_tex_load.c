@@ -127,7 +127,7 @@ XglRenderFadeCallback x1_MenuCfTaiki[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 static unsigned char Menu02Tex[0x40800];
 
 /* MenuWorkEndGet clears and returns this entire 64 KiB work region. */
-static unsigned char MenuWorkEndTop[MENU_WORK_END_SIZE];
+static _Alignas(16) unsigned char MenuWorkEndTop[MENU_WORK_END_SIZE];
 
 static int original_font_no_1;
 
