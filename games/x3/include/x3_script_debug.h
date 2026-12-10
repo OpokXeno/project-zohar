@@ -63,6 +63,9 @@ void x3_script_position_text(const struct SbImageHeader *image, int position, ch
 int x3_script_native_at(const struct SbThread *thread, int position, const char **owner, const char **method);
 /* The same for an image, with no thread (the scans of x3_script_flags.h). */
 int x3_script_image_native_at(const struct SbImageHeader *image, int position, const char **owner, const char **method);
+/* The owner and method name of the native the thread is calling now, whose call has not returned yet (a native that
+ * runs a screen of its own, such as mm.OpenShop, returns only when the screen closes); 0 when it is calling none. */
+int x3_script_native_running(const struct SbThread *thread, const char **owner, const char **method);
 /* A short state: "running", "waiting: owner.method", "sleeping 12 frames" or "suspended". */
 void x3_script_state_text(const struct SbThread *thread, char *text, size_t size);
 /* The first byte of an image's code stream, null for an image with no code. */

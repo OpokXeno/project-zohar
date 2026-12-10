@@ -139,8 +139,37 @@ static int thread_native(const SbThread *thread, const char **owner, const char 
     return x3_script_native_at(thread, thread->pc, owner, method);
 }
 
+/* The natives that run a screen of their own inside the call, with the program's frames going on and no script
+ * running until the call returns: the main menu and a shop, which return when the person closes them, and a movie,
+ * which returns at its end or when the person skips it. */
+static const char *const kScreenNatives[][2] = {{"mm", "OpenMenu"}, {"mm", "OpenShop"}, {"runtime", "mpeg2"}};
+
+static int thread_in_screen(const SbThread *thread) {
+    const char *owner, *method;
+    size_t i;
+
+    if (!x3_script_native_running(thread, &owner, &method))
+        return 0;
+    for (i = 0; i < sizeof(kScreenNatives) / sizeof(kScreenNatives[0]); i++) {
+        if (strcmp(owner, kScreenNatives[i][0]) == 0 && strcmp(method, kScreenNatives[i][1]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* A thread is in a native that runs a screen of its own (kScreenNatives): no script runs until that call returns. */
+static int screen_open(void) {
+    const SbThread *thread;
+
+    for (thread = x3_script_thread_next(0); thread != 0; thread = x3_script_thread_next(thread)) {
+        if (thread_in_screen(thread))
+            return 1;
+    }
+    return 0;
+}
+
 /* A thread that waits in a native of the "talk" owner (the message windows, the menus) waits for the
- * person. */
+ * person, and so does a screen that a script opens (screen_open). */
 static int player_asked(void) {
     const SbThread *thread;
 
@@ -150,14 +179,16 @@ static int player_asked(void) {
         if (thread_native(thread, &owner, &method) && strcmp(owner, "talk") == 0)
             return 1;
     }
-    return 0;
+    return screen_open();
 }
 
 /* ---- Script waits that never end ----
  *
  * A thread that waits in a native for something the scene itself must bring about (a camera move, an
  * actor's motion, a fade) and not for the person. Such a wait that lasts a minute of game time is
- * reported once. Waits for frames and for the windows of the talk natives are not watched. */
+ * reported once. Waits for frames and for the windows of the talk natives are not watched, and a menu, a shop or a
+ * movie that a script opens (screen_open) does not count: no thread runs inside its call, so no wait can end
+ * meanwhile. */
 
 #define WAIT_FRAMES SECONDS(60)
 #define WAIT_SLOTS 64
@@ -238,14 +269,14 @@ static void check_waits(void *user, const ZdbgDetectorContext *context) {
         snprintf(w->what, sizeof(w->what), "%s.%s", owner, method);
         count++;
     }
-    x3_detect_waits_step(context->frame, game_time_runs(), waits, count);
+    x3_detect_waits_step(context->frame, game_time_runs() && !screen_open(), waits, count);
 }
 
 /* ---- A place that does nothing ----
  *
  * The scripts call no native for a minute of game time while nothing asks the person for anything (no
- * thread waits in a window native): every thread waits for something that does not come. The same
- * rule ends an automated run with end=1. */
+ * thread waits in a window native, and none is in a menu, a shop or a movie of kScreenNatives): every thread
+ * waits for something that does not come. The same rule ends an automated run with end=1. */
 
 #define STALL_FRAMES SECONDS(60)
 
