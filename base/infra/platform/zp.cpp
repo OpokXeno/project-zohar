@@ -306,6 +306,12 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
         int want_h = height > 0 ? height : (desktop ? desktop->h : 0);
         float want_rate = refresh_millihertz > 0 ? static_cast<float>(refresh_millihertz) / 1000.0f
                                                  : (desktop ? desktop->refresh_rate : 0.0f);
+        /* From the borderless mode the window leaves fullscreen first: some systems (X11, Wayland) do not
+         * change a fullscreen window's mode in place and the exclusive mode was then refused. */
+        if (w->mode == ZP_BORDERLESS) {
+            SDL_SetWindowFullscreen(w->window, false);
+            SDL_SyncWindow(w->window);
+        }
         SDL_DisplayMode closest;
         bool ok = SDL_GetClosestFullscreenDisplayMode(id, want_w, want_h, want_rate, true, &closest) &&
                   SDL_SetWindowFullscreenMode(w->window, &closest) && SDL_SetWindowFullscreen(w->window, true) &&
