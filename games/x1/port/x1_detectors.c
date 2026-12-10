@@ -36,6 +36,14 @@ extern XglPadRecord x1_PadData[2];
 /* The game runs 30 logic frames per second: the thresholds are in logic frames. */
 #define SECONDS(n) ((uint64_t)(n) * 30u)
 
+/* The logic frames from a detector's last check to this one. The checks run once per main turn,
+ * and above the logic rate a main turn comes once per drawn frame: several turns see the same
+ * logic frame (four at 120 frames a second), and only the turn on which the count moves on
+ * counts it. */
+static uint64_t frames_since(uint64_t frame, uint64_t last) {
+    return frame > last ? frame - last : 0;
+}
+
 /* ---- The problems ---- */
 
 #define PROBLEM(name, id, severity)                                                                                    \
@@ -148,7 +156,7 @@ static const char *wait_words(int kind) {
 }
 
 void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits, int count) {
-    uint64_t elapsed = frame > sWaitFrame ? frame - sWaitFrame : 1;
+    uint64_t elapsed = frames_since(frame, sWaitFrame);
     int i, j;
 
     sWaitFrame = frame;
@@ -179,8 +187,13 @@ void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits
         if (!slot)
             continue;
         slot->seen = 1;
-        if (counted || slot->frames == 0)
-            slot->frames += counted ? elapsed : 1;
+        /* A new wait starts at one frame: a slot with none is free, and after a reset the logic
+         * frames since the last check are all of them. A later turn adds the logic frames that
+         * passed, none on another turn of the same logic frame. */
+        if (slot->frames == 0)
+            slot->frames = 1;
+        else if (counted)
+            slot->frames += elapsed;
         if (slot->frames >= WAIT_FRAMES && !slot->reported) {
             slot->reported = 1;
             zdbg_problem(&kWait, "%s has waited %llu s for %s (wait kind %d, value %d)", slot->wait.what,
@@ -249,7 +262,7 @@ static struct {
 
 void x1_detect_stall_step(uint64_t frame, int in_scene, unsigned long native_calls, int player_asked, int movie,
                           int event_id) {
-    uint64_t elapsed = frame > sStall.frame ? frame - sStall.frame : 1;
+    uint64_t elapsed = frames_since(frame, sStall.frame);
 
     sStall.frame = frame;
     if (event_id != sStall.event_id) {
@@ -303,7 +316,7 @@ static struct {
 } sLoad;
 
 void x1_detect_load_step(uint64_t frame, int in_scene, int reading, int movie, int event_id) {
-    uint64_t elapsed = frame > sLoad.frame ? frame - sLoad.frame : 1;
+    uint64_t elapsed = frames_since(frame, sLoad.frame);
 
     sLoad.frame = frame;
     if (!in_scene || !reading || movie) {
@@ -311,7 +324,9 @@ void x1_detect_load_step(uint64_t frame, int in_scene, int reading, int movie, i
         sLoad.reported = 0;
         return;
     }
-    sLoad.busy += elapsed;
+    /* A read starts at one frame, as at 30 frames a second, and not at the logic frames since the
+     * last check: after a reset those are all of them. */
+    sLoad.busy = sLoad.busy != 0 ? sLoad.busy + elapsed : 1;
     if (sLoad.busy >= LOAD_FRAMES && !sLoad.reported) {
         sLoad.reported = 1;
         zdbg_problem(&kLoad, "scene %s%04d: the file layer has been reading for %llu s",

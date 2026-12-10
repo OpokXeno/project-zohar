@@ -66,7 +66,11 @@ unsigned int x1_detect_voices_taken_total(void);
 void x1_detect_script_no_yield_turn(void);
 void x1_detector_hooks_reset(void);
 
-/* ---- For tests: one step of a detector on what it observed ---- */
+/* ---- For tests: one step of a detector on what it observed ----
+ *
+ * A step's frame is the logic frame of its turn (zrt_clock_frame_count). Above the logic rate the
+ * main turn comes once per drawn frame, so several turns see the same logic frame: a step counts
+ * game time by the logic frames that passed since its last turn, never by its turns. */
 
 void x1_detectors_reset(void);
 

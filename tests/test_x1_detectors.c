@@ -222,6 +222,7 @@ static void test_waits(void) {
     uint64_t frame;
     char detail[256];
     int actor;
+    int i;
 
     fresh();
     memset(waits, 0, sizeof(waits));
@@ -253,6 +254,21 @@ static void test_waits(void) {
     for (; frame <= 5000; frame++)
         x1_detect_waits_step(frame, 1, waits, 1);
     CHECK(count_of("x1.script.wait") == 1);
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): a minute is still 1800 logic frames. */
+    fresh();
+    for (frame = 1; frame < 1800; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_waits_step(frame, 1, waits, 1);
+    }
+    CHECK(count_of("x1.script.wait") == 0);
+    x1_detect_waits_step(frame, 1, waits, 1);
+    CHECK(count_of("x1.script.wait") == 1);
+    /* A detector switched on again resets them all: a wait seen then starts at that turn, not at
+     * the start of the session. */
+    fresh();
+    x1_detect_waits_step(5000, 1, waits, 1);
+    CHECK(count_of("x1.script.wait") == 0);
 }
 
 /* ---- Stalled scene, load, battle ---- */
@@ -260,6 +276,7 @@ static void test_waits(void) {
 static void test_stalls(void) {
     uint64_t frame;
     unsigned long calls = 100;
+    int i;
 
     fresh();
     /* Natives are called: no stall. */
@@ -356,6 +373,29 @@ static void test_stalls(void) {
     CHECK(count_of("x1.battle.stall") == 1);
     x1_detect_battle_event(X1_BATTLE_EVENT_SETTLEMENT, 0);
     CHECK(x1_detect_battle_turn_side() == -1);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): a minute without a native is still 1800 logic frames, and 20 s of reading 600. */
+    fresh();
+    x1_detect_stall_step(0, 1, calls, 0, 0, 0x10001010);
+    for (frame = 1; frame < 1800; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_stall_step(frame, 1, calls, 0, 0, 0x10001010);
+    }
+    CHECK(count_of("x1.scene.stall") == 0);
+    x1_detect_stall_step(frame, 1, calls, 0, 0, 0x10001010);
+    CHECK(count_of("x1.scene.stall") == 1);
+    for (frame = 1; frame < 600; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_load_step(frame, 1, 1, 0, 0x210);
+    }
+    CHECK(count_of("x1.scene.load") == 0);
+    x1_detect_load_step(frame, 1, 1, 0, 0x210);
+    CHECK(count_of("x1.scene.load") == 1);
+    /* A detector switched on again resets them all: a read seen then starts at that turn. */
+    fresh();
+    x1_detect_load_step(5000, 1, 1, 0, 0x210);
+    CHECK(count_of("x1.scene.load") == 0);
 }
 
 /* ---- Heaps, pools, values, fall, soft lock, voices ---- */
