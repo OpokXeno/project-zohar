@@ -322,12 +322,13 @@ bool record(Context *c, Frame *f, int variant, Outputs &out) {
 
 } // namespace
 
-void execute_before(Context *c, Frame *f) {
+bool apply_uploads(Context *c, Frame *f) {
     if (!f)
-        return;
+        return false;
     ZrGpuDevice *d = c->gpu;
     /* The arena grows to what the frame's arrays need. What it holds goes along. */
     const uint64_t needed = f->arena_words * 4;
+    bool wrote = false;
     if (needed > 0 && (!c->arena || zr_gpu_buffer_size(c->arena) < needed)) {
         uint64_t size = c->arena ? zr_gpu_buffer_size(c->arena) * 2 : 4ull << 20;
         while (size < needed)
@@ -338,13 +339,24 @@ void execute_before(Context *c, Frame *f) {
             zr_gpu_buffer_copy_now(d, c->arena, 0, grown, 0, zr_gpu_buffer_size(c->arena));
         zr_gpu_buffer_destroy(d, c->arena);
         c->arena = grown;
+        wrote = true;
     }
     if (!c->arena)
-        return;
-    for (const Upload &u : f->uploads)
+        return wrote;
+    for (const Upload &u : f->uploads) {
         zr_gpu_buffer_write(d, c->arena, u.offset * 4, u.words.data(), u.words.size() * 4);
-    if (f->vertices == 0)
+        wrote = true;
+    }
+    return wrote;
+}
+
+void execute_before(Context *c, Frame *f) {
+    if (!f)
         return;
+    apply_uploads(c, f);
+    if (!c->arena || f->vertices == 0)
+        return;
+    ZrGpuDevice *d = c->gpu;
 
     /* The parameters: the header, the fog and normal tables, the tables of the frame, from the
      * steadiest to the one that changes most, so that a still scene sends the least. The fog

@@ -235,10 +235,11 @@ int main(int argc, char **argv) {
     const SettingsRow dump = row_of(&s, "files.dump_textures");
     ZTEST_CHECK(dump.kind == SETTINGS_ROW_PATH && dump.link == SETTINGS_LINK_DUMP);
     ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "Select");
-    ZTEST_CHECK_STR(settings_row_description(dump).c_str(), ui_text("launcher.options.about.dump_textures"));
+    ZTEST_CHECK_STR(settings_row_description(dump).c_str(), ui_option_description(dump.option).c_str());
     zcfg_set_string(dump.option, "/some/where/pictures");
     ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "/some/where/pictures");
-    ZTEST_CHECK_STR(settings_row_description(dump).c_str(), "/some/where/pictures");
+    ZTEST_CHECK_STR(settings_row_description(dump).c_str(),
+                    (ui_option_description(dump.option) + "\n\n/some/where/pictures").c_str());
     settings_row_reset(&s, dump);
     ZTEST_CHECK_STR(zcfg_get_string(dump.option), "");
 
@@ -351,12 +352,18 @@ int main(int argc, char **argv) {
     settings_row_reset(&s, model);
     ZTEST_CHECK(!input_tuning_is_own(s.input, model.device, INPUT_DEAD_ZONE));
 
-    /* ---- The text beside the list is for the few settings that need one ---- */
-    int described = 0;
-    for (int c = 0; settings_rows_category(c); c++)
-        for (const SettingsRow &row : settings_rows_list(&s, c))
-            described += !settings_row_description(row).empty();
-    ZTEST_CHECK_EQ(described, 11); /* the others are options of the games, which this test does not link */
+    /* ---- Every real option row carries its help text beside the list ---- */
+    int options = 0, described = 0;
+    for (int c = 0; settings_rows_category(c); c++) {
+        for (const SettingsRow &row : settings_rows_list(&s, c)) {
+            if (row.option && zcfg_description_key(row.option)) {
+                options++;
+                described += !settings_row_description(row).empty();
+            }
+        }
+    }
+    ZTEST_CHECK(options > 0);
+    ZTEST_CHECK_EQ(described, options);
 
     input_stop(s.input);
     zcfg_registry_destroy(r);

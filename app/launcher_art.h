@@ -19,9 +19,11 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 struct ArtRecipe {
     const char *game;   /* the game module's id */
+    int disc;           /* 1-based disc number whose data hold this scene */
     const char *scene;  /* the scene, as --game-arg scene= takes it */
     int frame;          /* the frame of the picture in a run from the scene's start */
     const char *camera; /* the arguments of freecam.set */
@@ -53,5 +55,9 @@ enum class ArtOutcome { Done, Stopped, Failed };
 ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const std::string &pack, int index,
                     bool background, const std::function<bool()> &stop, const std::function<void(float)> &progress, int log,
                     std::string *error);
+/* Draws one or more pictures that share the same scene in a single hidden run. */
+ArtOutcome art_draw_batch(const ZGameModule *game, const std::string &folder, const std::string &pack,
+                          const std::vector<int> &indices, bool background, const std::function<bool()> &stop,
+                          const std::function<void(float)> &progress, int log, std::string *error);
 
 #endif

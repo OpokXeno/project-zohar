@@ -342,6 +342,9 @@ void zr_context_set_present_min_interval(ZrContext *c, uint64_t interval_ns);
  * but none is presented: a system that shows nothing of a window hands no picture back, and
  * presenting to it only piles pictures up. On by default. Any thread. */
 void zr_context_set_window_shown(ZrContext *c, bool shown);
+/* Skips GPU drawing and presenting for frames before the given frame count while still applying
+ * texture uploads and releases, so hidden capture runs can reach a later frame quickly. Any thread. */
+void zr_context_set_skip_draw_until(ZrContext *c, uint64_t frame);
 /* Reads what the window shows (the picture and the overlay set last) as RGBA bytes, row by row
  * from the top, without presenting. width and height get the window's size. rgba_out may be
  * null to ask only for the size, else it holds width * height * 4 bytes. Waits for submitted

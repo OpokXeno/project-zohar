@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -151,15 +153,34 @@ void encode_block(const int px[16][3], uint8_t out[16]) {
 void bc7_encode_opaque(const uint8_t *rgba, int width, int height, std::vector<uint8_t> &out) {
     const int bw = width / 4, bh = height / 4;
     out.assign(static_cast<size_t>(bw) * static_cast<size_t>(bh) * 16, 0);
-    for (int by = 0; by < bh; by++)
-        for (int bx = 0; bx < bw; bx++) {
-            int px[16][3];
-            for (int y = 0; y < 4; y++)
-                for (int x = 0; x < 4; x++) {
-                    const uint8_t *p = rgba + (static_cast<size_t>(by * 4 + y) * width + bx * 4 + x) * 4;
-                    for (int k = 0; k < 3; k++)
-                        px[y * 4 + x][k] = p[k];
-                }
-            encode_block(px, out.data() + (static_cast<size_t>(by) * bw + bx) * 16);
-        }
+    auto encode_rows = [&](int y0, int y1) {
+        for (int by = y0; by < y1; by++)
+            for (int bx = 0; bx < bw; bx++) {
+                int px[16][3];
+                for (int y = 0; y < 4; y++)
+                    for (int x = 0; x < 4; x++) {
+                        const uint8_t *p = rgba + (static_cast<size_t>(by * 4 + y) * width + bx * 4 + x) * 4;
+                        for (int k = 0; k < 3; k++)
+                            px[y * 4 + x][k] = p[k];
+                    }
+                encode_block(px, out.data() + (static_cast<size_t>(by) * bw + bx) * 16);
+            }
+    };
+    /* Cap to half the hardware threads so background/conversion encoding stays fast without starving the PC. */
+    const unsigned hw = std::thread::hardware_concurrency();
+    const int workers = std::min(bh, std::max(1, static_cast<int>(hw / 2)));
+    if (workers <= 1) {
+        encode_rows(0, bh);
+        return;
+    }
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<size_t>(workers - 1));
+    for (int t = 1; t < workers; t++) {
+        const int y0 = bh * t / workers;
+        const int y1 = bh * (t + 1) / workers;
+        threads.emplace_back(encode_rows, y0, y1);
+    }
+    encode_rows(0, bh / workers);
+    for (std::thread &th : threads)
+        th.join();
 }

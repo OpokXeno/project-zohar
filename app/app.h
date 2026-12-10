@@ -28,6 +28,7 @@ struct AppArgs {
     int capture_frame = -1;             /* the frame of a single capture, -1 when not given */
     int capture_every = 0;              /* a capture every this many frames, 0 for none */
     std::vector<int> capture_frames;    /* listed frames to capture */
+    int skip_render_until = 0;          /* hidden runs: skip GPU drawing before this frame */
     std::string data_dir;               /* root of the user folders, empty for the system's */
     std::string replay;                 /* input recording (.zrec) to play instead of the devices */
     bool step = false;                  /* deterministic run: the frame clock steps, nothing waits for the wall clock */

@@ -283,6 +283,8 @@ int main(int argc, char **argv) {
             args.capture_path = value();
         else if (!std::strcmp(argv[i], "--capture-frame"))
             args.capture_frame = std::atoi(value());
+        else if (!std::strcmp(argv[i], "--skip-render-until"))
+            args.skip_render_until = std::atoi(value());
         else if (!std::strcmp(argv[i], "--overlay"))
             args.overlay = true;
         else if (!std::strcmp(argv[i], "--overlay-panels")) {

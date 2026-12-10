@@ -127,6 +127,7 @@ static void close_menu(GameMenu *m) {
     m->open = m->shown = m->asks = false;
     m->closed_ns = zp_time_ns();
     set_typing(m, false);
+    zp_set_cursor(ZP_CURSOR_DEFAULT);
     home_set_dialog(m->home, nullptr);
     home_show_settings(m->home, -1);
     zr_context_set_interface(m->render, nullptr);

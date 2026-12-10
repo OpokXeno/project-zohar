@@ -27,47 +27,47 @@ namespace {
  * below it. Then a man at a desk of screens (ev1990), KOS-MOS asleep in her pod (ev2110), a bridge
  * under a green ring and a hall of capsules (ev2490), a red ship with a gold cross (ev2620). */
 const ArtRecipe kRecipes[] = {
-    {"x1", "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f, 1.15f,
+    {"x1", 1, "ev2540", 646, "pos=0.0114,0.9785,17.0880 yaw=0.7303 pitch=21.1305 fov=67.5 roll=0", 0.20f, 1.15f,
      true, false},
-    {"x1", "ev1990", 354, "pos=0.0629,1.2584,0.0624 yaw=45.2348 pitch=-3.2733 fov=32.5 roll=0", 0.20f, 1.15f,
+    {"x1", 1, "ev1990", 354, "pos=0.0629,1.2584,0.0624 yaw=45.2348 pitch=-3.2733 fov=32.5 roll=0", 0.20f, 1.15f,
      true, false},
-    {"x1", "ev2110", 520, "pos=0.5491,1.7504,-0.2186 yaw=133.3884 pitch=-21.8262 fov=31.2 roll=0", 0.20f, 1.45f,
+    {"x1", 1, "ev2110", 520, "pos=0.5491,1.7504,-0.2186 yaw=133.3884 pitch=-21.8262 fov=31.2 roll=0", 0.20f, 1.45f,
      true, false},
-    {"x1", "ev2490", 129, "pos=-4.78,-0.7856,-6.2667 yaw=-144.92 pitch=6.8724 fov=42.8 roll=4.48", 0.20f, 1.45f,
+    {"x1", 1, "ev2490", 129, "pos=-4.78,-0.7856,-6.2667 yaw=-144.92 pitch=6.8724 fov=42.8 roll=4.48", 0.20f, 1.45f,
      true, false},
-    {"x1", "ev2490", 210, "pos=-29.9346,6.2313,-0.2489 yaw=-90.0763 pitch=-1.1843 fov=60.2 roll=0", 0.20f, 1.15f,
+    {"x1", 1, "ev2490", 210, "pos=-29.9346,6.2313,-0.2489 yaw=-90.0763 pitch=-1.1843 fov=60.2 roll=0", 0.20f, 1.15f,
      true, false},
-    {"x1", "ev2620", 118, "pos=-10.59,-4.41,1.41 yaw=-36.5 pitch=6.5 fov=55 roll=12", 0.20f, 1.30f, true, false},
+    {"x1", 1, "ev2620", 118, "pos=-10.59,-4.41,1.41 yaw=-36.5 pitch=6.5 fov=55 roll=12", 0.20f, 1.30f, true, false},
     /* Episode II: places whose cut scene starts when they are entered (scene= of x2_boot.h). The
      * first: a ship before a ring in space (8051). Then a cathedral's altar (8031), a blue sphere in
      * a round room (8034), KOS-MOS in her pod (8047), a pilot's seat under screens (8048), three
      * mechs in a hangar (8049). */
-    {"x2", "8051", 80, "pos=-7.5420,6.1433,4.0483 yaw=336.5857 pitch=-18.3522 fov=47.4481 roll=4.0286", 0.20f,
+    {"x2", 2, "8051", 80, "pos=-7.5420,6.1433,4.0483 yaw=336.5857 pitch=-18.3522 fov=47.4481 roll=4.0286", 0.20f,
      1.35f, true, false},
-    {"x2", "8031", 2403, "pos=-0.0129,1.2841,2.0758 yaw=0.2807 pitch=12.2830 fov=45.2100 roll=0", 0.20f, 1.20f,
+    {"x2", 1, "8031", 2403, "pos=-0.0129,1.2841,2.0758 yaw=0.2807 pitch=12.2830 fov=45.2100 roll=0", 0.20f, 1.20f,
      true, false},
-    {"x2", "8034", 805, "pos=1.8943,2.2782,18.8019 yaw=34.1610 pitch=-17.7075 fov=39.8385 roll=0", 0.20f, 1.45f,
+    {"x2", 1, "8034", 805, "pos=1.8943,2.2782,18.8019 yaw=34.1610 pitch=-17.7075 fov=39.8385 roll=0", 0.20f, 1.45f,
      true, false},
-    {"x2", "8047", 641, "pos=9.0931,1.0401,0.7257 yaw=-0.5673 pitch=-2.8791 fov=37.3385 roll=0", 0.20f, 1.20f,
+    {"x2", 2, "8047", 641, "pos=9.0931,1.0401,0.7257 yaw=-0.5673 pitch=-2.8791 fov=37.3385 roll=0", 0.20f, 1.20f,
      true, false},
-    {"x2", "8048", 425, "pos=6.7096,-0.3329,-1.3872 yaw=106.5946 pitch=1.4664 fov=25.9195 roll=0", 0.20f, 1.15f,
+    {"x2", 2, "8048", 425, "pos=6.7096,-0.3329,-1.3872 yaw=106.5946 pitch=1.4664 fov=25.9195 roll=0", 0.20f, 1.15f,
      true, false},
-    {"x2", "8049", 255, "pos=-32.9209,1.8677,-12.6723 yaw=-117.6675 pitch=12.6384 fov=47.7480 roll=11.6783",
+    {"x2", 2, "8049", 255, "pos=-32.9209,1.8677,-12.6723 yaw=-117.6675 pitch=12.6384 fov=47.7480 roll=11.6783",
      0.20f, 1.45f, true, false},
     /* Episode III: the places of cut scenes (R), drawn without their bars. The first: a station above
      * the clouds (7085). Then KOS-MOS before a white mech (7055), a mech over a jungle (7036), a dark
      * mech under a flying figure (7405), a man with a sword (7435), a face before screens (7270). */
-    {"x3", "7085", 230, "pos=-0.1727,1.4671,7.0654 yaw=1.4020 pitch=-18.6619 fov=61.9806 roll=-0.8519", 0.20f,
+    {"x3", 1, "7085", 230, "pos=-0.1727,1.4671,7.0654 yaw=1.4020 pitch=-18.6619 fov=61.9806 roll=-0.8519", 0.20f,
      1.20f, true, true},
-    {"x3", "7055", 1788, "pos=38.2677,-43.5637,-380.2609 yaw=-157.6574 pitch=15.5809 fov=37.8903 roll=5.0071",
+    {"x3", 1, "7055", 1788, "pos=38.2677,-43.5637,-380.2609 yaw=-157.6574 pitch=15.5809 fov=37.8903 roll=5.0071",
      0.20f, 1.50f, true, true},
-    {"x3", "7036", 766, "pos=-0.3836,1.6087,16.0710 yaw=-14.2305 pitch=26.4624 fov=67.4344 roll=0.0748", 0.20f,
+    {"x3", 1, "7036", 766, "pos=-0.3836,1.6087,16.0710 yaw=-14.2305 pitch=26.4624 fov=67.4344 roll=0.0748", 0.20f,
      1.20f, true, true},
-    {"x3", "7405", 473, "pos=42.9545,2.4483,-148.8668 yaw=-161.5939 pitch=20.3971 fov=24.6451 roll=0.0021", 0.20f,
+    {"x3", 2, "7405", 473, "pos=42.9545,2.4483,-148.8668 yaw=-161.5939 pitch=20.3971 fov=24.6451 roll=0.0021", 0.20f,
      1.45f, true, true},
-    {"x3", "7435", 2344, "pos=4.2251,7.1596,-16.1215 yaw=-2.6053 pitch=2.6379 fov=51.3313 roll=-0.5837", 0.20f,
+    {"x3", 2, "7435", 2344, "pos=4.2251,7.1596,-16.1215 yaw=-2.6053 pitch=2.6379 fov=51.3313 roll=-0.5837", 0.20f,
      1.20f, true, true},
-    {"x3", "7270", 964, "pos=-0.9261,1.4357,0.2758 yaw=77.5786 pitch=6.9939 fov=27.0229 roll=-1.0407", 0.20f,
+    {"x3", 1, "7270", 964, "pos=-0.9261,1.4357,0.2758 yaw=77.5786 pitch=6.9939 fov=27.0229 roll=-1.0407", 0.20f,
      1.15f, true, true},
 };
 
@@ -80,26 +80,25 @@ const char *subtitles_off(const char *game) {
     return nullptr;
 }
 
-/* The best picture the program draws, whatever the player chose: per-pixel light, real shadows,
- * the light effects and supersampling, 1440 pixels high and 32:9 wide. The game widens the view
- * for a wider picture and keeps its height, so the middle 16:9 part is the shot as chosen, and the
- * sides fill a wider window. */
+/* Full-quality picture preset safe for every GPU (including integrated graphics): per-pixel light,
+ * dynamic shadows, AO, glow, bounce light, reflections and SMAA at 1080p 32:9 (3840x1080, well under
+ * every GPU's texture limit and VRAM budget). The middle 16:9 part is the shot as chosen and the sides
+ * fill wider windows. */
 const char *const kBest[] = {
-    "video.resolution=1440p", "video.aspect=32:9",       "video.vertex_stage=precise", "video.lighting=pixel",
-    "video.mipmaps=scenery",  "video.anisotropy=16x",    "video.shadows=dynamic",      "video.shadow_quality=high",
-    "video.dither=true",      "video.occlusion=true",    "video.glow=true",            "video.bounce_light=true",
-    "video.reflections=true", "video.antialiasing=ssaa", "video.antialiasing_level=4x", "audio.volume.master=0",
+    "video.resolution=1080p", "video.aspect=32:9",       "video.vertex_stage=fast", "video.lighting=pixel",
+    "video.mipmaps=scenery",  "video.anisotropy=16x",    "video.shadows=dynamic",   "video.shadow_quality=high",
+    "video.dither=true",      "video.occlusion=true",    "video.glow=true",         "video.bounce_light=true",
+    "video.reflections=true", "video.antialiasing=smaa", "video.antialiasing_level=8x", "audio.volume.master=0",
 };
-/* For a graphics card the best settings were too much for. */
+/* Fallback if a graphics driver cannot run all post-processing passes together. */
 const char *const kLighter[] = {
-    "video.resolution=1440p", "video.aspect=32:9",       "video.vertex_stage=fast", "video.lighting=pixel",
+    "video.resolution=1080p", "video.aspect=32:9",       "video.vertex_stage=fast", "video.lighting=pixel",
     "video.anisotropy=8x",    "video.antialiasing=smaa", "audio.volume.master=0",
 };
 
-/* How long a run may take before it is given up. A run takes about five seconds on a recent
- * graphics card. */
+/* How long a run may take before it is given up. */
 const uint64_t kTimeLimitNs = 240ull * 1000000000ull;
-const double kExpectedSeconds = 8.0;
+const double kExpectedSeconds = 3.0;
 
 fs::path to_path(const std::string &text) {
     return fs::path(std::u8string(text.begin(), text.end()));
@@ -142,55 +141,64 @@ std::string work_folder(const std::string &folder) {
     return from_path(to_path(folder) / "launcher-art-work");
 }
 
-/* One hidden run of the program. */
-ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::string &pack,
-                    const char *const *settings, size_t setting_count, const std::function<bool()> &stop,
-                    const std::function<void(float)> &progress, const std::string &picture, bool quick,
-                    bool background, int log) {
-    std::vector<std::string> strings = {"--game",       r.game,         "--data-dir", work_folder(folder),
-                                        "--pack",       pack,           "--hidden",   "--step",
-                                        "--no-input",   "--frames",     std::to_string(r.frame + 1),
-                                        "--game-arg",   std::string("scene=") + r.scene};
-    /* The frames before the picture are played at the smallest size with nothing added (each setting
-     * named: the work folder keeps those of the last run): the game
-     * gets there in about a second instead of ten. The settings of the picture are set a few frames
-     * before it, so that what the picture keeps of earlier frames is drawn with them. The run is as
-     * reproducible as before; the picture differs from one drawn with them all along only by a
-     * step or two of brightness in a few pixels. */
-    const char *const kQuick[] = {
-        "video.resolution=240p", "video.aspect=32:9",      "audio.volume.master=0", "video.vertex_stage=fast",
-        "video.lighting=vertex", "video.mipmaps=original", "video.anisotropy=off",  "video.shadows=original",
-        "video.dither=false",    "video.occlusion=false",  "video.glow=false",      "video.bounce_light=false",
-        "video.reflections=false", "video.antialiasing=off",
-    };
-    for (size_t i = 0; i < (quick ? sizeof(kQuick) / sizeof(kQuick[0]) : setting_count); i++) {
-        strings.push_back("--set");
-        strings.push_back(quick ? kQuick[i] : settings[i]);
+struct Shot {
+    int index = 0;
+    const ArtRecipe *recipe = nullptr;
+    std::string temp_picture;
+};
+
+/* One hidden run of the program capturing one or more frames of the same scene. */
+ArtOutcome run_batch(const std::vector<Shot> &shots, const std::string &folder, const std::string &pack,
+                     const char *const *settings, size_t setting_count, const std::function<bool()> &stop,
+                     const std::function<void(float)> &progress, bool skip_early_render, bool background, int log) {
+    const ArtRecipe &first = *shots.front().recipe;
+    const ArtRecipe &last = *shots.back().recipe;
+    std::vector<std::string> strings = {"--game",       first.game,   "--data-dir", work_folder(folder),
+                                        "--pack",       pack,         "--hidden",   "--step",
+                                        "--no-input",   "--frames",   std::to_string(last.frame + 1),
+                                        "--game-arg",   std::string("scene=") + first.scene};
+    /* Skip GPU drawing until 6 frames before the first captured frame so simulation advances at pure
+     * CPU speed while still uploading textures and warming up all buffers for the capture frames. */
+    if (skip_early_render && first.frame > 6) {
+        strings.push_back("--skip-render-until");
+        strings.push_back(std::to_string(first.frame - 6));
     }
-    if (const char *off = subtitles_off(r.game)) {
+    for (size_t i = 0; i < setting_count; i++) {
+        strings.push_back("--set");
+        strings.push_back(settings[i]);
+    }
+    if (const char *off = subtitles_off(first.game)) {
         strings.push_back("--set");
         strings.push_back(off);
     }
-    for (size_t i = 0; quick && i < setting_count; i++) {
-        const std::string setting = settings[i];
-        const size_t equals = setting.find('=');
-        strings.push_back("--debug-action");
-        strings.push_back("@" + std::to_string(r.frame - 6) + " settings.set option=" + setting.substr(0, equals) +
-                          " value=" + setting.substr(equals + 1));
-    }
-    /* The free camera is placed well before the frame: the picture then shows it everywhere. */
+    /* Turn freecam on well before the first frame and place the camera for each shot in order. */
     strings.push_back("--debug-action");
-    strings.push_back("@" + std::to_string(r.frame - 46) + " freecam.on");
-    strings.push_back("--debug-action");
-    strings.push_back("@" + std::to_string(r.frame - 45) + " freecam.set " + r.camera);
-    if (r.no_bars) {
+    strings.push_back("@" + std::to_string(std::max(0, first.frame - 46)) + " freecam.on");
+    if (first.no_bars) {
         strings.push_back("--debug-action");
-        strings.push_back("@" + std::to_string(r.frame - 44) + " freecam.no_bars on=1");
+        strings.push_back("@" + std::to_string(std::max(0, first.frame - 44)) + " freecam.no_bars on=1");
     }
-    strings.push_back("--capture");
-    strings.push_back(picture);
-    strings.push_back("--capture-frame");
-    strings.push_back(std::to_string(r.frame));
+    for (size_t i = 0; i < shots.size(); i++) {
+        const int target = shots[i].recipe->frame;
+        const int earliest = i == 0 ? 0 : shots[i - 1].recipe->frame + 1;
+        const int at = std::max(earliest, target - 45);
+        strings.push_back("--debug-action");
+        strings.push_back("@" + std::to_string(at) + " freecam.set " + shots[i].recipe->camera);
+    }
+    if (shots.size() == 1) {
+        strings.push_back("--capture");
+        strings.push_back(shots[0].temp_picture);
+        strings.push_back("--capture-frame");
+        strings.push_back(std::to_string(first.frame));
+    } else {
+        strings.push_back("--capture");
+        strings.push_back(from_path(to_path(work_folder(folder)) / "picture-%d.png"));
+        std::string list;
+        for (size_t i = 0; i < shots.size(); i++)
+            list += (i ? "," : "") + std::to_string(shots[i].recipe->frame);
+        strings.push_back("--capture-frames");
+        strings.push_back(list);
+    }
     std::vector<const char *> argv;
     for (const std::string &s : strings)
         argv.push_back(s.c_str());
@@ -208,11 +216,15 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
     ArtOutcome outcome = ArtOutcome::Failed;
     for (;;) {
         if (zp_process_finished(process, &exit_code)) {
-            std::error_code ec;
-            outcome = exit_code == 0 && fs::file_size(to_path(picture), ec) > 0 && !ec ? ArtOutcome::Done
-                                                                                      : ArtOutcome::Failed;
+            bool all_ok = exit_code == 0;
+            for (const Shot &shot : shots) {
+                std::error_code ec;
+                if (fs::file_size(to_path(shot.temp_picture), ec) == 0 || ec)
+                    all_ok = false;
+            }
+            outcome = all_ok ? ArtOutcome::Done : ArtOutcome::Failed;
             if (outcome == ArtOutcome::Failed)
-                zlog_write(log, ZLOG_WARN, "artwork: the hidden run ended with %d and no picture", exit_code);
+                zlog_write(log, ZLOG_WARN, "artwork: the hidden run ended with %d and missing picture", exit_code);
             break;
         }
         const uint64_t now = zp_time_ns();
@@ -226,7 +238,8 @@ ArtOutcome run_once(const ArtRecipe &r, const std::string &folder, const std::st
             break;
         }
         if (progress)
-            progress(static_cast<float>(std::min(0.95, static_cast<double>(now - start) / 1e9 / kExpectedSeconds)));
+            progress(static_cast<float>(
+                std::min(0.95, static_cast<double>(now - start) / 1e9 / (kExpectedSeconds * shots.size()))));
         zp_sleep_until_ns(zp_time_ns() + 100000000ull);
     }
     zp_process_free(process);
@@ -307,51 +320,75 @@ void art_remove(const std::string &folder) {
     fs::remove_all(to_path(work_folder(folder)), ec);
 }
 
-ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const std::string &pack, int index,
-                    bool background, const std::function<bool()> &stop, const std::function<void(float)> &progress,
-                    int log, std::string *error) {
-    const ArtRecipe *r = art_recipe(game, index);
-    if (!r)
+ArtOutcome art_draw_batch(const ZGameModule *game, const std::string &folder, const std::string &pack,
+                          const std::vector<int> &indices, bool background, const std::function<bool()> &stop,
+                          const std::function<void(float)> &progress, int log, std::string *error) {
+    std::vector<Shot> shots;
+    for (int index : indices) {
+        const ArtRecipe *r = art_recipe(game, index);
+        if (!r)
+            return ArtOutcome::Failed;
+        shots.push_back({index, r, ""});
+    }
+    if (shots.empty())
         return ArtOutcome::Failed;
+    std::sort(shots.begin(), shots.end(), [](const Shot &a, const Shot &b) { return a.recipe->frame < b.recipe->frame; });
     std::error_code ec;
-    fs::remove(to_path(art_picture_path(folder, index)), ec);
-    fs::remove(to_path(note_path(folder, index)), ec);
     fs::remove_all(to_path(work_folder(folder)), ec);
     fs::create_directories(to_path(work_folder(folder)), ec);
-    const std::string picture = from_path(to_path(work_folder(folder)) / "picture.png");
-    const uint64_t start = zp_time_ns();
-    zlog_write(log, ZLOG_INFO, "artwork: drawing %s picture %d at frame %d of %s", game->id, index + 1, r->frame,
-               r->scene);
-    const size_t best = sizeof(kBest) / sizeof(kBest[0]), lighter = sizeof(kLighter) / sizeof(kLighter[0]);
-    ArtOutcome outcome = run_once(*r, folder, pack, kBest, best, stop, progress, picture, r->quick, background, log);
-    if (outcome == ArtOutcome::Failed && r->quick) {
-        zlog_write(log, ZLOG_INFO, "artwork: trying again with the whole scene played at the best settings");
-        outcome = run_once(*r, folder, pack, kBest, best, stop, progress, picture, false, background, log);
+    for (Shot &shot : shots) {
+        fs::remove(to_path(art_picture_path(folder, shot.index)), ec);
+        fs::remove(to_path(note_path(folder, shot.index)), ec);
+        shot.temp_picture =
+            from_path(to_path(work_folder(folder)) /
+                      (shots.size() == 1 ? std::string("picture.png")
+                                         : "picture-" + std::to_string(shot.recipe->frame) + ".png"));
     }
+    const uint64_t start = zp_time_ns();
+    if (shots.size() == 1)
+        zlog_write(log, ZLOG_INFO, "artwork: drawing %s picture %d at frame %d of %s", game->id, shots[0].index + 1,
+                   shots[0].recipe->frame, shots[0].recipe->scene);
+    else
+        zlog_write(log, ZLOG_INFO, "artwork: drawing %zu pictures of %s in scene %s", shots.size(), game->id,
+                   shots[0].recipe->scene);
+    const size_t best = sizeof(kBest) / sizeof(kBest[0]), lighter = sizeof(kLighter) / sizeof(kLighter[0]);
+    const bool skip_early = shots[0].recipe->quick;
+    ArtOutcome outcome = run_batch(shots, folder, pack, kBest, best, stop, progress, skip_early, background, log);
     if (outcome == ArtOutcome::Failed) {
         zlog_write(log, ZLOG_INFO, "artwork: trying again with lighter settings");
-        outcome = run_once(*r, folder, pack, kLighter, lighter, stop, progress, picture, false, background, log);
+        outcome = run_batch(shots, folder, pack, kLighter, lighter, stop, progress, skip_early, background, log);
     }
     if (outcome == ArtOutcome::Done) {
-        fs::rename(to_path(picture), to_path(art_picture_path(folder, index)), ec);
-        std::ofstream note(to_path(note_path(folder, index)), std::ios::binary);
-        note << recipe_note(*r) << "\n";
-        note.close();
-        if (ec || !note) {
-            outcome = ArtOutcome::Failed;
-            if (error)
-                *error = "the picture could not be written";
-        } else if (!ui_art_compress(art_picture_path(folder, index))) {
-            zlog_write(log, ZLOG_WARN, "artwork: the compressed copy could not be written");
+        for (const Shot &shot : shots) {
+            ec.clear();
+            fs::rename(to_path(shot.temp_picture), to_path(art_picture_path(folder, shot.index)), ec);
+            std::ofstream note(to_path(note_path(folder, shot.index)), std::ios::binary);
+            note << recipe_note(*shot.recipe) << "\n";
+            note.close();
+            if (ec || !note) {
+                outcome = ArtOutcome::Failed;
+                if (error)
+                    *error = "the picture could not be written";
+            } else if (!ui_art_compress(art_picture_path(folder, shot.index))) {
+                zlog_write(log, ZLOG_WARN, "artwork: the compressed copy could not be written");
+            }
         }
     }
     fs::remove_all(to_path(work_folder(folder)), ec);
     if (outcome != ArtOutcome::Done) {
-        fs::remove(to_path(art_picture_path(folder, index)), ec);
-        fs::remove(to_path(note_path(folder, index)), ec);
+        for (const Shot &shot : shots) {
+            fs::remove(to_path(art_picture_path(folder, shot.index)), ec);
+            fs::remove(to_path(note_path(folder, shot.index)), ec);
+        }
     }
     zlog_write(log, outcome == ArtOutcome::Done ? ZLOG_INFO : ZLOG_WARN, "artwork: %s after %.1f s",
                outcome == ArtOutcome::Done ? "drawn" : outcome == ArtOutcome::Stopped ? "stopped" : "not drawn",
                static_cast<double>(zp_time_ns() - start) / 1e9);
     return outcome;
+}
+
+ArtOutcome art_draw(const ZGameModule *game, const std::string &folder, const std::string &pack, int index,
+                    bool background, const std::function<bool()> &stop, const std::function<void(float)> &progress,
+                    int log, std::string *error) {
+    return art_draw_batch(game, folder, pack, {index}, background, stop, progress, log, error);
 }

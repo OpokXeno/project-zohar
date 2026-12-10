@@ -98,7 +98,13 @@ void write_pane(LauncherMods *m) {
     const auto part = [&text](const char *name, const std::string &words) {
         text += std::string("<div class=\"") + name + "\">" + launcher_encode(words) + "</div>";
     };
-    if (row && (!row->about.empty() || !row->problem.empty())) {
+    if (!row && m->focus == count(m)) {
+        part("pane-title", ui_text("launcher.mods.open"));
+        part("pane-text", ui_text("launcher.mods.open_folder_help"));
+    } else if (row && row->kind == MODS_ROW_ADD) {
+        part("pane-title", row->name);
+        part("pane-text", ui_text("launcher.mods.add_text"));
+    } else if (row && (!row->about.empty() || !row->problem.empty() || (row->kind == MODS_ROW_MOD && row->on))) {
         part("pane-title", row->name);
         if (!row->problem.empty())
             part("pane-text is-problem", row->problem);
@@ -112,6 +118,8 @@ void write_pane(LauncherMods *m) {
                 part("pane-text", about);
             if (!row->id.empty())
                 part("pane-line", ui_format("launcher.mods.id", {row->id}));
+            if (row->kind == MODS_ROW_MOD && row->on)
+                part("pane-line", ui_text("launcher.mods.active_help"));
         }
     }
     m->remove->SetClass("is-shown", row && row->kind == MODS_ROW_MOD && !row->path.empty());

@@ -150,6 +150,9 @@ void zp_window_text_input(ZpWindow *w, bool enabled);
  * back where it was. */
 void zp_window_set_relative_mouse(ZpWindow *w, bool enabled);
 bool zp_window_relative_mouse(ZpWindow *w);
+/* The shape of the pointer over the application's windows. */
+enum { ZP_CURSOR_DEFAULT = 0, ZP_CURSOR_POINTER = 1, ZP_CURSOR_TEXT = 2 };
+void zp_set_cursor(int cursor);
 
 int zp_display_list(ZpDisplayInfo *out, int max); /* returns the number of displays */
 int zp_display_modes(int display, ZpDisplayMode *out, int max);

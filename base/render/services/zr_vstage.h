@@ -356,8 +356,11 @@ uint64_t frame_vertex_limit(Context *c);
 /* The serial of the next frame with card work, from 1. For the thread that builds frames. */
 uint64_t next_serial(Context *c);
 
-/* For the thread that executes frames. Before the frame's first render pass: the uploads, the
- * parameters and the passes. */
+/* For the thread that executes frames. Applies only persistent arena growth and mesh uploads
+ * without running the vertex pass (used when skipping GPU drawing of earlier frames). Returns
+ * true if any GPU upload was queued. */
+bool apply_uploads(Context *c, Frame *f);
+/* Before the frame's first render pass: the uploads, the parameters and the passes. */
 void execute_before(Context *c, Frame *f);
 /* The buffers the frame's card draws read. */
 void draw_buffers(Context *c, ZrGpuBuffer **vertices, ZrGpuBuffer **indices);

@@ -220,8 +220,8 @@ void mark_episodes(LauncherHome *h) {
 }
 
 /* How long a picture shows before the next one comes, and the fade between them. */
-constexpr uint64_t kArtHoldNs = 15000000000ull;
-constexpr uint64_t kArtFadeNs = 1500000000ull; /* the transition of #art-next in launcher.rcss */
+constexpr uint64_t kArtHoldNs = 8000000000ull;
+constexpr uint64_t kArtFadeNs = 1000000000ull; /* the transition of #art-next in launcher.rcss */
 constexpr uint64_t kArtReadAheadNs = 1000000000ull;
 
 Rml::Element *art_layer(LauncherHome *h, int layer) {
@@ -230,11 +230,15 @@ Rml::Element *art_layer(LauncherHome *h, int layer) {
 
 /* Ends a fade between two pictures, or one cut short: the layer not shown lets its picture go. */
 void end_art_fade(LauncherHome *h) {
+    if (Rml::Element *active = art_layer(h, h->art_layer))
+        active->SetClass("is-cycling", false);
     Rml::Element *other = art_layer(h, 1 - h->art_layer);
     if (other) {
         other->SetClass("is-instant", true);
         other->SetClass("is-shown", false);
+        other->SetClass("is-cycling", false);
         other->RemoveProperty("decorator");
+        h->art_instant = true;
     }
     if (h->art_fade_end_ns)
         h->art_trim = std::max(h->art_trim, 3);
@@ -276,7 +280,7 @@ void mark_selected(LauncherHome *h) {
 }
 
 /* The pointer moved: puts the plate under its episode. Between two episodes the plate stays where it was. */
-void follow_pointer(LauncherHome *h) {
+void follow_pointer(LauncherHome *h, float mx, float my) {
     /* Not from the mouseover events: those come for every element under the pointer, in no fixed order. */
     Rml::Element *target = h->document->GetContext()->GetHoverElement();
     Rml::Element *list = h->document->GetElementById("episodes");
@@ -287,6 +291,28 @@ void follow_pointer(LauncherHome *h) {
     for (int i = 0; episode && !h->dialog_open && i < list->GetNumChildren(); i++)
         if (list->GetChild(i) == episode && h->episodes[static_cast<size_t>(i)].selectable)
             pointed = i;
+    /* In the vertical gap between episodes (including their negative left margin) keep the plate steady. */
+    if (!episode && h->pointed >= 0 && !h->dialog_open && h->screen == SCREEN_MAIN && list->GetNumChildren() > 0) {
+        float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
+        for (int i = 0; i < list->GetNumChildren(); i++) {
+            Rml::Element *child = list->GetChild(i);
+            const Rml::Vector2f pos = child->GetAbsoluteOffset(Rml::BoxArea::Border);
+            const Rml::Vector2f size = child->GetBox().GetSize(Rml::BoxArea::Border);
+            if (i == 0) {
+                left = pos.x;
+                top = pos.y;
+                right = pos.x + size.x;
+                bottom = pos.y + size.y;
+            } else {
+                left = std::min(left, pos.x);
+                top = std::min(top, pos.y);
+                right = std::max(right, pos.x + size.x);
+                bottom = std::max(bottom, pos.y + size.y);
+            }
+        }
+        if (mx >= left && mx <= right && my >= top && my <= bottom)
+            return;
+    }
     if (pointed != h->pointed) {
         h->pointed = pointed;
         mark_episodes(h);
@@ -726,6 +752,9 @@ void PointerListener::ProcessEvent(Rml::Event &event) {
             home_->selected = i;
             mark_selected(home_);
             home_->action = HOME_EPISODE;
+            home_->menu_focus = "play";
+            if (Rml::Element *play = home_->document->GetElementById("play"))
+                play->Focus();
         }
     }
 }
@@ -993,7 +1022,7 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
     }
     case ZP_EVENT_MOUSE_MOVE:
         zui_event(h->ui, event);
-        follow_pointer(h);
+        follow_pointer(h, event->x, event->y);
         if (!launcher_with_class(h->context->GetHoverElement(), "arrow"))
             let_go_arrow(h);
         return true;
@@ -1001,6 +1030,8 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         if (!event->b)
             let_go_arrow(h);
         zui_event(h->ui, event);
+        if (event->b && (event->native || event->x != 0.0f || event->y != 0.0f))
+            follow_pointer(h, event->x, event->y);
         return true;
     case ZP_EVENT_MOUSE_WHEEL: zui_event(h->ui, event); return true;
     case ZP_EVENT_FOCUS_LOST:
@@ -1300,20 +1331,15 @@ void cycle_art(LauncherHome *h, uint64_t now) {
     const HomeArt next = h->art_coming;
     const int number = ui_art_set(next.path, next.shift, next.keep);
     other->SetProperty("decorator", Rml::CreateString("zohar-art(%d)", number));
-    if (h->art_layer == 0) {
-        /* The new picture fades in above. */
-        other->SetClass("is-instant", false);
-        other->SetClass("is-shown", true);
-    } else {
-        /* The new picture is below: it shows at once, and the one above fades out. */
-        other->SetClass("is-instant", true);
-        other->SetClass("is-shown", true);
-        h->art_instant = true;
-        shown->SetClass("is-instant", false);
-        shown->SetClass("is-shown", false);
-    }
+    /* Both layers crossfade together so the outgoing picture fades smoothly to 0 even in feathered edges. */
+    shown->SetClass("is-instant", false);
+    shown->SetClass("is-cycling", true);
+    shown->SetClass("is-shown", false);
+    other->SetClass("is-instant", false);
+    other->SetClass("is-cycling", true);
+    other->SetClass("is-shown", true);
     h->art_layer = 1 - h->art_layer;
-    h->art_fade_end_ns = now + kArtFadeNs + 100000000ull;
+    h->art_fade_end_ns = now + kArtFadeNs + 50000000ull;
     h->art_next_ns = h->art_fade_end_ns + kArtHoldNs;
     episode->art = next.path;
     episode->art_shift = next.shift;
@@ -1327,6 +1353,7 @@ void home_pause_art(LauncherHome *h, bool paused) {
 
 bool home_moving(const LauncherHome *h) {
     return h->held != MOVE_NONE || h->pressed || h->sizes > 0 || h->art_reading || h->art_trim > 0 ||
+           h->art_fade_end_ns != 0 || h->art_instant ||
            (h->screen == SCREEN_SETTINGS && launcher_settings_moving(h->settings)) ||
            (h->screen == SCREEN_MODS && launcher_mods_moving(h->mods)) || h->context->GetNextUpdateDelay() <= 0.0;
 }
@@ -1338,7 +1365,7 @@ const ZrGpuStyledList *home_build(LauncherHome *h) {
     else if (h->art_instant) {
         h->art_instant = false;
         for (int layer = 0; layer < 2; layer++)
-            if (Rml::Element *art = art_layer(h, layer); art && art->IsClassSet("is-shown"))
+            if (Rml::Element *art = art_layer(h, layer))
                 art->SetClass("is-instant", false);
     }
     const uint64_t now = zp_time_ns();

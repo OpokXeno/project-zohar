@@ -1386,6 +1386,8 @@ int app_run_session(const AppArgs &args) {
      * dumped (docs/base/texture-replacement.md). */
     zr_context_set_image_files(s.render, files);
     zr_context_set_image_dump(s.render, zcfg_get_string(texture_dump_setting));
+    if (args.hidden && args.skip_render_until > 0)
+        zr_context_set_skip_draw_until(s.render, static_cast<uint64_t>(args.skip_render_until));
     /* Captures of the extra outputs read them: they are drawn for this run. */
     if (s.capture_outputs)
         zr_context_outputs_ask(s.render, (1 << ZR_GPU_OUTPUT_KINDS) - 1);

@@ -39,24 +39,17 @@ body {
 }
 
 /* The selected episode's picture, drawn on the player's computer (app/launcher_art.h), behind the
-   main screen. The decorator zohar-art (app/ui_art.h) places and fades it; the program sets it. */
-#art {
+   main screen. The decorator zohar-art (app/ui_art.h) places and fades it; the program alternates
+   between #art and #art-next so outgoing and incoming pictures crossfade smoothly together. */
+#art, #art-next {
   position: absolute;
   left: 0; top: 0; right: 0; bottom: 0;
   opacity: 0;
   transition: opacity 0.4s cubic-out;
 }
-#art.is-shown { opacity: 1; }
-#art.is-instant { transition: none; }
-/* The next of the episode's pictures, above: it fades in, or out over the one below (kArtFadeNs) */
-#art-next {
-  position: absolute;
-  left: 0; top: 0; right: 0; bottom: 0;
-  opacity: 0;
-  transition: opacity 1.5s quadratic-in-out;
-}
-#art-next.is-shown { opacity: 1; }
-#art-next.is-instant { transition: none; }
+#art.is-shown, #art-next.is-shown { opacity: 1; }
+#art.is-cycling, #art-next.is-cycling { transition: opacity 1.0s quadratic-in-out; }
+#art.is-instant, #art-next.is-instant { transition: none; }
 
 /* ===== launcher ===== */
 .launcher {
@@ -88,6 +81,7 @@ body {
      there the state of the game follows the subtitle, here it is in the bar. */
   min-width: 28.62rem;
   z-index: 0;
+  cursor: pointer;
 }
 
 /* The violet name plate and its brighter rim, the demo's two clip-path shapes. RmlUi has no
@@ -150,7 +144,7 @@ body {
   color: var(--hi);
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
-.episode.disabled { opacity: 0.4; }
+.episode.disabled { opacity: 0.4; cursor: default; }
 /* a game without data and without a disc: its words are dim, and it can still be selected */
 .episode.greyed .episode-title, .episode.greyed .episode-sub { opacity: 0.4; }
 .episode.greyed.is-selected .episode-title, .episode.greyed.is-selected .episode-sub { opacity: 0.55; font-effect: none; }
@@ -183,6 +177,7 @@ body {
   font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
   tab-index: auto;
   nav: horizontal;
+  cursor: pointer;
   transition: border-color color 0.22s cubic-out;
 }
 .menu-item:focus {
@@ -192,7 +187,7 @@ body {
 
 /* These are drawing only: the pointer goes through them to what they belong to. The shine waits 40% to
    the left of its tab, where it would catch the pointer over the tab beside it and highlight the wrong one. */
-.fill, .halo, .menu-item .shine, .plate, .rim { pointer-events: none; }
+#backdrop, #art, #art-next, .fill, .halo, .menu-item .shine, .plate, .rim { pointer-events: none; }
 
 /* the glow around a highlighted tab, which fades in with it */
 .halo {
@@ -204,6 +199,7 @@ body {
   opacity: 0;
   transition: opacity 0.22s cubic-out;
 }
+.category:hover .halo { opacity: 0.55; }
 .menu-item:focus .halo, .category.is-current .halo, .dialog-button:focus .halo { opacity: 1; }
 
 /* the brighter fill cross-fades in place (the demo's ::before) */
@@ -305,7 +301,7 @@ body {
   white-space: nowrap;
 }
 /* not in the demo: shown for a game that has converted data */
-#prompt-data-box { display: none; }
+#prompt-data-box { display: none; cursor: pointer; }
 #prompt-data-box.is-shown { display: block; }
 #prompt-reset-box.is-hidden { display: none; }   /* a list of files has no defaults */
 .key {
@@ -362,6 +358,7 @@ body {
   font-size: 1.6rem;
   color: var(--hi);
   caret-color: #6fe6f0;
+  cursor: text;
 }
 #dialog-field:focus { border-color: var(--line-hi); }
 #dialog-field selection { background-color: #5257ff; color: #ffffff; }
@@ -392,6 +389,7 @@ body {
   color: var(--dim);
   font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
   tab-index: auto;
+  cursor: pointer;
   transition: border-color color 0.22s cubic-out;
 }
 .dialog-button:focus {
@@ -458,7 +456,12 @@ body {
   white-space: nowrap;
   color: var(--dim);
   font-effect: zohar-glow(var(--fx-0-6) 0px 0px #505fffcc);
+  cursor: pointer;
   transition: border-color color 0.22s cubic-out;
+}
+.category:hover {
+  color: var(--hi);
+  border-color: var(--line-hi);
 }
 .category.is-current {
   color: var(--hi);
@@ -475,6 +478,7 @@ body {
   opacity: 0;
   transition: opacity 0.22s cubic-out;
 }
+.category:hover .fill { opacity: 0.55; }
 .category.is-current .fill { opacity: 1; }
 
 /* the list, 62rem wide, and the text beside it */
@@ -515,6 +519,7 @@ body {
   z-index: 0;
   color: #d8e2ff;
   tab-index: auto;
+  cursor: pointer;
 }
 .row .row-name {
   display: block;
@@ -568,7 +573,7 @@ body {
 .row.is-either.has-path .path-clear { background-color: #0a1230cc; }
 .row.is-either.has-path .path-box { color: #eef9fc; }
 /* the demo's arrows are the browser's, larger than those of Questrial: 1.3rem there */
-.arrow { display: block; width: 1.12rem; padding: 0 0.8rem; text-align: center; font-size: 1.66rem; line-height: 2.4rem; color: #6fe6f0; }
+.arrow { display: block; width: 1.12rem; padding: 0 0.8rem; text-align: center; font-size: 1.66rem; line-height: 2.4rem; color: #6fe6f0; cursor: pointer; }
 
 /* the focused row: the violet plate, and white words with a glow */
 .row:focus .plate, .row:focus .rim { opacity: 1; }
@@ -579,9 +584,9 @@ body {
 .row:focus .arrow { color: var(--hi); }
 
 /* a setting that does nothing under the present choice of another */
-.row.disabled { opacity: 0.45; tab-index: none; }
+.row.disabled { opacity: 0.45; tab-index: none; cursor: default; }
 /* nothing further in that direction */
-.arrow.at-end { color: #6fe6f040; }
+.arrow.at-end { color: #6fe6f040; cursor: default; }
 .row:focus .arrow.at-end { color: #ffffff40; font-effect: none; }
 .row.disabled .arrow { visibility: hidden; }
 .row.disabled .plate, .row.disabled .rim { opacity: 0; }
@@ -634,6 +639,7 @@ body {
   border-radius: 0.25rem;
   background-color: var(--line-hi);
   decorator: zohar-halo(0.5rem #5257ffe6);
+  cursor: pointer;
 }
 .rows scrollbarvertical sliderarrowdec, .rows scrollbarvertical sliderarrowinc,
 .pane scrollbarvertical sliderarrowdec, .pane scrollbarvertical sliderarrowinc { width: 0; height: 0; }
@@ -646,13 +652,15 @@ body {
 .edge-below { bottom: 0; decorator: zohar-edge-below(); }
 .more-above .edge-above, .more-below .edge-below { display: block; }
 
-/* the text for the few settings that need one */
+/* the help text beside the settings list */
 .pane {
   box-sizing: border-box;
   flex: 1 1 0;
   display: block;
+  max-height: 100%;
+  overflow: hidden auto;
   visibility: hidden;
-  padding: 2rem;
+  padding: 2rem 2.2rem;
   border: 0.15rem #4664c847;
   border-radius: 0.4rem;
   background-color: #19378c38;
@@ -660,14 +668,38 @@ body {
 .pane.is-shown { visibility: visible; }
 .pane-title {
   display: block;
+  padding-bottom: 1rem;
+  border-bottom: 0.15rem #4664c847;
   font-family: Saira;
   font-weight: 600;
-  font-size: 1.7rem;
+  font-size: 1.75rem;
   letter-spacing: var(--ls-row);
-  color: #d8e2ff;
+  color: var(--hi);
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
-.pane-text { display: block; margin-top: 1.4rem; max-width: 29.92rem; font-size: 1.6rem; color: var(--hi); word-break: break-word; }
+.pane-text {
+  display: block;
+  margin-top: 1.2rem;
+  font-size: 1.45rem;
+  line-height: 1.48;
+  color: #d8e2ff;
+  word-break: break-word;
+}
+.pane-p { display: block; margin-top: 0.75rem; }
+.pane-p:first-child { margin-top: 0; }
+.pane-item {
+  display: block;
+  margin-top: 0.65rem;
+  padding-left: 1rem;
+  border-left: 0.2rem #5257ff99;
+}
+.pane-item:first-child { margin-top: 0; }
+.pane-p.has-gap, .pane-item.has-gap { margin-top: 1.3rem; }
+.pane-key {
+  font-family: Saira;
+  font-weight: 600;
+  color: #6fe6f0;
+}
 
 /* ===== mods ===== */
 #mods-games { flex: 0 1 auto; }
@@ -706,7 +738,7 @@ body {
 #mods-note-box { flex: 0 1 auto; white-space: nowrap; font-size: 1.35rem; color: #6fe6f0; }
 #mods-note { visibility: hidden; }
 #mods-note.is-shown { visibility: visible; }
-#prompt-remove-box { visibility: hidden; }   /* not in the demo: shown for a mod of the folder */
+#prompt-remove-box { visibility: hidden; cursor: pointer; }   /* not in the demo: shown for a mod of the folder */
 #prompt-remove-box.is-shown { visibility: visible; }
 
 /* ===== the window over a running game =====
@@ -736,7 +768,9 @@ body {
 
 .in-game .category { height: 3.13rem; padding: 0.84rem 0.2rem 0; font-size: 1rem; }
 .in-game .rows-box { flex: 1 1 0; }
-.in-game .pane { flex: 0 0 20rem; padding: 1.4rem; }
+.in-game .pane { flex: 0 0 22rem; padding: 1.4rem 1.6rem; }
+.in-game .pane-title { padding-bottom: 0.8rem; font-size: 1.55rem; }
+.in-game .pane-text { margin-top: 1rem; font-size: 1.3rem; line-height: 1.45; }
 .in-game .row .row-name { font-size: 1.5rem; letter-spacing: var(--ls-row-small); }   /* 0.02em */
 .in-game .arrow { line-height: 2.16rem; }
 .in-game .value, .in-game .row .value { margin-left: 2rem; font-size: 1.6rem; }
@@ -787,7 +821,7 @@ body {
    stops, and pressed tabs don't squeeze. */
 @media (theme: reduced-motion) {
   .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill, .dialog-button, .dialog-button .fill,
-  .halo, .screen, .in-game .bar, .category, .category .fill, .row .row-name, #art { transition: none; }
+  .halo, .screen, .in-game .bar, .category, .category .fill, .row .row-name, #art, #art-next { transition: none; }
   .row.is-listening .bind-cell, .row.is-listening .item-text { animation: none; }
   .menu-item:focus .shine { animation: none; opacity: 0; }
   .menu-item.is-pressed { transform: none; }

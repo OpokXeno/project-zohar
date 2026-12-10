@@ -47,6 +47,14 @@ class SystemInterface : public Rml::SystemInterface {
         zlog_write(log_channel(), level, "%s", message.c_str());
         return true;
     }
+    void SetMouseCursor(const Rml::String &cursor_name) override {
+        if (cursor_name == "pointer")
+            zp_set_cursor(ZP_CURSOR_POINTER);
+        else if (cursor_name == "text")
+            zp_set_cursor(ZP_CURSOR_TEXT);
+        else
+            zp_set_cursor(ZP_CURSOR_DEFAULT);
+    }
 
   private:
     uint64_t start_ = zp_time_ns();
@@ -533,6 +541,7 @@ void zui_destroy(Zui *ui) {
     if (g_contexts == 0) {
         /* RmlUi frees the fonts' textures through the render interfaces as it stops. */
         Rml::Shutdown();
+        zp_set_cursor(ZP_CURSOR_DEFAULT);
         delete g_system;
         g_system = nullptr;
     }
@@ -569,6 +578,8 @@ int zui_event(Zui *ui, const ZpEvent *event) {
     switch (event->type) {
     case ZP_EVENT_MOUSE_MOVE: c->ProcessMouseMove(static_cast<int>(event->x), static_cast<int>(event->y), 0); break;
     case ZP_EVENT_MOUSE_BUTTON: {
+        if (event->native || event->x != 0.0f || event->y != 0.0f)
+            c->ProcessMouseMove(static_cast<int>(event->x), static_cast<int>(event->y), 0);
         /* RmlUi counts the buttons left, right, middle. */
         const int button = event->a == 1 ? 0 : event->a == 3 ? 1 : event->a == 2 ? 2 : event->a - 1;
         if (event->b)

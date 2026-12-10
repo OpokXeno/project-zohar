@@ -341,6 +341,14 @@ bool read_data_state(Launcher *l, bool now) {
     return true;
 }
 
+/* Whether a picture's scene has its converted disc (and render packs) ready to be drawn. */
+bool art_recipe_ready(const GameDataState &state, const ArtRecipe *r) {
+    if (!r || !state.can_start())
+        return false;
+    const size_t disc = static_cast<size_t>(std::max(r->disc, 1) - 1);
+    return disc < state.discs.size() && state.discs[disc];
+}
+
 /* Draws the missing pictures in the background, one at a time, while nothing else runs; each is tried
  * once a start. A game, a conversion or the deletion of the data stop it; what is left is drawn at a
  * later start. */
@@ -367,26 +375,38 @@ void art_poll(Launcher *l) {
     const std::vector<const ZGameModule *> &games = app_games();
     a.tried.resize(games.size());
     for (size_t i = 0; i < games.size() && i < l->data.size(); i++) {
-        if (!l->data[i].every_disc())
+        if (!l->data[i].can_start())
             continue;
         a.tried[i].resize(static_cast<size_t>(art_count(games[i])), false);
         for (size_t k = 0; k < a.tried[i].size(); k++) {
-            if (a.tried[i][k])
+            const int index = static_cast<int>(k);
+            if (a.tried[i][k] || !art_recipe_ready(l->data[i], art_recipe(games[i], index)))
                 continue;
             a.tried[i][k] = true;
             const ZGameModule *game = games[i];
             const std::string folder = game_folder(game);
-            const int index = static_cast<int>(k);
             if (art_current(game, folder, index))
                 continue;
-            zlog_write(l->log, ZLOG_INFO, "artwork: drawing picture %d of %s in the background", index + 1, game->id);
+            std::vector<int> batch = {index};
+            const char *scene = art_recipe(game, index)->scene;
+            for (size_t m = k + 1; m < a.tried[i].size(); m++) {
+                const int other_idx = static_cast<int>(m);
+                const ArtRecipe *r = art_recipe(game, other_idx);
+                if (!a.tried[i][m] && art_recipe_ready(l->data[i], r) && std::strcmp(r->scene, scene) == 0 &&
+                    !art_current(game, folder, other_idx)) {
+                    a.tried[i][m] = true;
+                    batch.push_back(other_idx);
+                }
+            }
+            zlog_write(l->log, ZLOG_INFO, "artwork: drawing %zu picture(s) of %s in the background", batch.size(),
+                       game->id);
             a.stop.store(false);
             a.running.store(true);
-            a.thread = std::thread([l, game, folder, index]() {
+            a.thread = std::thread([l, game, folder, batch]() {
                 zp_thread_set_name("artwork");
                 std::string error;
-                art_draw(game, folder, app_pack_path(game), index, true, [l]() { return l->art.stop.load(); },
-                         nullptr, l->log, &error);
+                art_draw_batch(game, folder, app_pack_path(game), batch, true, [l]() { return l->art.stop.load(); },
+                               nullptr, l->log, &error);
                 l->art.running.store(false);
             });
             return;
@@ -519,14 +539,15 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc, &match.identity);
         }
     }
-    /* With every disc's data there, the pictures of the main screen are drawn (launcher_art.h), while
-     * the player waits anyway. They are not needed to play: when one cannot be drawn the screen keeps
-     * the others or its plain background. What a stop leaves is drawn in the background later. */
+    /* Draw the main screen pictures whose disc is converted, while the player waits anyway. They are
+     * not needed to play: when one cannot be drawn the screen keeps the others or its plain
+     * background. What a stop leaves (or another disc later provides) is drawn in the background. */
     if (ok && game && art_recipe(game) && !c.cancel.load()) {
         const std::string folder = game_folder(game);
+        const GameDataState state = game_data_state(game, folder);
         std::vector<int> missing;
-        for (int k = 0; game_data_state(game, folder).every_disc() && k < art_count(game); k++)
-            if (!art_current(game, folder, k))
+        for (int k = 0; k < art_count(game); k++)
+            if (art_recipe_ready(state, art_recipe(game, k)) && !art_current(game, folder, k))
                 missing.push_back(k);
         if (!missing.empty()) {
             {
@@ -537,16 +558,33 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             c.art_pictures.store(count);
             c.bytes_total.store(1000);
             c.bytes_done.store(0);
-            for (int n = 0; n < count && !c.cancel.load(); n++) {
-                c.art_picture.store(n + 1);
+            /* Group missing pictures that share the same scene so each scene runs once. */
+            std::vector<std::vector<int>> batches;
+            for (int idx : missing) {
+                const char *scene = art_recipe(game, idx)->scene;
+                auto it = std::find_if(batches.begin(), batches.end(), [&](const std::vector<int> &b) {
+                    return std::strcmp(art_recipe(game, b[0])->scene, scene) == 0;
+                });
+                if (it != batches.end())
+                    it->push_back(idx);
+                else
+                    batches.push_back({idx});
+            }
+            int done = 0;
+            for (const std::vector<int> &batch : batches) {
+                if (c.cancel.load())
+                    break;
+                const int size = static_cast<int>(batch.size());
+                c.art_picture.store(done + 1);
                 std::string error;
-                art_draw(game, folder, app_pack_path(game), missing[static_cast<size_t>(n)], false,
-                         [&c]() { return c.cancel.load(); },
-                         [&c, n, count](float part) {
-                             c.bytes_done.store(static_cast<uint64_t>((static_cast<float>(n) + part) * 1000.0f /
-                                                                      static_cast<float>(count)));
-                         },
-                         l->log, &error);
+                art_draw_batch(game, folder, app_pack_path(game), batch, false, [&c]() { return c.cancel.load(); },
+                               [&c, done, size, count](float part) {
+                                   c.art_picture.store(std::min(done + size, done + 1 + static_cast<int>(part * size)));
+                                   c.bytes_done.store(static_cast<uint64_t>((static_cast<float>(done) + part * size) *
+                                                                            1000.0f / static_cast<float>(count)));
+                               },
+                               l->log, &error);
+                done += size;
             }
         }
     }
@@ -2163,8 +2201,8 @@ void home_frame(Launcher *l) {
         break;
     case HOME_EPISODE:
         l->pied_piper_prompt = l->pied_piper_prompt || selected == pied_piper_index;
-        /* A click on a game that cannot be played yet goes on with setting it up. */
-        if (listed && setup_step(l, index) != SETUP_READY)
+        /* A click on a game that is not finished setting up (including a missing disc) opens its setup dialog. */
+        if (listed && (setup_step(l, index) != SETUP_READY || !setup_missing_discs(l, index).empty()))
             setup_open(l, index);
         break;
     case HOME_DATA:

@@ -481,6 +481,7 @@ struct ZrContext {
     zr_views::State *views = nullptr; /* the debug views */
 
     bool threaded = false;
+    std::atomic<uint64_t> skip_draw_until{0};
     std::thread thread;
     std::mutex queue_mutex;
     std::condition_variable queue_changed;
@@ -501,6 +502,9 @@ struct ZrContext {
     std::vector<uint32_t> zprepass_order;
     std::vector<ZPrepassEpoch> zprepass_epochs;
 
+    void apply_image_ops(ZrFrame *frame, std::vector<ZrImage *> &to_destroy);
+    bool apply_shadow_uploads(ZrFrame *frame);
+    void finish_frame(ZrFrame *frame, std::vector<ZrImage *> &to_destroy);
     void execute(ZrFrame *frame);
     /* The frame's shadow passes, and what its lit draws read of them. */
     void shadow_passes(ZrFrame *frame);
@@ -1844,7 +1848,101 @@ void ZrContext::set_outputs(int set) {
     output_set = set;
 }
 
+void ZrContext::apply_image_ops(ZrFrame *frame, std::vector<ZrImage *> &to_destroy) {
+    /* Image work recorded before this frame was submitted. Skip an earlier Update when a later
+     * Update for the same image exists in the same frame (e.g. lazy level-0 creation immediately
+     * followed by scenery mipmap generation), avoiding a throwaway GPU texture creation + upload. */
+    const size_t op_count = frame->image_ops.size();
+    for (size_t op_i = 0; op_i < op_count; op_i++) {
+        ImageOp &op = frame->image_ops[op_i];
+        if (op.kind == ImageOp::Update) {
+            bool superseded = false;
+            for (size_t j = op_i + 1; j < op_count; j++) {
+                if (frame->image_ops[j].image == op.image && frame->image_ops[j].kind == ImageOp::Update) {
+                    superseded = true;
+                    break;
+                }
+            }
+            if (superseded)
+                continue;
+            if (op.image->levels > 1 || op.levels > 1) {
+                write_image_levels(gpu, op);
+                sync_image_pbr(gpu, op.image, op);
+                continue;
+            }
+            /* A replacement, or the own pixels after one, comes with another size. */
+            if (op.image->texture && !texture_of_size(op.image->texture, op)) {
+                zr_gpu_texture_destroy(gpu, op.image->texture);
+                op.image->texture = nullptr;
+            }
+            if (!op.image->texture)
+                op.image->texture = zr_gpu_texture_create(gpu, op.width, op.height, ZR_GPU_FORMAT_RGBA8,
+                                                          ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+            zr_gpu_texture_set_scale(op.image->texture, op.scale);
+            zr_gpu_texture_write(gpu, op.image->texture, 0, 0, op.width, op.height, op.pixels.data());
+            sync_image_pbr(gpu, op.image, op);
+        } else {
+            to_destroy.push_back(op.image);
+        }
+    }
+}
+
+void ZrContext::finish_frame(ZrFrame *frame, std::vector<ZrImage *> &to_destroy) {
+    for (ZrImage *image : to_destroy) {
+        if (image->texture)
+            zr_gpu_texture_destroy(gpu, image->texture);
+        if (image->normal_tex)
+            zr_gpu_texture_destroy(gpu, image->normal_tex);
+        if (image->pbr_rmh_tex)
+            zr_gpu_texture_destroy(gpu, image->pbr_rmh_tex);
+        delete image;
+    }
+    frames.fetch_add(1);
+    {
+        /* The frame's arrays serve a later frame, which then does not grow them again. */
+        std::lock_guard<std::mutex> lock(spare_mutex);
+        if (spare.size() < kSpareArrays) {
+            FrameArrays &arrays = spare.emplace_back();
+            auto recycle = [](auto &dst, auto &src) {
+                const size_t used = src.size();
+                const size_t cap = src.capacity();
+                dst.swap(src);
+                dst.clear();
+                /* Release oversized capacity after transient spikes (e.g. heavy battle/cutscene). */
+                if (cap * sizeof(dst[0]) > (2u << 20) && cap > std::max<size_t>(used, 1) * 4)
+                    dst.shrink_to_fit();
+            };
+            recycle(arrays.vertices, frame->vertices);
+            recycle(arrays.seconds, frame->seconds);
+            recycle(arrays.surface, frame->surface);
+            recycle(arrays.indices, frame->indices);
+            recycle(arrays.commands, frame->commands);
+        }
+        if (frame->vstage && vstage_spare.size() < kSpareArrays) {
+            frame->vstage->clear();
+            vstage_spare.push_back(frame->vstage);
+            frame->vstage = nullptr;
+        }
+        if (frame->shadow && !shadow_spare) {
+            frame->shadow->clear();
+            shadow_spare = frame->shadow;
+            frame->shadow = nullptr;
+        }
+    }
+    delete frame;
+}
+
 void ZrContext::execute(ZrFrame *frame) {
+    if (frames.load(std::memory_order_relaxed) < skip_draw_until.load(std::memory_order_relaxed)) {
+        std::vector<ZrImage *> to_destroy;
+        apply_image_ops(frame, to_destroy);
+        const bool vstage_wrote = zr_vstage::apply_uploads(vstage, frame->vstage);
+        const bool shadow_wrote = apply_shadow_uploads(frame);
+        if (!frame->image_ops.empty() || vstage_wrote || shadow_wrote)
+            zr_gpu_flush(gpu);
+        finish_frame(frame, to_destroy);
+        return;
+    }
     /* Snapshot paper white under options_mutex and flush pending present/HDR updates before
      * rendering so run_tonemap() sees the current HDR state without a 1-frame lag or data race. */
     float frame_hdr_paper_white = 200.0f;
@@ -2009,43 +2107,8 @@ void ZrContext::execute(ZrFrame *frame) {
     }
     if (reflect_after != SIZE_MAX && !reflect_state)
         reflect_state = zr_reflect::create();
-    /* Image work recorded before this frame was submitted. Skip an earlier Update when a later
-     * Update for the same image exists in the same frame (e.g. lazy level-0 creation immediately
-     * followed by scenery mipmap generation), avoiding a throwaway GPU texture creation + upload. */
     std::vector<ZrImage *> to_destroy;
-    const size_t op_count = frame->image_ops.size();
-    for (size_t op_i = 0; op_i < op_count; op_i++) {
-        ImageOp &op = frame->image_ops[op_i];
-        if (op.kind == ImageOp::Update) {
-            bool superseded = false;
-            for (size_t j = op_i + 1; j < op_count; j++) {
-                if (frame->image_ops[j].image == op.image && frame->image_ops[j].kind == ImageOp::Update) {
-                    superseded = true;
-                    break;
-                }
-            }
-            if (superseded)
-                continue;
-            if (op.image->levels > 1 || op.levels > 1) {
-                write_image_levels(gpu, op);
-                sync_image_pbr(gpu, op.image, op);
-                continue;
-            }
-            /* A replacement, or the own pixels after one, comes with another size. */
-            if (op.image->texture && !texture_of_size(op.image->texture, op)) {
-                zr_gpu_texture_destroy(gpu, op.image->texture);
-                op.image->texture = nullptr;
-            }
-            if (!op.image->texture)
-                op.image->texture = zr_gpu_texture_create(gpu, op.width, op.height, ZR_GPU_FORMAT_RGBA8,
-                                                          ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
-            zr_gpu_texture_set_scale(op.image->texture, op.scale);
-            zr_gpu_texture_write(gpu, op.image->texture, 0, 0, op.width, op.height, op.pixels.data());
-            sync_image_pbr(gpu, op.image, op);
-        } else {
-            to_destroy.push_back(op.image);
-        }
-    }
+    apply_image_ops(frame, to_destroy);
 
     /* Auxiliary targets of sizes that went out of use are released between frames: idle ones after
      * 120 frames, or oldest first when the list is full. */
@@ -3147,57 +3210,14 @@ void ZrContext::execute(ZrFrame *frame) {
     zr_gpu_set_soft_depth(gpu, nullptr, 0.0f, 0.0f, 0.0f);
     /* The comparison reads the card's results back once the frame's work was submitted. */
     zr_vstage::execute_after(vstage, frame->vstage);
-    for (ZrImage *image : to_destroy) {
-        if (image->texture)
-            zr_gpu_texture_destroy(gpu, image->texture);
-        if (image->normal_tex)
-            zr_gpu_texture_destroy(gpu, image->normal_tex);
-        if (image->pbr_rmh_tex)
-            zr_gpu_texture_destroy(gpu, image->pbr_rmh_tex);
-        delete image;
-    }
-    frames.fetch_add(1);
-    {
-        /* The frame's arrays serve a later frame, which then does not grow them again. */
-        std::lock_guard<std::mutex> lock(spare_mutex);
-        if (spare.size() < kSpareArrays) {
-            FrameArrays &arrays = spare.emplace_back();
-            auto recycle = [](auto &dst, auto &src) {
-                const size_t used = src.size();
-                const size_t cap = src.capacity();
-                dst.swap(src);
-                dst.clear();
-                /* Release oversized capacity after transient spikes (e.g. heavy battle/cutscene). */
-                if (cap * sizeof(dst[0]) > (2u << 20) && cap > std::max<size_t>(used, 1) * 4)
-                    dst.shrink_to_fit();
-            };
-            recycle(arrays.vertices, frame->vertices);
-            recycle(arrays.seconds, frame->seconds);
-            recycle(arrays.surface, frame->surface);
-            recycle(arrays.indices, frame->indices);
-            recycle(arrays.commands, frame->commands);
-        }
-        if (frame->vstage && vstage_spare.size() < kSpareArrays) {
-            frame->vstage->clear();
-            vstage_spare.push_back(frame->vstage);
-            frame->vstage = nullptr;
-        }
-        if (frame->shadow && !shadow_spare) {
-            frame->shadow->clear();
-            shadow_spare = frame->shadow;
-            frame->shadow = nullptr;
-        }
-    }
-    delete frame;
+    finish_frame(frame, to_destroy);
 }
 
-void ZrContext::shadow_passes(ZrFrame *frame) {
+bool ZrContext::apply_shadow_uploads(ZrFrame *frame) {
     zr_shadow::Frame *s = frame->shadow;
-    if (!s || s->cascades <= 0) {
-        zr_gpu_shadow_receive(gpu, nullptr, nullptr);
-        return;
-    }
-    /* The arena of the frame's generation, made again when the frame starts a new one. */
+    if (!s || (s->vertex_offsets.empty() && s->index_offsets.empty() && s->generation == shadow_generation))
+        return false;
+    bool wrote = false;
     if (s->generation != shadow_generation || !shadow_vertices || !shadow_indices) {
         zr_gpu_buffer_destroy(gpu, shadow_vertices);
         zr_gpu_buffer_destroy(gpu, shadow_indices);
@@ -3206,7 +3226,34 @@ void ZrContext::shadow_passes(ZrFrame *frame) {
         shadow_indices = zr_gpu_buffer_create_for(gpu, std::max<uint64_t>(s->index_capacity, 1) * sizeof(uint32_t),
                                                   ZR_GPU_BUFFER_INDEX);
         shadow_generation = s->generation;
+        wrote = true;
     }
+    if (!shadow_vertices || !shadow_indices)
+        return wrote;
+    size_t at = 0;
+    for (size_t k = 0; k < s->vertex_offsets.size(); k++) {
+        zr_gpu_buffer_write(gpu, shadow_vertices, s->vertex_offsets[k] * sizeof(ZrGpuShadowVertex),
+                            s->vertices.data() + at, s->vertex_counts[k] * sizeof(ZrGpuShadowVertex));
+        at += s->vertex_counts[k];
+        wrote = true;
+    }
+    at = 0;
+    for (size_t k = 0; k < s->index_offsets.size(); k++) {
+        zr_gpu_buffer_write(gpu, shadow_indices, s->index_offsets[k] * sizeof(uint32_t), s->indices.data() + at,
+                            s->index_counts[k] * sizeof(uint32_t));
+        at += s->index_counts[k];
+        wrote = true;
+    }
+    return wrote;
+}
+
+void ZrContext::shadow_passes(ZrFrame *frame) {
+    zr_shadow::Frame *s = frame->shadow;
+    if (!s || s->cascades <= 0) {
+        zr_gpu_shadow_receive(gpu, nullptr, nullptr);
+        return;
+    }
+    apply_shadow_uploads(frame);
     const bool need_wide = s->max_owner > 255;
     if (shadow_map_size != s->size || (need_wide && !shadow_map_wide)) {
         zr_gpu_shadow_map_destroy(gpu, shadow_map);
@@ -3219,18 +3266,6 @@ void ZrContext::shadow_passes(ZrFrame *frame) {
     if (!shadow_vertices || !shadow_indices || !shadow_map) {
         zr_gpu_shadow_receive(gpu, nullptr, nullptr);
         return;
-    }
-    size_t at = 0;
-    for (size_t k = 0; k < s->vertex_offsets.size(); k++) {
-        zr_gpu_buffer_write(gpu, shadow_vertices, s->vertex_offsets[k] * sizeof(ZrGpuShadowVertex),
-                            s->vertices.data() + at, s->vertex_counts[k] * sizeof(ZrGpuShadowVertex));
-        at += s->vertex_counts[k];
-    }
-    at = 0;
-    for (size_t k = 0; k < s->index_offsets.size(); k++) {
-        zr_gpu_buffer_write(gpu, shadow_indices, s->index_offsets[k] * sizeof(uint32_t), s->indices.data() + at,
-                            s->index_counts[k] * sizeof(uint32_t));
-        at += s->index_counts[k];
     }
     zr_gpu_shadow_casters(gpu, s->receive.matrix[0], static_cast<uint32_t>(s->cascades), s->items.data(),
                           static_cast<uint32_t>(s->items.size()), s->bones.data(),
@@ -4200,6 +4235,10 @@ void zr_context_finish(ZrContext *c) {
 
 void zr_context_set_window_shown(ZrContext *c, bool shown) {
     c->window_shown.store(shown);
+}
+
+void zr_context_set_skip_draw_until(ZrContext *c, uint64_t frame) {
+    c->skip_draw_until.store(frame, std::memory_order_relaxed);
 }
 
 void zr_context_set_present_min_interval(ZrContext *c, uint64_t interval_ns) {

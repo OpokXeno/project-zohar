@@ -55,7 +55,6 @@ const char *const kGraphics[] = {"#settings.section.quality",
                                  "video.antialiasing_level",
                                  "video.anisotropy",
                                  "video.mipmaps",
-                                 "video.vertex_stage",
                                  "#settings.section.effects",
                                  "video.lighting",
                                  "video.shadows",
@@ -98,8 +97,8 @@ const char *const kField[] = {"#settings.section.field", "field.quick_heal", "fi
                               "field.quick_heal_notice", nullptr};
 const char *const kSaves[] = {"saves.autosave", "saves.autosave_minutes", "saves.autosave_notice",
                               "saves.save_anywhere", nullptr};
-const char *const kAdvanced[] = {"#settings.group.graphics", "video.backend",       "#settings.section.tools",
-                                 "debug.tester_tools",       "files.dump_textures", nullptr};
+const char *const kAdvanced[] = {"#settings.group.graphics", "video.backend", "video.vertex_stage",
+                                 "#settings.section.tools",  "debug.tester_tools", "files.dump_textures", nullptr};
 
 /* The order of the bindings. A control that is not named here follows after them. */
 const char *const kActions[] = {"cross",
@@ -148,28 +147,6 @@ const Tuning kTuning[] = {{INPUT_DEAD_ZONE, "dead_zone", "input.dead_zone", 0, 9
                           {INPUT_ROUND_RIGHT, "round_right", "input.round_right", 0, 1, 0}};
 /* Those of the Controls category, as the demo has them. Its page of more settings has them all. */
 const size_t kTuningShown = 6;
-
-/* The settings with a text beside the list. A binding has one too: the bug note. */
-struct Described {
-    const char *key, *text;
-};
-const Described kDescribed[] = {{"video.field_rate", "launcher.options.about.field_rate"},
-                                {"video.line_blend", "launcher.options.about.line_blend"},
-                                {"video.vertex_stage", "launcher.options.about.vertex_stage"},
-                                {"video.mipmaps", "launcher.options.about.mipmaps"},
-                                {"video.dither", "launcher.options.about.dither"},
-                                {"game.x1.limit.battle_file_areas", "launcher.options.about.battle_file_areas"},
-                                {"debug.tester_tools", "launcher.options.about.tester_tools"},
-                                {"field.quick_heal", "launcher.options.about.quick_heal"},
-                                {"video.glow", "launcher.options.about.glow"},
-                                {"video.reflections", "launcher.options.about.reflections"},
-                                {"files.dump_textures", "launcher.options.about.dump_textures"},
-                                {"game.x1.debug.menus", "launcher.options.about.debug_menus"},
-                                {"game.x2.debug.menus", "launcher.options.about.debug_menus"},
-                                {"game.x3.debug.menus", "launcher.options.about.debug_menus"},
-                                {"game.x1.fix.card_attack_palette", "launcher.options.about.card_attack_palette"},
-                                {"game.x2.fix.field_fade_plane", "launcher.options.about.field_fade_plane"},
-                                {"game.x3.fix.field_fade_plane", "launcher.options.about.field_fade_plane"}};
 
 /* The smallest step of a setting with a fraction: it reads with two decimals. */
 const double kFraction = 0.01;
@@ -545,6 +522,7 @@ void add_saves(SettingsRows *s, std::vector<SettingsRow> *rows) {
         }
         rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.saves.import", SETTINGS_LINK_IMPORT));
         rows->back().game = game.id;
+        rows->back().about = ui_text("launcher.saves.import_help");
         for (const SaveFilesSlot &slot : game.slots) {
             rows->push_back(named_row(SETTINGS_ROW_ITEM, slot.name, SETTINGS_LINK_EXPORT));
             rows->back().text = slot.state;
@@ -908,19 +886,42 @@ std::string settings_row_name(const SettingsRow &row) {
 }
 
 std::string settings_row_description(const SettingsRow &row) {
+    if (row.setting == SETTINGS_CONTROL_MODE && row.kind == SETTINGS_ROW_VALUE) {
+        std::string text = std::string("- ") + ui_text("input.mode.held") + "\n- " + ui_text("input.mode.toggle") +
+                           "\n- " + ui_text("input.mode.turbo");
+        return row.about.empty() ? text : row.about + "\n\n" + text;
+    }
     if (!row.about.empty())
         return row.about;
-    if (row.setting == SETTINGS_CONTROL_TURBO)
-        return ui_text("input.turbo.help");
-    if (row.tuning == INPUT_ROUND_LEFT || row.tuning == INPUT_ROUND_RIGHT)
-        return ui_text("input.round.help");
-    if (row.program == "bug_note" && row.setting == SETTINGS_CONTROL_NONE)
-        return ui_text("launcher.options.about.bug_note");
-    if (row.kind == SETTINGS_ROW_PATH && *zcfg_get_string(row.option))
-        return zcfg_get_string(row.option); /* the box may be too short for it */
-    for (const Described &d : kDescribed)
-        if (is(row.option, d.key))
-            return ui_text(d.text);
+    if (row.profile || row.link == SETTINGS_LINK_PROFILES)
+        return ui_text("input.profiles.help");
+    switch (row.setting) {
+    case SETTINGS_CONTROL_GAME: return ui_text("settings.input.game.profile");
+    case SETTINGS_CONTROL_EDIT: return ui_text("input.profile.editing.help");
+    case SETTINGS_CONTROL_KEYBOARD: return ui_text("settings.input.keyboard.pad");
+    case SETTINGS_CONTROL_PAD:
+        return ui_text(row.slot == 0 ? "settings.input.pad1.gamepad" : "settings.input.pad2.gamepad");
+    case SETTINGS_CONTROL_TURBO: return ui_text("input.turbo.help");
+    default: break;
+    }
+    switch (row.tuning) {
+    case INPUT_DEAD_ZONE: return ui_text("input.dead_zone.help");
+    case INPUT_THRESHOLD: return ui_text("input.threshold.help");
+    case INPUT_SENSITIVITY: return ui_text("input.sensitivity.help");
+    case INPUT_SWAP_STICKS: return ui_text("input.swap_sticks.help");
+    case INPUT_ROUND_LEFT:
+    case INPUT_ROUND_RIGHT: return ui_text("input.round.help");
+    default: break;
+    }
+    if (!row.program.empty() && row.setting == SETTINGS_CONTROL_NONE && row.link == SETTINGS_LINK_NONE)
+        return ui_text(row.program == "bug_note" ? "launcher.options.about.bug_note" : "input.program.help");
+    if (row.option) {
+        std::string desc = ui_option_description(row.option);
+        if (row.kind == SETTINGS_ROW_PATH && *zcfg_get_string(row.option))
+            return desc.empty() ? std::string(zcfg_get_string(row.option))
+                                : desc + "\n\n" + zcfg_get_string(row.option);
+        return desc;
+    }
     return "";
 }
 
@@ -929,11 +930,11 @@ std::string settings_row_description(const SettingsRows *s, const SettingsRow &r
     if (!s->in_game || !row.option)
         return text;
     if (is(row.option, "video.vertex_stage") && display_vertex_stage_replaced())
-        return text + " " + ui_text("settings.note.vertex_stage_replaced");
+        return text + (text.empty() ? "" : "\n\n") + ui_text("settings.note.vertex_stage_replaced");
     if (zcfg_apply(row.option) == ZCFG_APPLY_NOW)
         return text;
     const bool restart = zcfg_apply(row.option) == ZCFG_APPLY_RESTART;
-    return text + (text.empty() ? "" : " ") + ui_text(restart ? "settings.note.restart" : "settings.note.next_scene");
+    return text + (text.empty() ? "" : "\n\n") + ui_text(restart ? "settings.note.restart" : "settings.note.next_scene");
 }
 
 bool settings_row_live(const SettingsRow &row) {

@@ -126,7 +126,7 @@ std::vector<SettingsRow> settings_rows_page(SettingsRows *s, const SettingsPage 
 
 /* The words in the interface language. */
 std::string settings_row_name(const SettingsRow &row);
-/* The text beside the list, only for the few settings that need one. */
+/* The help text beside the list for the focused row. */
 std::string settings_row_description(const SettingsRow &row);
 /* The same with the line that says when a change takes effect, for a row over a running game. */
 std::string settings_row_description(const SettingsRows *s, const SettingsRow &row);

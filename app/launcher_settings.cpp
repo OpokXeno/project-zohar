@@ -86,6 +86,41 @@ void write(LauncherSettings *s, Shown &shown, int which, Rml::Element *element, 
     element->SetInnerRML(launcher_encode(width > 0.0f ? launcher_fitted(element, text, width * launcher_rem(s->document)) : text));
 }
 
+/* Turns plain lines and "- Key: text" items into structured RML blocks for the help pane. */
+std::string format_pane_rml(const std::string &text) {
+    std::string out;
+    size_t pos = 0;
+    bool gap = false;
+    while (pos <= text.size()) {
+        const size_t nl = text.find('\n', pos);
+        const std::string line = nl == std::string::npos ? text.substr(pos) : text.substr(pos, nl - pos);
+        if (line.empty()) {
+            gap = !out.empty();
+        } else {
+            const char *space = gap ? " has-gap" : "";
+            gap = false;
+            if (line.size() > 2 && line[0] == '-' && line[1] == ' ') {
+                const std::string body = line.substr(2);
+                const size_t colon = body.find(": ");
+                out += std::string("<div class=\"pane-item") + space + "\">";
+                if (colon != std::string::npos && colon > 0 && colon < 32) {
+                    out += "<span class=\"pane-key\">" + launcher_encode(body.substr(0, colon + 1)) + "</span> " +
+                           launcher_encode(body.substr(colon + 2));
+                } else {
+                    out += launcher_encode(body);
+                }
+                out += "</div>";
+            } else {
+                out += std::string("<div class=\"pane-p") + space + "\">" + launcher_encode(line) + "</div>";
+            }
+        }
+        if (nl == std::string::npos)
+            break;
+        pos = nl + 1;
+    }
+    return out;
+}
+
 void write_pane(LauncherSettings *s) {
     std::string title, text;
     if (s->focus >= 0 && !s->left) {
@@ -98,7 +133,8 @@ void write_pane(LauncherSettings *s) {
     s->pane_title = title;
     s->pane_text = text;
     s->document->GetElementById("pane-title")->SetInnerRML(launcher_encode(title));
-    s->document->GetElementById("pane-text")->SetInnerRML(launcher_encode(text));
+    s->document->GetElementById("pane-text")->SetInnerRML(format_pane_rml(text));
+    s->pane->SetScrollTop(0.0f);
     s->pane->SetClass("is-shown", !text.empty());
 }
 

@@ -59,6 +59,8 @@ struct State {
     void *redraw_user = nullptr;
     SDL_WindowID redraw_window = 0;
     bool redrawing = false;
+    SDL_Cursor *cursors[3] = {};
+    int cursor = ZP_CURSOR_DEFAULT;
 };
 
 State g;
@@ -184,6 +186,7 @@ int zp_init(const char *app_name) {
     if (app_name)
         g.app_name = app_name;
     SDL_SetAppMetadata(g.app_name.c_str(), nullptr, nullptr);
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS)) {
         /* Tools and tests run without a display: time and folders still work. */
         zlog_write(log_channel(), ZLOG_WARN, "video start failed (%s), continuing without a display", SDL_GetError());
@@ -202,6 +205,13 @@ int zp_init(const char *app_name) {
 void zp_shutdown(void) {
     if (!g.started)
         return;
+    for (SDL_Cursor *&c : g.cursors) {
+        if (c) {
+            SDL_DestroyCursor(c);
+            c = nullptr;
+        }
+    }
+    g.cursor = ZP_CURSOR_DEFAULT;
     SDL_Quit();
     g.started = false;
 }
@@ -529,6 +539,23 @@ bool zp_window_relative_mouse(ZpWindow *w) {
     return w && w->window && SDL_GetWindowRelativeMouseMode(w->window);
 }
 
+void zp_set_cursor(int cursor) {
+    if (cursor < ZP_CURSOR_DEFAULT || cursor > ZP_CURSOR_TEXT)
+        cursor = ZP_CURSOR_DEFAULT;
+    if (cursor == g.cursor)
+        return;
+    g.cursor = cursor;
+    if (!g.started)
+        return;
+    if (!g.cursors[cursor]) {
+        static const SDL_SystemCursor kIds[3] = {SDL_SYSTEM_CURSOR_DEFAULT, SDL_SYSTEM_CURSOR_POINTER,
+                                                 SDL_SYSTEM_CURSOR_TEXT};
+        g.cursors[cursor] = SDL_CreateSystemCursor(kIds[cursor]);
+    }
+    if (g.cursors[cursor])
+        SDL_SetCursor(g.cursors[cursor]);
+}
+
 int zp_display_list(ZpDisplayInfo *out, int max) {
     int count = 0;
     SDL_DisplayID *ids = SDL_GetDisplays(&count);
@@ -661,11 +688,16 @@ int zp_poll_event(ZpEvent *out) {
             return 1;
         }
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        case SDL_EVENT_MOUSE_BUTTON_UP:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
             out->type = ZP_EVENT_MOUSE_BUTTON;
             out->a = e.button.button;
             out->b = e.button.down ? 1 : 0;
+            SDL_Window *window = SDL_GetWindowFromID(e.button.windowID);
+            float density = window ? SDL_GetWindowPixelDensity(window) : 1.0f;
+            out->x = e.button.x * density;
+            out->y = e.button.y * density;
             return 1;
+        }
         case SDL_EVENT_MOUSE_WHEEL:
             out->type = ZP_EVENT_MOUSE_WHEEL;
             out->x = e.wheel.x;

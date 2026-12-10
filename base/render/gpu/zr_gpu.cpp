@@ -492,6 +492,7 @@ struct ZrGpuDevice {
     /* The last submission, and that of each frame that may still be running on the device. */
     WGPUSubmissionIndex last_submission = 0;
     bool submitted = false;
+    bool pending_writes = false;
     std::deque<WGPUSubmissionIndex> frames_in_flight;
     uint32_t live_textures = 0;
     uint64_t live_texture_bytes = 0;
@@ -2088,6 +2089,7 @@ void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
     d->last_submission = wgpuQueueSubmitForIndex(d->queue, 1, &buffer);
     d->submitted = true;
+    d->pending_writes = false;
     wgpuCommandBufferRelease(buffer);
     wgpuCommandEncoderRelease(encoder);
     /* The times of a span come back when the device has run it: the buffer is mapped then. */
@@ -3134,8 +3136,15 @@ void end_open_pass(ZrGpuDevice *d) {
 /* Runs the recorded work, at the end of a frame (frame_end) or within one. */
 void flush_work(ZrGpuDevice *d, bool frame_end = false) {
     end_open_pass(d);
-    if (d->commands.empty())
+    if (d->commands.empty()) {
+        if (!frame_end || !d->pending_writes)
+            return;
+        /* Drain pending queue writes (texture/buffer uploads) when a frame had no draw commands
+         * (e.g. skipped frames), so wgpu-native executes them and end_frame() can reclaim staging. */
+        WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+        submit(d, encoder);
         return;
+    }
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
     encode_commands(d, encoder);
     if (frame_end)
@@ -4309,6 +4318,7 @@ void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int wid
         t->alpha_high = std::max<int>(t->alpha_high, texels[i]);
     const uint64_t start = bytes >= ZR_GPU_TIMED_UPLOAD_BYTES ? timing_now_ns() : 0;
     wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
+    d->pending_writes = true;
     if (start)
         count_timed_upload(bytes, start);
 }
@@ -4328,6 +4338,7 @@ void zr_gpu_texture_write_packed(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, 
     const uint64_t bytes = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * pixel_bytes;
     d->stats.texture_write_bytes += bytes;
     wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
+    d->pending_writes = true;
 }
 
 bool zr_gpu_has_bc7(ZrGpuDevice *d) {
@@ -4347,6 +4358,7 @@ void zr_gpu_texture_write_blocks(ZrGpuDevice *d, ZrGpuTexture *t, const void *bl
     d->stats.texture_write_bytes += bytes;
     t->alpha_high = 255;
     wgpuQueueWriteTexture(d->queue, &destination, blocks, static_cast<size_t>(bytes), &layout, &size);
+    d->pending_writes = true;
 }
 
 void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, const void *pixels) {
@@ -4368,6 +4380,7 @@ void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, cons
     for (uint64_t i = 3; level == 0 && i < bytes && t->alpha_high < 255; i += 4)
         t->alpha_high = std::max<int>(t->alpha_high, texels[i]);
     wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
+    d->pending_writes = true;
 }
 
 void zr_gpu_set_texture_level_bias(ZrGpuDevice *d, float bias) {
@@ -6378,6 +6391,7 @@ void zr_gpu_buffer_write(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const 
         return;
     d->stats.buffer_write_bytes += size;
     write_buffer(d->queue, b->buffer, offset, data, size);
+    d->pending_writes = true;
     /* What the shadow knew of this range is no longer what the buffer holds. */
     if (offset < b->shadow.size())
         b->shadow.resize(offset);
@@ -6552,6 +6566,7 @@ void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset
     if (offset > known) {
         /* Leaving an unshadowed gap [known, offset) out of shadow so we never assume it is zero. */
         write_buffer(d->queue, b->buffer, offset, data, size);
+        d->pending_writes = true;
         return;
     }
     const uint64_t kBlock = 16 * 1024;
@@ -6567,6 +6582,7 @@ void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset
             d->stats.storage_skipped_bytes += n;
             if (dirty_from != UINT64_MAX) {
                 write_buffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, at - dirty_from);
+                d->pending_writes = true;
                 dirty_from = UINT64_MAX;
             }
             continue;
@@ -6575,8 +6591,10 @@ void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset
         if (dirty_from == UINT64_MAX)
             dirty_from = at;
     }
-    if (dirty_from != UINT64_MAX)
+    if (dirty_from != UINT64_MAX) {
         write_buffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, size - dirty_from);
+        d->pending_writes = true;
+    }
 }
 
 void zr_gpu_buffer_copy_now(ZrGpuDevice *d, ZrGpuBuffer *from, uint64_t from_offset, ZrGpuBuffer *to,
