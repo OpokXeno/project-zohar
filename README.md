@@ -1,6 +1,6 @@
 # Project Zohar
 
-Project Zohar is an unofficial PC port of the *Xenosaga* trilogy for the PlayStation 2: *Episode I: Der Wille zur Macht*, *Episode II: Jenseits von Gut und Böse*, and *Episode III: Also sprach Zarathustra*.
+Project Zohar is an unofficial PC port of the decompiled code of the *Xenosaga* trilogy for the PlayStation 2.
 
 > **No game data is included in this repository or in any release.** You need your own legally obtained copy of the games. Project Zohar is an independent project and is not affiliated with the games' developers or publishers.
 > 
@@ -11,8 +11,8 @@ Project Zohar is an unofficial PC port of the *Xenosaga* trilogy for the PlaySta
 All enhancements are off by default, so out of the box the games look and play like the originals. Everything below can be configured from the in-game settings menu or the launcher.
 
 ### Display and graphics
-- Internal resolutions from original (`512x448`) up to `4K` or your native window size.
-- Widescreen and ultrawide aspect ratios (`4:3`, `16:10`, `16:9`, `21:9`, `32:9`) with adjustable HUD.
+- Internal resolutions from original (`512x448`) up to `4K`.
+- Widescreen and ultrawide aspect ratios (`4:3`, `16:10`, `16:9`, `21:9`, `32:9`) with an adapted HUD and menus.
 - High frame rates (up to 240 FPS, or unlocked), updating movement, animation, cameras, and input every frame rather than interpolating from 30 FPS.
 - HDR output with configurable paper white brightness.
 - Optional visual upgrades: per-pixel lighting, dynamic shadows, ambient occlusion, screen-space reflections, bounce light, anti-aliasing, mipmaps and anisotropic filtering, and a lot more.
@@ -28,7 +28,7 @@ All enhancements are off by default, so out of the box the games look and play l
 
 ### Modding and tools
 - Built-in mod manager.
-- Replace textures with PNGs (including HD textures up to 8192px and a PBR materials), 3D models with glTF, audio with WAV, movies with MKV, and text, translations, or game data tables (items, enemies, shops) with CSV files.
+- Replace textures with PNGs (including HD textures up to 8192px and PBR materials), 3D models with glTF, audio with WAV, movies with MKV, and text, translations, or game data tables (items, enemies, shops) with CSV files.
 - In-game debug overlay (`F1`) with a free camera (`F9`), scene and script inspectors, and render views.
 
 ## Getting started
@@ -36,7 +36,7 @@ All enhancements are off by default, so out of the box the games look and play l
 ### Requirements
 - **Linux**, **Windows 10+**, or **macOS** with a GPU or integrated graphics supporting **Vulkan**, **Direct3D 12**, or **Metal**.
 - On Windows, the [Visual C++ Redistributable (x64, 2015–2022)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- Your own disc(s) (`.iso`, `.chd`, `.cso`, `.zso`, or folder) of the North American (NTSC-U) or Japanese (NTSC-J) release of the game you want to play (compatible undubs are supported; PAL and *Episode I Reloaded* are not).
+- Your own disc(s) (`.iso`, `.chd`, `.cso`, `.zso`, or folder) of the North American (NTSC-U) or Japanese (NTSC-J) release of the game you want to play (compatible undubs are supported, PAL and *Episode I Reloaded* are not).
 
 ### Converting your disc and playing
 1. Unpack a release archive (or build from source below) and run `zohar`.
