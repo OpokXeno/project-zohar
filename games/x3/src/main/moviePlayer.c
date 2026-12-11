@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "main/moviePlayer.h"
 #include "main/xgl_cd.h"
+#include "main/xgl_thread.h"
 #include "x3_files.h"
 #include "x3_frame.h"
 #include "x3_picture.h"
@@ -290,7 +291,7 @@ static void replacement_pictures(MoviePlayerRecord *player) {
     const int64_t time = movie->frames * MOVIE_FRAME_MICROSECONDS_NUM / MOVIE_FRAME_MICROSECONDS_DEN;
     int result = zv_picture_at(movie->movie, time, &picture);
 
-    movie->frames++;
+    movie->frames += x3_xglStepLoopFields();
     if (result == -1) {
         movie->ended = 1;
     } else if (result < -1) {
@@ -342,9 +343,11 @@ int x3_moviePlayerUpdate(MoviePlayerRecord *player) {
             replacement_pictures(player);
         }
     } else if (!movie->paused && !movie->ended && !movie->failed) {
-        /* The picture due after this frame: frames * rate / game rate. */
+        /* The picture due after this frame: elapsed display fields * rate / field rate.
+         * Full-screen movies run at 1 field/frame (59.94 Hz), while the title background movie runs
+         * in the 2-field/frame (29.97 Hz) title loop. */
         due = movie->frames * 1000 * movie->rate_num / ((int64_t)movie->rate_den * MOVIE_GAME_FRAMES_PER_1000_SECONDS);
-        movie->frames++;
+        movie->frames += x3_xglStepLoopFields();
         while (movie->pictures <= due) {
             result = zv_next_picture(movie->movie, &picture);
             if (result == -1) {
@@ -395,7 +398,7 @@ int x3_moviePlayerUpdate(MoviePlayerRecord *player) {
     }
     if (movie->ended && !movie->paused) {
         /* The pictures are done. The movie ends when its sound has played, or soon after. */
-        movie->end_frames++;
+        movie->end_frames += x3_xglStepLoopFields();
         return sound_finished(movie) || movie->end_frames > MOVIE_SOUND_END_FRAMES ? 1 : 0;
     }
     return movie->ended ? 1 : 0;

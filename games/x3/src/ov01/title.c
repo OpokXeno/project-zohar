@@ -275,18 +275,20 @@ typedef struct TitleBandVertex {
     u8 startsStrip;
 } TitleBandVertex;
 
-/* The menu's bands: one triangle strip of 20 vertices with gouraud shading over the whole width, which the two pairs
- * of vertices without a drawing kick cut into three strips (the top band, the middle band, the bottom band). */
+/* The menu's bands: one triangle strip of 20 vertices with gouraud shading over the whole width, which the two
+ * strip breaks cut into three strips (the top band, the middle band, the bottom band). In the original's packet
+ * both priming vertices of each new strip had the GS no-drawing-kick bit set; startsStrip marks only the first
+ * vertex of each new strip. */
 #define TITLE_BAND_VERTICES 20
 static const TitleBandVertex titleBands[TITLE_BAND_VERTICES] = {
     {0x6FF8, 0x71F7, {255, 255, 255, 128}, 0}, {0x8FF8, 0x71F7, {255, 255, 255, 128}, 0},
     {0x6FF8, 0x7337, {255, 255, 255, 128}, 0}, {0x8FF8, 0x7337, {255, 255, 255, 128}, 0},
     {0x6FF8, 0x7767, {192, 192, 192, 0}, 0},   {0x8FF8, 0x7767, {192, 192, 192, 0}, 0},
-    {0x6FF8, 0x7337, {255, 255, 255, 128}, 1}, {0x8FF8, 0x7337, {255, 255, 255, 128}, 1},
+    {0x6FF8, 0x7337, {255, 255, 255, 128}, 1}, {0x8FF8, 0x7337, {255, 255, 255, 128}, 0},
     {0x6FF8, 0x7977, {192, 192, 192, 77}, 0},  {0x8FF8, 0x7977, {192, 192, 192, 77}, 0},
     {0x6FF8, 0x80F7, {192, 192, 192, 77}, 0},  {0x8FF8, 0x80F7, {192, 192, 192, 77}, 0},
     {0x6FF8, 0x8737, {255, 255, 255, 128}, 0}, {0x8FF8, 0x8737, {255, 255, 255, 128}, 0},
-    {0x6FF8, 0x8307, {192, 192, 192, 0}, 1},   {0x8FF8, 0x8307, {192, 192, 192, 0}, 1},
+    {0x6FF8, 0x8307, {192, 192, 192, 0}, 1},   {0x8FF8, 0x8307, {192, 192, 192, 0}, 0},
     {0x6FF8, 0x8737, {255, 255, 255, 128}, 0}, {0x8FF8, 0x8737, {255, 255, 255, 128}, 0},
     {0x6FF8, 0x8DF7, {255, 255, 255, 128}, 0}, {0x8FF8, 0x8DF7, {255, 255, 255, 128}, 0}};
 
