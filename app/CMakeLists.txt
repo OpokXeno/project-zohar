@@ -24,12 +24,16 @@ add_library(zohar_app_convert STATIC
 target_include_directories(zohar_app_convert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/convert)
 target_link_libraries(zohar_app_convert PUBLIC zohar_base PRIVATE zohar_warnings)
 
-# The program's paths are UTF-8. On Windows the C and C++ libraries read a path in the process's code
-# page, so a program that opens the player's files asks for UTF-8 in its manifest (Windows 10 1903 and
-# later): without it a path with letters outside the system's own language cannot be opened.
+# Application manifest for Windows executables: declares asInvoker (no elevation needed),
+# Windows 10/11 compatibility, long path awareness, and UTF-8 as the process active code page
+# (Windows 10 1903+) so paths outside the system locale open cleanly. /MANIFESTUAC:NO prevents
+# the linker from emitting a duplicate <trustInfo> block alongside the manifest file.
 add_library(zohar_utf8 INTERFACE)
 if(WIN32)
-    target_link_options(zohar_utf8 INTERFACE "LINKER:/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/utf8.manifest")
+    target_link_options(zohar_utf8 INTERFACE
+        "LINKER:/MANIFEST:EMBED"
+        "LINKER:/MANIFESTUAC:NO"
+        "LINKER:/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/utf8.manifest")
 endif()
 
 if(NOT TARGET zohar_x1_main)
@@ -77,6 +81,9 @@ if(WIN32)
     set_target_properties(zohar PROPERTIES WIN32_EXECUTABLE ON)
     target_link_options(zohar PRIVATE "LINKER:/ENTRY:mainCRTStartup")
 endif()
+zohar_add_windows_resources(zohar
+    DESCRIPTION "Project Zohar"
+    ICON "${CMAKE_CURRENT_SOURCE_DIR}/package/zohar.ico")
 target_link_libraries(zohar PRIVATE zohar_app_headers zohar_utf8 zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party

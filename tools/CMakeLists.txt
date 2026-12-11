@@ -5,6 +5,9 @@ cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
 add_executable(zconv zconv/main.cpp zconv/saves.cpp zconv/glyphs.cpp)
 target_link_libraries(zconv PRIVATE zohar_utf8 zohar_base zohar_app_convert zohar_x1_convert zohar_x2_convert zohar_x3_convert zohar_x1_saves zohar_x2_saves zohar_x3_saves zohar_stb zohar_warnings)
+zohar_add_windows_resources(zconv
+    DESCRIPTION "Project Zohar Disc Converter"
+    ICON "${PROJECT_SOURCE_DIR}/app/package/zohar.ico")
 
 add_library(zohar_imgcmp STATIC zimgcmp/compare.cpp)
 target_include_directories(zohar_imgcmp PUBLIC zimgcmp)
@@ -46,7 +49,10 @@ target_include_directories(zohar_zmod_games PUBLIC zmod)
 target_link_libraries(zohar_zmod_games PUBLIC zohar_base zohar_x1_convert zohar_x2_convert zohar_x3_convert PRIVATE
     zohar_warnings)
 add_executable(zmod zmod/main.cpp)
-target_link_libraries(zmod PRIVATE zohar_zmod_tool zohar_zmod_games zohar_warnings)
+target_link_libraries(zmod PRIVATE zohar_utf8 zohar_zmod_tool zohar_zmod_games zohar_warnings)
+zohar_add_windows_resources(zmod
+    DESCRIPTION "Project Zohar Modding Tool"
+    ICON "${PROJECT_SOURCE_DIR}/app/package/zohar.ico")
 
 add_executable(zpack zpack/main.cpp)
 target_link_libraries(zpack PRIVATE zohar_base zohar_warnings)

@@ -78,6 +78,11 @@ Windows needs the Microsoft Visual C++ Redistributable (x64, version 2015 to
 VCRUNTIME140.dll, VCRUNTIME140_1.dll or MSVCP140.dll was not found, install it
 from https://aka.ms/vs/17/release/vc_redist.x64.exe and start again.
 
+The Windows executables are not signed with a commercial certificate, so
+Windows SmartScreen may show an "Unknown publisher" warning the first time you
+run them (choose "More info" and then "Run anyway"). You can check the archive
+against the SHA-256 checksum published with the release.
+
 zohar --help lists every option. Settings can be changed in the launcher, in
 the game with Escape (or the gamepad's guide button), and in config/settings.toml.
 Every option starts at the original game's behaviour.

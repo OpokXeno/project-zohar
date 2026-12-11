@@ -40,6 +40,7 @@ All enhancements are off by default, so out of the box the games look and play l
 
 ### Converting your disc and playing
 1. Unpack a release archive (or build from source below) and run `zohar`.
+   - *Windows note:* Release binaries are unsigned, so Windows SmartScreen may show an "Unknown publisher" warning on first launch (click **More info** → **Run anyway**). You can verify downloads against the `.sha256` checksums attached to each release or build from source.
 2. In the launcher, select an episode, choose your disc image (or folder) when prompted, and convert it. For Episode II & III, you can convert Disc 1 and Disc 2 in any order, or start playing with Disc 1 and add Disc 2 later.
 3. Click **Play**.
 

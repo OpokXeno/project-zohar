@@ -169,11 +169,25 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          shopt -s nullglob
+          cd dist
+          archives=(zohar-*.tar.gz zohar-*.zip)
+          for f in "${archives[@]}"; do
+            sha256sum "$f" > "$f.sha256"
+          done
+          if [ "${{ inputs.target || 'all' }}" = "all" ] && [ "${#archives[@]}" -gt 0 ]; then
+            sha256sum "${archives[@]}" | sort -k2 > SHA256SUMS.txt
+          fi
+
       - name: Publish the archives under the tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          NOTES=$(printf 'Builds of %s for Linux, Windows and macOS.\n\nSHA-256 checksums are attached alongside each archive (`.sha256` and `SHA256SUMS.txt`).\nOn Windows, these binaries are not signed with a commercial code-signing certificate, so Windows SmartScreen may show an "Unknown publisher" prompt ("More info" -> "Run anyway").\n' "$TAG")
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "Builds of $TAG for Linux, Windows and macOS."
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "$NOTES"
           gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
