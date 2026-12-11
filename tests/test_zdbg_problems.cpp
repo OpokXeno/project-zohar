@@ -8,6 +8,8 @@
 #include "zdbg_problems_internal.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
+#include "zohar/zrt.h"
 #include "ztest.h"
 
 #include <cstdio>
@@ -23,6 +25,9 @@ namespace {
 const ZdbgProblem kWarning = {"test.warning", ZDBG_WARNING, "problem.test", nullptr, 0};
 const ZdbgProblem kNote = {"test.note", ZDBG_NOTE, "problem.test", nullptr, 0};
 const ZdbgProblem kDeveloper = {"test.developer", ZDBG_ERROR, "problem.test", nullptr, ZDBG_PROBLEM_DEVELOPER};
+const ZdbgProblem kChurn = {"test.churn", ZDBG_NOTE, "problem.test", nullptr, 0};
+const ZdbgProblem kLogged = {"test.logged", ZDBG_NOTE, "problem.test", nullptr, 0};
+const ZdbgProblem kOther = {"test.other", ZDBG_NOTE, "problem.test", nullptr, 0};
 
 int find(const char *id) {
     for (int i = 0; i < zdbg_problem_id_count(); i++) {
@@ -37,6 +42,34 @@ ZdbgProblemInfo info_of(const char *id) {
     ZdbgProblemInfo info = {};
     zdbg_problem_info(find(id), &info);
     return info;
+}
+
+bool has_detail(const char *id, const char *text) {
+    char kept[64];
+    for (int d = 0; zdbg_problem_detail(find(id), d, kept, sizeof(kept), nullptr); d++) {
+        if (!std::strcmp(kept, text))
+            return true;
+    }
+    return false;
+}
+
+/* Counts the lines of the log channel "problem" about one id. */
+struct LogLines {
+    const char *id;
+    int count;
+};
+void count_logged(void *user, int channel, int, const char *text) {
+    LogLines *lines = static_cast<LogLines *>(user);
+    size_t length = std::strlen(lines->id);
+    if (!std::strcmp(zlog_channel_name(channel), "problem") && !std::strncmp(text, lines->id, length) &&
+        text[length] == ' ')
+        lines->count++;
+}
+
+/* The hub's clock while the log is tested, moved by hand. */
+uint64_t g_clock_ns = 0;
+uint64_t test_clock(void) {
+    return g_clock_ns;
 }
 
 int g_where_calls = 0;
@@ -82,17 +115,106 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(detail, "first 1");
     ZTEST_CHECK_EQ(detail_count, 2);
     ZTEST_CHECK(!zdbg_problem_detail(find("test.warning"), 2, detail, sizeof(detail), nullptr));
-    for (int i = 0; i < 40; i++)
+    /* Past the limit the detail seen longest ago gives way to a new one, never the first: the
+     * list keeps how a problem began and what it has been lately, each detail with the logic
+     * frame it last came at. */
+    zrt_clock_set_mode(ZRT_CLOCK_STEP);
+    const uint64_t frame = zrt_clock_frame_count();
+    for (int i = 0; i < 40; i++) {
+        zrt_clock_wait_frame(1, nullptr);
         zdbg_problem(&kNote, "many %d", i);
+    }
     ZTEST_CHECK_EQ(info_of("test.note").detail_count, ZDBG_PROBLEM_DETAILS_KEPT);
     ZTEST_CHECK_EQ(info_of("test.note").count, 41);
-    /* The newest comes first in the text, and the details are there. */
-    char text[8192];
+    ZTEST_CHECK(zdbg_problem_detail(find("test.note"), 0, detail, sizeof(detail), nullptr));
+    ZTEST_CHECK_STR(detail, ""); /* the first report of the note had no detail */
+    ZTEST_CHECK(zdbg_problem_detail(find("test.note"), 1, detail, sizeof(detail), nullptr));
+    ZTEST_CHECK_STR(detail, "many 39"); /* then the newest */
+    ZTEST_CHECK(has_detail("test.note", "many 39"));
+    ZTEST_CHECK(has_detail("test.note", "many 9"));
+    ZTEST_CHECK(!has_detail("test.note", "many 8"));
+    /* The newest comes first in the text, and so does the newest detail of each. */
+    char text[8192], line[64];
     zdbg_problems_text(text, sizeof(text));
     const char *note_at = std::strstr(text, "test.note"), *warning_at = std::strstr(text, "test.warning");
     ZTEST_CHECK(note_at && warning_at && note_at < warning_at);
-    ZTEST_CHECK(std::strstr(text, "- first 1 (2 times)") != nullptr);
-    ZTEST_CHECK(std::strstr(text, "and 9 more with other details") != nullptr);
+    ZTEST_CHECK(std::strstr(text, "- first 1 (2 times, last at frame ") != nullptr);
+    std::snprintf(line, sizeof(line), "- many 39 (at frame %llu)", static_cast<unsigned long long>(frame + 40));
+    const char *newest_at = std::strstr(text, line), *older_at = std::strstr(text, "- many 9 (");
+    ZTEST_CHECK(newest_at && older_at && newest_at < older_at);
+    ZTEST_CHECK(std::strstr(text, "and 9 more not counted above") != nullptr);
+    /* A detail that comes again is seen anew and stays; the one seen longest ago gives way. */
+    zdbg_problem(&kNote, "many 9");
+    zdbg_problem(&kNote, "many 40");
+    ZTEST_CHECK(has_detail("test.note", "many 9"));
+    ZTEST_CHECK(has_detail("test.note", "many 40"));
+    ZTEST_CHECK(!has_detail("test.note", "many 10"));
+    ZTEST_CHECK(zdbg_problem_detail(find("test.note"), 2, detail, sizeof(detail), nullptr));
+    ZTEST_CHECK_STR(detail, "many 9");
+    zdbg_problems_text(text, sizeof(text));
+    std::snprintf(line, sizeof(line), "- many 9 (2 times, last at frame %llu)",
+                  static_cast<unsigned long long>(frame + 40));
+    ZTEST_CHECK(std::strstr(text, line) != nullptr);
+    ZTEST_CHECK(std::strstr(text, "and 10 more not counted above") != nullptr);
+    /* The occurrences of a detail that gave way join those not counted above, and if it comes
+     * again it is counted anew: the counts still add up to the total. */
+    zdbg_problem(&kChurn, "begin");
+    zdbg_problem(&kChurn, "twice");
+    zdbg_problem(&kChurn, "twice");
+    for (int i = 0; i < ZDBG_PROBLEM_DETAILS_KEPT - 1; i++)
+        zdbg_problem(&kChurn, "churn %d", i);
+    ZTEST_CHECK(!has_detail("test.churn", "twice"));
+    zdbg_problems_text(text, sizeof(text));
+    ZTEST_CHECK(std::strstr(text, "and 2 more not counted above") != nullptr);
+    zdbg_problem(&kChurn, "twice");
+    ZTEST_CHECK(!has_detail("test.churn", "churn 0"));
+    ZTEST_CHECK(zdbg_problem_detail(find("test.churn"), 0, detail, sizeof(detail), nullptr));
+    ZTEST_CHECK_STR(detail, "begin");
+    ZTEST_CHECK(zdbg_problem_detail(find("test.churn"), 1, detail, sizeof(detail), &detail_count));
+    ZTEST_CHECK_STR(detail, "twice");
+    ZTEST_CHECK_EQ(detail_count, 1);
+    /* The text gives the first detail at the place of its own last occurrence: last while it is
+     * the oldest, first once it comes again, and it stays number 0. */
+    zdbg_problems_text(text, sizeof(text));
+    const char *twice_at = std::strstr(text, "- twice (at frame "), *begin_at = std::strstr(text, "- begin (at frame ");
+    ZTEST_CHECK(twice_at && begin_at && twice_at < begin_at);
+    zdbg_problem(&kChurn, "begin");
+    zdbg_problems_text(text, sizeof(text));
+    twice_at = std::strstr(text, "- twice (at frame ");
+    begin_at = std::strstr(text, "- begin (2 times, last at frame ");
+    ZTEST_CHECK(twice_at && begin_at && begin_at < twice_at);
+    ZTEST_CHECK(zdbg_problem_detail(find("test.churn"), 0, detail, sizeof(detail), nullptr));
+    ZTEST_CHECK_STR(detail, "begin");
+    int kept_count = 0;
+    for (int d = 0; zdbg_problem_detail(find("test.churn"), d, nullptr, 0, &detail_count); d++)
+        kept_count += detail_count;
+    zdbg_problems_text(text, sizeof(text));
+    ZTEST_CHECK(std::strstr(text, "and 3 more not counted above") != nullptr);
+    ZTEST_CHECK_EQ(kept_count + 3, info_of("test.churn").count);
+    /* The id with its details at one moment, as the run report takes it: the same details in the
+     * same order as one at a time, and counts that agree with the id's. */
+    {
+        ZdbgProblemInfo whole = {};
+        ZdbgProblemDetail details[ZDBG_PROBLEM_DETAILS_KEPT + 1];
+        const int taken = zdbg_problem_snapshot(find("test.churn"), &whole, details, ZDBG_PROBLEM_DETAILS_KEPT + 1);
+        ZTEST_CHECK_EQ(taken, ZDBG_PROBLEM_DETAILS_KEPT);
+        ZTEST_CHECK_EQ(whole.detail_count, taken);
+        ZTEST_CHECK_EQ(whole.count, info_of("test.churn").count);
+        int same = 0, total = 0;
+        for (int d = 0; d < taken; d++) {
+            if (zdbg_problem_detail(find("test.churn"), d, detail, sizeof(detail), &detail_count) &&
+                !std::strcmp(detail, details[d].text) && detail_count == details[d].count)
+                same++;
+            total += details[d].count;
+        }
+        ZTEST_CHECK_EQ(same, taken);
+        ZTEST_CHECK_EQ(total + 3, whole.count);
+        ZTEST_CHECK_EQ(zdbg_problem_snapshot(find("test.churn"), nullptr, details, 2), 2);
+        ZTEST_CHECK_STR(details[0].text, "begin");
+        ZTEST_CHECK_STR(details[1].text, "twice");
+        ZTEST_CHECK_EQ(zdbg_problem_snapshot(find("test.churn"), nullptr, nullptr, 0), 0);
+        ZTEST_CHECK_EQ(zdbg_problem_snapshot(zdbg_problem_id_count(), &whole, details, 2), -1);
+    }
 
     /* ---- The place, asked once at the next turn ---- */
     static const char kPlace[] = "field place cf0210";
@@ -169,6 +291,42 @@ int main(int argc, char **argv) {
         thread.join();
     ZTEST_CHECK_EQ(info_of("test.note").count, 4000);
     ZTEST_CHECK_EQ(info_of("test.note").detail_count, 4);
+
+    /* ---- The log: the first details of an id as they come, then a line a minute ---- */
+    /* Past its first details a problem that keeps coming writes a line when its id has had none
+     * for a minute of the hub's clock, here the test's. */
+    const uint64_t kSecond = 1000000000ull;
+    g_clock_ns = zp_time_ns();
+    zdbg_problems_set_clock(test_clock);
+    LogLines logged_lines = {"test.logged", 0}, other_lines = {"test.other", 0};
+    int logged_sink = zlog_add_sink(count_logged, &logged_lines);
+    int other_sink = zlog_add_sink(count_logged, &other_lines);
+    for (int i = 0; i < 40; i++)
+        zdbg_problem(&kLogged, "logged %d", i);
+    zdbg_problem(&kLogged, "logged 39");
+    zdbg_problem(&kLogged, "logged 0");
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT); /* a burst adds none */
+    zdbg_problem(&kOther, "other");
+    ZTEST_CHECK_EQ(other_lines.count, 1);
+    g_clock_ns += 59 * kSecond;
+    zdbg_problem(&kLogged, "logged 39"); /* a repeat */
+    zdbg_problem(&kLogged, "logged 40"); /* a new detail past the first ones */
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT);
+    g_clock_ns += kSecond;
+    zdbg_problem(&kLogged, "logged 39");
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT + 1);
+    g_clock_ns += 10 * kSecond;
+    zdbg_problem(&kLogged, "logged 41"); /* the minute starts again at each line */
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT + 1);
+    zdbg_problem(&kOther, "other"); /* another id has its own minute: its line was 70 s ago */
+    ZTEST_CHECK_EQ(other_lines.count, 2);
+    g_clock_ns += 50 * kSecond;
+    zdbg_problem(&kLogged, "logged 42");
+    ZTEST_CHECK_EQ(logged_lines.count, ZDBG_PROBLEM_DETAILS_KEPT + 2);
+    zlog_remove_sink(logged_sink);
+    zlog_remove_sink(other_sink);
+    zdbg_problems_clear(); /* zp_time_ns is behind the test's clock: nothing outlives it */
+    zdbg_problems_set_clock(nullptr);
 
     /* ---- The log file of each run, and levels from text ---- */
     std::string folder = std::string(argc > 1 ? argv[1] : ".") + "/problems_logs/";

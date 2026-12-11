@@ -18,7 +18,7 @@ The log file is the first thing to read when a game does not start or starts wit
 
 ## Problems
 
-The program, the game module and the detectors described below report what went wrong to one hub, the problem list. A problem has a stable id (`gpu.error`, `frame.slow`, `hang`), a severity, a sentence for a person, translated into the interface language, and often a piece of advice. The hub counts each report of an id, keeps the first details of each, and notes the logic frame, the time and where in the game it happened, in a sentence the game module writes such as the place and whether the player is in control.
+The program, the game module and the detectors described below report what went wrong to one hub, the problem list. A problem has a stable id (`gpu.error`, `frame.slow`, `hang`), a severity, a sentence for a person, translated into the interface language, and often a piece of advice. The hub counts each report of an id, keeps the first detail of each and the latest ones, and notes the logic frame, the time and where in the game it happened, in a sentence the game module writes such as the place and whether the player is in control.
 
 | Severity | Meaning |
 | --- | --- |
@@ -32,7 +32,7 @@ A person sees problems in three places:
 - A short notice at the top of the window, always shown for the failures that cost the player their progress or their changes: a save that failed, a script that stopped and a settings file that could not be written.
 - A small mark in a corner of the window, shown while the tester tools are on (`debug.tester_tools`).
 
-Every problem also goes to the log, on the channel `problem`. Reporting a problem never changes the game.
+Every problem also goes to the log, on the channel `problem`: its first details as they come, and about one line a minute while it keeps coming. Reporting a problem never changes the game.
 
 ## What the program watches
 
@@ -75,7 +75,7 @@ Saving a report needs no tester tools. The program writes a new folder `data/pro
 | File | Contents |
 | --- | --- |
 | `README.txt` | What the folder is, when it was written, at which logic frame, and the tester's note |
-| `problems.txt` | The problems of the session, newest first, with when and where they happened |
+| `problems.txt` | The problems of the session, newest first, with when and where they happened, and their details newest first with the logic frame each last came at |
 | `game.txt` | The game, where the play was, the game's state and counters, the logic frame, and the debug actions of the session with their results |
 | `machine.txt` | The program's version and build, the system, the processor, the memory, the graphics card and its error count, the displays and the interface language |
 | `settings.toml` | The settings of the session |

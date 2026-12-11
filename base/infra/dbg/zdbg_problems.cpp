@@ -28,11 +28,16 @@ namespace {
  * problem before it shrinks to a dot. */
 const uint64_t kNoticeNs = 6000000000ull;
 const uint64_t kMarkNs = 8000000000ull;
+/* Apart from its first distinct details, a problem that keeps coming writes a line in the log at
+ * most this often: the log shows that it still comes without filling up. */
+const uint64_t kLogGapNs = 60000000000ull;
 const char *const kReportAction = "base.problem_report";
 
 struct Detail {
     std::string text;
-    int count = 0;
+    int count = 0;           /* its occurrences since it last joined the list */
+    int last = 0;            /* the number of its last occurrence among those of its id */
+    uint64_t last_frame = 0; /* the logic frame of its last occurrence */
 };
 
 struct Entry {
@@ -42,13 +47,14 @@ struct Entry {
     const char *title_key = nullptr;
     const char *advice_key = nullptr;
     int count = 0;
-    std::vector<Detail> details;
-    int details_dropped = 0; /* occurrences whose detail was not among the kept ones */
+    std::vector<Detail> details; /* the first occurrence's, which always stays, then newest first */
+    int details_dropped = 0;     /* occurrences that were counted by details that gave way */
     uint64_t first_frame = 0, last_frame = 0, first_ns = 0, last_ns = 0;
     std::string first_clock, last_clock;
     std::string where;
     bool where_due = false; /* the last occurrence's place is asked for at the next turn */
     uint64_t order = 0;
+    uint64_t logged_ns = 0; /* when its last line in the log was written */
 };
 
 struct Notice {
@@ -62,6 +68,7 @@ struct Hub {
     std::vector<Entry> entries;
     std::set<std::string> keys; /* the copied title and advice keys, which live as long as the process */
     uint64_t start_ns = 0;
+    uint64_t (*test_clock)(void) = nullptr; /* read instead of zp_time_ns when a test sets one */
     uint64_t order = 0;
     bool where_due = false;
     void (*where)(void *, char *, size_t) = nullptr;
@@ -81,7 +88,7 @@ Hub &hub() {
 }
 
 uint64_t now_ns(Hub &h) {
-    uint64_t now = zp_time_ns();
+    uint64_t now = h.test_clock ? h.test_clock() : zp_time_ns();
     if (h.start_ns == 0)
         h.start_ns = now;
     return now - h.start_ns;
@@ -105,7 +112,8 @@ const char *severity_name(ZdbgSeverity s) {
     return s == ZDBG_ERROR ? "error" : s == ZDBG_WARNING ? "warning" : "note";
 }
 
-/* Records one occurrence. Returns true when its detail is new, which is worth a line in the log. */
+/* Records one occurrence. Returns true when it is worth a line in the log: its detail is new and
+ * among the first ZDBG_PROBLEM_DETAILS_KEPT of its id, or the id has had no line for kLogGapNs. */
 bool record(const ZdbgProblem *problem, const char *detail) {
     if (!problem || !problem->id)
         return false;
@@ -142,14 +150,32 @@ bool record(const ZdbgProblem *problem, const char *detail) {
     bool fresh = false;
     std::string text = detail ? detail : "";
     auto found = std::find_if(e->details.begin(), e->details.end(), [&](const Detail &d) { return d.text == text; });
-    if (found != e->details.end()) {
-        found->count++;
-    } else if (e->details.size() < ZDBG_PROBLEM_DETAILS_KEPT) {
-        e->details.push_back({text, 1});
-        fresh = true;
-    } else {
-        e->details_dropped++;
+    if (found == e->details.end()) {
+        if (e->details.size() < ZDBG_PROBLEM_DETAILS_KEPT) {
+            fresh = true;
+        } else {
+            /* The list is full: the detail seen longest ago, the last one, gives way to the new
+             * one. The first stays, so that the list holds how the problem began and what it has
+             * been lately. */
+            static_assert(ZDBG_PROBLEM_DETAILS_KEPT >= 2, "the first detail stays and another gives way");
+            e->details_dropped += e->details.back().count;
+            e->details.pop_back();
+        }
+        e->details.push_back({text, 0, 0, 0});
+        found = e->details.end() - 1;
     }
+    /* The first occurrence's detail keeps its place; this occurrence's moves up to number 1, ahead
+     * of the others. */
+    if (found != e->details.begin()) {
+        std::rotate(e->details.begin() + 1, found, found + 1);
+        found = e->details.begin() + 1;
+    }
+    found->count++;
+    found->last = e->count;
+    found->last_frame = frame;
+    const bool line = fresh || ns - e->logged_ns >= kLogGapNs;
+    if (line)
+        e->logged_ns = ns;
     if (!(e->flags & ZDBG_PROBLEM_DEVELOPER) && e->severity >= ZDBG_WARNING) {
         h.unseen++;
         h.unseen_worst = std::max(h.unseen_worst, e->severity);
@@ -161,7 +187,7 @@ bool record(const ZdbgProblem *problem, const char *detail) {
         h.notice.title_key = e->title_key;
         h.notice.shown = false; /* starts again at its next drawing */
     }
-    return fresh;
+    return line;
 }
 
 void report(const ZdbgProblem *problem, bool log, const char *format, va_list args) {
@@ -208,7 +234,8 @@ void info_of(const Entry &e, ZdbgProblemInfo *out) {
     out->order = e.order;
 }
 
-/* A copy of the entries, newest first. */
+/* A copy of the entries, newest first, each with its details newest first: the detail of the last
+ * occurrence comes first, beside where that occurrence happened. */
 std::vector<Entry> newest_first() {
     Hub &h = hub();
     std::vector<Entry> list;
@@ -217,6 +244,8 @@ std::vector<Entry> newest_first() {
         list = h.entries;
     }
     std::stable_sort(list.begin(), list.end(), [](const Entry &a, const Entry &b) { return a.order > b.order; });
+    for (Entry &e : list)
+        std::sort(e.details.begin(), e.details.end(), [](const Detail &a, const Detail &b) { return a.last > b.last; });
     return list;
 }
 
@@ -345,6 +374,23 @@ bool zdbg_problem_detail(int index, int detail, char *out, size_t size, int *cou
     return true;
 }
 
+int zdbg_problem_snapshot(int index, ZdbgProblemInfo *info, ZdbgProblemDetail *details, int max) {
+    Hub &h = hub();
+    std::lock_guard<std::mutex> lock(h.mutex);
+    if (index < 0 || index >= static_cast<int>(h.entries.size()))
+        return -1;
+    const Entry &e = h.entries[static_cast<size_t>(index)];
+    if (info)
+        info_of(e, info);
+    int taken = 0;
+    for (; taken < max && taken < static_cast<int>(e.details.size()); taken++) {
+        const Detail &d = e.details[static_cast<size_t>(taken)];
+        std::snprintf(details[taken].text, sizeof(details[taken].text), "%s", d.text.c_str());
+        details[taken].count = d.count;
+    }
+    return taken;
+}
+
 size_t zdbg_problems_text(char *out, size_t size) {
     std::string text;
     int counts[3];
@@ -366,11 +412,15 @@ size_t zdbg_problems_text(char *out, size_t size) {
         if (!e.where.empty())
             text += "  where: " + e.where + "\n";
         for (const Detail &d : e.details) {
-            if (!d.text.empty())
-                text += "  - " + d.text + (d.count > 1 ? " (" + std::to_string(d.count) + " times)" : "") + "\n";
+            if (d.text.empty())
+                continue;
+            text += "  - " + d.text + " (";
+            if (d.count > 1)
+                text += std::to_string(d.count) + " times, last ";
+            text += "at frame " + std::to_string(d.last_frame) + ")\n";
         }
         if (e.details_dropped)
-            text += "  - and " + std::to_string(e.details_dropped) + " more with other details\n";
+            text += "  - and " + std::to_string(e.details_dropped) + " more not counted above\n";
     }
     if (out && size)
         std::snprintf(out, size, "%s", text.c_str());
@@ -437,6 +487,7 @@ void zdbg_problems_clear(void) {
     Hub &h = hub();
     std::lock_guard<std::mutex> lock(h.mutex);
     h.entries.clear();
+    h.start_ns = 0; /* the next occurrence starts the hub's time again, from the clock in use then */
     h.order = 0;
     h.where_due = false;
     h.unseen = 0;
@@ -444,6 +495,12 @@ void zdbg_problems_clear(void) {
     h.unseen_ns = 0;
     h.notice = Notice();
     h.notices_waiting = 0;
+}
+
+void zdbg_problems_set_clock(uint64_t (*clock_ns)(void)) {
+    Hub &h = hub();
+    std::lock_guard<std::mutex> lock(h.mutex);
+    h.test_clock = clock_ns;
 }
 
 /* ---- The mark and the notice ---- */
@@ -645,6 +702,8 @@ void draw_problems(void *) {
             if (has_details && ImGui::TreeNode("details", "%s (%s)", zstr_get("problems.details"), e.id.c_str())) {
                 ImGui::PushTextWrapPos(0.0f);
                 for (const Detail &d : e.details) {
+                    if (d.text.empty())
+                        continue;
                     if (d.count > 1)
                         ImGui::TextDisabled("%s (x%d)", d.text.c_str(), d.count);
                     else
