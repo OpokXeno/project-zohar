@@ -21,6 +21,8 @@
 #include "x3_original_defect.h"
 #include "main/sound_driver.h"
 
+#include <stdlib.h>
+
 /* The message block of the port: the 24 balloon slots, the talk window, the selection box, the debug text selector, the
  * event windows with their face pictures and picture fade, and the notice window. */
 MessageBlock x3_gMessageBlock;
@@ -1177,6 +1179,7 @@ s32 x3_debugTextSelect(char *text) {
     }
     if (!(textState->statusBits & 1)) {
         gMessageBlock.stateFlags &= 0xF7;
+        return sDebugTextStart != 0 ? atoi(sDebugTextStart) : 0;
     }
     if (textState->statusBits & 2) {
         return -1;
