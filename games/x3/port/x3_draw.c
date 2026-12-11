@@ -106,7 +106,8 @@ int x3_draw_texture(ZrState *state, unsigned int base_block, unsigned int buffer
         *width = w;
     if (height)
         *height = h;
-    state->texture_alpha = texture_alpha != 0;
+    /* 24-bit textures (PSMCT24, format 1) carry no alpha channel on the console; ignore texel alpha. */
+    state->texture_alpha = texture_alpha != 0 && pixel_format != 1;
     state->texture_function = (uint8_t)(texture_function & 3);
     if (!image) {
         static unsigned int reported[16];

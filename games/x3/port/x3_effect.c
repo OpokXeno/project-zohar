@@ -347,7 +347,7 @@ int x3_effect_texture(ZrState *state, uint64_t tex0, float st_scale[2]) {
         image = mapper_find(&effect.mappers[effect.uploaded], base_block, palette_block, &width, &height);
     if (!image)
         image = mapper_find(&effect.mappers[0], base_block, palette_block, &width, &height);
-    state->texture_alpha = (uint8_t)((tex0 >> 34) & 1);
+    state->texture_alpha = (uint8_t)(((tex0 >> 34) & 1) && ((tex0 >> 20) & 0x3F) != 1);
     state->texture_function = (uint8_t)((tex0 >> 35) & 3);
     if (!image || width <= 0 || height <= 0) {
         state->texture.kind = ZR_TEXTURE_NONE;

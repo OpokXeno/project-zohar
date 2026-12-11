@@ -170,7 +170,7 @@ static int ui_texture(ZrState *state, int *width, int *height) {
     state->texture.kind = ZR_TEXTURE_CAPTURE;
     state->texture.slot = (uint8_t)slot;
     state->texture.image = 0;
-    state->texture_alpha = ui.texture_alpha != 0;
+    state->texture_alpha = ui.texture_alpha != 0 && ui.format != 1;
     state->texture_function = (uint8_t)(ui.texture_function & 3);
     *width = x3_pageTexelWidth(ui.base >> 5);
     *height = 448;

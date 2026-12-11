@@ -376,7 +376,7 @@ static void monitorGifFlush(MonitorGifState *gs) {
         }
         relTbp = tbp >= area ? tbp - area : tbp;
         relCbp = cbp >= area ? cbp - area : cbp;
-        state.texture_alpha = (uint8_t)(tcc != 0);
+        state.texture_alpha = (uint8_t)(tcc != 0 && psm != 1u);
         state.texture_function = (uint8_t)(tfx & 3);
         state.filter_linear = 0;
         state.clamp_u = 1;
