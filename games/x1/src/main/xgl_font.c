@@ -693,7 +693,13 @@ static void xglFontPrintSub(const FontPrintArgument *list) {
 static void xglFontPrintDirectCore(const char *text) {
     char button_text[FONT_BUTTON_TEXT_BYTES];
 
+    if (text == 0) {
+        return;
+    }
     text = x1_buttons_text(x1_debug_text(text), button_text, sizeof(button_text));
+    if (text == 0) {
+        return;
+    }
     while (*text != 0) {
         unsigned char code = *text;
 
@@ -2327,6 +2333,9 @@ int x1_xglFontGetStringWidth2(const char *text, int delimiter) {
     unsigned char high;
     int from_ascii;
 
+    if (text == 0) {
+        return 0;
+    }
     state = &FS;
     while (*text != 0 && (high = *text, !(!first && delimiter > 0 && high == ' ') &&
                                             !(!first && delimiter == 2 && high == '/') && high != '\n')) {

@@ -416,7 +416,9 @@ s32 x3_dataModeStateMachine(void) {
             x3_Game();
             x3_gVsyncsPerFrame = 1;
             x3_xglRenderLockClear();
-            ((StudioCameraHead *)x3_xglStudioGetActiveCamera())->mode = 4;
+            if (x3_xglStudioGetActiveCamera() != 0) {
+                ((StudioCameraHead *)x3_xglStudioGetActiveCamera())->mode = 4;
+            }
             state->stateIndex = 2;
             x3_dataModeRebuild();
             x3_allocateBuffers();
@@ -1963,6 +1965,10 @@ s32 x3_memoryCodeDiscMessage(void) {
             x3_noticeBoxLayout(&box, x3_stateSlotKeyLookup(23));
         }
         break;
+    case CD_DISC_FLAGS_BOTH:
+        /* PORT: both discs are converted, so every chapter is ready without swapping. */
+        ready = 1;
+        break;
     case 0:
         x3_noticeBoxSetTitle(&box, x3_stateSlotKeyLookup(17));
         ready = 0;
@@ -1974,7 +1980,9 @@ s32 x3_memoryCodeDiscMessage(void) {
         break;
     }
     if (x3_gDataModeScreen.eventScreenPhase == 2) {
-        x3_noticeBoxDraw(&box);
+        if (!ready && box.title != 0) {
+            x3_noticeBoxDraw(&box);
+        }
         return ready;
     }
     if (x3_gDataModeScreen.discCheck == -1 || x3_gDataModeScreen.discCheck == -3 || x3_gDataModeScreen.discCheck == 0) {

@@ -142,6 +142,9 @@ s32 x3_njStringCountLines(unsigned char *text) {
     unsigned char currentChar;
     unsigned char nextChar;
 
+    if (text == 0) {
+        return 0;
+    }
     currentChar = *text;
     lines = 1;
     nextChar = currentChar;

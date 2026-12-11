@@ -156,6 +156,9 @@ s32 x3_xglFontTextWidth(const s8 *text, s32 scale) {
     s32 glyphWidth;
     const s8 *cursor;
 
+    if (text == 0) {
+        return 0;
+    }
     totalWidth = 0;
     cursor = text;
     while (*cursor != 0) {
@@ -212,6 +215,9 @@ s32 x3_xglFontDrawStringScaled(u16 x, u16 y, const s8 *text, s32 scale) {
     s32 advanceTotal;
     const s8 *cursor;
 
+    if (text == 0) {
+        return 0;
+    }
     advanceTotal = 0;
     cursor = text;
     while (*cursor != 0) {

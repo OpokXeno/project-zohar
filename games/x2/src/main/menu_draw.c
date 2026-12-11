@@ -208,6 +208,9 @@ void x2_textDrawGlyphString(int x, int y, const unsigned char *text, unsigned lo
     int cell;
     struct FontDrawItem *request;
 
+    if (text == 0) {
+        return;
+    }
     x2_packetRequest.x = x;
     x2_packetRequest.y = y;
     x2_packetRequest.offset_y = 0;

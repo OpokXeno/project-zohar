@@ -721,7 +721,7 @@ void x3_warningEffectRelease(void) {
     }
 }
 
-extern s16 x3_gPreviousPlaceNumbers[];
+extern u16 x3_gReplayRequest[];
 
 /* Requests a place change unless one is pending: the current place moves to the previous fields, the new place and
  * entry are stored and LOOP_FLAG_SLOT_CHANGE_PENDING is set. The change runs through gameRoutineReplace with
@@ -746,7 +746,7 @@ void x3_placeChangeRequest(s16 slotId, s16 slotIndex) {
         loopRuntime->loopFlags = newFlags & ~LOOP_FLAG_KEEP_PICTURE;
         x3_xglRenderClearFrame();
     }
-    if (x3_gGameBootMode == 2 && loopRuntime->previousPlaceNumber == x3_gPreviousPlaceNumbers[0]) {
+    if (x3_gGameBootMode == 2 && loopRuntime->previousPlaceNumber == (s16)x3_gReplayRequest[2]) {
         x3_gameRoutineReplace(x3_gameSceneEndShutdown, 0);
         return;
     }

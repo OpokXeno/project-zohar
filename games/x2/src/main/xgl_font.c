@@ -810,6 +810,9 @@ void x2_xglFontPrintSub(const FontPrintArgument *list) {
 void x2_xglFontPrintDirectCore(const char *text) {
     unsigned char *queued = fontStateFromWindow.queue_cursor;
 
+    if (text == 0) {
+        return;
+    }
     while (*text != 0) {
         unsigned char code = *text;
 
@@ -994,6 +997,9 @@ int x2_xglFontGetStringWidth2(const char *text, int delimiter) {
     int first = 1;
     unsigned char high;
 
+    if (text == 0) {
+        return 0;
+    }
     while (*text != 0 && (high = *text, !(!first && delimiter != 0 && high == ' '))) {
         unsigned char low;
 

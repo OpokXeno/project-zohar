@@ -163,7 +163,9 @@ void x3_noticeBoxDraw(NoticeBox *box) {
     fontCellY = box->boxY << 4;
     x3_xglFontBindAtlas();
     fontCellY = (fontCellY + 29288) & 0xFFF8;
-    x3_xglFontDrawRightAlignedHalfCell(32760, fontCellY, (const s8 *)box->title, 16);
+    if (box->title != 0) {
+        x3_xglFontDrawRightAlignedHalfCell(32760, fontCellY, (const s8 *)box->title, 16);
+    }
     x3_njStringDraw(&box->textRecord);
 }
 

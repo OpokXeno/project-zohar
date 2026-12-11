@@ -865,7 +865,8 @@ char *x3_gCharacterCodes[] = {
     0,
 };
 
-u16 x3_gReplayRequest[] = {0, 0};
+/* PORT: Data mode writes [0]=swimsuit flag, [1]=start place, [2]=end place (originally adjacent in .data). */
+u16 x3_gReplayRequest[4] = {0, 0, 0, 0};
 
 s32 x3_gStoryProgress = 0;
 int x3_gInventoryMoney = 0;

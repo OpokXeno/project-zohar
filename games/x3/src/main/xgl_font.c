@@ -682,6 +682,9 @@ void x3_xglFontPrintSub(const FontPrintArgument *arguments) {
 void x3_xglFontPrintDirectCore(const char *text) {
     unsigned char *queued = xglFontState.queue_cursor;
 
+    if (text == 0) {
+        return;
+    }
     fontQueueAnchorNote();
     while (*text != 0) {
         unsigned char character = *text;
@@ -901,6 +904,9 @@ int x3_xglFontGetStringWidth2(const char *text, int delimiter) {
     int first = 1;
     unsigned char high;
 
+    if (text == 0) {
+        return 0;
+    }
     while (*text != 0 && (high = *text, !(!first && delimiter != 0 && high == ' '))) {
         if (high == '$') {
             if (text[1] == 'p' && text[2] == 'r' && text[3] == 'o' && text[4] == 'p') {
