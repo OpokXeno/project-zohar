@@ -12,9 +12,14 @@
  *     member who has not joined, and a member of the line cannot leave
  *   - points with the game's cap, the play time read back without moving the clock
  *   - every interface string the tester files use has its English text and its Spanish one
+ *   - the title's overlay is named the title screen, also under the game's flag of an open menu
+ *     that the title's load screen sets, and the U.M.N. terminal while the main program marks
+ *     the terminal's run (x1_overlay.h), with or without that flag. This part needs no pack
  * The English texts are read from app/lang/en.toml, so the result sentences are checked as
  * a person reads them. Exit code 77 when the user's pack is absent. */
 #include "main/data.h"
+#include "main/game.h"
+#include "main/game_loop_state.h"
 #include "main/menu_1.h"
 #include "main/party.h"
 #include "x1_debug_actions.h"
@@ -173,6 +178,30 @@ int main(void) {
     check_keys(actions, table, spanish);
     check_keys(tester, table, spanish);
     CHECK(add_english_texts(table) > 100);
+
+    /* The title and the U.M.N. terminal share overlay 2, which is current at start. The title's
+     * load screen sets the game's flag of an open menu (main/file.c) as the terminal does, so
+     * only the main program's mark names the terminal, with or without the flag. */
+    CHECK(x1_overlay_current() == 2);
+    x1_debug_state_text(result, (int)sizeof(result), 0);
+    CHECK(strcmp(result, "title screen") == 0);
+    x1_GameLoopState.flags |= GAME_FLAG_UMN;
+    x1_debug_state_text(result, (int)sizeof(result), 0);
+    CHECK(strcmp(result, "title screen") == 0);
+    x1_overlay_umn_set_running(1);
+    x1_debug_state_text(result, (int)sizeof(result), 0);
+    CHECK(strcmp(result, "U.M.N. terminal") == 0);
+    /* The report's state line asks with detail, in the reader's language: English here. */
+    x1_debug_state_text(result, (int)sizeof(result), 1);
+    CHECK(strcmp(result, "U.M.N. terminal") == 0);
+    x1_debug_where_text(result, (int)sizeof(result));
+    CHECK(strcmp(result, "The game is at the U.M.N. terminal.") == 0);
+    x1_GameLoopState.flags &= ~GAME_FLAG_UMN;
+    x1_debug_state_text(result, (int)sizeof(result), 0);
+    CHECK(strcmp(result, "U.M.N. terminal") == 0);
+    x1_overlay_umn_set_running(0);
+    x1_debug_where_text(result, (int)sizeof(result));
+    CHECK(strcmp(result, "The game is at the title screen.") == 0);
 
     if (!pack_exists(X1_TEST_MAIN_PACK)) {
         printf("skipped: %s does not exist (%d checks, %d failures)\n", X1_TEST_MAIN_PACK, checks, failures);

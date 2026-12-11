@@ -1170,6 +1170,7 @@
 "x1.debug.details" = "Detalles"
 "x1.debug.attention" = "cuidado"
 "x1.debug.mode.title" = "pantalla de título"
+"x1.debug.mode.umn" = "terminal de la U.M.N."
 "x1.debug.mode.card_game" = "juego de cartas"
 "x1.debug.mode.casino" = "casino"
 "x1.debug.mode.agws_game" = "minijuego de A.G.W.S."

@@ -22,6 +22,8 @@
  * After each round, when the field has run for a while, the test measures and compares with
  * the measure before the first round and with the one after the first round:
  *   - the overlay's writable data at its entry equals the data its load left (x1_overlay.h)
+ *   - the terminal's mark (x1_overlay.h) is set at the terminal's two entries, not at the
+ *     minigames' entries, and is off again once the field runs
  *   - the field: the actors in use with their positions and motions, the map units, the
  *     studio camera's view, the save block, the script machine's threads, the resource
  *     table's slots and its free size
@@ -598,6 +600,7 @@ static void finish_round(void) {
     int problems;
 
     measure(&now);
+    CHECK(!x1_overlay_umn_running());
     snprintf(label, sizeof(label), "%s round %d", job->name, job_round + 1);
     if (job_round == 0) {
         printf("%s, first round against the field before it:\n", job->name);
@@ -763,6 +766,8 @@ static void at_entry(int overlay) {
     long changed = x1_overlay_changed_bytes(overlay, &first);
 
     CHECK(x1_overlay_current() == overlay);
+    /* Overlay 2 is entered here only for the terminal, the others never are. */
+    CHECK(x1_overlay_umn_running() == (overlay == 2));
     if (changed != 0) {
         if (changed > 0)
             printf("  ov%02d at entry: %ld bytes differ from the loaded data, the first at offset 0x%lx\n", overlay,

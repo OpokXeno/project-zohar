@@ -76,11 +76,12 @@ static void time_text(char *out, size_t size, unsigned int seconds) {
     snprintf(out, size, "%u:%02u:%02u", seconds / 3600, seconds / 60 % 60, seconds % 60);
 }
 
-/* The mode of the game, named as the original's modes (main/game.h). */
+/* The mode of the game, named as the original's modes (main/game.h). The title's overlay also
+ * runs the U.M.N. terminal, which the main program marks (x1_overlay.h). */
 static const char *mode_key(void) {
     switch (x1_overlay_current()) {
     case OVERLAY_FIELD: break;
-    case OVERLAY_TITLE: return "x1.debug.mode.title";
+    case OVERLAY_TITLE: return x1_overlay_umn_running() ? "x1.debug.mode.umn" : "x1.debug.mode.title";
     case OVERLAY_CARD_GAME: return "x1.debug.mode.card_game";
     case OVERLAY_CASINO: return "x1.debug.mode.casino";
     case OVERLAY_AGWS_GAME: return "x1.debug.mode.agws_game";

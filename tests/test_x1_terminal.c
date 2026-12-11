@@ -9,8 +9,8 @@
  * top window, opens the mail folder, reads the newest mail, goes back to the top window,
  * opens the Database and its Gnosis list, goes back, opens the plugin screen, goes back and
  * leaves the terminal. It checks the screen states, the subject of a mail against the bytes
- * of data\umn\header.lst, the Gnosis record of the Database and the plugin text, and that the
- * log reported no error.
+ * of data\umn\header.lst, the Gnosis record of the Database and the plugin text, that the main
+ * program marks the terminal's run (x1_overlay.h), and that the log reported no error.
  *
  * Pictures of the game target are written to PICTURE_FOLDER for looking at. Exit code 77
  * means that the packs or a graphics device are not there and the test was skipped. */
@@ -322,6 +322,7 @@ static void script(void) {
         if (settled(UMN_MODE_TOP_MENU, TOP_STEP_ACTIVE)) {
             seen_top = 1;
             CHECK(x1_overlay_current() == 2);
+            CHECK(x1_overlay_umn_running());
             CHECK(x1_UmnWork.menu_count == 4);
             CHECK(x1_UmnWork.option_ids[0] == 0);              /* EVS: plugin bit 3 not set */
             CHECK(x1_UmnWork.option_ids[1] == UMN_MODE_MAIL);
@@ -447,6 +448,7 @@ static void script(void) {
             press(BUTTON_CROSS);
         if (!x1_boot_terminal_running()) {
             printf("the terminal closed and the main menu returned after %d rounds\n", rounds);
+            CHECK(!x1_overlay_umn_running());
             enter(STEP_DONE);
             zrt_coop_request_exit(0);
         }

@@ -47,6 +47,8 @@ All of it lies inside the terminal's work area at 0x1025C. The fields are listed
 
 **Text.** The terminal's interface strings come from the game text tables. See [Text](text.md). The pages, the mail list, the keywords, the plug-ins' texts, the mail tree and the guide's dialogues are data tables a mod edits ([data tables](data-tables.md#the-terminal)).
 
+**Debug tools.** The terminal shares overlay 2 with the title, and the game's flag of an open menu does not tell them apart, because the title's load screen sets it too. So `x1_UmnInterface` and `x1_UmnMailMain` mark the terminal's run from just before their load of overlay 2 until just after their load of overlay 1 (`x1_overlay_umn_set_running` in `games/x1/include/x1_overlay.h`). While overlay 2 is current, the "Where am I" sentence of the debug tools, the state line and the problem reports name the U.M.N. terminal when the mark is set and the title screen when it is not. Nothing in the game reads the mark.
+
 ## Opening the terminal without playing to it
 
 The game argument `terminal=1` (`--game-arg terminal=1`) opens the terminal at the start of a run. `x1_boot_read_arguments` in `games/x1/port/x1_boot.c` reads it. `terminal=0` is accepted and does nothing, other values are logged and ignored. The steps:

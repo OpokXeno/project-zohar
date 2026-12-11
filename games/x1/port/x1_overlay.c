@@ -72,6 +72,7 @@ static OverlayData overlays[] = {
 static int current_overlay = 2;
 static int initialised;
 static int tracking;
+static int umn_running;
 
 static OverlayData *find(int overlay) {
     for (int i = 0; i < OVERLAY_COUNT; i++) {
@@ -215,6 +216,14 @@ unsigned long x1_overlay_load_count(int overlay) {
 
 int x1_overlay_current(void) {
     return current_overlay;
+}
+
+void x1_overlay_umn_set_running(int running) {
+    umn_running = running != 0;
+}
+
+int x1_overlay_umn_running(void) {
+    return umn_running;
 }
 
 ZmemScope *x1_overlay_scope(int overlay) {

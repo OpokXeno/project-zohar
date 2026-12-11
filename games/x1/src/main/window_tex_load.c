@@ -9,6 +9,7 @@
 #include "x1_autosave.h"
 #include "x1_boot.h"
 #include "x1_nml.h"
+#include "x1_overlay.h"
 #include "x1_picture.h"
 
 #define GAME_LOOP_FLAG_UMN GAME_FLAG_UMN /* the menu is open */
@@ -1065,12 +1066,15 @@ void x1_UmnInterface(void) {
     x1_endBackTexDraw((unsigned char *)-1);
     x1_xglSleep();
     x1_xglSleep();
-    /* Run the UMN overlay (overlay 2), then return to overlay 1. */
+    /* Run the UMN overlay (overlay 2), then return to overlay 1. PORT: marked as the terminal,
+     * so that the debug tools do not call it the title, which shares the overlay (x1_overlay.h). */
+    x1_overlay_umn_set_running(1);
     x1_xglCdLoadOverlay(2);
     x1_xglSleep();
     x1_UmnMain();
     x1_xglSleep();
     x1_xglCdLoadOverlay(1);
+    x1_overlay_umn_set_running(0);
     x1_xglSleep();
     x1_UmnkosmosSpecialSet();
     x1_MenuModelMemoryInit(x1_MenuModelWorkTop, 0x480000);
@@ -1082,10 +1086,13 @@ void x1_UmnMailMain(int menuId) {
     x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     x1_xglSleep();
+    /* PORT: marked as the terminal, as in x1_UmnInterface. */
+    x1_overlay_umn_set_running(1);
     x1_xglCdLoadOverlay(2);
     x1_xglSleep();
     x1_UmnMain2(menuId);
     x1_xglCdLoadOverlay(1);
+    x1_overlay_umn_set_running(0);
     x1_xglSleep();
     x1_UmnkosmosSpecialSet();
 }
