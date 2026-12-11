@@ -342,10 +342,13 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_text("launcher.play"), "Play");
 
     /* ---- Every key the program's sources look up has an English text ---- */
-    const char *const sources[] = {"launcher.cpp", "session.cpp", "game_menu.cpp", "launcher_mods.cpp",
-                                   "input_options.cpp", "autosave.cpp", "debug_wiring.cpp", "perf_stats.cpp",
-                                   "settings_rows.cpp", "launcher_settings.cpp", "launcher_home.cpp",
-                                   "mods_rows.cpp", "save_files.cpp"};
+    const char *const sources[] = {"launcher/launcher.cpp",        "session.cpp",
+                                   "launcher/game_menu.cpp",       "launcher/launcher_mods.cpp",
+                                   "settings/input_options.cpp",   "settings/autosave.cpp",
+                                   "debug/debug_wiring.cpp",       "debug/perf_stats.cpp",
+                                   "launcher/settings_rows.cpp",   "launcher/launcher_settings.cpp",
+                                   "launcher/launcher_home.cpp",   "mods/mods_rows.cpp",
+                                   "launcher/save_files.cpp"};
     std::regex lookup(R"re((?:ui_text|ui_format|ui_label|zstr_get|text)\(\s*"([a-z0-9_.]+)")re");
     std::regex choice(R"re(\?\s*"((?:launcher|settings|input)\.[a-z0-9_.]+)"\s*:)re");
     int looked_up = 0;

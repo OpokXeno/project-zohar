@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(settled(look, DISC_CHECKING));
         awake = true;
         ZTEST_CHECK(settled(look, DISC_THERE));
-        ZTEST_CHECK_EQ(asked.load(), 3);
+        ZTEST_CHECK_EQ(asked.load(), 2); /* the still-running probe of /slow is reused, not duplicated */
     }
     ZTEST_CHECK_STR(disc_choice_name("/a/b/long name.iso", 44).c_str(), "long name.iso");
 

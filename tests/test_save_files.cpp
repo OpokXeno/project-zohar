@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(file.good());
     }
     ZTEST_CHECK(save_files_list(&kGame, "", &slots) && slots.size() == 4);
-    ZTEST_CHECK(slots[3].can_export && slots[3].state == "â");
+    ZTEST_CHECK(slots[3].can_export && slots[3].state == "\xE2\x80\x94");
     std::filesystem::remove(folder + "/slot005.zsav", ec);
 
     /* The kind of file follows its name, then the kind chosen. */

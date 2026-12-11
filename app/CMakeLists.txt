@@ -4,10 +4,24 @@
 # The movie decoding libraries beside the programs of this folder on Windows (cmake/FFmpeg.cmake).
 cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
+# Shared include directories for app/ subdirectories (used by zohar and app-level tests).
+add_library(zohar_app_headers INTERFACE)
+target_include_directories(zohar_app_headers INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/convert
+    ${CMAKE_CURRENT_SOURCE_DIR}/debug
+    ${CMAKE_CURRENT_SOURCE_DIR}/launcher
+    ${CMAKE_CURRENT_SOURCE_DIR}/mods
+    ${CMAKE_CURRENT_SOURCE_DIR}/settings)
+
 # The steps that convert any game's disc through its converter (conversion.h), shared by the
 # launcher, zconv and the tests. It knows no game: the converters are given to it.
-add_library(zohar_app_convert STATIC conversion.cpp disc_choice.cpp disc_packs.cpp game_files.cpp)
-target_include_directories(zohar_app_convert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(zohar_app_convert STATIC
+    convert/conversion.cpp
+    convert/disc_choice.cpp
+    convert/disc_packs.cpp
+    convert/game_files.cpp)
+target_include_directories(zohar_app_convert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/convert)
 target_link_libraries(zohar_app_convert PUBLIC zohar_base PRIVATE zohar_warnings)
 
 # The program's paths are UTF-8. On Windows the C and C++ libraries read a path in the process's code
@@ -21,16 +35,49 @@ endif()
 if(NOT TARGET zohar_x1_main)
     return()
 endif()
-add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp float_trap.cpp problem_report.cpp camera_shots.cpp launcher.cpp display.cpp audio_options.cpp input_options.cpp
-    program_controls.cpp game_menu.cpp path_pick.cpp launcher_home.cpp launcher_settings.cpp launcher_mods.cpp launcher_list.cpp settings_rows.cpp save_files.cpp mods_rows.cpp ui_glow.cpp ui_plate.cpp ui_art.cpp bc7.cpp launcher_art.cpp mods.cpp speed_control.cpp texture_dump.cpp
-    settings_autosave.cpp ui_strings.cpp autosave.cpp field_options.cpp heap_trim.cpp)
+add_executable(zohar
+    main.cpp
+    session.cpp
+    debug/camera_shots.cpp
+    debug/debug_wiring.cpp
+    debug/detector_wiring.cpp
+    debug/float_trap.cpp
+    debug/heap_trim.cpp
+    debug/perf_stats.cpp
+    debug/problem_report.cpp
+    launcher/bc7.cpp
+    launcher/game_menu.cpp
+    launcher/launcher.cpp
+    launcher/launcher_art.cpp
+    launcher/launcher_home.cpp
+    launcher/launcher_list.cpp
+    launcher/launcher_mods.cpp
+    launcher/launcher_settings.cpp
+    launcher/path_pick.cpp
+    launcher/save_files.cpp
+    launcher/settings_rows.cpp
+    launcher/ui_art.cpp
+    launcher/ui_glow.cpp
+    launcher/ui_plate.cpp
+    mods/mods.cpp
+    mods/mods_rows.cpp
+    settings/audio_options.cpp
+    settings/autosave.cpp
+    settings/display.cpp
+    settings/field_options.cpp
+    settings/input_options.cpp
+    settings/program_controls.cpp
+    settings/settings_autosave.cpp
+    settings/speed_control.cpp
+    settings/texture_dump.cpp
+    settings/ui_strings.cpp)
 # A program with windows of its own: Windows opens no console beside it. It starts at main all the
 # same, and writes to the terminal it was started from (zp_attach_console).
 if(WIN32)
     set_target_properties(zohar PROPERTIES WIN32_EXECUTABLE ON)
     target_link_options(zohar PRIVATE "LINKER:/ENTRY:mainCRTStartup")
 endif()
-target_link_libraries(zohar PRIVATE zohar_utf8 zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
+target_link_libraries(zohar PRIVATE zohar_app_headers zohar_utf8 zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party
 # component, the version it is pinned at and the license and notice texts the release carries for
