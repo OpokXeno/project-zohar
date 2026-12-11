@@ -655,9 +655,17 @@ bool next_step(double value, double min, double max, double step, int direction,
     return true;
 }
 
-/* Whether the list offers a choice: a graphics backend of another system is left out. */
-bool choice_offered(const ZcfgOption *o, int value) {
+bool hdr_forces_tone_mapping(const SettingsRows *s) {
+    const ZcfgOption *hdr = s && s->registry ? zcfg_find(s->registry, "video.hdr") : nullptr;
+    return hdr && zcfg_get_int(hdr) == ZR_HDR_ON;
+}
+
+/* Whether the list offers a choice: a graphics backend of another system is left out, and turning tone
+ * mapping off is disallowed while HDR is forced on. */
+bool choice_offered(const SettingsRows *s, const ZcfgOption *o, int value) {
     if (zsettings_choice_hidden(o, value))
+        return false;
+    if (is(o, "video.tone_mapping") && value == ZR_TONE_MAPPING_CLASSIC && hdr_forces_tone_mapping(s))
         return false;
     if (!is(o, "video.backend"))
         return true;
@@ -754,9 +762,9 @@ void step_display(SettingsRows *s, ZcfgOption *o, int direction) {
 }
 
 /* The next choice of an enumeration that the list offers, -1 for none. */
-int next_choice(const ZcfgOption *o, int direction) {
+int next_choice(const SettingsRows *s, const ZcfgOption *o, int direction) {
     int value = zcfg_get_int(o) + direction;
-    while (value >= 0 && zcfg_enum_name(o, value) && !choice_offered(o, value))
+    while (value >= 0 && zcfg_enum_name(o, value) && !choice_offered(s, o, value))
         value += direction;
     return value >= 0 && zcfg_enum_name(o, value) ? value : -1;
 }
@@ -790,7 +798,7 @@ bool option_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
         return next_in_list(list, zcfg_get_string(o), direction) >= 0;
     switch (zcfg_type(o)) {
     case ZCFG_BOOL: return zcfg_get_bool(o) != (direction > 0);
-    case ZCFG_ENUM: return next_choice(o, direction) >= 0;
+    case ZCFG_ENUM: return next_choice(s, o, direction) >= 0;
     case ZCFG_INT:
     case ZCFG_FLOAT: return next_number(o, direction, 1, &next);
     default: return false;
@@ -811,9 +819,19 @@ int step_option(SettingsRows *s, const SettingsRow &row, int direction, int size
     } else if (zcfg_type(o) == ZCFG_BOOL) {
         zcfg_set_bool(o, direction > 0);
     } else if (zcfg_type(o) == ZCFG_ENUM) {
-        const int next = next_choice(o, direction);
-        if (next >= 0)
+        const int next = next_choice(s, o, direction);
+        if (next >= 0) {
+            const int prev = zcfg_get_int(o);
             zcfg_set_int(o, next);
+            if (is(o, "video.hdr")) {
+                if (ZcfgOption *tm = zcfg_find(s->registry, "video.tone_mapping")) {
+                    if (next == ZR_HDR_ON && zcfg_get_int(tm) == ZR_TONE_MAPPING_CLASSIC)
+                        zcfg_set_int(tm, ZR_TONE_MAPPING_ACES);
+                    else if (prev != ZR_HDR_OFF && next == ZR_HDR_OFF)
+                        zcfg_set_int(tm, ZR_TONE_MAPPING_CLASSIC);
+                }
+            }
+        }
     } else {
         double next = 0;
         if (!next_number(o, direction, size, &next))
@@ -1121,6 +1139,14 @@ void settings_row_reset(SettingsRows *s, const SettingsRow &row) {
             zcfg_reset(name);
         zcfg_reset(row.option);
         read_displays(s);
+    } else if (is(row.option, "video.hdr")) {
+        const bool was_on = zcfg_get_int(row.option) != ZR_HDR_OFF;
+        zcfg_reset(row.option);
+        if (was_on)
+            if (ZcfgOption *tm = zcfg_find(s->registry, "video.tone_mapping"))
+                zcfg_set_int(tm, ZR_TONE_MAPPING_CLASSIC);
+    } else if (is(row.option, "video.tone_mapping") && hdr_forces_tone_mapping(s)) {
+        zcfg_set_int(row.option, ZR_TONE_MAPPING_ACES);
     } else if (row.option) {
         zcfg_reset(row.option);
     } else if (row.profile) {

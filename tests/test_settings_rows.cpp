@@ -352,6 +352,43 @@ int main(int argc, char **argv) {
     settings_row_reset(&s, model);
     ZTEST_CHECK(!input_tuning_is_own(s.input, model.device, INPUT_DEAD_ZONE));
 
+    /* ---- HDR forces ACES tone mapping by default and clears it when turned off, not vice versa ---- */
+    const SettingsRow hdr = row_of(&s, "video.hdr");
+    const SettingsRow tm = row_of(&s, "video.tone_mapping");
+    ZTEST_CHECK_EQ(zcfg_get_int(display.hdr), ZR_HDR_OFF);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_CLASSIC);
+    /* Enabling tone mapping in SDR leaves HDR off. */
+    settings_row_step(&s, tm, 1);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_AGX);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.hdr), ZR_HDR_OFF);
+    settings_row_step(&s, tm, -1);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_CLASSIC);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.hdr), ZR_HDR_OFF);
+    /* Turning HDR to On forces tone mapping on with ACES by default. */
+    settings_row_step(&s, hdr, 1); /* auto */
+    settings_row_step(&s, hdr, 1); /* on */
+    ZTEST_CHECK_EQ(zcfg_get_int(display.hdr), ZR_HDR_ON);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_ACES);
+    /* While HDR is On, AgX is still allowed, Classic is disallowed, and reset returns ACES. */
+    ZTEST_CHECK(settings_row_can_step(&s, tm, -1));
+    settings_row_step(&s, tm, -1);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_AGX);
+    ZTEST_CHECK(!settings_row_can_step(&s, tm, -1));
+    settings_row_reset(&s, tm);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_ACES);
+    /* Turning HDR off disables tone mapping. */
+    settings_row_step(&s, hdr, -1); /* auto */
+    settings_row_step(&s, hdr, -1); /* off */
+    ZTEST_CHECK_EQ(zcfg_get_int(display.hdr), ZR_HDR_OFF);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_CLASSIC);
+    /* Resetting HDR from On also disables tone mapping. */
+    settings_row_step(&s, hdr, 1);
+    settings_row_step(&s, hdr, 1);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_ACES);
+    settings_row_reset(&s, hdr);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.hdr), ZR_HDR_OFF);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.tone_mapping), ZR_TONE_MAPPING_CLASSIC);
+
     /* ---- Every real option row carries its help text beside the list ---- */
     int options = 0, described = 0;
     for (int c = 0; settings_rows_category(c); c++) {

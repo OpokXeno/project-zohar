@@ -555,6 +555,9 @@ void apply_hdr(void *user) {
     if (d->stopped || !d->options.hdr)
         return;
     const int mode = d->step ? ZR_HDR_OFF : zcfg_get_int(d->options.hdr);
+    if (mode == ZR_HDR_ON && d->options.tone_mapping &&
+        zcfg_get_int(d->options.tone_mapping) == ZR_TONE_MAPPING_CLASSIC)
+        zcfg_set_int(d->options.tone_mapping, ZR_TONE_MAPPING_ACES);
     const float paper_white = d->options.hdr_paper_white ? zcfg_get_float(d->options.hdr_paper_white) : 200.0f;
     float sdr_white_nits = 0.0f, max_nits = 0.0f;
     const bool display_hdr = d->window ? zp_window_hdr_enabled(d->window, &sdr_white_nits, &max_nits) : false;
