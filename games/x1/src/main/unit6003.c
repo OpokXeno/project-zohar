@@ -224,8 +224,9 @@ static int unit6003_covers_picture(const Unit6003Corner *corners) {
 
 /*
  * The image that the frame is sampled from and the place of the image in the texture the
- * original sampled, in texels: a texel (u, v) of that texture is pixel (u - left, v - top)
- * of the image. Null when there is none.
+ * original sampled, in texels: the image covers the texels from (left, top) to (left + width,
+ * top + height) of that texture, whatever the size of the image itself. Null when there is
+ * none.
  */
 static ZrImage *unit6003_frame_image(MapUnitRecord *unit, float *texture_size, int *left, int *top, int *width,
                                      int *height) {
@@ -243,12 +244,20 @@ static ZrImage *unit6003_frame_image(MapUnitRecord *unit, float *texture_size, i
                                              UNIT6003_SHEET_PALETTE_BLOCK + clut_1[unit->unit6003.frame_index % 32],
                                              left, top, width, height);
         break;
-    case UNIT6003_FRAME_MOVIE:
+    case UNIT6003_FRAME_MOVIE: {
+        const XglMovieWork *movie = &unit->unit6003.movie_work.movie->work;
+
         *texture_size = UNIT6003_MOVIE_TEXTURE_SIZE;
-        image = x1_movie_image(&unit->unit6003.movie_work.movie->work);
-        if (image != 0)
-            zr_image_size(image, width, height);
+        image = x1_movie_image(movie);
+        /* The picture lay at the top left of the texture, at the size the movie's header gives.
+         * The image holds that whole picture, at that size or, for a mod's form of the movie
+         * (x1_movie.h), at the form's own size: either shows whole over the quad's corners. */
+        if (image != 0) {
+            *width = movie->width;
+            *height = movie->height;
+        }
         break;
+    }
     }
     return image;
 }

@@ -683,6 +683,13 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
     target_link_options(test_x1_monitor PRIVATE -Wl,--allow-multiple-definition)
     set_tests_properties(test_x1_monitor PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
+    # The monitor unit's quad over its movie's picture and over a mod's form of another size, without data.
+    add_executable(test_x1_monitor_form test_x1_monitor_form.c)
+    target_link_libraries(test_x1_monitor_form PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_monitor_form PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_monitor_form PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_monitor_form COMMAND test_x1_monitor_form)
+
     # The actor update callbacks and motion sequences with a real character.
     add_executable(test_x1_actor_update test_x1_actor_update.c)
     target_link_libraries(test_x1_actor_update PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
