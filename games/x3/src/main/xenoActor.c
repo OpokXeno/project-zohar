@@ -3,6 +3,7 @@
 #include "quadword.h"
 #include "main/TiDynamicsColl.h"
 #include "main/TiMRPackage.h"
+#include "main/stageState.h"
 #include "main/sv_get_image_item.h"
 #include "main/undulate.h"
 #include "main/xenoActor.h"
@@ -3452,9 +3453,26 @@ static void xenoActorDrawMotionBody(XenoActor *actor, int *drewVisible) {
         {
             /* PORT: with dynamic shadows the renderer's own shadow cascades handle distance fading
              * (kShadowDistance = 60 m), so the PS2 close-range shadow fade (unmodeled_13c, which
-             * reaches 0 at 10 m for 0.25 m NPCs) must not strip shadows from nearby NPCs. */
-            const float shadowAlpha =
-                x3_frame_dynamic_shadows() ? actor->unmodeled_0a0 : actor->unmodeled_0a0 * actor->unmodeled_13c;
+             * reaches 0 at 10 m for 0.25 m NPCs) must not strip shadows from nearby NPCs.
+             * Likewise, many field maps (e.g. E3_UMD06, E3_SYU02, E3_CIT01, E3_HAK01..22) and
+             * field scripts zero an actor's shadowStrength via setParam(id, 2, 0) because PS2's
+             * planar/drop shadows glitch on ramps, slopes, stairs, layered floors or chairs; real
+             * 3D shadow maps do not have those artifacts, so fall back to the stage shadow strength
+             * for opaque non-XST actors when the stage itself has shadows enabled. */
+            float shadowAlpha;
+
+            if (x3_frame_dynamic_shadows()) {
+                shadowAlpha = actor->unmodeled_0a0;
+                if (shadowAlpha <= 0.0f && actor->xstEntry == 0 && drawAlpha >= 0.5f) {
+                    GameStateBlock *stateBlock = x3_stateBlockGet();
+                    if (stateBlock != 0 && stateBlock->stageModel != 0 && !(stateBlock->stageModel->attr & 0x8) &&
+                        stateBlock->shadowStrength > 0.0f) {
+                        shadowAlpha = stateBlock->shadowStrength;
+                    }
+                }
+            } else {
+                shadowAlpha = actor->unmodeled_0a0 * actor->unmodeled_13c;
+            }
             if (0.0f < shadowAlpha && ((actor->drawFlags & 0x4000) == 0 || 0.7f <= actor->cameraFalloff)) {
                 switch (actor->shadowKind) {
                 case 1:

@@ -24,6 +24,7 @@
 #include "main/xgl_camera.h"
 #include "main/pxy_packet_state.h"
 #include "main/xgl_light.h"
+#include "main/ytachi_test.h"
 
 /* The PxyHeader of a motion pack is declared in main/pxy_packet_state.h. */
 #include "main/xgl_vector_ops.h"
@@ -2558,26 +2559,41 @@ static void xenoActorDrawMotionBody(XenoActor *actor) {
         if (actor->drawFlags & XENO_DRAW_AFTER_POSITION) {
             x2_pxyRequestForcedVisibility();
         }
-        switch (actor->shadowType) {
-        case 1:
-            x2_pxySetShadowMode(1, actor->drawParam, actor->modeValue2, actor->modeValue4);
-            if (actor->shadowHeightA != 0.0f || actor->shadowHeightB != 0.0f) {
-                x2_pxySetShadowHeightRange(actor->shadowHeightA, actor->shadowHeightB);
-            } else {
-                scale = 1.0f;
-                if (pack->sphere.w >= 3.0f) {
-                    scale = 5.0f;
-                }
-                x2_pxySetShadowHeightRange(actor->shadowHeightC * scale, actor->shadowHeightD * scale);
+        {
+            /* PORT: in dynamic shadow mode, field light areas that zero type4Value (drawParam)
+             * to hide PS2's flat planar shadow on stairs/ramps/slopes (e.g. E2_MIL01/02,
+             * E2_MOM22..28, E2_KUK01, E2_SUI*, E2_KML*) should still cast 3D shadow maps for
+             * visible opaque field actors. */
+            float shadowAlpha = actor->drawParam;
+            if (x2_frame_dynamic_shadows() && shadowAlpha <= 0.0f && !(actor->drawFlags & 4) &&
+                !(actor->drawFlags & 0x8000000) &&
+                ((actor->drawFlags & XENO_DRAW_ALPHA) == 0 || actor->alpha >= 0.5f) && actor->moved >= 0 &&
+                actor->moved < MAP_RECORD_COUNT && x2_uwamonoRecords[actor->moved].body.actor == actor &&
+                (x2_uwamonoRecords[actor->moved].kind == MAP_KIND_ACTOR ||
+                 x2_uwamonoRecords[actor->moved].kind == MAP_KIND_ACTOR_STATIC)) {
+                shadowAlpha = 0.2f;
             }
-            break;
-        case 9: x2_pxySetShadowMode(5, actor->drawParam, actor->modeValue2, actor->modeValue4); break;
-        case 8:
-            x2_pxySetShadowMode(4, actor->drawParam, actor->modeValue2, actor->modeValue4);
-            x2_pxySetShadowHeightRange(actor->shadowHeightA, actor->shadowHeightB);
-            break;
-        case 2: x2_pxySetShadowMode(2, actor->drawParam, actor->modeValue2, actor->modeValue4); break;
-        case 3: x2_pxySetShadowMode(3, actor->drawParam, actor->modeValue2, actor->modeValue4); break;
+            switch (actor->shadowType) {
+            case 1:
+                x2_pxySetShadowMode(1, shadowAlpha, actor->modeValue2, actor->modeValue4);
+                if (actor->shadowHeightA != 0.0f || actor->shadowHeightB != 0.0f) {
+                    x2_pxySetShadowHeightRange(actor->shadowHeightA, actor->shadowHeightB);
+                } else {
+                    scale = 1.0f;
+                    if (pack->sphere.w >= 3.0f) {
+                        scale = 5.0f;
+                    }
+                    x2_pxySetShadowHeightRange(actor->shadowHeightC * scale, actor->shadowHeightD * scale);
+                }
+                break;
+            case 9: x2_pxySetShadowMode(5, shadowAlpha, actor->modeValue2, actor->modeValue4); break;
+            case 8:
+                x2_pxySetShadowMode(4, shadowAlpha, actor->modeValue2, actor->modeValue4);
+                x2_pxySetShadowHeightRange(actor->shadowHeightA, actor->shadowHeightB);
+                break;
+            case 2: x2_pxySetShadowMode(2, shadowAlpha, actor->modeValue2, actor->modeValue4); break;
+            case 3: x2_pxySetShadowMode(3, shadowAlpha, actor->modeValue2, actor->modeValue4); break;
+            }
         }
         if (actor->pHrcData != 0 && (actor->motionKeys[0] != 0 || actor->motionKeys[1] != 0 ||
                                      actor->motionKeys[2] != 0 || actor->motionKeys[3] != 0)) {
