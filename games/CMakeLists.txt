@@ -43,8 +43,7 @@ target_compile_definitions(zohar_x3_saves PRIVATE INCLUDE_MAIN_MCSAVEIMAGE_H)
 target_link_libraries(zohar_x3_saves PUBLIC zohar_base zohar_engine_saves PRIVATE zohar_warnings zohar_fp_strict)
 
 # ---- Episode I game code -------------------------------------------------
-# The copied tree is ported file by file. A file joins the build when it is
-# listed in x1/PORT_STATUS.txt. Game code is compiled with Clang only.
+# Game code is compiled with Clang only.
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # The compiler policy for game code: no strict aliasing assumptions, wrapping signed
     # arithmetic, signed char, zero-initialised automatic variables, and pointer-size
@@ -68,18 +67,11 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_link_libraries(zohar_x1_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict zohar_console_casts
         zohar_float_trap)
 
-    file(STRINGS x1/PORT_STATUS.txt _x1_ported REGEX "^src/.*\\.c$")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x1/PORT_STATUS.txt)
-
     # One static library per unit of the original: the main program, the five overlays
     # and the sound driver.
     function(zohar_x1_unit unit folder overlay)
-        set(_sources)
-        foreach(_file IN LISTS _x1_ported)
-            if(_file MATCHES "^src/${folder}/")
-                list(APPEND _sources "x1/${_file}")
-            endif()
-        endforeach()
+        file(GLOB_RECURSE _sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "x1/src/${folder}/*.c")
+        list(SORT _sources)
         if(NOT _sources)
             return()
         endif()
@@ -139,8 +131,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
 endif()
 
 # ---- Episode II game code ------------------------------------------------
-# The same set-up as Episode I: a file joins the build when it is listed in
-# x2/PORT_STATUS.txt, and game code is compiled with Clang only.
+# Game code is compiled with Clang only.
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     add_library(zohar_x2_flags INTERFACE)
     target_compile_options(zohar_x2_flags INTERFACE
@@ -157,17 +148,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_link_libraries(zohar_x2_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict zohar_console_casts
         zohar_float_trap)
 
-    file(STRINGS x2/PORT_STATUS.txt _x2_ported REGEX "^src/.*\\.c$")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x2/PORT_STATUS.txt)
-
     # One static library per unit of the original: the main program and the two overlays.
     function(zohar_x2_unit unit overlay)
-        set(_sources)
-        foreach(_file IN LISTS _x2_ported)
-            if(_file MATCHES "^src/${unit}/")
-                list(APPEND _sources "x2/${_file}")
-            endif()
-        endforeach()
+        file(GLOB_RECURSE _sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "x2/src/${unit}/*.c")
+        list(SORT _sources)
         if(NOT _sources)
             return()
         endif()
@@ -207,8 +191,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
 endif()
 
 # ---- Episode III game code -----------------------------------------------
-# The same set-up as the earlier games: a file joins the build when it is listed in
-# x3/PORT_STATUS.txt, and game code is compiled with Clang only.
+# Game code is compiled with Clang only.
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     add_library(zohar_x3_flags INTERFACE)
     target_compile_options(zohar_x3_flags INTERFACE
@@ -225,17 +208,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_link_libraries(zohar_x3_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict zohar_console_casts
         zohar_float_trap)
 
-    file(STRINGS x3/PORT_STATUS.txt _x3_ported REGEX "^src/.*\\.c$")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x3/PORT_STATUS.txt)
-
     # One static library per unit of the original: the main program and the three overlays.
     function(zohar_x3_unit unit overlay)
-        set(_sources)
-        foreach(_file IN LISTS _x3_ported)
-            if(_file MATCHES "^src/${unit}/")
-                list(APPEND _sources "x3/${_file}")
-            endif()
-        endforeach()
+        file(GLOB_RECURSE _sources CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "x3/src/${unit}/*.c")
+        list(SORT _sources)
         if(NOT _sources)
             return()
         endif()

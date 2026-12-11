@@ -233,8 +233,6 @@ What each run of a sweep looks like and how its outcome is decided is described 
 | `x1_text_rules.txt`, `x2_text_rules.txt`, `x3_text_rules.txt` | The rules and per-string decisions of the text pass, one file per game |
 | `x1_debug_text_gen.py` | Writes, checks or reports the table of English labels of the original's developer tools (`write`, `check`, `report`), used by the setting `game.x1.debug.english` |
 | `x1_debug_text_overrides.txt` | English labels that the generator cannot take from the source comments |
-| `backlog.py` | Compiles every game code file of the game given with `--game` with the game code's compiler flags and writes what fails, per file and by kind, to `BACKLOG.txt` in the game's folder |
-| `screen.py` | Lists the game code files that compile for the host and carry no trace of the console's hardware or development kit, and adds them to the build list `games/x1/PORT_STATUS.txt` with `--add` |
 | `float_pass.py` | Finds the float operations of a game's code whose result can differ from the console's (`report`, run by ctest) and rewrites them (`rewrite`) |
 | `x1_float_rules.txt`, `x2_float_rules.txt`, `x3_float_rules.txt` | The operations that cannot meet those cases, each with its reason |
 | `libc_pass.py`, `pointer_pass.py`, `static_pass.py` | Mechanical rewrites of the game code for a 64-bit host: C library declarations, address arithmetic in 32-bit integers, conflicting static declarations |

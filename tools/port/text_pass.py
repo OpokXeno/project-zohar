@@ -6,8 +6,8 @@
   text_pass.py [--game x1|x2|x3] list [class]  prints every literal with its place, class and reason
 
 The pass works on one game (x1 unless --game says another; the examples below are Episode I's,
-and the other games have the same names with their own prefix). It reads the files listed in
-games/x1/PORT_STATUS.txt and the headers they include.
+and the other games have the same names with their own prefix). It reads the files under
+games/x1/src and the headers they include.
 Every string literal is put in one of three classes by where it goes (the function that
 receives it, the table or object that holds it), with the rules and per-string overrides of
 x1_text_rules.txt beside this script:
@@ -205,9 +205,13 @@ def conversions(data):
 
 
 def ported_files():
-    with open(os.path.join(ROOT, "PORT_STATUS.txt"), encoding="utf-8") as handle:
-        names = [line.strip() for line in handle if line.strip() and not line.startswith("#")]
-    return [n for n in names if n.endswith((".c", ".h")) and os.path.exists(os.path.join(ROOT, n))]
+    names = []
+    src_root = os.path.join(ROOT, "src")
+    for folder, _, files in os.walk(src_root):
+        for name in files:
+            if name.endswith((".c", ".h")):
+                names.append(os.path.relpath(os.path.join(folder, name), ROOT).replace(os.sep, "/"))
+    return sorted(names)
 
 
 def included_headers(files):

@@ -45,7 +45,6 @@ Each of these subjects has a page. The frame itself is the same in both games: a
 | `convert` | The converter's Episode II part: disc identification, the packs and the twins |
 | `text` | The English text tables of the units |
 | `ORIGINAL_DEFECTS.txt` | The register of the original's defects and limits |
-| `PORT_STATUS.txt` | The list of the game files that the build compiles |
 
 ### How it is built
 

@@ -44,7 +44,6 @@ Each of these subjects has a page. The frame itself is the same across the trilo
 | `convert` | The converter's Episode III part: disc identification, packs, model, font and effect twins, texture windows, text and data tables, glyph patches, and modding |
 | `text` | The English text tables of the units |
 | `ORIGINAL_DEFECTS.txt` | The register of the original's defects and limits |
-| `PORT_STATUS.txt` | The list of the game files that the build compiles |
 
 ### How it is built
 

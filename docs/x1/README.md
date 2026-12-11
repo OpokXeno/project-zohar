@@ -31,10 +31,7 @@ On the console only one overlay was in memory at a time, and loading one reset i
 | `port` | The code that connects the game logic to the base: the module descriptor, code overlays, file and resource glue, the vector library, drawing glue, options, reports, debug content. Grouped below |
 | `convert` | The disc converter in C++, used by `zconv`, `zmodel` and the program's launcher. See [disc conversion](conversion.md) |
 | `text` | The text tables of the units (`main.en.txt`, `ov01.en.txt` to `ov12.en.txt`, `ssd.en.txt`). The build packs them into the project data pack `x1.project.zpk` beside the program. See [text](text.md) |
-| `PORT_STATUS.txt` | The list of the game source files the build compiles |
 | `ORIGINAL_DEFECTS.txt` | The defect register: every defect and limit of the original that the module meets, with what it does about each. See [options and the defect register](options-and-defects.md) |
-
-`PORT_STATUS.txt` binds the repository rules to every file it lists. A listed file builds for the host and carries no trace of the console's hardware or of its maker's development kit. Being listed says nothing about whether the file behaves as the original; the checks cover that. The build reads only the lines that name a C file under `src/` and configures itself again when the list changes.
 
 The text of the game, its menus, item names and messages, is not in the C files. The C files hold text cells that the table of their unit fills when the program starts and again when an overlay is loaded. That is why `text/` is part of the module and why the overlays take the snapshot of their data only after the text is mounted.
 
@@ -47,7 +44,7 @@ The text of the game, its menus, item names and messages, is not in the C files.
 | `zohar_x1_convert` | The converter, `convert/*.cpp` | Any |
 | `zohar_x1_saves` | `port/x1_save_card.c`: import and export of the console's memory card saves, used by the program and by `zconv`. See [saves](saves.md) | Any |
 | `zohar_x1_port` | The code of `port/` | Clang |
-| `zohar_x1_main`, `zohar_x1_ov01`, `zohar_x1_ov02`, `zohar_x1_ov10`, `zohar_x1_ov11`, `zohar_x1_ov12`, `zohar_x1_ssd` | One library per unit, made by the function `zohar_x1_unit` from the C files of `PORT_STATUS.txt` under the unit's folder | Clang |
+| `zohar_x1_main`, `zohar_x1_ov01`, `zohar_x1_ov02`, `zohar_x1_ov10`, `zohar_x1_ov11`, `zohar_x1_ov12`, `zohar_x1_ssd` | One library per unit, made by the function `zohar_x1_unit` from the C files under `src/<unit>` | Clang |
 
 The game code is built only with Clang. With another compiler the build has the base, the converter, the tools and their tests, but no game libraries and no program. The overlays depend on it: their data is placed in sections of their own with `#pragma clang section`.
 

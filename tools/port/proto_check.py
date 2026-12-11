@@ -4,7 +4,7 @@
 C checks a call against the declaration its own file sees and nothing else. A file that declares
 another file's function by hand, with a result or an argument of another kind, compiles and links
 and then passes a pointer through 32 bits or reads a float as an integer. This script compiles
-every file listed in PORT_STATUS.txt to the compiler's intermediate form, where a function is
+every game source file to the compiler's intermediate form, where a function is
 reduced to the kinds that matter for a call (pointer, integer of a width, float, how many), and
 reports every function whose callers and definition disagree, every function declared without
 its arguments and every one that two files define.

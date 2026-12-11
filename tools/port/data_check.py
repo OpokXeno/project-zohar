@@ -5,7 +5,7 @@ C checks a use of an object against the declaration its own file sees and nothin
 declares another file's object by hand with a type of its own (a private view) compiles and links.
 On the console both types had the same layout. Here a pointer is eight bytes, so the members after
 a pointer lie further on in one type than in the other, and the view reads other members' bytes.
-This script compiles every file listed in PORT_STATUS.txt to the compiler's intermediate form,
+This script compiles every game source file to the compiler's intermediate form,
 lays out each object as its definition and as each declaration give it, and reports
 
   - a declaration larger than the object,

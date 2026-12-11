@@ -31,26 +31,6 @@ def is_cxx_standard(name):
     return "/" not in name and "." not in name
 
 
-def load_ported(root):
-    """Files of copied game code that have been ported. The rules bind those. The
-    rest of the copied tree is backlog: its findings are counted, not failed."""
-    ported = set()
-    for game in ("x1", "x2", "x3"):
-        path = os.path.join(root, "games", game, "PORT_STATUS.txt")
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as handle:
-                for line in handle:
-                    line = line.strip()
-                    if line and not line.startswith("#"):
-                        ported.add(f"games/{game}/{line}")
-    return ported
-
-
-def is_backlog(rel, ported):
-    parts = rel.split("/")
-    return len(parts) > 3 and parts[0] == "games" and parts[2] in ("src", "include") and rel not in ported
-
-
 SCAN_ROOT = "."
 
 
@@ -58,8 +38,6 @@ def scan(root):
     global SCAN_ROOT
     SCAN_ROOT = root
     problems = []
-    backlog = 0
-    ported = load_ported(root)
     for top in ("base", "engine", "games", "app", "tools"):
         for folder, _, files in os.walk(os.path.join(root, top)):
             for file in files:
@@ -72,11 +50,9 @@ def scan(root):
                         match = INCLUDE.match(line)
                         if match:
                             problem = check(rel, match.group(2))
-                            if problem and is_backlog(rel, ported):
-                                backlog += 1
-                            elif problem:
+                            if problem:
                                 problems.append(f"{rel}:{number}: {problem}")
-    return problems, backlog
+    return problems
 
 
 def check(rel, name):
@@ -121,10 +97,10 @@ def check(rel, name):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
-    problems, backlog = scan(root)
+    problems = scan(root)
     for problem in problems:
         print(problem)
-    print(f"include rules: {len(problems)} problem(s), {backlog} in game files not ported yet")
+    print(f"include rules: {len(problems)} problem(s)")
     return 1 if problems else 0
 
 

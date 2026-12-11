@@ -92,7 +92,7 @@ Some of these tests run the program itself. `x1_pick` and `x1_world_battle_layer
 3. One game module never includes a header of another.
 4. The headers of the graphics library are included only under `base/render/gpu/`.
 
-The rules are what lets the base serve three games: a base that included Episode I's headers could not be reused, and a game that included another's would tie two modules together. Game code files that are not listed in the game's build list (`games/<game>/PORT_STATUS.txt`) only count their findings without failing. The exit status is 1 when a rule is broken anywhere else.
+The rules are what lets the base serve three games: a base that included Episode I's headers could not be reused, and a game that included another's would tie two modules together. The exit status is 1 when any rule is broken.
 
 ## The legal scans
 
