@@ -233,7 +233,7 @@ Detectors are checks that only read the game's records and report what looks wro
 | `x1.missing_native` | Scripts call a native that has no function |
 | `x1.save.read` | A save slot that exists cannot be read |
 | `x1.script.wait` | A script has waited more than a minute for a character or the game |
-| `x1.scene.stall` | A scene has done nothing for more than a minute (paused during movies, pause menus, and overlay minigames) |
+| `x1.scene.stall` | A scene that a script holds has done nothing for more than a minute (not watched while the player has control of the field; paused during movies, pause and menu screens, and overlay minigames) |
 | `x1.scene.load` | The game has been loading for more than 20 seconds |
 | `x1.battle.stall` | A battle has not gone on for a minute after the enemies' turn began |
 | `x1.limits` | The game's memory or one of its fixed tables is close to full |

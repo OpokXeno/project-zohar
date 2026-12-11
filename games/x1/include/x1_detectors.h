@@ -48,8 +48,11 @@ void x1_detect_save_read_failed(int slot, int size);
 /* An event of a battle (X1_BATTLE_EVENT_* of x1_run_report.h, side a), from the battle's own
  * report call, in every session. */
 void x1_detect_battle_event(int event, int a);
+/* The battle is over (the end of x1_battleProc, which every battle passes, also one left with
+ * the abort buttons): its last turn is no longer waited for. */
+void x1_detect_battle_end(void);
 /* The frame of the battle's last sign of progress (a turn, a command, an effect, a unit, the
- * settlement), and the side of its last turn (0 the party, 1 the enemies, -1 none yet). */
+ * settlement, its end), and the side of its last turn (0 the party, 1 the enemies, -1 none). */
 uint64_t x1_detect_battle_progress_frame(void);
 int x1_detect_battle_turn_side(void);
 
@@ -66,7 +69,11 @@ unsigned int x1_detect_voices_taken_total(void);
 void x1_detect_script_no_yield_turn(void);
 void x1_detector_hooks_reset(void);
 
-/* ---- For tests: one step of a detector on what it observed ---- */
+/* ---- For tests: one step of a detector on what it observed ----
+ *
+ * A step's frame is the logic frame of its turn (zrt_clock_frame_count). Above the logic rate the
+ * main turn comes once per drawn frame, so several turns see the same logic frame: a step counts
+ * game time by the logic frames that passed since its last turn, never by its turns. */
 
 void x1_detectors_reset(void);
 
@@ -81,8 +88,9 @@ typedef struct X1DetectWait {
 /* counted: the frame counts as game time (not paused, no movie, in the field or an event). */
 void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits, int count);
 
-/* The stalled scene: native calls so far, and whether the player is asked for something (a
- * window, a menu) or a movie plays. */
+/* The stalled scene: in_scene while a script holds the scene and game time runs (no menu screen
+ * is open), native calls so far, and whether the player is asked for something (a window) or a
+ * movie plays. */
 void x1_detect_stall_step(uint64_t frame, int in_scene, unsigned long native_calls, int player_asked, int movie,
                           int event_id);
 /* The loading scene: in a scene, the file layer reading, a movie playing. */
@@ -100,19 +108,21 @@ void x1_detect_heap_step(int heap, double used, double limit);
 void x1_detect_pool_step(int pool, int event_id, int in_use, int limit);
 
 /* A position or a matrix row of a character (kind 0, index its slot) or a camera (kind 1, index
- * studio * 8 + camera). positions: the values are a position, checked for a runaway too.
- * Returns 1 when the values are sound. */
-int x1_detect_values(int kind, int index, const char *member, const float *values, int count, int event_id,
-                     int positions);
+ * studio * 8 + camera) at a turn of logic frame frame. positions: the values are a position,
+ * checked for a runaway too. Returns 1 when the values are sound. */
+int x1_detect_values(uint64_t frame, int kind, int index, const char *member, const float *values, int count,
+                     int event_id, int positions);
 /* Called once per turn after the values of every character and camera. */
 void x1_detect_values_end_turn(void);
 
 /* The fall: whether the player is in control in the field, the player's height and the height
  * of the last floor under the player. */
-void x1_detect_fall_step(int in_control, int event_id, float height, float ground);
+void x1_detect_fall_step(uint64_t frame, int in_control, int event_id, float height, float ground);
 
 /* The soft lock: whether the field is waiting for the player, the buttons and the directions
- * newly pressed this frame, and a signature of everything that moves or changes. */
+ * newly pressed in a read of the game's pad record, and a signature of everything that moves or
+ * changes. The record keeps a read for the turns after it: the presses are handed on the first of
+ * them only, and every press handed counts. */
 void x1_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
                              uint64_t signature);
 

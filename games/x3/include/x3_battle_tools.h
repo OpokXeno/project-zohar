@@ -72,6 +72,8 @@ void x3_battle_tools_frame(void);
 void x3_battle_tools_unit(struct BattleUnit *unit, int side);
 /* A unit's turn begins (advanceNextUnit). */
 void x3_battle_tools_turn(struct BattleUnit *unit, int round);
+/* A unit's turn is over, its commands carried out (contextFinishAdvance, after unitStatTurn). */
+void x3_battle_tools_turn_end(struct BattleUnit *unit);
 /* A command goes into a unit's queue (actionCommandQueueAdd): kind is BattleCommand.kind. */
 void x3_battle_tools_command(struct BattleUnit *unit, int kind, int argument);
 /* A hit is paid around calcHpDmg (calcHitDmg): kind is the low byte of the target's kind word, result the amount. */

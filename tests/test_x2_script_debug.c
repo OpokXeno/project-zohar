@@ -10,12 +10,19 @@
  *   - the record of native calls with its arguments and result, a waiting native recorded once
  *   - reading the machine: the state, the position text, the call stack, one instruction
  *   - a guard that fires is counted and reported as a problem; a thread that never yields is reported once
+ *   - the native a thread is calling, while the call has not returned
+ *   - a movie that a script plays, which runs inside its native call, is no stalled scene and no soft lock, and a
+ *     thread that waits beside it meanwhile does not count that time as waiting
  * The detectors' steps are tested in test_x2_detectors.c. */
 #include "x2_detectors.h"
 #include "x2_script_debug.h"
 #include "x2_script_flags.h"
 #include "x2_script_hooks.h"
 #include "ov01/sb_vm.h"
+#include "x2_boot.h"
+#include "main/game_data.h"
+#include "main/pad.h"
+#include "main/xgl_studio.h"
 
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
@@ -25,6 +32,14 @@
 #include <string.h>
 
 #undef printf
+
+/* Whether the program says a play session runs: the tests link with the first definition winning. None runs but in
+ * the movie's test. */
+static int sInGame;
+
+int x2_boot_in_game(void) {
+    return sInGame;
+}
 
 static int failures;
 static int checks;
@@ -407,6 +422,157 @@ static void test_flag_scan(void) {
     CHECK(x2_script_flags_text(500, 4, text, sizeof(text)) == 0);
 }
 
+/* ---- The native a thread is calling ---- */
+
+static int sRunningSeen;
+static const char *sRunningOwner, *sRunningMethod;
+
+static int native_running(SbThread *thread, int *status) {
+    (void)status;
+    sRunningSeen = x2_script_native_running(thread, &sRunningOwner, &sRunningMethod);
+    return 0;
+}
+
+/* Inside its call a native is the one its thread is calling (a movie of runtime.mpeg2 plays there, and the detectors
+ * take that time as the person's), with the record of calls off; once the call has returned the thread calls none. */
+static void test_native_running(void) {
+    static SbNativeMethod runtime[] = {{"mpeg2", native_running}, {0, 0}};
+    const char *owner, *method;
+
+    x2_sbInit();
+    x2_script_debug_reset();
+    x2_script_trace_enable(0);
+    zdbg_problems_clear();
+    x2_sbNativeOwnerAdd("runtime", runtime);
+    x2_sbStartImage(build_image(x2_sbFindNative("runtime", "mpeg2")));
+    sRunningSeen = 0;
+    CHECK(!x2_script_native_running(thread0(), &owner, &method));
+    x2_sbRunAll();
+    x2_sbRunAll();
+    CHECK(sRunningSeen == 1 && strcmp(sRunningOwner, "runtime") == 0 && strcmp(sRunningMethod, "mpeg2") == 0);
+    CHECK(!x2_script_native_running(thread0(), &owner, &method));
+}
+
+/* ---- A movie that a script plays ---- */
+
+static uint64_t sMovieFrame;
+static int sMovieTurns, sMovieStalls, sMovieLocks, sMovieWaits;
+
+/* One turn of the program: the detectors run on the next logic frame, and the person presses a button or a direction
+ * now and then. */
+static void movie_turn(void) {
+    ZdbgDetectorContext context = {0};
+
+    sMovieFrame++;
+    x2_PadData[0].pressed = sMovieFrame % 20 == 0 ? 0x10 : 0;
+    x2_PadData[0].directionPressed = sMovieFrame % 20 == 10 ? 0x1 : 0;
+    context.frame = sMovieFrame;
+    context.deterministic = true;
+    zdbg_detectors_run(&context);
+}
+
+/* A native that keeps its call for two thousand turns, more than a minute, as runtime.mpeg2 does while its movie plays:
+ * the program's turns go on and no script runs meanwhile. Only its first call does; the later ones return at once. */
+static int native_movie(SbThread *thread, int *status) {
+    int turns = sMovieTurns;
+
+    (void)thread;
+    (void)status;
+    sMovieTurns = 0;
+    while (turns-- > 0)
+        movie_turn();
+    sMovieStalls = count_of("x2.scene.stall");
+    sMovieLocks = count_of("x2.softlock");
+    sMovieWaits = count_of("x2.script.wait");
+    return 1;
+}
+
+/* Runs the loop image with the native runtime.method until it has been called once. With waiting, the same loop with
+ * t.wait starts first in an image of its own, and its thread waits there beside the movie. */
+static void run_movie(const char *method, int waiting) {
+    static SbNativeMethod runtime[] = {{"mpeg2", native_movie}, {"Adx", native_movie}, {0, 0}};
+    static unsigned char image2[sizeof(sImage)] __attribute__((aligned(16)));
+
+    x2_sbInit();
+    x2_script_debug_reset();
+    zdbg_problems_clear();
+    x2_detectors_reset();
+    x2_sbNativeOwnerAdd("t", sMethods);
+    x2_sbNativeOwnerAdd("runtime", runtime);
+    if (waiting) {
+        build_image(x2_sbFindNative("t", "wait"));
+        memcpy(image2, sImage, sizeof(image2));
+        x2_sbStartImage((struct SbImageHeader *)image2);
+    }
+    x2_sbStartImage(build_image(x2_sbFindNative("runtime", method)));
+    sMovieFrame = 0;
+    sMovieTurns = 2000;
+    sMovieStalls = sMovieLocks = sMovieWaits = -1;
+    x2_sbRunAll();
+    x2_sbRunAll();
+}
+
+/* The detectors run count turns, each after a pass of the machine when machine is set. */
+static void run_turns(int count, int machine) {
+    while (count-- > 0) {
+        if (machine)
+            x2_sbRunAll();
+        movie_turn();
+    }
+}
+
+/* A cut scene holds the place of a play session (the gate's wait reason x2.debug.wait.script) and a script plays a
+ * movie (runtime.mpeg2), which runs inside the native's call: the person may press buttons and nothing in the place
+ * changes. x2.scene.stall and x2.softlock do not count that time, and report again once the call has returned. A
+ * thread that waits in another native beside the movie cannot go on until the call returns: x2.script.wait does not
+ * count that time either, and counts the wait again from there. Another native that keeps the call as long
+ * (runtime.Adx) is reported by all three. */
+static void test_movie(void) {
+    GameWork saved_work = x2_gameWork;
+    PadRecord saved_pad = x2_PadData[0];
+    char error[128];
+
+    x2_detectors_register();
+    CHECK(zdbg_action_submit("x2.detectors name=all on=0", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) == Z_OK);
+    CHECK(zdbg_action_submit("x2.detectors name=x2.scene.stall on=1", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) ==
+          Z_OK);
+    CHECK(zdbg_action_submit("x2.detectors name=x2.softlock on=1", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) ==
+          Z_OK);
+    CHECK(zdbg_action_submit("x2.detectors name=x2.script.wait on=1", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) ==
+          Z_OK);
+    zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    sInGame = 1;
+    x2_gameWork.encounterReaction = -1;
+    x2_gameWork.nextMap = -1;
+    x2_gameWork.control = CONTROL_CFE_SCENE;
+    x2_gameWork.mapId = 100;
+    /* The scene's signature reads the cameras of the current studio. */
+    x2_xglStudioChange(0);
+
+    run_movie("mpeg2", 0);
+    CHECK(sMovieStalls == 0 && sMovieLocks == 0);
+    /* The scripts stand still after the movie. */
+    run_turns(2000, 0);
+    CHECK(count_of("x2.scene.stall") == 1 && count_of("x2.softlock") == 1);
+    run_movie("Adx", 0);
+    CHECK(sMovieStalls == 1 && sMovieLocks == 1);
+
+    run_movie("mpeg2", 1);
+    CHECK(sMovieWaits == 0);
+    /* The wait counts from where the movie left it: a minute is 1800 logic frames. */
+    run_turns(1700, 1);
+    CHECK(count_of("x2.script.wait") == 0);
+    run_turns(200, 1);
+    CHECK(count_of("x2.script.wait") == 1);
+    run_movie("Adx", 1);
+    CHECK(sMovieWaits == 1);
+
+    sInGame = 0;
+    x2_gameWork = saved_work;
+    x2_PadData[0] = saved_pad;
+    zdbg_content_clear();
+}
+
 int main(void) {
     zdbg_content_clear();
     start();
@@ -415,6 +581,8 @@ int main(void) {
     test_reading();
     test_faults();
     test_flag_scan();
+    test_native_running();
+    test_movie();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

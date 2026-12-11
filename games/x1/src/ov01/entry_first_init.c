@@ -25,6 +25,7 @@
 #include "ov01/snd.h"
 #include "x1_boot.h"
 #include "x1_debug_actions.h"
+#include "x1_detectors.h"
 #include "x1_frame.h"
 #include "x1_freecam.h"
 #include "x1_battle_pilot.h"
@@ -399,6 +400,8 @@ void x1_battleProc(void) {
     battleSeq = x1_entryPhase00;
     /* The port's release of the battle's copy of the think data (see battleProcEnd). */
     x1_thinkRelease();
+    /* The port's detectors no longer wait for the battle's last turn (x1_detectors.h). */
+    x1_detect_battle_end();
     printf(x1_entryFirstInitBattleEndText);
     x1_Step = outerStep;
     x1_StepPhase = outerPhase;

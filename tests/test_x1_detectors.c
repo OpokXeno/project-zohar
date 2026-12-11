@@ -222,6 +222,7 @@ static void test_waits(void) {
     uint64_t frame;
     char detail[256];
     int actor;
+    int i;
 
     fresh();
     memset(waits, 0, sizeof(waits));
@@ -253,13 +254,29 @@ static void test_waits(void) {
     for (; frame <= 5000; frame++)
         x1_detect_waits_step(frame, 1, waits, 1);
     CHECK(count_of("x1.script.wait") == 1);
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): a minute is still 1800 logic frames. */
+    fresh();
+    for (frame = 1; frame < 1800; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_waits_step(frame, 1, waits, 1);
+    }
+    CHECK(count_of("x1.script.wait") == 0);
+    x1_detect_waits_step(frame, 1, waits, 1);
+    CHECK(count_of("x1.script.wait") == 1);
+    /* A detector switched on again resets them all: a wait seen then starts at that turn, not at
+     * the start of the session. */
+    fresh();
+    x1_detect_waits_step(5000, 1, waits, 1);
+    CHECK(count_of("x1.script.wait") == 0);
 }
 
 /* ---- Stalled scene, load, battle ---- */
 
 static void test_stalls(void) {
-    uint64_t frame;
+    uint64_t frame, start;
     unsigned long calls = 100;
+    int i;
 
     fresh();
     /* Natives are called: no stall. */
@@ -281,6 +298,7 @@ static void test_stalls(void) {
     /* Overlay minigames (non-field overlay or RUNTIME_GAME_FLAG_MINIGAME) suppress x1.scene.stall. */
     {
         XglTaskScheduler sched;
+        Actor player;
         char error[128];
 
         memset(&sched, 0, sizeof(sched));
@@ -309,14 +327,48 @@ static void test_stalls(void) {
             turn(frame);
         CHECK(count_of("x1.scene.stall") == 0);
 
-        /* Field overlay (1) without minigame flag: stall fires after 60 s. */
+        /* Field overlay (1) without minigame flag and without a player, a scene that a script holds:
+         * stall fires after 60 s. */
         fresh();
         x1_GameLoopState.flags = 0;
         for (frame = 1; frame <= 2000; frame++)
             turn(frame);
         CHECK(count_of("x1.scene.stall") == 1);
 
+        /* The player in control of the field: nothing has to happen, however long. */
+        fresh();
+        memset(&player, 0, sizeof(player));
+        x1_GameLoopState.controlled_actor = &player;
+        for (frame = 1; frame <= 4000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 0);
+
+        /* A script holds the player: watched, and reported after 60 s. */
+        fresh();
+        x1_GameLoopState.flags = GAME_FLAG_ENTERED_SCRIPT;
+        for (frame = 1; frame <= 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 1);
+
+        /* A menu screen that the script opened (a shop, the U.M.N. mail) runs its own loop: not
+         * reported however long. */
+        fresh();
+        x1_GameLoopState.flags = GAME_FLAG_ENTERED_SCRIPT | GAME_FLAG_UMN;
+        for (frame = 1; frame <= 4000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 0);
+
+        /* An event holds the player too. */
+        fresh();
+        x1_GameLoopState.flags = 0;
+        x1_GameLoopState.kind = GAME_MODE_CF_EVENT;
+        x1_GameLoopState.current_event_id = 0x10001010;
+        for (frame = 1; frame <= 2000; frame++)
+            turn(frame);
+        CHECK(count_of("x1.scene.stall") == 1);
+
         x1_GameLoopState.scheduler = 0;
+        x1_GameLoopState.controlled_actor = 0;
         x1_GameLoopState.kind = 0;
         x1_GameLoopState.current_event_id = 0;
         x1_GameLoopState.flags = 0;
@@ -356,6 +408,51 @@ static void test_stalls(void) {
     CHECK(count_of("x1.battle.stall") == 1);
     x1_detect_battle_event(X1_BATTLE_EVENT_SETTLEMENT, 0);
     CHECK(x1_detect_battle_turn_side() == -1);
+    /* A battle that the enemies win in their own turn ends without a settlement, and the next
+     * battle is one from its first frame on, before its units come: the end of the battle
+     * forgets the enemy turn, which minutes later is not taken for a stall of the next one. */
+    fresh();
+    x1_detect_battle_event(X1_BATTLE_EVENT_TURN, 1);
+    x1_detect_battle_end();
+    CHECK(x1_detect_battle_turn_side() == -1);
+    start = x1_detect_battle_progress_frame();
+    for (frame = start; frame <= start + 4000; frame++)
+        x1_detect_battle_step(frame, 0, x1_detect_battle_progress_frame(), x1_detect_battle_turn_side(), 40, 2);
+    for (; frame <= start + 4100; frame++)
+        x1_detect_battle_step(frame, 1, x1_detect_battle_progress_frame(), x1_detect_battle_turn_side(), 21, 0);
+    CHECK(count_of("x1.battle.stall") == 0);
+    /* An enemy turn of that battle that nothing follows: reported once, after a minute. */
+    x1_detect_battle_event(X1_BATTLE_EVENT_TURN, 1);
+    start = frame;
+    for (; frame < start + 1800; frame++)
+        x1_detect_battle_step(frame, 1, start, x1_detect_battle_turn_side(), 21, 0);
+    CHECK(count_of("x1.battle.stall") == 0);
+    for (; frame <= start + 3600; frame++)
+        x1_detect_battle_step(frame, 1, start, x1_detect_battle_turn_side(), 21, 0);
+    CHECK(count_of("x1.battle.stall") == 1);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): a minute without a native is still 1800 logic frames, and 20 s of reading 600. */
+    fresh();
+    x1_detect_stall_step(0, 1, calls, 0, 0, 0x10001010);
+    for (frame = 1; frame < 1800; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_stall_step(frame, 1, calls, 0, 0, 0x10001010);
+    }
+    CHECK(count_of("x1.scene.stall") == 0);
+    x1_detect_stall_step(frame, 1, calls, 0, 0, 0x10001010);
+    CHECK(count_of("x1.scene.stall") == 1);
+    for (frame = 1; frame < 600; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_load_step(frame, 1, 1, 0, 0x210);
+    }
+    CHECK(count_of("x1.scene.load") == 0);
+    x1_detect_load_step(frame, 1, 1, 0, 0x210);
+    CHECK(count_of("x1.scene.load") == 1);
+    /* A detector switched on again resets them all: a read seen then starts at that turn. */
+    fresh();
+    x1_detect_load_step(5000, 1, 1, 0, 0x210);
+    CHECK(count_of("x1.scene.load") == 0);
 }
 
 /* ---- Heaps, pools, values, fall, soft lock, voices ---- */
@@ -365,7 +462,8 @@ static void test_limits_and_values(void) {
     float far[3] = {2.0e6f, 0.0f, 0.0f};
     float bad[3] = {1.0f, 0.0f, 0.0f};
     float largest[4] = {3.4e38f, 0.0f, 0.0f, 1.0f};
-    int frame;
+    uint64_t logic = 0; /* the logic frame of each turn */
+    int frame, i;
 
     fresh();
     x1_detect_heap_step(X1_HEAP_SCRIPT, 400000.0, 524288.0);
@@ -381,42 +479,78 @@ static void test_limits_and_values(void) {
     x1_detect_pool_step(X1_POOL_ACTORS, 0x230, 64, 64);
     CHECK(count_of("x1.pool.full") == 2);
 
-    CHECK(x1_detect_values(0, 3, "position", sound, 3, 0x210, 1) == 1);
+    CHECK(x1_detect_values(++logic, 0, 3, "position", sound, 3, 0x210, 1) == 1);
     /* The console's largest number in a matrix is no runaway. */
     for (frame = 0; frame < 60; frame++) {
-        x1_detect_values(1, 0, "view matrix", largest, 4, 0x210, 0);
+        x1_detect_values(++logic, 1, 0, "view matrix", largest, 4, 0x210, 0);
         x1_detect_values_end_turn();
     }
     CHECK(count_of("x1.runaway") == 0);
     /* Far for less than a second, then for a second. */
     for (frame = 0; frame < 20; frame++) {
-        x1_detect_values(0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values(++logic, 0, 5, "position", far, 3, 0x210, 1);
         x1_detect_values_end_turn();
     }
     x1_detect_values_end_turn();
     CHECK(count_of("x1.runaway") == 0);
     for (frame = 0; frame < 40; frame++) {
-        x1_detect_values(0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values(++logic, 0, 5, "position", far, 3, 0x210, 1);
         x1_detect_values_end_turn();
     }
     CHECK(count_of("x1.runaway") == 1);
     bad[1] = nanf("");
-    CHECK(x1_detect_values(0, 7, "velocity", bad, 3, 0x210, 0) == 0);
-    CHECK(x1_detect_values(0, 7, "velocity", bad, 3, 0x210, 0) == 0);
+    CHECK(x1_detect_values(logic, 0, 7, "velocity", bad, 3, 0x210, 0) == 0);
+    CHECK(x1_detect_values(logic, 0, 7, "velocity", bad, 3, 0x210, 0) == 0);
     CHECK(count_of("x1.nan") == 1);
     bad[1] = INFINITY;
-    CHECK(x1_detect_values(1, 0, "position", bad, 3, 0x210, 1) == 0);
+    CHECK(x1_detect_values(logic, 1, 0, "position", bad, 3, 0x210, 1) == 0);
     CHECK(count_of("x1.nan") == 2);
 
     /* The fall: an event moves the player freely, a jump comes back, a fall goes on. */
     for (frame = 0; frame < 200; frame++)
-        x1_detect_fall_step(0, 0x210, -100.0f * (float)frame, 0.0f);
+        x1_detect_fall_step(++logic, 0, 0x210, -100.0f * (float)frame, 0.0f);
     for (frame = 0; frame < 60; frame++)
-        x1_detect_fall_step(1, 0x210, (float)(frame < 30 ? frame : 60 - frame) * 20.0f, 0.0f);
+        x1_detect_fall_step(++logic, 1, 0x210, (float)(frame < 30 ? frame : 60 - frame) * 20.0f, 0.0f);
     CHECK(count_of("x1.fell") == 0);
     for (frame = 0; frame < 120; frame++)
-        x1_detect_fall_step(1, 0x210, -50.0f * (float)frame, 0.0f);
+        x1_detect_fall_step(++logic, 1, 0x210, -50.0f * (float)frame, 0.0f);
     CHECK(count_of("x1.fell") == 1);
+
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): a runaway is still 30 logic frames far away, and a fall 90 logic frames of moving
+     * away, also when the turns between show the player part of the way along a logic frame. */
+    fresh();
+    for (logic = 1; logic < 30; logic++) {
+        for (i = 0; i < 4; i++) {
+            x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+            x1_detect_values_end_turn();
+        }
+    }
+    CHECK(count_of("x1.runaway") == 0);
+    x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+    CHECK(count_of("x1.runaway") == 1);
+    for (logic = 1; logic < 90; logic++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_fall_step(logic, 1, 0x210, -50.0f * ((float)logic + 0.25f * (float)i), 0.0f);
+    }
+    CHECK(count_of("x1.fell") == 0);
+    x1_detect_fall_step(logic, 1, 0x210, -50.0f * (float)logic, 0.0f);
+    CHECK(count_of("x1.fell") == 1);
+    /* A turn that checks no values (no scene runs) neither counts a far position nor ends its
+     * count, as at 30 frames a second: 20 logic frames far, 100 unchecked, and far again reports
+     * on the thirtieth logic frame far. */
+    fresh();
+    for (logic = 1; logic <= 20; logic++) {
+        x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values_end_turn();
+    }
+    for (logic = 121; logic < 130; logic++) {
+        x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+        x1_detect_values_end_turn();
+    }
+    CHECK(count_of("x1.runaway") == 0);
+    x1_detect_values(logic, 0, 5, "position", far, 3, 0x210, 1);
+    CHECK(count_of("x1.runaway") == 1);
 }
 
 static void test_softlock_and_voices(void) {
@@ -441,6 +575,28 @@ static void test_softlock_and_voices(void) {
     for (; frame <= 6000; frame++)
         x1_detect_softlock_step(frame, 1, frame % 30 == 0 ? 0x20 : 0, frame % 40 == 0 ? 0x1 : 0, 10);
     CHECK(count_of("x1.softlock") == 1);
+    /* Above 30 frames a second the main turn comes several times in one logic frame (four at
+     * 120): 30 s are still 900 logic frames. The check hands a read of the pad once, on the turn
+     * after it, which at 120 frames a second is the last turn before the count of logic frames
+     * moves on: its presses count there, and six presses are not ten. */
+    fresh();
+    x1_detect_softlock_step(0, 1, 0, 0, 11);
+    for (frame = 1; frame < 900; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_softlock_step(frame, 1, i == 3 && frame % 100 == 0 ? 0x20 : 0,
+                                    i == 3 && frame % 150 == 0 ? 0x1 : 0, 11);
+    }
+    CHECK(count_of("x1.softlock") == 0);
+    x1_detect_softlock_step(frame, 1, 0, 0, 11);
+    CHECK(count_of("x1.softlock") == 1);
+    fresh();
+    x1_detect_softlock_step(0, 1, 0, 0, 12);
+    for (frame = 1; frame <= 1200; frame++) {
+        for (i = 0; i < 4; i++)
+            x1_detect_softlock_step(frame, 1, i == 3 && frame % 300 == 0 ? 0x20 : 0,
+                                    i == 3 && frame % 500 == 0 ? 0x1 : 0, 12);
+    }
+    CHECK(count_of("x1.softlock") == 0);
 
     /* Voices: a few notes take a sounding voice, then very many in one second. */
     for (frame = 1; frame <= 90; frame++) {

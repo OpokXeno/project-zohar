@@ -16,6 +16,7 @@
 #include "main/xgl_cd.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "main/xheap.h"
 #include "ssd/ssd_init.h"
 #include "ssd/ssd_voic.h"
@@ -35,6 +36,14 @@ extern XglPadRecord x1_PadData[2];
 
 /* The game runs 30 logic frames per second: the thresholds are in logic frames. */
 #define SECONDS(n) ((uint64_t)(n) * 30u)
+
+/* The logic frames from a detector's last check to this one. The checks run once per main turn,
+ * and above the logic rate a main turn comes once per drawn frame: several turns see the same
+ * logic frame (four at 120 frames a second), and only the turn on which the count moves on
+ * counts it. */
+static uint64_t frames_since(uint64_t frame, uint64_t last) {
+    return frame > last ? frame - last : 0;
+}
 
 /* ---- The problems ---- */
 
@@ -148,7 +157,7 @@ static const char *wait_words(int kind) {
 }
 
 void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits, int count) {
-    uint64_t elapsed = frame > sWaitFrame ? frame - sWaitFrame : 1;
+    uint64_t elapsed = frames_since(frame, sWaitFrame);
     int i, j;
 
     sWaitFrame = frame;
@@ -179,8 +188,13 @@ void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits
         if (!slot)
             continue;
         slot->seen = 1;
-        if (counted || slot->frames == 0)
-            slot->frames += counted ? elapsed : 1;
+        /* A new wait starts at one frame: a slot with none is free, and after a reset the logic
+         * frames since the last check are all of them. A later turn adds the logic frames that
+         * passed, none on another turn of the same logic frame. */
+        if (slot->frames == 0)
+            slot->frames = 1;
+        else if (counted)
+            slot->frames += elapsed;
         if (slot->frames >= WAIT_FRAMES && !slot->reported) {
             slot->reported = 1;
             zdbg_problem(&kWait, "%s has waited %llu s for %s (wait kind %d, value %d)", slot->wait.what,
@@ -194,11 +208,13 @@ void x1_detect_waits_step(uint64_t frame, int counted, const X1DetectWait *waits
     }
 }
 
-/* Game time for the waits and the stalls: the field or an event running, not paused, no movie, no overlay minigame. */
+/* Game time for the waits and the stalls: the field or an event running, not paused, no movie, no screen of its own.
+ * The main menu, the save screen, a shop and the U.M.N. set GAME_FLAG_UMN while they run their own loop, and
+ * minigameExec sets the same bit as RUNTIME_GAME_FLAG_MINIGAME; the other overlays are the minigames. */
 static int game_time_runs(void) {
     unsigned kind = x1_GameLoopState.kind;
 
-    return x1_overlay_current() == 1 && !(x1_GameLoopState.flags & RUNTIME_GAME_FLAG_MINIGAME) &&
+    return x1_overlay_current() == 1 && !(x1_GameLoopState.flags & (GAME_FLAG_UMN | RUNTIME_GAME_FLAG_MINIGAME)) &&
            x1_GameLoopState.scheduler != 0 && (kind == GAME_MODE_CF_MAIN || kind == GAME_MODE_CF_EVENT) &&
            !(x1_GameLoopState.flags & GAME_FLAG_PAUSE) && !x1_movie_stream_open();
 }
@@ -233,9 +249,12 @@ static void check_waits(void *user, const ZdbgDetectorContext *context) {
 
 /* ---- A scene that does nothing ----
  *
- * The scene's scripts call no native for a minute of game time while nothing asks the player
- * for anything (no thread waits for a window) and no movie plays: every thread waits for
- * something that does not come. The same rule ends an automated run with end=1. */
+ * A script holds the scene (an event, or a script that holds the player in the field), and its
+ * scripts call no native for a minute of game time while nothing asks the player for anything
+ * (no thread waits for a window) and no movie plays: every thread waits for something that does
+ * not come. With the player in control nothing has to happen, and a menu screen stops the game's
+ * time (game_time_runs). An automated run with end=1 has its own stall rule (x1_run_report.c),
+ * and it ends earlier, when the player gets control. */
 
 #define STALL_FRAMES SECONDS(60)
 
@@ -249,7 +268,7 @@ static struct {
 
 void x1_detect_stall_step(uint64_t frame, int in_scene, unsigned long native_calls, int player_asked, int movie,
                           int event_id) {
-    uint64_t elapsed = frame > sStall.frame ? frame - sStall.frame : 1;
+    uint64_t elapsed = frames_since(frame, sStall.frame);
 
     sStall.frame = frame;
     if (event_id != sStall.event_id) {
@@ -284,8 +303,11 @@ static int player_asked(void) {
 }
 
 static void check_stall(void *user, const ZdbgDetectorContext *context) {
+    /* Only a scene that a script holds is watched: with the player in control nothing has to happen. */
+    int held = x1_debug_gate_wait_reason() != 0;
+
     (void)user;
-    x1_detect_stall_step(context->frame, game_time_runs(), sNativeCalls, player_asked(), x1_movie_stream_open(),
+    x1_detect_stall_step(context->frame, held && game_time_runs(), sNativeCalls, player_asked(), x1_movie_stream_open(),
                          x1_GameLoopState.current_event_id);
 }
 
@@ -303,7 +325,7 @@ static struct {
 } sLoad;
 
 void x1_detect_load_step(uint64_t frame, int in_scene, int reading, int movie, int event_id) {
-    uint64_t elapsed = frame > sLoad.frame ? frame - sLoad.frame : 1;
+    uint64_t elapsed = frames_since(frame, sLoad.frame);
 
     sLoad.frame = frame;
     if (!in_scene || !reading || movie) {
@@ -311,7 +333,9 @@ void x1_detect_load_step(uint64_t frame, int in_scene, int reading, int movie, i
         sLoad.reported = 0;
         return;
     }
-    sLoad.busy += elapsed;
+    /* A read starts at one frame, as at 30 frames a second, and not at the logic frames since the
+     * last check: after a reset those are all of them. */
+    sLoad.busy = sLoad.busy != 0 ? sLoad.busy + elapsed : 1;
     if (sLoad.busy >= LOAD_FRAMES && !sLoad.reported) {
         sLoad.reported = 1;
         zdbg_problem(&kLoad, "scene %s%04d: the file layer has been reading for %llu s",
@@ -495,8 +519,9 @@ static struct {
     int event_id;
     unsigned char nan_reported[2][VALUE_SLOTS];
     unsigned char runaway_reported[2][VALUE_SLOTS];
-    unsigned char far_turns[2][VALUE_SLOTS];
-    unsigned char far_now[2][VALUE_SLOTS];
+    unsigned char far_now[2][VALUE_SLOTS];    /* far on this turn */
+    unsigned char far_frames[2][VALUE_SLOTS]; /* logic frames far on every turn that checked it */
+    uint64_t far_frame[2][VALUE_SLOTS];       /* the logic frame counted last in far_frames */
 } sValues;
 
 static void values_scene(int event_id) {
@@ -506,8 +531,8 @@ static void values_scene(int event_id) {
     }
 }
 
-int x1_detect_values(int kind, int index, const char *member, const float *values, int count, int event_id,
-                     int positions) {
+int x1_detect_values(uint64_t frame, int kind, int index, const char *member, const float *values, int count,
+                     int event_id, int positions) {
     int i, sound = 1, far = 0;
 
     values_scene(event_id);
@@ -527,8 +552,15 @@ int x1_detect_values(int kind, int index, const char *member, const float *value
             far = 1;
     }
     if (far) {
+        /* The second is counted in logic frames, this one included: above the logic rate several
+         * turns see the same logic frame, and only the first of them counts it. */
+        if (sValues.far_frames[kind][index] == 0 || sValues.far_frame[kind][index] != frame) {
+            if (sValues.far_frames[kind][index] < 255)
+                sValues.far_frames[kind][index]++;
+            sValues.far_frame[kind][index] = frame;
+        }
         sValues.far_now[kind][index] = 1;
-        if (sValues.far_turns[kind][index] + 1 >= RUNAWAY_FRAMES && !sValues.runaway_reported[kind][index]) {
+        if (sValues.far_frames[kind][index] >= RUNAWAY_FRAMES && !sValues.runaway_reported[kind][index]) {
             sValues.runaway_reported[kind][index] = 1;
             zdbg_problem(&kRunaway, "%s %d: %s is beyond %.0f units for %d frames (%g, %g, %g)",
                          kind ? "camera" : "character", index, member, (double)RUNAWAY_LIMIT, RUNAWAY_FRAMES,
@@ -539,17 +571,15 @@ int x1_detect_values(int kind, int index, const char *member, const float *value
     return sound;
 }
 
+/* A turn that finds a value near again ends its count. A turn that checks nothing (no scene runs)
+ * neither counts nor ends it, as at 30 frames a second. */
 void x1_detect_values_end_turn(void) {
     int kind, index;
 
     for (kind = 0; kind < 2; kind++) {
         for (index = 0; index < VALUE_SLOTS; index++) {
-            if (sValues.far_now[kind][index]) {
-                if (sValues.far_turns[kind][index] < 255)
-                    sValues.far_turns[kind][index]++;
-            } else {
-                sValues.far_turns[kind][index] = 0;
-            }
+            if (!sValues.far_now[kind][index])
+                sValues.far_frames[kind][index] = 0;
             sValues.far_now[kind][index] = 0;
         }
     }
@@ -560,7 +590,6 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
     int i, studio, row;
 
     (void)user;
-    (void)context;
     if (x1_GameLoopState.scheduler == 0)
         return;
     for (i = 0; i < ACTOR_COUNT; i++) {
@@ -568,20 +597,20 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
 
         if (actor->inUseId == 0)
             continue;
-        x1_detect_values(0, i, "position", &actor->position.x, 3, event_id, 1);
-        x1_detect_values(0, i, "velocity", &actor->velocity.x, 3, event_id, 0);
-        x1_detect_values(0, i, "rotation", &actor->rotation.x, 3, event_id, 0);
-        x1_detect_values(0, i, "global position", &actor->globalPosition.x, 3, event_id, 1);
+        x1_detect_values(context->frame, 0, i, "position", &actor->position.x, 3, event_id, 1);
+        x1_detect_values(context->frame, 0, i, "velocity", &actor->velocity.x, 3, event_id, 0);
+        x1_detect_values(context->frame, 0, i, "rotation", &actor->rotation.x, 3, event_id, 0);
+        x1_detect_values(context->frame, 0, i, "global position", &actor->globalPosition.x, 3, event_id, 1);
     }
     for (studio = 0; studio < 4; studio++) {
         const StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(studio);
 
         if (camera == 0)
             continue;
-        x1_detect_values(1, studio * 8, "position", &camera->position.vector.x, 3, event_id, 1);
-        x1_detect_values(1, studio * 8, "rotation", &camera->rotation.vector.x, 3, event_id, 0);
+        x1_detect_values(context->frame, 1, studio * 8, "position", &camera->position.vector.x, 3, event_id, 1);
+        x1_detect_values(context->frame, 1, studio * 8, "rotation", &camera->rotation.vector.x, 3, event_id, 0);
         for (row = 0; row < 4; row++)
-            x1_detect_values(1, studio * 8, "view matrix", camera->viewMatrix[row], 4, event_id, 0);
+            x1_detect_values(context->frame, 1, studio * 8, "view matrix", camera->viewMatrix[row], 4, event_id, 0);
     }
     x1_detect_values_end_turn();
 }
@@ -597,25 +626,34 @@ static void check_values(void *user, const ZdbgDetectorContext *context) {
 
 static struct {
     int event_id;
-    int frames;
+    uint64_t frame;  /* the logic frame of the last check */
+    uint64_t frames; /* logic frames the player has kept moving away */
     float last_gap;
     int reported;
 } sFall;
 
-void x1_detect_fall_step(int in_control, int event_id, float height, float ground) {
+void x1_detect_fall_step(uint64_t frame, int in_control, int event_id, float height, float ground) {
     float gap = fabsf(height - ground);
+    uint64_t elapsed = frames_since(frame, sFall.frame);
 
     if (event_id != sFall.event_id) {
         memset(&sFall, 0, sizeof(sFall));
         sFall.event_id = event_id;
     }
+    sFall.frame = frame;
     if (!in_control || !isfinite(gap)) {
         sFall.frames = 0;
         sFall.last_gap = 0.0f;
         return;
     }
+    /* The height is compared once per logic frame, on the turn on which the count of logic frames
+     * moves on: the other turns of a logic frame show the player part of the way along it. A fall
+     * starts at one frame, as at 30 frames a second, and not at the logic frames since the last
+     * check: after a reset those are all of them. */
+    if (elapsed == 0)
+        return;
     if (gap > sFall.last_gap && gap > 1.0f)
-        sFall.frames++;
+        sFall.frames = sFall.frames != 0 ? sFall.frames + elapsed : 1;
     else
         sFall.frames = 0;
     sFall.last_gap = gap;
@@ -631,11 +669,10 @@ static void check_fall(void *user, const ZdbgDetectorContext *context) {
     int in_control;
 
     (void)user;
-    (void)context;
     in_control = x1_GameLoopState.scheduler != 0 && player != 0 && x1_debug_gate_wait_reason() == 0 &&
                  !(x1_GameLoopState.flags & GAME_FLAG_PAUSE);
-    x1_detect_fall_step(in_control, x1_GameLoopState.current_event_id, in_control ? player->position.y : 0.0f,
-                        in_control ? player->translate_y : 0.0f);
+    x1_detect_fall_step(context->frame, in_control, x1_GameLoopState.current_event_id,
+                        in_control ? player->position.y : 0.0f, in_control ? player->translate_y : 0.0f);
 }
 
 /* ---- A soft lock ----
@@ -668,7 +705,7 @@ static int bit_count(unsigned value) {
 
 void x1_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
                              uint64_t signature) {
-    uint64_t elapsed = frame > sSoft.frame ? frame - sSoft.frame : 1;
+    uint64_t elapsed = frames_since(frame, sSoft.frame);
 
     sSoft.frame = frame;
     if (!field || signature != sSoft.signature) {
@@ -678,6 +715,7 @@ void x1_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed
         sSoft.reported = 0;
         return;
     }
+    /* The time in logic frames; the presses as the check hands them, each read of the pad once. */
     sSoft.still += elapsed;
     sSoft.direction_presses += bit_count(directions_pressed);
     sSoft.button_presses += bit_count(buttons_pressed);
@@ -742,12 +780,17 @@ static uint64_t scene_signature(void) {
 }
 
 static void check_softlock(void *user, const ZdbgDetectorContext *context) {
+    /* The render thread reads the game's pad record at the end of its pass in a round that holds
+     * the start of a logic frame (xgl_render.c), and the record keeps that read on the rounds after
+     * it. The turn after the round hands over the round's frame, so the presses count on the turn
+     * whose handed frame holds a logic frame's start, once per read, at any frame rate. */
+    int read = x1_xglStepHandedSpan().ticks != 0;
     int field;
 
     (void)user;
     field = game_time_runs() && !x1_xglCdReading() && x1_debug_gate_wait_reason() != 0 && !player_asked();
-    x1_detect_softlock_step(context->frame, field, field ? x1_PadData[0].pressed : 0u,
-                            field ? x1_PadData[0].direction_pressed : 0u, field ? scene_signature() : 0u);
+    x1_detect_softlock_step(context->frame, field, field && read ? x1_PadData[0].pressed : 0u,
+                            field && read ? x1_PadData[0].direction_pressed : 0u, field ? scene_signature() : 0u);
 }
 
 /* ---- Sound voices ----

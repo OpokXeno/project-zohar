@@ -57,6 +57,9 @@ void x2_detect_heap_assert(const char *expression, const char *file, int line);
 void x2_detect_save_read_failed(const char *path, int size);
 /* A unit's turn began (started != 0) or ended; party is 1 for a party unit, 0 for an enemy. */
 void x2_detect_battle_turn(int started, int party);
+/* The battle is over (ov01SceneEnd, which every battle passes, also one whose time ran out or that a soft reset
+ * left): its last turn is no longer waited for. */
+void x2_detect_battle_end(void);
 
 /* The hooks report while their detector is on: the turn's check arms them for the next frames. */
 enum {
@@ -77,9 +80,19 @@ uint64_t x2_detect_battle_progress_frame(void);
 int x2_detect_battle_turn_side(void);
 void x2_detector_hooks_reset(void);
 
-/* ---- For tests: one step of a detector on what it observed ---- */
+/* ---- For tests: one step of a detector on what it observed ----
+ *
+ * A step's frame is the game time of its turn in logic frames (x2_detect_game_frame). Above the logic rate the main
+ * turn comes once per drawn frame, so several turns see the same logic frame: a step counts game time by the logic
+ * frames that passed since its last turn, never by its turns. */
 
 void x2_detectors_reset(void);
+
+/* The game time of a turn in logic frames, from the clock's count of logic frames (zrt_clock_frame_count): the frames
+ * of the 60 Hz mode (the configuration screen, the save and load screen, the battle's result) count no logic frame,
+ * and two of their fields make one here (x2_xglRenderPaces). The checks that count game time count by it, all but
+ * the battle's. */
+uint64_t x2_detect_game_frame(uint64_t logic_frame);
 
 /* A thread's wait as the script wait detector sees it each turn. */
 typedef struct X2DetectWait {
@@ -98,12 +111,15 @@ void x2_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id);
 void x2_detect_battle_step(uint64_t frame, int in_battle, uint64_t progress_frame, int turn_side, int monster_set);
 /* A heap or a table: in use against the original's limit. */
 void x2_detect_limit_step(const char *name, int map_id, double used, double limit, int bytes);
-/* Positions and matrix rows of an actor (kind 0) or a camera (kind 1). Returns 1 when sound. */
-int x2_detect_values(int kind, int index, const char *member, const float *values, int count, int map_id, int positions);
+/* Positions and matrix rows of an actor (kind 0) or a camera (kind 1) at a turn of logic frame frame. Returns 1 when
+ * sound. */
+int x2_detect_values(uint64_t frame, int kind, int index, const char *member, const float *values, int count,
+                     int map_id, int positions);
 void x2_detect_values_end_turn(void);
 /* The fall: the player's height and the height of the last floor under the player. */
-void x2_detect_fall_step(int in_control, int map_id, float height, float ground);
-/* The soft lock. */
+void x2_detect_fall_step(uint64_t frame, int in_control, int map_id, float height, float ground);
+/* The soft lock: the presses are those of a read of the game's pad record. The record keeps a read for the turns
+ * after it: the presses are handed on the first of them only, and every press handed counts. */
 void x2_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
                              uint64_t signature);
 /* The voices: how many of how many sound. */

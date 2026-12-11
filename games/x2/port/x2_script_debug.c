@@ -94,6 +94,7 @@ static int sTraceOn;
 static TraceEntry sPending;
 static int sPendingOpen;
 static int sWaitPosition[SB_THREAD_COUNT];
+static int sNativeRunning[SB_THREAD_COUNT]; /* the id + 1 of the native each thread is calling now, 0 for none */
 
 static unsigned int sFaults;
 static char sLastFault[200];
@@ -243,6 +244,12 @@ int x2_script_native_at(const struct SbThread *thread, int position, const char 
     if (x2_script_opcode_at(thread, position) != OP_CALL_NATIVE)
         return 0;
     return x2_sbNativeName(code_word(thread->image, position + 1), owner, method);
+}
+
+int x2_script_native_running(const struct SbThread *thread, const char **owner, const char **method) {
+    int index = x2_script_thread_index(thread);
+
+    return index >= 0 && sNativeRunning[index] != 0 && x2_sbNativeName(sNativeRunning[index] - 1, owner, method);
 }
 
 void x2_script_state_text(const struct SbThread *thread, char *text, size_t size) {
@@ -638,8 +645,10 @@ static void append(char *text, size_t size, const char *format, ...) {
 
 void x2_script_hook_native_begin(struct SbThread *thread, int id) {
     const char *owner = "?", *method = "?";
-    int count, k, sp = thread->sp;
+    int count, k, sp = thread->sp, index = x2_script_thread_index(thread);
 
+    if (index >= 0)
+        sNativeRunning[index] = id + 1;
     if (!sTraceOn) {
         sPendingOpen = 0;
         return;
@@ -679,6 +688,7 @@ void x2_script_hook_native_end(struct SbThread *thread, int status, int result) 
 
     /* A native that waits is called again every frame: the first call counts, not the repeats. */
     if (index >= 0) {
+        sNativeRunning[index] = 0;
         if (status == 1) {
             fresh = sWaitPosition[index] != thread->pc;
             sWaitPosition[index] = thread->pc;
@@ -704,15 +714,19 @@ void x2_script_hook_native_end(struct SbThread *thread, int status, int result) 
 
 void x2_script_hook_thread_start(struct SbThread *thread, int index) {
     x2_script_image_number(thread->image);
-    if (index >= 0 && index < SB_THREAD_COUNT)
+    if (index >= 0 && index < SB_THREAD_COUNT) {
         sWaitPosition[index] = -1;
+        sNativeRunning[index] = 0;
+    }
 }
 
 void x2_script_hook_thread_end(struct SbThread *thread) {
     int index = x2_script_thread_index(thread);
 
-    if (index >= 0)
+    if (index >= 0) {
         sWaitPosition[index] = -1;
+        sNativeRunning[index] = 0;
+    }
 }
 
 /* ---- Faults ---- */
@@ -786,6 +800,7 @@ void x2_script_debug_reset(void) {
     sLastFault[0] = 0;
     sLastRun = 0;
     memset(sWaitPosition, 0xFF, sizeof(sWaitPosition));
+    memset(sNativeRunning, 0, sizeof(sNativeRunning));
 }
 
 /* ---- The overlay's script panels (zohar/zscript_inspect.h) ---- */

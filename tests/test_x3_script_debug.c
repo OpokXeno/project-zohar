@@ -14,6 +14,8 @@
  *   - the sizes that the debugger assumes of the machine (32 thread records, 128 stack words)
  *   - a guard that fires is counted and reported as a problem, a thread that never yields is reported once
  *   - the flag calls of the loaded scripts
+ *   - a main menu, a shop or a movie that a script opens, which runs inside its native call, is no stalled scene,
+ *     and a thread that waits beside it meanwhile does not count that time as waiting
  * The machine of Episode III has byte code with big-endian operands, positions in bytes, and an image of tables that
  * the header points at: the builder below writes the same layout (see the image section of the machine's page). */
 #include "x3_detectors.h"
@@ -505,6 +507,108 @@ static void test_flag_scan(void) {
     CHECK(x3_script_flags_text(500, 4, text, sizeof(text)) == 0);
 }
 
+/* ---- A screen that a native runs ---- */
+
+static uint64_t sScreenFrame;
+static int sScreenTurns, sScreenStalls, sScreenWaits;
+
+/* One turn of the program: the detectors run on the next logic frame. */
+static void screen_turn(void) {
+    ZdbgDetectorContext context = {0};
+
+    context.frame = ++sScreenFrame;
+    context.deterministic = true;
+    zdbg_detectors_run(&context);
+}
+
+/* A native that runs a screen of its own: the program's turns go on inside the call for two thousand frames, more
+ * than a minute, and no script runs meanwhile. Only its first call runs the screen; the later ones return at once. */
+static int native_screen(SbThread *thread, int *status) {
+    int turns = sScreenTurns;
+
+    (void)thread;
+    (void)status;
+    sScreenTurns = 0;
+    while (turns-- > 0)
+        screen_turn();
+    sScreenStalls = count_of("x3.scene.stall");
+    sScreenWaits = count_of("x3.script.wait");
+    return 1;
+}
+
+/* Runs the loop image with the native owner.method until it has been called once. With waiting, the same loop with
+ * t.wait starts first in an image of its own, and its thread waits there beside the screen. */
+static void run_screen(const char *owner, const char *method, int waiting) {
+    static SbNativeMethod mm[] = {
+        {"OpenMenu", native_screen, 0}, {"OpenShop", native_screen, 0}, {"ptIn", native_screen, 0}, {0, 0, 0}};
+    static SbNativeMethod runtime[] = {{"mpeg2", native_screen, 1}, {0, 0, 0}};
+
+    x3_sbClearVmTables();
+    x3_script_debug_reset();
+    zdbg_problems_clear();
+    x3_detectors_reset();
+    x3_sbNativeOwnerAdd("t", sMethods);
+    x3_sbNativeOwnerAdd("mm", mm);
+    x3_sbNativeOwnerAdd("runtime", runtime);
+    if (waiting) {
+        build_loop(x3_sbFindNative("t", "wait"));
+        memcpy(sImage2, sImage, sizeof(sImage2));
+        x3_sbStartImage((struct SbImageHeader *)sImage2);
+    }
+    x3_sbStartImage(build_loop(x3_sbFindNative(owner, method)));
+    sScreenFrame = 0;
+    sScreenTurns = 2000;
+    sScreenStalls = sScreenWaits = -1;
+    x3_sbRunThreads();
+    x3_sbRunThreads();
+}
+
+/* The machine runs a pass and the detectors a turn, count times. */
+static void run_turns(int count) {
+    while (count-- > 0) {
+        x3_sbRunThreads();
+        screen_turn();
+    }
+}
+
+/* The main menu or a shop that a script opens (mm.OpenMenu, mm.OpenShop) waits for the person inside the native
+ * however long it stays open, and a movie (runtime.mpeg2) plays inside it: x3.scene.stall does not count that time.
+ * Another native that keeps the call as long is reported. A thread that waits in another native beside the screen
+ * cannot go on until the screen's call returns: x3.script.wait does not count that time either, and counts the wait
+ * again from there. */
+static void test_screens(void) {
+    char error[128];
+
+    x3_detectors_register();
+    CHECK(zdbg_action_submit("x3.detectors name=all on=0", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) == Z_OK);
+    CHECK(zdbg_action_submit("x3.detectors name=x3.scene.stall on=1", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) ==
+          Z_OK);
+    zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    run_screen("mm", "OpenMenu", 0);
+    CHECK(sScreenStalls == 0);
+    run_screen("mm", "OpenShop", 0);
+    CHECK(sScreenStalls == 0);
+    run_screen("runtime", "mpeg2", 0);
+    CHECK(sScreenStalls == 0);
+    run_screen("mm", "ptIn", 0);
+    CHECK(sScreenStalls == 1);
+
+    CHECK(zdbg_action_submit("x3.detectors name=all on=0", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) == Z_OK);
+    CHECK(zdbg_action_submit("x3.detectors name=x3.script.wait on=1", ZDBG_FROM_COMMAND_LINE, error, sizeof(error)) ==
+          Z_OK);
+    zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    run_screen("mm", "OpenShop", 1);
+    CHECK(sScreenWaits == 0);
+    /* The wait counts from where the screen left it: a minute is 1800 logic frames. */
+    run_turns(1700);
+    CHECK(count_of("x3.script.wait") == 0);
+    run_turns(200);
+    CHECK(count_of("x3.script.wait") == 1);
+    run_screen("mm", "ptIn", 1);
+    CHECK(sScreenWaits == 1);
+    zdbg_content_clear();
+}
+
 int main(void) {
     zdbg_content_clear();
     start();
@@ -515,6 +619,7 @@ int main(void) {
     test_reading();
     test_faults();
     test_flag_scan();
+    test_screens();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
