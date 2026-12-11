@@ -23,7 +23,7 @@ The program finds a game's descriptor by its id. The list of descriptors is `app
 | `discs`, `disc_count` | The discs the game expects, as `ZGameDiscSpec` entries |
 | `main_pack` | The file name of the main pack inside the game's data folder, such as `"main.zpk"` |
 | `run` | Runs one session and returns an exit reason |
-| `register_options` | Registers the game's settings in the registry ([settings](settings.md)). May be null |
+| `register_options` | Registers the game's settings in the registry and retires the keys of the settings it removed ([settings](settings.md)). May be null |
 | `argument_help` | The lines that `--help` prints for the game's own arguments. May be null |
 | `input_actions`, `input_action_count` | The game's controls, with the names and labels of the remapping screen and the settings file. Null for the input module's table of the console pad ([input](input.md)) |
 | `stats_text` | Writes a short line of the game's own counters for the statistics line. May be null |
@@ -150,7 +150,7 @@ The program counts play time as the game's logic frames, so pause, the backgroun
 
 1. It reserves the game memory range with `zmem_reserve`, before anything else takes address space ([game memory](memory.md)). If the system refuses, the session ends with a message.
 2. It finds the descriptor by id, starts the platform layer and opens the run log ([logging](logging.md)).
-3. It registers the interface strings and the settings: the program's display and interface options, the game's controls (`zi_set_actions`), the input options, the game's options (`register_options`), the debug options and the override list. Then it loads `settings.toml`, applies the command line's settings for this run only and sets the interface language.
+3. It registers the interface strings and the settings: the program's display and interface options, the game's controls (`zi_set_actions`), the input options, the game's options (`register_options`), the debug options and the override list, and declares the keys of the other games as owned elsewhere (`zcfg_owned_elsewhere`). Then it loads `settings.toml`, applies the command line's settings for this run only and sets the interface language.
 4. It creates the file system with two workers and mounts the main pack (`data/<id>/<main_pack>` in the user folder, or `--pack`), the pack of each disc that has one (a disc that was not converted is only logged: the game asks for it when the play reaches it), the render pack beside it, the project pack `<id>.project.zpk` beside the program and the overrides. A missing main pack ends the session with a message to the user, and so does a missing or damaged project pack (`session.start.no_program_files`); a missing render pack is a warning. When the main pack has the descriptor's name, the converter's `data_identity` says which program the data are of: data of a program the module's code does not play end the session with a message (`session.start.unsupported_program`) unless the program was started with `--start-unsupported`, and the program's label goes to the game as `ZGameRunArgs.program`.
 5. It creates the window, and the render context with its render thread. With a native surface it creates the debug panels.
 6. It starts the debug wiring: the problems hub's log bridge, the problem report, the program's own debug content and then the game's `register_debug`, and the panels' saved layout.

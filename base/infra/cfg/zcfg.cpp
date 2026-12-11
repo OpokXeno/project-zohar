@@ -53,6 +53,8 @@ struct ZcfgOption {
 
 struct ZcfgRegistry {
     std::vector<std::unique_ptr<ZcfgOption>> options;
+    std::vector<std::string> retired;   /* zcfg_retire */
+    std::vector<std::string> elsewhere; /* zcfg_owned_elsewhere: prefixes */
 };
 
 namespace {
@@ -205,6 +207,18 @@ void apply_datum(ZcfgOption *o, const toml_datum_t &d) {
                    o->key.c_str(), result == Z_ERROR_RANGE ? "out of range" : "wrong type");
 }
 
+bool is_retired(const ZcfgRegistry *r, const std::string &key) {
+    return std::find(r->retired.begin(), r->retired.end(), key) != r->retired.end();
+}
+
+bool is_owned_elsewhere(const ZcfgRegistry *r, const std::string &key) {
+    for (const std::string &prefix : r->elsewhere) {
+        if (key.compare(0, prefix.size(), prefix) == 0)
+            return true;
+    }
+    return false;
+}
+
 void walk_table(ZcfgRegistry *r, const toml_datum_t &table, const std::string &prefix) {
     for (int i = 0; i < table.u.tab.size; i++) {
         std::string key = prefix.empty() ? table.u.tab.key[i] : prefix + "." + table.u.tab.key[i];
@@ -212,9 +226,12 @@ void walk_table(ZcfgRegistry *r, const toml_datum_t &table, const std::string &p
         if (ZcfgOption *o = zcfg_find(r, key.c_str())) {
             apply_datum(o, value);
             mark_seen(o);
-        } else if (value.type == TOML_TABLE)
+        } else if (is_retired(r, key))
+            zlog_write(log_channel(), ZLOG_INFO, "line %d: '%s' is no longer an option, the next save drops it",
+                       value.lineno, key.c_str());
+        else if (value.type == TOML_TABLE)
             walk_table(r, value, key);
-        else
+        else if (!is_owned_elsewhere(r, key))
             zlog_write(log_channel(), ZLOG_WARN, "line %d: unknown option '%s' skipped", value.lineno, key.c_str());
     }
 }
@@ -292,6 +309,16 @@ ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_
     o->float_value.store(default_value);
     mark_seen(o);
     return o;
+}
+
+void zcfg_retire(ZcfgRegistry *r, const char *key) {
+    if (!is_retired(r, key))
+        r->retired.push_back(key);
+}
+
+void zcfg_owned_elsewhere(ZcfgRegistry *r, const char *prefix) {
+    if (std::find(r->elsewhere.begin(), r->elsewhere.end(), prefix) == r->elsewhere.end())
+        r->elsewhere.push_back(prefix);
 }
 
 ZcfgOption *zcfg_find(ZcfgRegistry *r, const char *key) {
@@ -612,6 +639,8 @@ void read_shared(ZcfgRegistry *r, const toml_datum_t &table, const std::string &
         const toml_datum_t &value = table.u.tab.value[i];
         if (ZcfgOption *o = zcfg_find(r, key.c_str())) {
             apply_datum(o, value);
+        } else if (is_retired(r, key)) {
+            continue; /* left out of the file, with all that a table under the key holds */
         } else if (value.type == TOML_TABLE) {
             read_shared(r, value, key, kept);
         } else {
@@ -626,7 +655,7 @@ void read_shared(ZcfgRegistry *r, const toml_datum_t &table, const std::string &
 }
 
 /* The options of r, in their order, with the values that the file has now, followed by the values of keys that
- * begin with one of kept and have no option. Null when the file cannot be read. */
+ * begin with one of kept, have no option and are not retired. Null when the file cannot be read. */
 std::unique_ptr<ZcfgRegistry> file_values(const ZcfgRegistry *r, const char *path, const char *const *kept) {
     FILE *f = std::fopen(path, "rb");
     if (!f)
@@ -655,6 +684,7 @@ std::unique_ptr<ZcfgRegistry> file_values(const ZcfgRegistry *r, const char *pat
         copy->float_value.store(o->float_default);
         file->options.push_back(std::move(copy));
     }
+    file->retired = r->retired;
     read_shared(file.get(), parsed.toptab, "", kept);
     toml_free(parsed);
     return file;

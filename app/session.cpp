@@ -1255,8 +1255,13 @@ int app_run_session(const AppArgs &args) {
     FieldOptions field_options;
     field_register_options(settings, &field_options);
     std::vector<std::string> game_ids;
-    for (const ZGameModule *known : app_games())
+    for (const ZGameModule *known : app_games()) {
         game_ids.push_back(known->id);
+        /* The other games register their options where they run: their values stay in the file
+         * (settings_save) and are not reported as unknown here. */
+        if (std::strcmp(known->id, game->id) != 0)
+            zcfg_owned_elsewhere(settings, (std::string("game.") + known->id + ".").c_str());
+    }
     mods_register_options(settings, game_ids);
     ZcfgOption *texture_dump_setting = texture_dump_register_option(settings);
     if (!settings_path.empty())

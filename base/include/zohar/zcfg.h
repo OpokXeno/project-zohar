@@ -40,6 +40,15 @@ ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *d
 ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_value, float min, float max,
                                 const ZcfgMeta *meta);
 
+/* Keys of the file that have no option here and are no mistake. A retired key is that of an option a later version
+ * removed and whose value goes nowhere: load skips it with a line of information instead of a warning, and
+ * zcfg_save_shared leaves it out of the file, whatever kept says. A key that begins with a prefix owned elsewhere
+ * belongs to options that another part of the program registers where it runs (the options of the other games, in
+ * a session of one game): load skips it without a word, and zcfg_save_shared keeps it when kept says so. A key with
+ * an option is read as usual. */
+void zcfg_retire(ZcfgRegistry *r, const char *key);
+void zcfg_owned_elsewhere(ZcfgRegistry *r, const char *prefix);
+
 ZcfgOption *zcfg_find(ZcfgRegistry *r, const char *key); /* null if absent */
 int zcfg_count(const ZcfgRegistry *r);
 ZcfgOption *zcfg_at(ZcfgRegistry *r, int index);
@@ -82,16 +91,16 @@ void zcfg_release_hold(ZcfgOption *o);
 /* The callback runs after each change of value, on the thread that made it. */
 void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);
 
-/* Load keeps the defaults of absent keys, skips unknown keys and out-of-range
- * values with a warning, and returns Z_ERROR_NOT_FOUND if the file is absent. Save writes
+/* Load keeps the defaults of absent keys, skips unknown keys and out-of-range values with a warning (retired keys
+ * and keys owned elsewhere without one), and returns Z_ERROR_NOT_FOUND if the file is absent. Save writes
  * the options whose value differs from the default. An option with a description gets it as
  * a comment, with its choices, and is listed as a comment with its default when it has it. */
 int zcfg_load(ZcfgRegistry *r, const char *path);
 int zcfg_save(ZcfgRegistry *r, const char *path);
 /* For a file that several programs write (the launcher and the game that it started): writes only the options
  * changed here since the file was last read or written, and leaves the others as the file has them now. Values
- * without an option here stay in the file when their key begins with one of kept, a list that ends with null.
- * A file that is absent or cannot be read is written whole, as by zcfg_save. */
+ * without an option here stay in the file when their key begins with one of kept, a list that ends with null, and
+ * is not retired. A file that is absent or cannot be read is written whole, as by zcfg_save. */
 int zcfg_save_shared(ZcfgRegistry *r, const char *path, const char *const *kept);
 /* Takes over what another program wrote since, except for options with a change that is not saved yet. Returns
  * Z_ERROR_NOT_FOUND, and changes nothing, when the file is absent or cannot be read. */

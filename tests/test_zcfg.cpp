@@ -19,6 +19,14 @@ static std::string read_file(const char *path) {
     return ss.str();
 }
 
+/* The lines of the channel that user points to (the cfg channel): information in notes, and the lines of every other
+ * level, warnings and errors, in warnings. */
+static std::string warnings, notes;
+static void cfg_sink(void *user, int channel, int level, const char *text) {
+    if (channel == *static_cast<const int *>(user))
+        (level == ZLOG_INFO ? notes : warnings) += std::string(text) + "\n";
+}
+
 static const char *const kModes[] = {"windowed", "borderless", "exclusive"};
 
 static ZcfgRegistry *make_registry() {
@@ -137,6 +145,46 @@ int main(int argc, char **argv) {
     std::remove(path.c_str());
     zcfg_registry_destroy(a);
     zcfg_registry_destroy(b);
+
+    /* Keys without an option that are no mistake. A retired key, even one that holds a table, draws a line of
+     * information instead of a warning and is dropped by the next save even under kept, and a key owned elsewhere
+     * draws no line and stays; any other unknown key is reported at each load and kept. */
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "video.scale = 3\ngame.b.level = 7\ngame.bx.level = 1\n[game.a]\nold = 4\npos = { x = 3, y = -2 }\n"
+               "typo = true\n";
+    }
+    int cfg_channel = zlog_channel("cfg"); /* looked up here: a sink runs under the log's lock */
+    const int sink = zlog_add_sink(cfg_sink, &cfg_channel);
+    for (int round = 0; round < 2; round++) {
+        ZcfgRegistry *c = make_registry();
+        zcfg_retire(c, "game.a.old");
+        zcfg_retire(c, "game.a.pos");
+        zcfg_owned_elsewhere(c, "game.b.");
+        warnings.clear();
+        notes.clear();
+        ZTEST_CHECK_EQ(zcfg_load(c, path.c_str()), Z_OK);
+        ZTEST_CHECK_EQ(zcfg_get_int(zcfg_find(c, "video.scale")), 3);
+        ZTEST_CHECK(warnings.find("'game.a.typo'") != std::string::npos);
+        ZTEST_CHECK(warnings.find("'game.bx.level'") != std::string::npos);        /* not under the prefix "game.b." */
+        ZTEST_CHECK((warnings + notes).find("game.b.level") == std::string::npos); /* owned elsewhere: not a word */
+        for (const char *retired : {"game.a.old", "game.a.pos"}) {
+            ZTEST_CHECK(warnings.find(retired) == std::string::npos); /* nor about game.a.pos.x */
+            /* gone after the first save */
+            ZTEST_CHECK_EQ(notes.find(std::string("'") + retired + "'") != std::string::npos, round == 0);
+        }
+        zcfg_set_bool(zcfg_find(c, "video.vsync"), round == 1); /* a change, as the autosave writes after one */
+        ZTEST_CHECK_EQ(zcfg_save_shared(c, path.c_str(), kept), Z_OK);
+        text = read_file(path.c_str());
+        for (const char *line :
+             {"video.scale = 3\n", "game.b.level = 7\n", "game.bx.level = 1\n", "game.a.typo = true\n"})
+            ZTEST_CHECK(text.find(line) != std::string::npos);
+        for (const char *retired : {"game.a.old", "game.a.pos"})
+            ZTEST_CHECK(text.find(retired) == std::string::npos);
+        zcfg_registry_destroy(c);
+    }
+    zlog_remove_sink(sink);
+    std::remove(path.c_str());
 
     zcfg_registry_destroy(r);
     zcfg_registry_destroy(r2);

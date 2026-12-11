@@ -34,6 +34,10 @@ Most options are known when the program starts. A few become known only later. T
 
 A key that a later version replaced can stay registered without a description, so that its value is still read and moved. The input settings do this for the keys of the first single set of profiles (`input.profile.*`, moved into the default control profile once) and for `input.fast_forward.key` and `input.fast_forward.pad`. `input.program.fast_forward` holds the sources of the fast forward, written as `key:Tab pad:misc1 pad:touchpad`; combinations are `key:LeftShift&key:Tab`. When either older key had been changed and the new option is still at its default, the two texts are joined into it once and the older keys are reset, so the file keeps one format. The speed settings are `speed.fast_forward.factor`, `speed.fast_forward.mode`, `speed.fast_forward.indicator` and `speed.battle` ([Running the program](../guide/running.md#fast-forward-and-battle-speed)).
 
+A key whose option a later version removed, with no value to move anywhere, is retired instead: `zcfg_retire(r, key)` beside the registrations. Load skips its value with a line of information instead of a warning, and the next `zcfg_save_shared` leaves it out of the file. Each game retires the keys of its own removed options in its `register_options`, such as the screen position of the console's monitor settings (`game.x1.system.screen_x` and `screen_y`). An option that stayed registered would need a reset after load, which a game module has no place for, and would sit in the settings lists unless left out of them.
+
+`zcfg_owned_elsewhere(r, prefix)` says that the keys beginning with `prefix` belong to options that another part of the program registers where it runs. A session registers the options of its own game alone and declares `game.ID.` of each other game this way, so their values are not reported as unknown at each start; the launcher registers every game and declares none.
+
 A model connected for the first time while the program runs gets its options registered then. The header allows this: registration happens at start from one thread, and later only on the main thread. The list of options is walked only on the main thread, and an option never moves once it exists, so a pointer that another thread holds stays good.
 
 ## Values
@@ -62,7 +66,7 @@ The settings file is `settings.toml` in the user's config folder (`ZP_PATH_CONFI
 
 `zcfg_load(r, path)` reads a TOML file and applies the values of known keys. It returns `Z_ERROR_NOT_FOUND` for a missing file, which on a first start is normal, and `Z_ERROR_FORMAT` with an error on the `cfg` channel for a file that is not TOML. A key may be written dotted (`video.scale = "integer"`) or inside a table (`[video]` and then `scale = "integer"`). Load is forgiving about content, because a settings file outlives the program version that wrote it:
 
-- An unknown key is skipped with a warning. It may belong to an option a later version removed.
+- An unknown key is skipped with a warning. It may belong to an option a later version removed and did not retire, or be a mistake. A retired key is skipped with a line of information, and a key owned elsewhere without a word.
 - A value of the wrong type or outside the range is skipped with a warning naming its line, and the option keeps its value.
 - A float option also accepts a TOML integer.
 
@@ -76,7 +80,7 @@ Writing a default as a comment lets the user see every described option, its cho
 
 The file is written to `PATH.tmp` first and then renamed over `PATH`, so a failed write keeps the old file whole. A registry where every option is at its default and none has a description gives an empty file.
 
-The launcher goes on running beside the game it started, and both write the file. They use `zcfg_save_shared(r, path, kept)`, which reads the file first and replaces only the options changed in its own process since it last read or wrote the file. Values without an option in the process stay when their key begins with one of `kept`: a session registers the options of its own game alone, and those of the other games stay in the file. When the game has ended, the launcher takes over its changes with `zcfg_refresh(r, path)`.
+The launcher goes on running beside the game it started, and both write the file. They use `zcfg_save_shared(r, path, kept)`, which reads the file first and replaces only the options changed in its own process since it last read or wrote the file. Values without an option in the process stay when their key begins with one of `kept` and is not retired: a session registers the options of its own game alone, and those of the other games stay in the file. The program keeps `game.` and `input.profiles.`, so an unknown key under them stays too, and is reported at each start until a version retires it. Only the launcher and the sessions of its own game report a key under `game.ID.`: the other sessions declare that prefix owned elsewhere. When the game has ended, the launcher takes over its changes with `zcfg_refresh(r, path)`.
 
 ## Rules
 
@@ -88,4 +92,4 @@ The launcher goes on running beside the game it started, and both write the file
 
 ## How it is checked
 
-Unit tests register one option of each type and check lookup, ranges, callbacks, text parsing, both TOML forms, a round trip through the file and the treatment of unknown keys, bad values and files that are not TOML. A test built from the program's sources checks the settings view and the holds that command line settings make ([automated checks](../guide/checks.md)).
+Unit tests register one option of each type and check lookup, ranges, callbacks, text parsing, both TOML forms, a round trip through the file and the treatment of unknown keys, retired keys and keys owned elsewhere, bad values and files that are not TOML. A test built from the program's sources checks the settings view and the holds that command line settings make ([automated checks](../guide/checks.md)).
