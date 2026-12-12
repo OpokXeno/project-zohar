@@ -22,8 +22,19 @@
 
 namespace x3 {
 
+/* Raised when the twins built from Episode III's effect files change, so that render.zpk is rebuilt. */
+const int kEffectTwinRevision = 2;
+
 /* True for the two files of the common package. */
 bool is_common_effect_package(const std::string &path);
+
+/* True for a kind-3 map effect package (efNNNN.esp): x3_svRegisterResourceFile registers each
+ * nested part (chunks of kinds 5 and 10) as its own type list instead of the outer file. */
+bool is_nested_effect_package(const std::string &path);
+
+/* The embedded effect files inside a nested effect package: offset and byte size of each part
+ * after its 64-byte wrapper chunk header, matching x3_svRegisterResourceFile for kind 3. */
+void nested_effect_parts(const uint8_t *data, size_t size, std::vector<std::pair<size_t, size_t>> &parts);
 
 /* The effect files inside a motion container (.sme): the place and size of each section "esp" of the
  * unpacked container in payload. False with error when the container cannot be read. */

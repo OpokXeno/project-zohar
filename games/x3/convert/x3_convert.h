@@ -138,11 +138,13 @@ int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &rep
  *                             first) and of the containers inside mdl\pac\items.chp, the models
  *                             and texture sets inside the effect files (.esd, .esp) and the unpacked
  *                             event packs (.xep) at multiples of 16 bytes, and the effect files
- *                             .esd, .esp and the sections esp of the motion containers (.sme)
+ *                             .esd, .esp (including each embedded part of kind-3 map packs ef*.esp)
+ *                             and the sections esp of the motion containers (.sme)
  *   twin:<game path>          the 16 bytes of the content key of the twin of that file. A set of
  *                             a texture file is <game path>#<set>, a set of the txy section of a
  *                             container <game path>|txy#<set>, the model of a container
- *                             <game path>|pxy, a second model <path>#1, the effect section of a
+ *                             <game path>|pxy, a second model <path>#1, an embedded part of a
+ *                             nested effect pack <game path>#<part>, the effect section of a
  *                             motion container <game path>|esp
  *   twin:effect:<16 digits>   the key of an effect file's twin by the run time's lookup key
  *   .manifest                 what the pack was built from

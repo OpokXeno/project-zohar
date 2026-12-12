@@ -455,6 +455,7 @@ std::string formats_text() {
 
 std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_count, uint64_t entry_count) {
     std::string text = formats_text();
+    text += "effect_twin_revision = " + std::to_string(kEffectTwinRevision) + "\n";
     text += "main_pack_identity = \"" + hash_text(main_identity) + "\"\n";
     text += "twin_count = " + std::to_string(twin_count) + "\n";
     text += "entry_count = " + std::to_string(entry_count) + "\n";
@@ -851,6 +852,13 @@ void pack_twins(const zgc::TwinSource &source, TwinWriter &out, const ConvertOpt
         if (!read(f.index, f.size, f.path))
             return;
         if (!f.container) {
+            if (is_nested_effect_package(f.path)) {
+                nested_effect_parts(bytes.data(), bytes.size(), sections);
+                for (size_t n = 0; n < sections.size(); n++)
+                    each(bytes.data() + sections[n].first, sections[n].second,
+                         f.path + "#" + std::to_string(n));
+                return;
+            }
             each(bytes.data(), bytes.size(), f.path);
             return;
         }

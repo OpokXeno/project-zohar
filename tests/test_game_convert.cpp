@@ -11,6 +11,7 @@
 #include "x1_convert.h"
 #include "x2_convert.h"
 #include "x3_convert.h"
+#include "x3_effect_twin.h"
 #include "zohar/zfs.h"
 #include "ztest.h"
 
@@ -806,6 +807,91 @@ int main(int argc, char **argv) {
         write_file(dir / "damaged.zpk", bytes);
         ZTEST_CHECK(verify_pack((dir / "damaged.zpk").string(), control, error) != Z_OK);
         ZTEST_CHECK(!error.empty());
+    }
+
+    /* ---- Episode III nested map effect packages (efNNNN.esp with kind-10 parts) ---- */
+    {
+        ZTEST_CHECK(x3::is_nested_effect_package("ef\\map\\us\\ef1010.esp"));
+        ZTEST_CHECK(x3::is_nested_effect_package("ef\\map\\ef8680.esp"));
+        ZTEST_CHECK(!x3::is_nested_effect_package("ef\\esp\\default.esp"));
+        ZTEST_CHECK(!x3::is_nested_effect_package("ef\\esp\\ce301.esp"));
+        ZTEST_CHECK(!x3::is_nested_effect_package("ef\\esd\\us\\ce001_999.esd"));
+
+        auto put16 = [](std::vector<uint8_t> &b, size_t at, uint16_t v) {
+            b[at] = static_cast<uint8_t>(v);
+            b[at + 1] = static_cast<uint8_t>(v >> 8);
+        };
+        auto put32 = [](std::vector<uint8_t> &b, size_t at, uint32_t v) {
+            for (int i = 0; i < 4; i++)
+                b[at + i] = static_cast<uint8_t>(v >> (8 * i));
+        };
+        auto chunk_header = [&](uint32_t byte_size, uint32_t data_size, uint16_t kind, uint16_t id, uint16_t w,
+                                uint16_t h, uint16_t bits, const char *name) {
+            std::vector<uint8_t> hdr(0x40, 0);
+            put32(hdr, 0, byte_size);
+            put32(hdr, 4, data_size);
+            put16(hdr, 8, kind);
+            put16(hdr, 10, id);
+            put16(hdr, 12, w);
+            put16(hdr, 14, h);
+            put16(hdr, 16, bits);
+            std::memcpy(hdr.data() + 0x14, name, std::min<size_t>(std::strlen(name), 0x40 - 0x14 - 1));
+            return hdr;
+        };
+        auto append = [](std::vector<uint8_t> &dst, const std::vector<uint8_t> &src) {
+            dst.insert(dst.end(), src.begin(), src.end());
+        };
+
+        /* Build one inner effect file (16x16 4-bit image + 4-bit palette) wrapped in a kind-10 chunk. */
+        std::vector<uint8_t> inner;
+        const uint32_t img_bytes = 0x40 + 128; /* 16*16*4/8 = 128 */
+        const uint32_t pal_bytes = 0x40 + 64;  /* 8*2*4 = 64 */
+        const uint32_t inner_size = 0x40 + img_bytes + pal_bytes + 0x40;
+        append(inner, chunk_header(inner_size, 0, 1, 0, 0, 0, 0, "ce001_999.esd"));
+        std::vector<uint8_t> img = chunk_header(img_bytes, 128, 4, 1, 16, 16, 4, "label.bmp");
+        img.resize(img_bytes, 0x11);
+        append(inner, img);
+        std::vector<uint8_t> pal = chunk_header(pal_bytes, 64, 3, 2, 8, 2, 4, "label.clt");
+        pal.resize(pal_bytes, 0x80);
+        append(inner, pal);
+        append(inner, chunk_header(0, 0, 0, 0, 0, 0, 0, ""));
+
+        std::vector<uint8_t> outer;
+        const uint32_t outer_size = 0x40 + (0x40 + inner_size) + 0x40;
+        append(outer, chunk_header(outer_size, 0, 1, 0, 0, 0, 0, "ef1010.esp"));
+        append(outer, chunk_header(0x40 + inner_size, inner_size, 10, 1, 0, 0, 0, "ce001_999.esd"));
+        append(outer, inner);
+        append(outer, chunk_header(0, 0, 0, 0, 0, 0, 0, ""));
+
+        std::vector<std::pair<size_t, size_t>> parts;
+        x3::nested_effect_parts(outer.data(), outer.size(), parts);
+        ZTEST_CHECK_EQ(parts.size(), 1u);
+        ZTEST_CHECK_EQ(parts[0].first, 0x80u);
+        ZTEST_CHECK_EQ(parts[0].second, inner_size);
+
+        const std::filesystem::path nested_dir = dir / "x3_nested_effect";
+        std::filesystem::create_directories(nested_dir);
+        const std::string main_pack = (nested_dir / "main.zpk").string();
+        const uint8_t id[16] = {1, 2, 3, 4};
+        ZpkWriter *writer = zpk_writer_create(main_pack.c_str(), ZPK_KIND_MAIN, id, 1);
+        ZTEST_CHECK(writer != nullptr);
+        ZTEST_CHECK_EQ(zpk_writer_add(writer, "ef\\map\\us\\ef1010.esp", outer.data(), outer.size(), 0, 0), Z_OK);
+        ZTEST_CHECK_EQ(zpk_writer_finish(writer), Z_OK);
+
+        x3::ConvertOptions opts;
+        opts.output_dir = nested_dir.string();
+        x3::RenderPackReport rpt;
+        ZTEST_CHECK_EQ(x3::build_render_pack(main_pack, opts, rpt), Z_OK);
+        ZTEST_CHECK_EQ(rpt.effect_twins, 1u);
+        ZTEST_CHECK_EQ(rpt.effect_pictures, 1u);
+
+        int open_err = 0;
+        ZpkPack *render = zpk_open((nested_dir / "render.zpk").string().c_str(), &open_err);
+        ZTEST_CHECK(render != nullptr);
+        const std::string lookup = "twin:" + zgc::effect_lookup_name(zgc::effect_lookup_key(inner.data(), inner.size()));
+        ZTEST_CHECK(zpk_find(render, lookup.c_str(), 0) >= 0);
+        ZTEST_CHECK(zpk_find(render, "twin:ef\\map\\us\\ef1010.esp#0", 0) >= 0);
+        zpk_close(render);
     }
 
     ZTEST_END();
