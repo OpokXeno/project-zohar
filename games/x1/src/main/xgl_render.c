@@ -249,10 +249,14 @@ static void xglRenderSyncMove(void) {
      * then for the count, so every frame began on an even field: a frame that overran by one
      * field lasted four fields, not three. A late frame that ended on an odd field waits one
      * field more, which lengthens the same frame (zrt_clock_frame_count does not count it).
-     * This only happens in a real-time run: a step run is never late. */
-    while (late & 1) {
-        zrt_clock_wait_field(&late);
-        x1_VSyncCount += 1 + late;
+     * This only happens in a real-time run: a step run is never late.
+     * In ZRT_CLOCK_AUDIO mode the frame clock is locked to the movie's audio stream, so waiting
+     * for an extra interlaced field would turn a tiny overrun into a permanent slip behind audio. */
+    if (zrt_clock_mode() != ZRT_CLOCK_AUDIO) {
+        while (late & 1) {
+            zrt_clock_wait_field(&late);
+            x1_VSyncCount += 1 + late;
+        }
     }
 
     if (x1_VSyncCount >= RENDER_VSYNC_LATE) {

@@ -2798,8 +2798,9 @@ void frustum_cull_items(ZrTextureSet *set, const uint8_t set_key[16]) {
         ZTEST_CHECK_EQ(st.vertices_in, 0u);
     }
 
-    /* 7. Skinned block with ZR_ITEM_MIRROR_Y + single-sided: bone places vertices at y = +6 (above
-     * view without mirror), mirror flips to y = -6, part_matrix shifts y by +6 -> y = 0 (on-screen!). */
+    /* 7. Skinned block with ZR_ITEM_MIRROR_Y (both single-sided and two-sided): bone places vertices
+     * at y = +6 (above view without mirror), mirror flips to y = -6, part_matrix shifts y by +6 ->
+     * y = 0 (on-screen!). */
     {
         float bones[2 * 16], part[16];
         translate(bones, -100.0f, 6.0f, 0.0f);
@@ -2816,6 +2817,13 @@ void frustum_cull_items(ZrTextureSet *set, const uint8_t set_key[16]) {
         run_item(persp, it, st);
         ZTEST_CHECK_EQ(st.items_culled, 0u);
         ZTEST_CHECK(st.vertices_in > 0u);
+        /* Two-sided (ZR_SIDES_BOTH) also mirrors Y cleanly (e.g. floor-reflection clones). */
+        it.sides = ZR_SIDES_BOTH;
+        run_item(persp, it, st);
+        read();
+        ZTEST_CHECK_EQ(st.items_culled, 0u);
+        ZTEST_CHECK(st.vertices_in > 0u);
+        ZTEST_CHECK(near(256, 224, 64, 32, 128));
         /* Without mirror (y = +12 at z = -10, far above view), it is culled. */
         it.flags &= ~static_cast<uint16_t>(ZR_ITEM_MIRROR_Y);
         run_item(persp, it, st);
@@ -4291,11 +4299,12 @@ int main(int argc, char **argv) {
             it.sides = ZR_SIDES_BACK;
             draw_one(flat);
             ZTEST_CHECK(background(150, 300));
-            /* Without the face test the mirror does not apply. */
+            /* Two-sided skinned blocks mirror Y cleanly as well (matching PS2 VU1 behavior
+             * where floor-reflection clones use two-sided blocks). */
             it.sides = ZR_SIDES_BOTH;
-            it.part_matrix = nullptr;
             draw_one(flat);
-            ZTEST_CHECK(near(150, 150, 128, 128, 128, 1));
+            ZTEST_CHECK(near(150, 300, 128, 128, 128, 1) && background(150, 150));
+            ZTEST_CHECK(near(150, 250, 128, 128, 128, 1) && background(150, 240) && background(150, 355));
         }
 
         /* ---- The shape blend ---- */

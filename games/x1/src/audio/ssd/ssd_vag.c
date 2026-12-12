@@ -154,6 +154,7 @@ void x1_ssd_SsdInitVagStreamMono(int bytes, int channels, void (*callback)(void 
 void x1_SsdInitVagStream(int bytes_per_channel, int channels, void (*callback)(void *), void *arg) {
     int half_bytes = bytes_per_channel * channels;
     int total_bytes = half_bytes * 2;
+    int channel;
 
     x1_SsdVagStrWork.flags = SSD_STREAM_FLAG_OPEN;
     x1_SsdVagStrWork.status = SSD_STREAM_STOPPED;
@@ -177,6 +178,11 @@ void x1_SsdInitVagStream(int bytes_per_channel, int channels, void (*callback)(v
     x1_SsdVagStreamClearMemory(x1_SsdVagStrWork.buffers[0], total_bytes);
     x1_SsdVagStreamInitTrans(x1_SsdVagStrWork.buffers[0], bytes_per_channel);
     x1_SsdVagStrWork.master_volume.current.value = 0;
+    x1_SsdVagStrWork.master_volume.remaining = 0;
+    for (channel = 0; channel < SSD_VAG_MAX_CHANNELS; channel++) {
+        x1_SsdVagStrWork.channels[channel].controls[0].remaining = 0;
+        x1_SsdVagStrWork.channels[channel].controls[1].remaining = 0;
+    }
     x1_SsdAllocVoiceVagStream();
     x1_sound_hw_lock();
     x1_SsdSetVagStreamCallback(x1_SsdVagStreamCallback);
@@ -458,8 +464,16 @@ void x1_SsdVagStreamDmaTransfer(int first) {
         } while (0);
         destination = buffer_index * SSD_VAG_CHUNK_BYTES + spu_start;
     }
-    if (first)
-        packet->flags = SSD_VAG_PACKET_LOOP | SSD_VAG_PACKET_LOOP_START;
+    /* Sanitize interior ADPCM block flags so stray END or LOOP_START bits in an unaligned or
+     * re-muxed stream cannot stop the stream voices or break the double-buffer IRQ loop. */
+    {
+        int i;
+
+        for (i = 0; i < SSD_VAG_PACKETS_PER_CHUNK - 1; i++)
+            packet[i].flags = 0;
+    }
+    if (first || buffer_index == 0)
+        packet[0].flags = SSD_VAG_PACKET_LOOP | SSD_VAG_PACKET_LOOP_START;
     last_packet = &packet[SSD_VAG_PACKETS_PER_CHUNK - 1];
     if (buffer_index)
         last_packet->flags = SSD_VAG_PACKET_LOOP | SSD_VAG_PACKET_LOOP_END;

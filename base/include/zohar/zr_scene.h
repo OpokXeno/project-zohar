@@ -57,8 +57,8 @@ enum {
     ZR_ITEM_NO_FOG_VALUE = 1 << 2,   /* vertices carry no fog (255) whatever the fog parameters say */
     ZR_ITEM_NORMALIZE = 1 << 3,      /* the skinned and the highlight programs scale normals back to length 1:
                                         the original's switch for parts and models with a scaled matrix */
-    ZR_ITEM_MIRROR_Y = 1 << 4,       /* the mirror of a skinned model: with the face test of a skinned family,
-                                        the y of every skinned vertex changes its sign */
+    ZR_ITEM_MIRROR_Y = 1 << 4,       /* the mirror of a skinned model: in a skinned family (ENV / ADD_ENV),
+                                        the y of every skinned vertex changes its sign regardless of sides */
     ZR_ITEM_FLAT_COLOR = 1 << 5,     /* every vertex takes flat_color as its color: no light, no vertex color */
     ZR_ITEM_NO_CONTACT_CAST = 1 << 6, /* its surface casts no contact shadow (a character's), though it
                                        * casts in the shadow maps and receives both */

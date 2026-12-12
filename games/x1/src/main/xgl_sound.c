@@ -755,7 +755,7 @@ static int stream_check(int stream_flags, CdStreamParam *stream) {
                     (stream->ring.write_position + SOUND_STREAM_CHUNK) % stream->ring.capacity;
                 stream->state++;
             } else if (stream->ring.read_position == stream->ring.write_position) {
-                return request == 3 ? -1 : 0;
+                return request >= 3 ? -1 : 0;
             }
         }
         result = 1;
@@ -764,65 +764,83 @@ static int stream_check(int stream_flags, CdStreamParam *stream) {
 }
 
 /*
- * Shows the stream activity indicator and feeds the driver the next chunk of the
- * active stream. Stops the stream when it ends.
+ * Shows the stream activity indicator and tops up the driver's ring (up to SOUND_STREAM_CHUNKS
+ * chunks per call) from the active stream. Stops the stream when it ends.
  */
 int x1_xglSoundStreamMain(void) {
     SoundStream *state = &x1_SoundWork.stream;
     RssdRpcResponse parameters;
     int result;
     int status;
+    int step;
+    int fed;
 
     if (state->playback.type != SOUND_STREAM_NONE) {
         count_3++;
         x1_xglFontDebugPrintf(244, 8, x1_animationCharFormat, anim_4_004DC358[(count_3 >> 3) & 3]);
     }
     status = -1;
-    switch (state->playback.type) {
-    case SOUND_STREAM_NONE: break;
-    case SOUND_STREAM_PCM: x1_SsdGetPcmStreamStatus(); do {
-
-        } while (x1_SsdGetResultValue(&result) < 0);
-        status = stream_check(result, &state->cd);
-        if (status == -1) {
-            x1_xglSoundStreamStop(0);
-        } else if (status == 1) {
+    for (fed = 0; fed < SOUND_STREAM_CHUNKS && state->playback.type != SOUND_STREAM_NONE; fed++) {
+        x1_xglCdStreamReadRingCore(&state->cd);
+        switch (state->playback.type) {
+        case SOUND_STREAM_PCM:
+            x1_SsdGetPcmStreamStatus();
+            do {
+            } while (x1_SsdGetResultValue(&result) < 0);
+            step = stream_check(result, &state->cd);
+            if (step == -1) {
+                x1_xglSoundStreamStop(0);
+                return -1;
+            }
+            if (step == 0)
+                return fed > 0 ? 1 : 0;
             x1_SsdSetPcmStreamData(state->playback.playback_buffer +
                                        (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
                                    SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
-        }
-        break;
-    case SOUND_STREAM_VAG_STEREO: x1_SsdGetVagStreamStatusStereo(); do {
-
-        } while (x1_SsdGetResultValue(&result) < 0);
-        status = stream_check(result, &state->cd);
-        if (status == -1) {
-            x1_xglSoundStreamStop(0);
-        } else if (status == 1) {
+            status = 1;
+            break;
+        case SOUND_STREAM_VAG_STEREO:
+            x1_SsdGetVagStreamStatusStereo();
+            do {
+            } while (x1_SsdGetResultValue(&result) < 0);
+            step = stream_check(result, &state->cd);
+            if (step == -1) {
+                x1_xglSoundStreamStop(0);
+                return -1;
+            }
+            if (step == 0)
+                return fed > 0 ? 1 : 0;
             x1_SsdSetVagStreamDataStereo(
                 0, state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
                 SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
-        }
-        break;
-    case SOUND_STREAM_VAG_MULTI: x1_SsdGetVagStreamStatusAll(); do {
-
-        } while (x1_SsdGetResultParam(&parameters) < 0);
-        result = parameters.arguments[0];
-        status = stream_check(result, &state->cd);
-        if (status == -1) {
-            x1_xglSoundStreamStop(0);
-        } else if (status == 1) {
+            status = 1;
+            break;
+        case SOUND_STREAM_VAG_MULTI:
+            x1_SsdGetVagStreamStatusAll();
+            do {
+            } while (x1_SsdGetResultParam(&parameters) < 0);
+            result = parameters.arguments[0];
+            step = stream_check(result, &state->cd);
+            if (step == -1) {
+                x1_xglSoundStreamStop(0);
+                return -1;
+            }
+            if (step == 0)
+                return fed > 0 ? 1 : 0;
             x1_SsdSetVagStreamDataMono(
                 0, state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
                 SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
+            status = 1;
+            break;
+        default:
+            return status;
         }
-        break;
     }
     return status;
 }

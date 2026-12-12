@@ -4414,7 +4414,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         in.flat = true;
         in.flat_color = item.flat_color;
     }
-    p.mirror = (item.flags & ZR_ITEM_MIRROR_Y) && skinned && face_skinned && sides != ZR_SIDES_BOTH;
+    p.mirror = (item.flags & ZR_ITEM_MIRROR_Y) && skinned && face_skinned;
     /* Per-pixel lighting takes over the light of the lit programs of the four families that draw
      * the picture, for a block with normals and an item whose lights are a set of the scene. The
      * others keep the vertex stage's: the vertex color programs (the map's light is in its colors),
@@ -5042,10 +5042,7 @@ bool item_frustum_culled(const ZrFrame *f, const Scene &scene, const ZrDrawItem 
             }
         }
         const bool face_skinned = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
-        uint32_t sides = family == ZR_FAMILY_PROREAL ? static_cast<uint32_t>(ZR_SIDES_BOTH) : item.sides;
-        if (sides > ZR_SIDES_BACK)
-            sides = ZR_SIDES_BOTH;
-        if ((item.flags & ZR_ITEM_MIRROR_Y) && face_skinned && sides != ZR_SIDES_BOTH) {
+        if ((item.flags & ZR_ITEM_MIRROR_Y) && face_skinned) {
             const double y0 = bmin[1], y1 = bmax[1];
             bmin[1] = -y1;
             bmax[1] = -y0;
@@ -8091,7 +8088,7 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
         record.first_bone = static_cast<uint32_t>(out.bones.size() / 16);
         record.bone_count = static_cast<uint32_t>(item->bone_count);
         record.joint_mode = block.info.joint_mode;
-        if ((item->flags & ZR_ITEM_MIRROR_Y) && item->sides != ZR_SIDES_BOTH)
+        if (item->flags & ZR_ITEM_MIRROR_Y)
             record.flags |= ZR_GPU_SHADOW_MIRROR_Y;
         out.bones.insert(out.bones.end(), item->bone_matrices, item->bone_matrices + item->bone_count * 16ull);
     }
