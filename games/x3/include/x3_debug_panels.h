@@ -27,6 +27,8 @@ void x3_debug_where_text_translated(char *buffer, size_t size);
 /* True while a battle runs: the game's step is the battle's (gameRunBattle, which waits in the battle's loop) or one
  * of the steps that lead into it. */
 bool x3_debug_in_battle(void);
+/* True while an in-game cutscene (the XEV event player) is running. */
+bool x3_debug_in_cutscene(void);
 /* Game state view for the script machine detectors (x3_detectors_set_game_view). */
 const X3DetectGameView *x3_debug_detector_game_view(void);
 

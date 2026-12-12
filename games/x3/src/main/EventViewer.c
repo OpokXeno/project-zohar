@@ -960,6 +960,12 @@ static void eventViewerDrawRun(void) {
  * PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The event player runs its logic frame on the
  * piece that starts one, and a frame that holds no start of a logic frame runs the draw code again
  * (eventViewerDrawRun). A camera cut frame shows whole (1.0f) so cameras and actors snap crisply across cuts. */
+static int sEventViewerRunning = 0;
+
+int x3_eventViewerIsRunning(void) {
+    return sEventViewerRunning;
+}
+
 void x3_eventViewerRunEvent(const char *eventName) {
     XglCamera *camera;
     s32 syncFlag;
@@ -967,6 +973,7 @@ void x3_eventViewerRunEvent(const char *eventName) {
     s32 prevCut;
     s32 cut;
 
+    sEventViewerRunning = 1;
     camera = x3_xglStudioGetCamera2(0);
     x3_poolBlockWalkReport();
     do {
@@ -1044,6 +1051,7 @@ void x3_eventViewerRunEvent(const char *eventName) {
         }
         x3_eventViewerStop();
     } while (0);
+    sEventViewerRunning = 0;
     x3_xglFontPrintDirect(x3_gEventViewerInitText);
     x3_poolBlockWalkReport();
 }

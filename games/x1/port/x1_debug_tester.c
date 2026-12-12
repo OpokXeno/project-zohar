@@ -158,6 +158,14 @@ bool x1_debug_in_battle(void) {
     return in_game_loop() && x1_GameLoopState.kind == GAME_MODE_BATTLE;
 }
 
+bool x1_debug_in_cutscene(void) {
+    if (!in_game_loop())
+        return false;
+    if (x1_GameLoopState.kind == GAME_MODE_CF_EVENT)
+        return true;
+    return x1_GameLoopState.kind == GAME_MODE_CF_MAIN && (x1_GameLoopState.current_event_id & 0x10000000) != 0;
+}
+
 /* ---- The module's sentences ---- */
 
 static void where(char *buffer, size_t size, int english) {

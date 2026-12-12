@@ -20,6 +20,8 @@ void x2_debug_where_text(char *buffer, int size);
 void x2_debug_state_text(char *buffer, int size, int detail);
 /* ZGameModule.in_battle: a battle scene is running. */
 bool x2_debug_in_battle(void);
+/* ZGameModule.in_cutscene: an in-game cutscene (CFE scene) is running. */
+bool x2_debug_in_cutscene(void);
 /* The same sentence of where_text in the reader's language, for the Where panel. */
 void x2_debug_where_text_translated(char *buffer, size_t size);
 

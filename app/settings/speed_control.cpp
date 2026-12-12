@@ -1,6 +1,7 @@
 /* The speed of the game that the player asks for (speed_control.h). */
 #include "speed_control.h"
 
+#include "zohar/za_dev.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
@@ -26,6 +27,8 @@ struct State {
     bool latched = false;       /* switched on: by the toggle mode, or by the command */
     int debug_percent = 0;      /* the debug layer */
     bool in_battle = false;
+    bool in_cutscene = false;
+    double audio_speed = 1.0;
     int last_mode = SPEED_MODE_HOLD;
     SpeedSource source = SPEED_SOURCE_NONE;
     uint64_t present_interval = ~0ull; /* the present interval last set */
@@ -86,8 +89,16 @@ void apply() {
     g.source = source;
     if (before != percent)
         zrt_clock_set_speed(percent);
-    set_present_interval(zrt_clock_speed());
-    log_change(source_before, before, zrt_clock_speed());
+    const int current = zrt_clock_speed();
+    set_present_interval(current);
+    const double audio_speed = (g.in_cutscene && zrt_clock_mode() != ZRT_CLOCK_AUDIO && current > ZRT_SPEED_NORMAL)
+                                   ? static_cast<double>(current) / static_cast<double>(ZRT_SPEED_NORMAL)
+                                   : 1.0;
+    if (audio_speed != g.audio_speed) {
+        g.audio_speed = audio_speed;
+        za_dev_set_speed_scale(audio_speed);
+    }
+    log_change(source_before, before, current);
 }
 
 } // namespace
@@ -152,6 +163,7 @@ void speed_stop() {
     g.latched = false;
     g.held = false;
     g.in_battle = false;
+    g.in_cutscene = false;
     apply();
     g = State();
 }
@@ -166,6 +178,7 @@ void speed_control_turn() {
         g.latched = false;
     }
     g.in_battle = g.start.player_layers && g.start.game && g.start.game->in_battle && g.start.game->in_battle();
+    g.in_cutscene = g.start.game && g.start.game->in_cutscene && g.start.game->in_cutscene();
     apply();
 }
 

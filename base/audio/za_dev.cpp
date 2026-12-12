@@ -42,13 +42,19 @@ struct Stepped {
     std::vector<ZaDevice *> devices;
 } g_stepped;
 
-/* The speed of the system outputs (za_dev_set_rate) and the devices it applies to. */
+/* The speed of the system outputs (za_dev_set_rate * za_dev_set_speed_scale) and the devices it
+ * applies to. */
 struct Rate {
     std::mutex mutex;
     double ratio = 1.0;
+    double speed_scale = 1.0;
     bool paused = false; /* za_dev_pause_outputs */
     std::vector<ZaDevice *> devices;
 } g_rate;
+
+double effective_rate() {
+    return std::clamp(g_rate.ratio * g_rate.speed_scale, 0.25, 4.5);
+}
 
 /* za_dev_set_silent: the outputs open on the platform library's null device. */
 std::atomic<bool> g_silent{false};
@@ -186,8 +192,9 @@ SDL_AudioStream *open_stream(ZaDevice *d, SDL_AudioDeviceID id, int latency) {
     else
         SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
     SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(id, &spec, feed, d);
-    if (stream && g_rate.ratio != 1.0)
-        SDL_SetAudioStreamFrequencyRatio(stream, static_cast<float>(g_rate.ratio));
+    const double rate = effective_rate();
+    if (stream && rate != 1.0)
+        SDL_SetAudioStreamFrequencyRatio(stream, static_cast<float>(rate));
     return stream;
 }
 
@@ -311,10 +318,29 @@ void za_dev_set_rate(double ratio) {
     ratio = std::clamp(ratio, 0.5, 2.0);
     std::lock_guard<std::mutex> lock(g_rate.mutex);
     g_rate.ratio = ratio;
+    const float effective = static_cast<float>(effective_rate());
     for (ZaDevice *d : g_rate.devices) {
         std::lock_guard<std::mutex> stream_lock(d->stream_lock);
-        SDL_SetAudioStreamFrequencyRatio(d->stream, static_cast<float>(ratio));
+        SDL_SetAudioStreamFrequencyRatio(d->stream, effective);
     }
+}
+
+void za_dev_set_speed_scale(double scale) {
+    scale = std::clamp(scale, 0.25, 4.0);
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    if (g_rate.speed_scale == scale)
+        return;
+    g_rate.speed_scale = scale;
+    const float effective = static_cast<float>(effective_rate());
+    for (ZaDevice *d : g_rate.devices) {
+        std::lock_guard<std::mutex> stream_lock(d->stream_lock);
+        SDL_SetAudioStreamFrequencyRatio(d->stream, effective);
+    }
+}
+
+double za_dev_speed_scale(void) {
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    return g_rate.speed_scale;
 }
 
 void za_dev_close(ZaDevice *d) {

@@ -72,6 +72,12 @@ bool x3_debug_in_battle(void) {
            routine == x3_gameActorSetupStep;
 }
 
+int x3_eventViewerIsRunning(void);
+
+bool x3_debug_in_cutscene(void) {
+    return x3_eventViewerIsRunning() != 0;
+}
+
 static bool in_minigame(void) {
     return x3_debug_in_game() && x3_overlay_current() == OVERLAY_MINIGAME;
 }

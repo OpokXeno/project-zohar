@@ -4,6 +4,7 @@
 
 #include "program_controls.h"
 
+#include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
 #include "zohar/zp.h"
 #include "zohar/zrt.h"
@@ -18,6 +19,10 @@ namespace {
 bool g_battle = false;
 bool in_battle() {
     return g_battle;
+}
+bool g_cutscene = false;
+bool in_cutscene() {
+    return g_cutscene;
 }
 
 ZpEvent key(int type, int scancode, int repeat = 0) {
@@ -118,6 +123,7 @@ void test_options_and_layer() {
     zrt_clock_set_speed(ZRT_SPEED_NORMAL);
     ZGameModule game = {};
     game.in_battle = in_battle;
+    game.in_cutscene = in_cutscene;
     SpeedStart start;
     start.options = o;
     start.game = &game;
@@ -214,7 +220,48 @@ void test_options_and_layer() {
     ZTEST_CHECK_EQ(zrt_clock_speed(), 200); /* the fast forward is still on */
     speed_fast_forward_command(-1);
     ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
+
+    /* Audio speed matches fast-forward only during in-game cutscenes (never field, battle, or movies). */
+    g_cutscene = false;
+    g_battle = false;
+    press_tab();
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 200);
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+    g_cutscene = true;
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 2.0);
+    zcfg_set_from_text(o.factor, "4");
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 400);
+    ZTEST_CHECK(za_dev_speed_scale() == 4.0);
+    /* Pre-rendered movie (audio clock mode) keeps normal audio speed even inside an event scene. */
+    zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+    zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 4.0);
+    /* Leaving the cutscene or releasing fast-forward immediately restores normal audio speed. */
+    g_cutscene = false;
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+    g_cutscene = true;
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 4.0);
+    release_tab();
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+    /* speed_stop resets audio speed even if stopped mid-cutscene fast-forward. */
+    press_tab();
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 4.0);
     speed_stop();
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+    g_cutscene = false;
+    release_tab();
+    zcfg_reset(o.factor);
 
     /* Without the player's layers (a deterministic run, a recording) nothing of it acts. */
     start.player_layers = false;

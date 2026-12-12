@@ -33,6 +33,10 @@ uint64_t za_dev_clock_source(void *user);
  * picture and sound together. Applies to open devices and to those opened later. Stepped
  * devices are not affected. The ratio is limited to 0.5 to 2. */
 void za_dev_set_rate(double ratio);
+/* Additional speed multiplier applied on top of za_dev_set_rate (1.0 normally, >1.0 during
+ * fast-forwarded in-game cutscenes so voice and music stay synchronized). Clamped to 0.25 to 4. */
+void za_dev_set_speed_scale(double scale);
+double za_dev_speed_scale(void);
 /* Pauses every system output, and those opened later, or lets them play again. A paused output
  * hands nothing to the system and its played time stands still. Stepped devices are not
  * affected. */

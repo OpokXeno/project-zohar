@@ -236,6 +236,7 @@ const ZGameModule x1_game_module = {
     2,
     &x1_game_converter,
     x1_debug_in_battle,
+    x1_debug_in_cutscene,
     x1_autosave_wait_reason,
     x1_autosave_write,
     &x1_game_modding,

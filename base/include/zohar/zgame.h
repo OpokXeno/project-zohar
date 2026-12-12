@@ -461,6 +461,10 @@ typedef struct ZGameModule {
      * program's turn between two rounds of the game's threads, which wait meanwhile. Null for a
      * game without battles. */
     bool (*in_battle)(void);
+    /* True while an in-game cutscene runs (not a pre-rendered movie, field exploration, menu, or
+     * battle): audio playback rate follows fast-forward speed while it is so voice and scene
+     * timing stay in sync. Main thread. Null for a game without in-game cutscenes. */
+    bool (*in_cutscene)(void);
     /* The automatic save. The program counts the play time and, when a save is due, asks the game at
      * its main turn, while the game's threads wait. autosave_wait_reason returns null when the game is
      * at a moment its own save screen could save from and the save would load back cleanly (a field
