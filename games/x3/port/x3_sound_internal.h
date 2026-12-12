@@ -29,6 +29,9 @@ typedef struct X3SndTone {
     int8_t pan;          /* offset, 0 in the data */
     uint16_t envelope1;  /* the envelope words of the voice */
     uint16_t envelope2;
+    bool has_group;      /* T4 voice-limit group active (+0x14 bit 7 & low bits, +0x17 > 0) */
+    uint8_t voice_group; /* T4 +0x15: voice-limit / choke group id */
+    uint8_t max_voices;  /* T4 +0x17: max simultaneous held voices in voice_group */
 } X3SndTone;
 
 typedef struct X3SndBankSlot {
@@ -101,6 +104,8 @@ typedef struct X3SndVoice {
     int8_t tone_pan;
     int32_t cents;       /* the tone's tune and the note's distance from the reference */
     uint32_t age;
+    bool has_group;      /* belongs to a T4 voice-limit group */
+    uint8_t voice_group; /* T4 +0x15 group id */
 } X3SndVoice;
 
 /* A queued channel call. */

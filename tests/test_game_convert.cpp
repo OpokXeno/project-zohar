@@ -809,8 +809,18 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(!error.empty());
     }
 
-    /* ---- Episode III nested map effect packages (efNNNN.esp with kind-10 parts) ---- */
+    /* ---- Episode III common and nested map effect packages (ef\esp\<lang>\*, efNNNN.esp) ---- */
     {
+        ZTEST_CHECK(x3::is_common_effect_package("ef\\esp\\us\\cfdef.esp"));
+        ZTEST_CHECK(x3::is_common_effect_package("ef\\esp\\us\\default.esp"));
+        ZTEST_CHECK(x3::is_common_effect_package("ef\\esp\\jp\\cfdef.esp"));
+        ZTEST_CHECK(x3::is_common_effect_package("ef\\esp\\jp\\default.esp"));
+        ZTEST_CHECK(x3::is_common_effect_package("ef\\esp\\default.esp"));
+        ZTEST_CHECK(x3::is_common_effect_package("ef\\esp\\cfdef.esp"));
+        ZTEST_CHECK(!x3::is_common_effect_package("ef\\esp\\ce301.esp"));
+        ZTEST_CHECK(!x3::is_common_effect_package("ef\\map\\us\\ef1010.esp"));
+        ZTEST_CHECK(!x3::is_common_effect_package("ef\\esp\\us\\sub\\cfdef.esp"));
+
         ZTEST_CHECK(x3::is_nested_effect_package("ef\\map\\us\\ef1010.esp"));
         ZTEST_CHECK(x3::is_nested_effect_package("ef\\map\\ef8680.esp"));
         ZTEST_CHECK(!x3::is_nested_effect_package("ef\\esp\\default.esp"));

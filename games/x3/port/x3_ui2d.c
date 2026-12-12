@@ -279,7 +279,12 @@ static int ui_begin(ZrState *state, int *out_page) {
         *out_page = page;
     }
     *state = ui.state;
-    state->anchor = (uint8_t)x3_frame_anchor();
+    /* PORT: offscreen pages (e.g. X3_PAGE_WORK used by the skill board cell atlas and menu shard field)
+     * span the wide frame width and are sampled in original 512x448 texel coordinates (x3_pageTexelWidth),
+     * so draws into them use ZR_ANCHOR_FILL just like x3_page.c. Main-frame draws take the applied anchor
+     * (x3_frame_anchor_applied) so per-record x3_frame_anchor_apply overrides during x3_xglFontFlush are not
+     * overwritten by the caller's outer x3_frame_anchor(). */
+    state->anchor = (uint8_t)(page != X3_PAGE_FRAME ? ZR_ANCHOR_FILL : x3_frame_anchor_applied());
     state->texture.kind = ZR_TEXTURE_NONE;
     state->texture.image = 0;
     /* PORT: the render services clamp a texture at the edges of the whole picture. The original's region clamp (an

@@ -211,6 +211,35 @@ static int voice_allocate(int priority) {
     return best;
 }
 
+/* Enforces a T4 key record's voice-limit group (+0x14..+0x17): while at least max_voices held
+ * tone-cue voices of the same group are active, releases the oldest one (so e.g. an E.S.
+ * move-stop cue in group 0 with max_voices=1 releases the looping hover voice in group 0). */
+static void voice_group_limit(uint8_t group, uint8_t max_voices) {
+    for (;;) {
+        int count = 0;
+        int oldest = -1;
+        int voice;
+
+        for (voice = 0; voice < X3_SND_VOICES; voice++) {
+            const X3SndVoice *v = &x3_snd.voices[voice];
+
+            if (!v->used || !v->held || v->sequence || !v->has_group || v->voice_group != group)
+                continue;
+            if (!voice_active(voice)) {
+                x3_snd.voices[voice].used = false;
+                x3_snd.voices[voice].held = false;
+                continue;
+            }
+            count++;
+            if (oldest < 0 || (int32_t)(v->age - x3_snd.voices[oldest].age) < 0)
+                oldest = voice;
+        }
+        if (count < max_voices || oldest < 0)
+            break;
+        voice_release(oldest);
+    }
+}
+
 void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, int sample_slot, const X3SndTone *tone,
                         bool sequence) {
     const X3SndChannel *ch = &x3_snd.channels[channel];
@@ -232,6 +261,8 @@ void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, in
     sample = &bank->samples[tone->sample];
     if (sample->size < ZA_BLOCK_BYTES)
         return;
+    if (!sequence && tone->has_group)
+        voice_group_limit(tone->voice_group, tone->max_voices);
     voice = voice_allocate(ch->priority);
     if (voice < 0)
         return;
@@ -254,6 +285,8 @@ void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, in
         v->cents += (note - X3_SND_REFERENCE_NOTE) * CENTS_PER_SEMITONE;
     v->frozen = ch->paused;
     v->age = x3_snd.voice_age++;
+    v->has_group = !sequence && tone->has_group;
+    v->voice_group = tone->voice_group;
 
     memset(&params, 0, sizeof(params));
     params.sample_start = sample->address;

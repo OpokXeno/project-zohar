@@ -138,6 +138,8 @@ std::string home_dialog_text(const LauncherHome *h);
 bool home_typing(const LauncherHome *h);
 /* The id of the dialog's button chosen since the last call, once, or HOME_DIALOG_BACK. */
 int home_take_dialog(LauncherHome *h);
+/* Sets the prompt button family (-1 keyboard, or ZP_GAMEPAD_*): used by --launcher-open. */
+void home_set_pad_family(LauncherHome *h, int family);
 /* Selects an episode by its index in the list. */
 void home_select(LauncherHome *h, int index);
 /* Focuses Play again, or the row of the settings screen, for when the screen shows after another page. */

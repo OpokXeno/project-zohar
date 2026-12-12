@@ -181,12 +181,15 @@ static void build_bank(uint8_t *b) {
         memcpy(b + T3_AT + 0x30, sequence, sizeof(sequence));
     }
 
-    /* T4: one key record. */
+    /* T4: one key record (+0x0C = 0 as in E.S. movement banks, voice-limit group 0 max 1). */
     b[T4_AT + 0x10] = 0;
     b[T4_AT + 0x30 + 0x02] = 0;
-    b[T4_AT + 0x30 + 0x0C] = 127;
+    b[T4_AT + 0x30 + 0x0C] = 0;
     put16(b + T4_AT + 0x30 + 0x0E, ENVELOPE1);
     put16(b + T4_AT + 0x30 + 0x10, ENVELOPE2);
+    b[T4_AT + 0x30 + 0x14] = 0x81;
+    b[T4_AT + 0x30 + 0x15] = 0x00;
+    b[T4_AT + 0x30 + 0x17] = 0x01;
 
     /* T8: one looping sample right after the header of the sample area. */
     put32(b + T8_AT, 0);
@@ -239,6 +242,19 @@ static void test_cues(void) {
     int peak;
 
     build_bank(data);
+    {
+        /* A slot with a {0, 0} share is unallocated in the layout mode and stays idle when skipped. */
+        int32_t keys[X3_SND_BANK_SLOTS];
+        int32_t values[X3_SND_BANK_SLOTS];
+
+        memset(keys, 0, sizeof(keys));
+        memset(values, 0, sizeof(values));
+        keys[0] = 0x4000;
+        values[0] = 0x10000;
+        CHECK_INT(x3_sndf_pair_table(keys, values), 0);
+        CHECK(x3_sndf_bank_register(BANK_SLOT, data) < 0);
+        CHECK_INT(x3_sndf_bank_status(BANK_SLOT), X3_SNDF_BANK_IDLE);
+    }
     set_shares(1);
     CHECK(x3_sndf_bank_register(BANK_SLOT, data) < 0);
     CHECK_INT(x3_sndf_bank_status(BANK_SLOT), X3_SNDF_BANK_ERROR);
@@ -270,6 +286,23 @@ static void test_cues(void) {
     CHECK(render_peak(4800) <= SILENT);
     CHECK_INT(active_voices(), 0);
     CHECK_INT(x3_sndf_playing(CHANNEL), 0);
+
+    /* A second channel in the same T4 voice-limit group (max 1) releases the first channel's loop. */
+    start_cue(KIND_TONE, GROUP_TONE);
+    CHECK(render_peak(4800) > AUDIBLE);
+    CHECK_INT(x3_sndf_playing(CHANNEL), 1);
+    CHECK_INT(x3_sndf_channel_start(CHANNEL + 1, BANK_SLOT, KIND_TONE, GROUP_TONE, 0), 0);
+    CHECK_INT(x3_sndf_note_on(CHANNEL + 1), 0);
+    CHECK_INT(x3_sndf_volume(CHANNEL + 1, 127), 0);
+    CHECK_INT(x3_sndf_centre(CHANNEL + 1), 0);
+    x3_sndf_drain();
+    render_peak(48000);
+    CHECK_INT(x3_sndf_playing(CHANNEL), 0);
+    CHECK_INT(x3_sndf_playing(CHANNEL + 1), 1);
+    CHECK_INT(x3_sndf_key_off(CHANNEL + 1), 0);
+    x3_sndf_drain();
+    render_peak(48000);
+    CHECK_INT(active_voices(), 0);
 
     /* A sequence cue plays its note for 100 ms and ends by itself. */
     start_cue(KIND_SEQUENCE, GROUP_SEQUENCE);

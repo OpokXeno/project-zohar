@@ -2032,7 +2032,7 @@ s32 x3_saveScreenSession(s32 mode) {
             x3_pagedTableAppend(fileMenu, (void *)3, 2);
             x3_pagedTableAppend(fileMenu, (void *)6, 2);
             x3_pagedTableSetTextBox(fileMenu, 0, 0xC0, 0x16);
-            fileMenu->navOptions |= 0x80;
+            fileMenu->navOptions |= 0x180;
             x3_saveScreenSetMenuAndDraw(x3_saveOptionsMenuUpdate, x3_saveOptionsDraw);
         }
     }

@@ -7718,7 +7718,7 @@ void x3_slotSendPoolRecord(s32 id, s32 subId, const SlotSendBlock *sendParams, s
         return;
     }
     if (slotControl == 0) {
-        slotControl = (SlotSendRecord *)x3_slotClaimRecord(id, 32, gSlotPoolDirectory, gSlotPoolActiveList);
+        slotControl = (SlotSendRecord *)x3_slotClaimRecord(id, 8, gSlotPoolDirectory, gSlotPoolActiveList);
         if (slotControl == 0) {
             return;
         }

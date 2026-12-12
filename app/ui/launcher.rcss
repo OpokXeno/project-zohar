@@ -314,6 +314,14 @@ body {
   padding: 0.3rem 0.5rem 0;   /* the demo's 0.1rem, moved for how RmlUi sets Orbitron in its line */
   margin-right: 0.6rem;
 }
+/* PlayStation face buttons: vector shapes (ui_plate.cpp) so they do not depend on missing font glyphs.
+   A non-breaking space keeps the same line box as a letter key, and wider side padding matches a single
+   Orbitron letter's badge width. */
+.key.key-cross, .key.key-circle, .key.key-square, .key.key-triangle { padding: 0.3rem 0.78rem 0; }
+.key.key-cross { decorator: zohar-key-cross(); }
+.key.key-circle { decorator: zohar-key-circle(); }
+.key.key-square { decorator: zohar-key-square(); }
+.key.key-triangle { decorator: zohar-key-triangle(); }
 
 /* ===== dialog: the demo's .confirm window, its convert bar and its outlined buttons ===== */
 #dialog {

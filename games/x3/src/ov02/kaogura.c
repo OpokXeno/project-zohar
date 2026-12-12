@@ -21,6 +21,8 @@
 #include "main/xglDebugFile.h"
 #include "main/xgl_2.h"
 #include "main/xgl_matrix_stack.h"
+#include "main/gs_packet_setup.h"
+#include "main/xgl_render.h"
 #include "main/xgl_thread.h"
 #include "main/Packet.h"
 #include "zohar/zstep.h"
@@ -406,7 +408,13 @@ void x3_faceCutInsDraw(XglPacket *packet) {
     savedAnchor = x3_frame_anchor();
     cutInTable = &gFaceCutIns;
     camera = x3_xglStudioGetCamera2(0);
-    if (!x3_StepDrawRun && cutInTable->startConfirmState == 3) {
+    /* PORT: the battle HUD hooks (x3_sceneDrawLayers / x3_sceneDispatchFrame, slot 10) run again on
+     * draw runs and flush the font queue before xglRenderMove's X3_KEEP_FONT capture, so captions
+     * queued here (slot 9) are not in X3_KEEP_FONT and must be queued on draw runs too (with
+     * x3_captionStepText keeping its cursor frozen while x3_StepDrawRun is set). When no slot-10
+     * hook is installed, xglRenderMove keeps and replays the caption via X3_KEEP_FONT instead. */
+    if (cutInTable->startConfirmState == 3 &&
+        (!x3_StepDrawRun || x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GAME_LOOP] != 0)) {
         x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
         x3_xglFontPrint(0, 0, 0xFFFFFF, x3_gCaptionControlCodes);
         x3_captionPlayIndex(cutInTable->unk_128);

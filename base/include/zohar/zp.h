@@ -171,6 +171,10 @@ int zp_gamepad_model(int device, char *out, size_t size);
  * buttons are called (the bottom face button is A on one, Cross on another). */
 enum { ZP_GAMEPAD_GENERIC = 0, ZP_GAMEPAD_XBOX = 1, ZP_GAMEPAD_SHAPES = 2, ZP_GAMEPAD_NINTENDO = 3 };
 int zp_gamepad_family(int device);
+/* Whether gamepad button and axis events are delivered while no window of the program has the
+ * focus. Off by default. */
+void zp_gamepad_set_background_events(bool allow);
+bool zp_gamepad_background_events(void);
 
 /* Returns 1 and fills out when an event was waiting, 0 otherwise. */
 int zp_poll_event(ZpEvent *out);

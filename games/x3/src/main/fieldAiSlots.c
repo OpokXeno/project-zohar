@@ -36,7 +36,6 @@ static u8 sPlayerMotionTable[32];
 static u8 sPathTablesReserve[PATH_TABLES_RESERVE_BYTES];
 /* The work block of the handlers (at 0x70003F10 of the scratchpad on the console). */
 static FieldAiWorkBlock sWorkBlock;
-static s32 gWarningOffFrames[2];
 
 /* The actor a binding stands for. The binding keeps a reference number of it (x3_sb_ref). */
 XenoActor *x3_slotBindingActor(const SlotBinding *binding) {
@@ -702,14 +701,14 @@ void x3_fieldAiSetPlayerActor(XenoActor *actor) {
     x3_gFieldAiWork[0].playerActor = actor;
 }
 
-/* Sets the warning counter (gWarningOffFrames[0]): while it runs, no character notices the player. */
+/* Sets the warning counter (x3_gFieldAiWork[0].warningFrames): while it runs, no character notices the player. */
 void x3_warningOffFramesSet(s32 pendingCount) {
-    gWarningOffFrames[0] = pendingCount;
+    x3_gFieldAiWork[0].warningFrames = pendingCount;
 }
 
-/* Returns the warning counter (gWarningOffFrames[0]). */
+/* Returns the warning counter (x3_gFieldAiWork[0].warningFrames). */
 s32 x3_warningOffFramesGet(void) {
-    return gWarningOffFrames[0];
+    return x3_gFieldAiWork[0].warningFrames;
 }
 
 /* Sums the first summedLength bytes of gSectionOffsetBytes (at most 10): the offset a record section starts from. */

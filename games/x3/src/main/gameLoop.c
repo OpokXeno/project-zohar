@@ -574,7 +574,8 @@ s32 x3_soundWaitAndInitSlots(void) {
     soundSlotIndex = 0;
     x3_soundSlotsReset();
     do {
-        while ((statusOrSource = x3_soundSlotStatus(soundSlotIndex)) != 0) {
+        /* PORT: treat an unopened slot (-1) or stream error (6) as idle so the loop cannot deadlock. */
+        while ((statusOrSource = x3_soundSlotStatus(soundSlotIndex)) > 0 && statusOrSource != 6) {
             x3_xglSleep();
         }
         soundSlotIndex += 1;

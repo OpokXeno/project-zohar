@@ -56,10 +56,11 @@ static int has_mark(const uint8_t *p, const char *letters) {
 #define KEY_BYTES 0x20
 #define KEY_SAMPLE 0x02
 #define KEY_TUNE 0x0A
-#define KEY_VOLUME 0x0C
-#define KEY_PAN 0x0D
 #define KEY_ENVELOPE1 0x0E
 #define KEY_ENVELOPE2 0x10
+#define KEY_POLY_FLAGS 0x14
+#define KEY_VOICE_GROUP 0x15
+#define KEY_MAX_VOICES 0x17
 
 #define SAMPLE_RECORD_BYTES 16
 #define SAMPLE_LOOP_WORD 4
@@ -243,13 +244,21 @@ static bool tone_read(const uint8_t *p, X3SndTone *t) {
 }
 
 static void key_read(const uint8_t *p, X3SndTone *t) {
+    uint8_t poly_flags = p[KEY_POLY_FLAGS];
+
     t->used = true;
     t->sample = p[KEY_SAMPLE];
     t->tune = (int16_t)x3_snd_le16(p + KEY_TUNE);
-    t->volume = p[KEY_VOLUME] & 0x7F;
-    t->pan = (int8_t)p[KEY_PAN];
+    /* T4 +0x0C..+0x0D is the same u16 field as T1 +0x3C..+0x3D (0..398, 0 on all E.S.
+     * movement banks and 417 other keys), not volume/pan. Tone cues carry their level
+     * per layer in T3 (0xDF TT LL XX) and T4 +0x13 is always 0x7F. */
+    t->volume = 0x7F;
+    t->pan = 0;
     t->envelope1 = x3_snd_le16(p + KEY_ENVELOPE1);
     t->envelope2 = x3_snd_le16(p + KEY_ENVELOPE2);
+    t->has_group = (poly_flags & 0x80) != 0 && (poly_flags & 0x7F) != 0 && p[KEY_MAX_VOICES] > 0;
+    t->voice_group = p[KEY_VOICE_GROUP];
+    t->max_voices = p[KEY_MAX_VOICES];
 }
 
 static void *alloc_zero(size_t bytes, const char *what) {
@@ -386,6 +395,17 @@ int x3_sndf_bank_register(int slot, const void *bank) {
     x3_snd_queue_flush();
     x3_snd_slot_silence(slot);
     slot_forget(&x3_snd.slots[slot]);
+    if (x3_snd.pair_keys[slot] == 0 && x3_snd.pair_values[slot] == 0) {
+        /* A slot with a {0, 0} share is unallocated in this layout mode (for example slot 9 in
+         * battle layout mode 4 for HAK_B11 / formation 218, where Omega Res Novae carries a
+         * 0-sample dummy bank). Leave its status idle (0) rather than X3_SNDF_BANK_ERROR (3) so
+         * battle sound-slot polling (x3_seBankBusy == 0) does not wait forever. */
+        zlog_write(x3_snd_log_channel(), ZLOG_INFO,
+                   "bank slot %d has no share in this layout mode, bank skipped", slot);
+        x3_snd.slots[slot].generation = ++x3_snd.generation;
+        x3_snd_unlock();
+        return X3_SNDF_ERROR_ARGUMENT;
+    }
     reason = bank_read(slot, bank);
     if (reason != NULL) {
         zlog_write(x3_snd_log_channel(), ZLOG_ERROR, "bank slot %d refuses a bank: %s", slot, reason);

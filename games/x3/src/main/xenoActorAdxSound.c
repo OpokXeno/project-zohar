@@ -35,9 +35,15 @@ void x3_xenoActorPlayAdxSound(const char *fileName) {
         x3_soundSlotSetPause(1, 1);
         x3_soundSlotSetVolume(1, -1, 0);
         x3_soundSlotStartNumbered(1, soundName);
-        /* A loop of logic frames that draws nothing of its own: it waits for slot 1 to report the end. */
-        while (x3_soundSlotStatus(1) != 3) {
-            x3_xglSleep();
+        /* A loop of logic frames that draws nothing of its own: it waits for slot 1 to finish priming.
+         * PORT: wait only while priming (DECINFO=1 / PREP=2) so a refused ADX stream or unopened slot
+         * (ERROR=6 / STOP=0 / -1) cannot deadlock the event. */
+        {
+            s32 status;
+
+            while ((status = x3_soundSlotStatus(1)) == 1 || status == 2) {
+                x3_xglSleep();
+            }
         }
         x3_soundSlotSetPause(1, 0);
     }

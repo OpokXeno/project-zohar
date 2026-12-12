@@ -119,7 +119,8 @@ struct Session {
     /* video.pause_unfocused, followed in a session with a window that a person uses: never in
      * a hidden or a deterministic run, whose windows have no focus to lose. */
     ZcfgOption *pause_unfocused = nullptr;
-    bool unfocused = false; /* the window lost the focus and has not had it back */
+    bool unfocused = false;          /* the window lost the focus and has not had it back */
+    bool background_gamepad = false; /* gamepad events allowed while the window has lost the focus */
     uint64_t shot_frame = 0; /* the logic frame at which a camera shot asked for in a pause is saved, 0 for none */
     bool pause_loop = false; /* a pause loop of the main turn holds the sound outputs paused */
     /* The window is one a person looks at: pictures are presented only while it can be seen. */
@@ -585,6 +586,8 @@ bool handle_event(Session *s, ZpEvent &event) {
     const bool press = event.type == ZP_EVENT_KEY_DOWN || event.type == ZP_EVENT_TEXT ||
                        event.type == ZP_EVENT_MOUSE_WHEEL || (event.type == ZP_EVENT_MOUSE_BUTTON && event.b) ||
                        (event.type == ZP_EVENT_GAMEPAD_BUTTON && event.c);
+    const bool release = event.type == ZP_EVENT_KEY_UP || (event.type == ZP_EVENT_MOUSE_BUTTON && !event.b) ||
+                         (event.type == ZP_EVENT_GAMEPAD_BUTTON && !event.c);
     /* A row of the settings that waits for a new binding takes the presses first. */
     if (game_menu_capturing(s->menu) &&
         (press || event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_MOUSE_BUTTON ||
@@ -592,18 +595,38 @@ bool handle_event(Session *s, ZpEvent &event) {
          event.type == ZP_EVENT_GAMEPAD_AXIS)) {
         if (event.type != ZP_EVENT_MOUSE_MOVE)
             zi_handle_event(&event);
+        if (s->overlay && (event.type == ZP_EVENT_KEY_UP || (event.type == ZP_EVENT_MOUSE_BUTTON && !event.b)))
+            zdbg_overlay_event(s->overlay, &event);
+        if (s->controls && release)
+            program_controls_event(s->controls, &event, true);
         return true;
     }
     /* The free camera's mouse look and orbit keep the mouse until the button is let go. */
-    if (zdbg_freecam_event(&event, ZDBG_FREECAM_BEFORE_OVERLAY))
+    if (zdbg_freecam_event(&event, ZDBG_FREECAM_BEFORE_OVERLAY)) {
+        /* The overlay and program controls saw the button go down before the camera took the drag:
+         * let them see the release too, or ImGui keeps that button held as an external click and
+         * program_controls keeps it stuck held. */
+        if (event.type == ZP_EVENT_MOUSE_BUTTON && !event.b) {
+            if (s->overlay)
+                zdbg_overlay_event(s->overlay, &event);
+            if (s->controls)
+                program_controls_event(s->controls, &event, true);
+        }
         return true;
+    }
     bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
     /* Then the settings over the game. The game gets no press while they are open, also none that they have no use
      * for; what is let go and the sticks' travel go on, so that nothing stays held. */
-    if (!used && game_menu_is_open(s->menu)) {
-        if (game_menu_event(s->menu, &event) && press)
-            return true;
-        used = press;
+    if (game_menu_is_open(s->menu)) {
+        if (!used) {
+            if (game_menu_event(s->menu, &event) && press)
+                return true;
+            used = press;
+        } else if (release) {
+            /* Releases still reach the settings overlay even if a debug panel captured the pointer or
+             * keyboard, so a held value arrow or RmlUi button cannot stay stuck repeating. */
+            game_menu_event(s->menu, &event);
+        }
     }
     if (event.type == ZP_EVENT_RESIZED)
         zr_context_resize(s->render, event.a, event.b);
@@ -629,9 +652,10 @@ bool handle_event(Session *s, ZpEvent &event) {
         gone = s->pad_names.count(event.a) ? s->pad_names[event.a] : "";
         s->pad_names.erase(event.a);
     }
-    /* Device changes always reach the input module. Presses do not while the overlay uses them. */
-    if (!used || event.type == ZP_EVENT_GAMEPAD_ADDED || event.type == ZP_EVENT_GAMEPAD_REMOVED ||
-        event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_FOCUS_LOST)
+    /* Device changes, releases, stick travel and focus loss always reach the input module so no
+     * key, button or axis can stay stuck held when the overlay or settings close. */
+    if (!used || release || event.type == ZP_EVENT_GAMEPAD_ADDED || event.type == ZP_EVENT_GAMEPAD_REMOVED ||
+        event.type == ZP_EVENT_GAMEPAD_AXIS || event.type == ZP_EVENT_FOCUS_LOST)
         zi_handle_event(&event);
     /* A line over the picture says which gamepad came or went, and for a new one which pad it drives. */
     if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
@@ -652,6 +676,17 @@ bool handle_event(Session *s, ZpEvent &event) {
     return event.type != ZP_EVENT_QUIT;
 }
 
+/* While the game keeps running in the background (video.pause_unfocused is off), keep delivering
+ * controller inputs so a player who clicks onto another monitor can still play with a gamepad.
+ * Keyboard and mouse still follow window focus. */
+void update_background_gamepad(Session *s) {
+    const bool allow = s->pause_unfocused && !s->no_input && !s->replay && !zcfg_get_bool(s->pause_unfocused);
+    if (allow == s->background_gamepad)
+        return;
+    s->background_gamepad = allow;
+    zp_gamepad_set_background_events(allow);
+}
+
 /* While the window has lost the focus and video.pause_unfocused is on, the game stops here, on
  * the thread that runs it: no logic frame, no new picture, and the sound outputs paused. Events
  * are still taken, a few times a second, so that the focus coming back, a quit or a change of
@@ -660,6 +695,7 @@ bool handle_event(Session *s, ZpEvent &event) {
 bool pause_while_unfocused(Session *s) {
     if (!s->pause_unfocused || !s->unfocused || !zcfg_get_bool(s->pause_unfocused))
         return true;
+    update_background_gamepad(s);
     zlog_write(s->log, ZLOG_INFO, "the window lost the focus: the game pauses until it has it back");
     za_dev_pause_outputs(true);
     detectors_pause(true, "paused while the window has lost the focus");
@@ -736,6 +772,7 @@ bool hold_while_paused(Session *s) {
     bool keep_running = true;
     while (keep_running) {
         const uint64_t start = zp_time_ns();
+        update_background_gamepad(s);
         ZpEvent event;
         while (zp_poll_event(&event))
             keep_running = handle_event(s, event) && keep_running;
@@ -872,6 +909,7 @@ bool service(void *user) {
     bool keep_running = true;
     ZpEvent event;
     zreport_frame();
+    update_background_gamepad(s);
     while (zp_poll_event(&event))
         keep_running = handle_event(s, event) && keep_running;
     refresh_notices(s);
@@ -1454,6 +1492,7 @@ int app_run_session(const AppArgs &args) {
         speed_stop();
         if (s.input)
             input_stop(s.input);
+        zp_gamepad_set_background_events(false);
         zdbg_freecam_set_platform(nullptr, nullptr);
         zdbg_freecam_set_save(nullptr, nullptr);
         if (s.render)
@@ -1548,6 +1587,7 @@ int app_run_session(const AppArgs &args) {
                               game->fields_per_frame, args.step, s.log);
     if (!args.hidden && !args.step)
         s.pause_unfocused = display_options.pause_unfocused;
+    update_background_gamepad(&s);
     /* The sound options, after the choice of a silent or a stepped output above. */
     s.audio = audio_start(audio_options, s.log);
     /* A deterministic run follows no wall time, so a hold of the window changes nothing in it. */
@@ -1661,6 +1701,7 @@ int app_run_session(const AppArgs &args) {
     disc_packs_destroy(s.disc_packs);
     s.disc_packs = nullptr;
     display_stop(s.display);
+    zp_gamepad_set_background_events(false);
     zp_set_window_hold_callback(nullptr, nullptr);
     audio_stop(s.audio);
     input_stop(input);

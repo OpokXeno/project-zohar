@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <random>
 
 namespace {
@@ -185,12 +186,32 @@ struct LauncherHome {
 
 namespace {
 
+struct KeyLabel {
+    const char *text;
+    const char *shape = nullptr; /* RCSS class for a PlayStation shape drawn by ui_plate.cpp */
+};
+
 void set_text(Rml::ElementDocument *d, const char *id, const std::string &text) {
     if (Rml::Element *e = d->GetElementById(id)) {
         const Rml::String escaped = Rml::StringUtilities::EncodeRml(text);
         if (e->GetInnerRML() != escaped)
             e->SetInnerRML(escaped);
     }
+}
+
+void set_key(Rml::ElementDocument *d, const char *id, KeyLabel key) {
+    Rml::Element *e = d->GetElementById(id);
+    if (!e)
+        return;
+    static const char *const kShapes[] = {"key-cross", "key-circle", "key-square", "key-triangle"};
+    for (const char *name : kShapes) {
+        const bool on = key.shape && std::strcmp(key.shape, name) == 0;
+        if (e->IsClassSet(name) != on)
+            e->SetClass(name, on);
+    }
+    const Rml::String escaped = Rml::StringUtilities::EncodeRml(key.text);
+    if (e->GetInnerRML() != escaped)
+        e->SetInnerRML(escaped);
 }
 
 /* 1rem is 1% of the width at 16:9, less when the window is taller. Font effects and letter
@@ -633,32 +654,33 @@ Move pad_move(const Codes &c, int code, Screen screen) {
     return MOVE_NONE;
 }
 
-/* The name of the choosing button in the bar, for the device used last. */
-const char *select_key(int family) {
+/* The name of the choosing button in the bar, for the device used last. PlayStation face buttons use
+ * a non-breaking space as a line-height placeholder and draw their shapes via ui_plate.cpp decorators. */
+KeyLabel select_key(int family) {
     switch (family) {
-    case -1: return "Enter";
-    case ZP_GAMEPAD_SHAPES: return "\xE2\x9C\x95"; /* the cross */
-    case ZP_GAMEPAD_NINTENDO: return "B";
-    default: return "A";
+    case -1: return {"Enter"};
+    case ZP_GAMEPAD_SHAPES: return {"\xC2\xA0", "key-cross"};
+    case ZP_GAMEPAD_NINTENDO: return {"B"};
+    default: return {"A"};
     }
 }
 
 /* And of the others of the settings screen. */
-const char *back_key(int family) {
+KeyLabel back_key(int family) {
     switch (family) {
-    case -1: return "Esc";
-    case ZP_GAMEPAD_SHAPES: return "\xE2\x97\x8B"; /* the circle */
-    case ZP_GAMEPAD_NINTENDO: return "A";
-    default: return "B";
+    case -1: return {"Esc"};
+    case ZP_GAMEPAD_SHAPES: return {"\xC2\xA0", "key-circle"};
+    case ZP_GAMEPAD_NINTENDO: return {"A"};
+    default: return {"B"};
     }
 }
 
-const char *reset_key(int family) {
+KeyLabel reset_key(int family) {
     switch (family) {
-    case -1: return "X";
-    case ZP_GAMEPAD_SHAPES: return "\xE2\x96\xA1"; /* the square */
-    case ZP_GAMEPAD_NINTENDO: return "Y";
-    default: return "X";
+    case -1: return {"X"};
+    case ZP_GAMEPAD_SHAPES: return {"\xC2\xA0", "key-square"};
+    case ZP_GAMEPAD_NINTENDO: return {"Y"};
+    default: return {"X"};
     }
 }
 
@@ -672,12 +694,12 @@ const char *category_key(int family, bool next) {
 }
 
 /* And of the button for the game data. */
-const char *data_key(int family) {
+KeyLabel data_key(int family) {
     switch (family) {
-    case -1: return "Tab";
-    case ZP_GAMEPAD_SHAPES: return "\xE2\x96\xA1"; /* the square */
-    case ZP_GAMEPAD_NINTENDO: return "Y";
-    default: return "X";
+    case -1: return {"Tab"};
+    case ZP_GAMEPAD_SHAPES: return {"\xC2\xA0", "key-square"};
+    case ZP_GAMEPAD_NINTENDO: return {"Y"};
+    default: return {"X"};
     }
 }
 
@@ -1112,16 +1134,16 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
     set_text(h->document, "quit-text", ui_text("launcher.quit"));
     set_text(h->document, "prompt-episode", ui_text("launcher.home.change_episode"));
     set_text(h->document, "prompt-select", ui_text("launcher.home.select"));
-    set_text(h->document, "select-key", select_key(h->pad_family));
+    set_key(h->document, "select-key", select_key(h->pad_family));
     set_text(h->document, "prompt-data", ui_text("launcher.home.data"));
-    set_text(h->document, "data-key", data_key(h->pad_family));
+    set_key(h->document, "data-key", data_key(h->pad_family));
     h->has_data = has_data;
     h->document->GetElementById("prompt-data-box")->SetClass("is-shown", has_data);
     set_text(h->document, "status", status);
     if (h->screen == SCREEN_SETTINGS) {
-        set_text(h->document, "select-key-2", select_key(h->pad_family));
-        set_text(h->document, "reset-key", reset_key(h->pad_family));
-        set_text(h->document, "back-key", back_key(h->pad_family));
+        set_key(h->document, "select-key-2", select_key(h->pad_family));
+        set_key(h->document, "reset-key", reset_key(h->pad_family));
+        set_key(h->document, "back-key", back_key(h->pad_family));
         set_text(h->document, "prev-key", category_key(h->pad_family, false));
         set_text(h->document, "next-key", category_key(h->pad_family, true));
         const std::string reset = launcher_settings_reset_text(h->settings);
@@ -1141,15 +1163,15 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
                 launcher_mark_arrows(h->document->GetElementById("live-value")->GetParentNode(),
                                      launcher_settings_can_step(h->settings, -1),
                                      launcher_settings_can_step(h->settings, 1));
-                set_text(h->document, "live-key", back_key(h->pad_family));
+                set_key(h->document, "live-key", back_key(h->pad_family));
                 set_text(h->document, "live-done", ui_text("launcher.game.done"));
             }
             set_text(h->document, "quit-row-text", ui_text("launcher.game.quit"));
         }
     } else if (h->screen == SCREEN_MODS) {
-        set_text(h->document, "move-key", select_key(h->pad_family));
-        set_text(h->document, "remove-key", reset_key(h->pad_family));
-        set_text(h->document, "back-key-2", back_key(h->pad_family));
+        set_key(h->document, "move-key", select_key(h->pad_family));
+        set_key(h->document, "remove-key", reset_key(h->pad_family));
+        set_key(h->document, "back-key-2", back_key(h->pad_family));
         set_text(h->document, "mods-prev-key", category_key(h->pad_family, false));
         set_text(h->document, "mods-next-key", category_key(h->pad_family, true));
         set_text(h->document, "prompt-move", ui_text("launcher.mods.move"));
@@ -1166,6 +1188,11 @@ bool home_resizing(const LauncherHome *h) {
 
 int home_selected(const LauncherHome *h) {
     return h->selected;
+}
+
+void home_set_pad_family(LauncherHome *h, int family) {
+    if (h)
+        h->pad_family = family;
 }
 
 void home_select(LauncherHome *h, int index) {

@@ -530,8 +530,29 @@ void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*dra
     o->single_panel = {title, draw, user, true};
 }
 
+namespace {
+
+/* Clears held ImGui input and OS mouse capture once the overlay has no interactive window open, so
+ * nothing stays stuck held or captured while NewFrame() is no longer running. */
+void clear_hidden_input(ZdbgOverlay *o) {
+    if (o->visible || o->page_open || o->single)
+        return;
+    o->pick_press = false;
+    ImGui::SetCurrentContext(o->context);
+    ImGuiIO &io = ImGui::GetIO();
+    io.ClearEventsQueue();
+    io.ClearInputKeys();
+    io.ClearInputMouse();
+    SDL_CaptureMouse(false);
+}
+
+} // namespace
+
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible) {
     o->visible = visible;
+    if (!visible)
+        o->pick_press = false;
+    clear_hidden_input(o);
 }
 
 bool zdbg_overlay_visible(const ZdbgOverlay *o) {
@@ -552,6 +573,7 @@ void zdbg_overlay_set_page_open(ZdbgOverlay *o, bool open) {
     open = open && o->has_page;
     o->page_focus = open && !o->page_open;
     o->page_open = open;
+    clear_hidden_input(o);
 }
 
 bool zdbg_overlay_page_open(const ZdbgOverlay *o) {
@@ -660,6 +682,10 @@ bool mouse_on_picture(const ZdbgOverlay *o, float *x, float *y) {
 bool pick_event(ZdbgOverlay *o, const ZpEvent *event) {
     if (o->single || o->page_open || !o->visible)
         return false;
+    if (event->type == ZP_EVENT_FOCUS_LOST) {
+        o->pick_press = false;
+        return false;
+    }
     const ImGuiIO &io = ImGui::GetIO();
     float x = 0, y = 0;
     if (event->type == ZP_EVENT_MOUSE_BUTTON && event->a == 1) {
@@ -688,8 +714,25 @@ bool pick_event(ZdbgOverlay *o, const ZpEvent *event) {
 
 bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event) {
     /* The status line alone takes no input. */
-    if (!(o->visible || o->page_open || o->single) || !event->native)
+    if (!event->native)
         return false;
+    if (!(o->visible || o->page_open || o->single)) {
+        /* Keep SDL backend state (MouseButtonsDown, gamepad list) and releases/focus in sync while
+         * hidden. When nothing of the overlay is drawn, NewFrame() does not drain ImGui's input
+         * event queue, so clear the queue afterwards to avoid a multi-frame trickle backlog on
+         * reopen (held state was already cleared on hide). */
+        if (event->type == ZP_EVENT_KEY_UP || (event->type == ZP_EVENT_MOUSE_BUTTON && !event->b) ||
+            event->type == ZP_EVENT_FOCUS_LOST || event->type == ZP_EVENT_FOCUS_GAINED ||
+            event->type == ZP_EVENT_GAMEPAD_ADDED || event->type == ZP_EVENT_GAMEPAD_REMOVED) {
+            ImGui::SetCurrentContext(o->context);
+            ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event *>(event->native));
+            if (!zdbg_overlay_drawn(o))
+                ImGui::GetIO().ClearEventsQueue();
+        }
+        if (event->type == ZP_EVENT_FOCUS_LOST || (event->type == ZP_EVENT_MOUSE_BUTTON && event->a == 1 && !event->b))
+            o->pick_press = false;
+        return false;
+    }
     ImGui::SetCurrentContext(o->context);
     ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event *>(event->native));
     const ImGuiIO &io = ImGui::GetIO();

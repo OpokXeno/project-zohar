@@ -185,9 +185,12 @@ s32 x3_soundSlotLoadNext(void) {
 }
 
 
-/* Nonzero when the bank of the last loaded slot is no longer busy, that is when its load has ended. */
+/* Nonzero when the bank of the last loaded slot is no longer busy, that is when its load has ended.
+ * PORT: treat a negative error status (-2 from X3_SNDF_BANK_ERROR) as no longer busy, matching
+ * gameLoopRuntime.c and minigame_main.c (x3_seBankBusy(...) > 0), so a refused bank cannot
+ * softlock x3_battleStepAwaitLoads. */
 s32 x3_soundSlotCurrentBankReady(void) {
-    return x3_seBankBusy(gSoundDriverState.slots[gCurrentSoundSlot - 1].id) == 0;
+    return x3_seBankBusy(gSoundDriverState.slots[gCurrentSoundSlot - 1].id) <= 0;
 }
 
 /* Steps the load state machine (SOUND_LOAD_*); returns nonzero once every bank is ready. */

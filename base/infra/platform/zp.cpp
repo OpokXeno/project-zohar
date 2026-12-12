@@ -799,6 +799,14 @@ int zp_gamepad_family(int device) {
     }
 }
 
+void zp_gamepad_set_background_events(bool allow) {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, allow ? "1" : "0");
+}
+
+bool zp_gamepad_background_events(void) {
+    return SDL_GetHintBoolean(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, false);
+}
+
 uint64_t zp_time_ns(void) {
     return SDL_GetTicksNS();
 }

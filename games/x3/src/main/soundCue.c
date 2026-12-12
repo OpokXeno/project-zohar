@@ -585,9 +585,15 @@ void x3_soundCueSnapshotRestore(void) {
     }
 }
 
-extern u8 x3_gSoundBankTagTable[];
+extern u8 x3_gSoundBankTagTable[96];
 static u8 gSeVoiceStartDelay;
 static u8 gSeVoiceStartParity;
+
+/* Reads x3_gSoundBankTagTable with bounds checking: when x3_mapSoundAreaProbe misses it returns -1,
+ * making (u8)(areaId - 1) == 254, which would otherwise read past the 96-byte table into unrelated data. */
+static u8 soundBankTagAt(u8 index) {
+    return index < 96 ? x3_gSoundBankTagTable[index] : 0;
+}
 
 /* The footstep command (not a music or voice command). With group 0, the leader: mode -2 only selects the reverb
  * preset of the area areaId, -3 stops the footstep sounds 64..89, other negative modes count down the delayed
@@ -607,7 +613,7 @@ void x3_footstepCommand(s32 walkerGroup, s32 stepMode, s32 areaId, Vector4 *pos)
     if (walkerGroup == 0) {
         if (-2 == stepMode) {
             s32 newPreset;
-            newPreset = x3_gSoundBankTagTable[(u8)(areaId - 1)] & 3;
+            newPreset = soundBankTagAt((u8)(areaId - 1)) & 3;
             if (gSoundCue.cues.selectedPreset != newPreset) {
                 gSoundCue.cues.selectedPreset = newPreset;
                 x3_soundEffectReturnRamp(0x8000 + newPreset, 8);
@@ -626,7 +632,7 @@ void x3_footstepCommand(s32 walkerGroup, s32 stepMode, s32 areaId, Vector4 *pos)
             }
             return;
         }
-        areaTag = x3_gSoundBankTagTable[(u8)(areaId - 1)];
+        areaTag = soundBankTagAt((u8)(areaId - 1));
         if (4 <= stepMode) {
             stepMode -= 4;
         }
@@ -674,7 +680,7 @@ void x3_footstepCommand(s32 walkerGroup, s32 stepMode, s32 areaId, Vector4 *pos)
                                            pos->z - gSoundCue.panReferencePos.z);
             }
             if (volume >= 1) {
-                groupTag = x3_gSoundBankTagTable[(u8)(areaId - 1)];
+                groupTag = soundBankTagAt((u8)(areaId - 1));
                 groupTag = groupTag & 0xf8;
                 voiceHandleBase = 4 * walkerGroup;
                 voiceHandleBase += stepMode;
@@ -800,7 +806,7 @@ void x3_soundCueReset(void) {
         }
     }
     for (scan = groupKeys, tagEnd = groupKeys; scan < keyEnd;) {
-        groupTag = x3_gSoundBankTagTable[(u8)*scan++] & 0xf8;
+        groupTag = soundBankTagAt((u8)*scan++) & 0xf8;
         tagScan = groupKeys;
         while (tagScan < tagEnd) {
             if (*tagScan++ == groupTag) {

@@ -2470,10 +2470,11 @@ void open_saves(Launcher *l) {
 }
 
 /* The screen that --launcher-open names: settings=CATEGORY, mods=ID, or a page of the settings (saves, controls,
- * about). down=N moves N rows down. */
+ * about). down=N moves N rows down, pad=shapes|xbox|nintendo shows that controller's button prompts. */
 void open_screen(Launcher *l) {
-    std::string category, down;
+    std::string category, down, pad;
     SettingsPage page;
+    bool opened = true;
     if (open_word(l->args.launcher_open, "settings", &category)) {
         home_show_settings(l->home, category_index(category));
     } else if (open_word(l->args.launcher_open, "mods", nullptr)) {
@@ -2489,16 +2490,24 @@ void open_screen(Launcher *l) {
         home_show_settings(l->home, category_index("advanced"));
         home_open_page(l->home, page);
     } else {
-        return;
+        opened = false;
     }
     ZiBinding key = {};
-    if (!open_word(l->args.launcher_open, "down", &down) || zi_source_parse("key:Down", &key) != Z_OK)
-        return;
-    ZpEvent event = {};
-    event.type = ZP_EVENT_KEY_DOWN;
-    event.a = key.code;
-    for (int i = 0; i < std::atoi(down.c_str()); i++)
-        home_event(l->home, &event);
+    if (opened && open_word(l->args.launcher_open, "down", &down) && zi_source_parse("key:Down", &key) == Z_OK) {
+        ZpEvent event = {};
+        event.type = ZP_EVENT_KEY_DOWN;
+        event.a = key.code;
+        for (int i = 0; i < std::atoi(down.c_str()); i++)
+            home_event(l->home, &event);
+    }
+    if (open_word(l->args.launcher_open, "pad", &pad)) {
+        if (pad == "shapes" || pad == "ps" || pad == "playstation")
+            home_set_pad_family(l->home, ZP_GAMEPAD_SHAPES);
+        else if (pad == "xbox")
+            home_set_pad_family(l->home, ZP_GAMEPAD_XBOX);
+        else if (pad == "nintendo")
+            home_set_pad_family(l->home, ZP_GAMEPAD_NINTENDO);
+    }
 }
 
 /* convert=DISC converts into the data of the game the disc belongs to, or for the game game=ID names as a
