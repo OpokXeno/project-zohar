@@ -61,9 +61,9 @@ typedef struct RoboAttackSeq {
     BattleActor *attackActor;   /* 0x4C */
     int attackFlags;            /* 0x50: ROBO_ATTACK_FLAG_*, set by roboAttackSeqSetupFlags */
     BattleActor *requestTarget; /* 0x54: the actor whose move script roboAttackSeqApplyParams starts */
-    int categoryBit;            /* 0x58: moveScriptCategoryGet turns it into MoveScriptParam.category */
-    BattleActor *leadAttacker;  /* 0x5C: the first attacker, the unit whose queue the sequence advances */
-    unsigned char unmodeled_60[0x8];
+    int categoryBit;           /* 0x58: moveScriptCategoryGet turns it into MoveScriptParam.category */
+    BattleActor *attackers[3]; /* 0x5C..0x64: [0] is the lead attacker (the unit whose queue the sequence advances),
+                                  [1..2] are combination follow-up attackers */
     int attackerCurrent; /* 0x68: nAttackerCurrent; roboAttackSeqUpdateCombination selects state 5 while it is below
                             combinationAttackersGranted */
     int attackerCount; /* 0x6C: the attacker count (nAttackerNum); roboAttackSeqUpdateCombination needs 2 or more for a

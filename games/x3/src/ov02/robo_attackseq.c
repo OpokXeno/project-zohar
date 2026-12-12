@@ -71,7 +71,7 @@ void x3_roboAttackSeqUpdate(void) {
             x3_assertFailed("pAS->StateFunc", "robo_attackseq.euc.c", 0x2B);
         }
         attackSeq->handler.callback();
-        leadAttacker = attackSeq->leadAttacker;
+        leadAttacker = attackSeq->attackers[0];
         if (x3_battleActorHasUnitHandle(leadAttacker) != 0 && x3_roboCurrentIsPlayer(leadAttacker) != 0) {
             leadIsAutomatic = x3_roboActorIsManual(leadAttacker) == 0;
         }

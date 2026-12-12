@@ -260,7 +260,7 @@ void x3_roboAttackSeqUpdateCombination(void) {
 
     attackSeq = x3_roboAttackSeqGetState();
     recordBlock = x3_battleRecordBlockGet();
-    exhausted = x3_queueIsExhausted(attackSeq->leadAttacker);
+    exhausted = x3_queueIsExhausted(attackSeq->attackers[0]);
     if (recordBlock->phase != 0 || exhausted == 0) {
         return;
     }
@@ -581,7 +581,7 @@ void x3_roboAttackSeqApplyHit(BattleActor *actor, CombatTarget *tgt) {
     session = x3_battleRecordBlockGet();
     firstAttacker = &session->attackers[0];
     attacker = attackSeq->attackActor;
-    target = attackSeq->leadAttacker;
+    target = attackSeq->attackers[0];
     if ((tgt->kindWord >> 8) & 2) {
         actor->unk_240 = 1;
     } else {
@@ -772,7 +772,7 @@ void x3_roboAttackSeqResetPending(void) {
     RoboAttackSeq *attackSeq;
 
     attackSeq = x3_roboAttackSeqGetState();
-    x3_queueClearCommands(attackSeq->leadAttacker);
+    x3_queueClearCommands(attackSeq->attackers[0]);
     attackSeq->pendingCount = 0;
     attackSeq->pendingHandle = 0;
 }
@@ -1198,7 +1198,7 @@ void x3_roboAttackSeqUpdateMotion(void) {
         }
     }
     if (attackSeq->attackerCurrent > 0) {
-        x3_roboAttackSeqStart(((BattleActor **)&attackSeq->categoryBit)[attackSeq->attackerCurrent]);
+        x3_roboAttackSeqStart(attackSeq->attackers[attackSeq->attackerCurrent - 1]);
     }
     x3_roboAttackSeqSelectState(0x4, 0, x3_gRoboSourceFile, 0x611);
 }
@@ -1234,7 +1234,7 @@ void x3_roboAttackSeqUpdateTargets(void) {
     attackerMotionFlags = (u32)x3_sefActorFlagsGet(actorMotion);
     suspended = 0;
     record = x3_battleRecordBlockGet();
-    exhausted = x3_queueIsExhausted(attackSeq->leadAttacker);
+    exhausted = x3_queueIsExhausted(attackSeq->attackers[0]);
 
     if (attackSeq->idleFrames == 0) {
         if (attackSeq->targetScriptPending != 0) {
@@ -1312,7 +1312,7 @@ void x3_roboAttackSeqUpdateTargets(void) {
                         attackSeq->attackStartPending = 0;
                         x3_roboDeadseqStart(targetActor);
                         if (exhausted == 0) {
-                            if (x3_roboAttackSeqRetargetPlayer(attackSeq->leadAttacker) == 0) {
+                            if (x3_roboAttackSeqRetargetPlayer(attackSeq->attackers[0]) == 0) {
                                 x3_roboAttackSeqResetPending();
                             }
                         }
@@ -1335,7 +1335,7 @@ void x3_roboAttackSeqUpdateTargets(void) {
                 attackSeq->startDelayFrames = attackSeq->startDelayFrames - 1;
             }
             if (x3_roboAttackSeqIsStartReady() != 0) {
-                x3_roboAttackSeqSetState(attackSeq->leadAttacker, attackSeq->tech->kind != 0);
+                x3_roboAttackSeqSetState(attackSeq->attackers[0], attackSeq->tech->kind != 0);
                 x3_roboAttackSeqSelectState(0, 0, x3_gRoboSourceFile, 0x6b7);
                 return;
             }
@@ -1388,7 +1388,7 @@ void x3_roboAttackSeqUpdateAnalyze(void) {
         return;
     }
     x3_analysisPanelSetEnable(0);
-    x3_roboAttackSeqSetState(attackSeq->leadAttacker, 1);
+    x3_roboAttackSeqSetState(attackSeq->attackers[0], 1);
     x3_roboAttackSeqSelectState(0, 0, x3_gRoboSourceFile, 0x6E4);
 }
 
@@ -1397,7 +1397,6 @@ void x3_roboAttackSeqUpdateAnalyze(void) {
  * starts (message 13 when the tech has flag 0x20, else 12). */
 void x3_roboAttackSeqStartNextRound(void) {
     RoboAttackSeq *attackSeq;
-    int *idleFrames;
     s32 randomFlag;
     BattleActor *roundActor;
     BattleActor *previousAttacker;
@@ -1414,11 +1413,9 @@ void x3_roboAttackSeqStartNextRound(void) {
 
     attackSeq = x3_roboAttackSeqGetState();
     if (attackSeq->idleFrames == 0) {
-        /* kept: the pointer spelling of idleFrames; the typed field access compiles differently. */
-        idleFrames = &attackSeq->idleFrames;
         randomFlag = x3_xglSRand() & 1;
-        x3_roboFaceCutInStart(((BattleActor **)idleFrames)[attackSeq->attackerCurrent + 21], randomFlag);
-        *idleFrames = 10;
+        x3_roboFaceCutInStart(attackSeq->attackers[attackSeq->attackerCurrent + 1], randomFlag);
+        attackSeq->idleFrames = 10;
     }
     if (attackSeq->idleFrames != 10) {
         return;
@@ -1436,7 +1433,7 @@ void x3_roboAttackSeqStartNextRound(void) {
     /* kept: the doubleword view of homePosition; a plain Vector4 store compiles differently. */
     ((DoublewordVector4 *)&previousAttacker->homePosition)->vector.y = previousAttacker->position.y;
     attackSeq->attackerCurrent++;
-    roundActor = ((BattleActor **)&attackSeq->unmodeled_60)[attackSeq->attackerCurrent - 1];
+    roundActor = attackSeq->attackers[attackSeq->attackerCurrent];
     attackSeq->attackActor = roundActor;
     attackSeq->tech = x3_roboTechGet(x3_queueGetTechNumber(attackSeq->attackActor, x3_roboCommandWeaponFirstGet(roundActor)));
     x3_combatSessionBeginCommand(attackSeq->attackActor, attackSeq->tech, 0);
@@ -1519,9 +1516,6 @@ void x3_roboCommandSubmit(s32 attackKind, BattleActor *actor, BattleActor *targe
     s32 attackerSlot;
     s32 isPlayer;
     BattleActor *slotActor;
-    BattleActor **attackerList;
-    s32 *attackerCount;
-    s32 *playerAttackerCount;
 
     attackSeq = x3_roboAttackSeqGetState();
     enemyFlag = x3_roboCurrentIsEnemy(actor);
@@ -1532,11 +1526,10 @@ void x3_roboCommandSubmit(s32 attackKind, BattleActor *actor, BattleActor *targe
     attackSeq->unk_20 = queueAtStart;
     attackSeq->actionEntryNumber = actionEntryNumber;
     attackSeq->combinationState = isPlayer == 0;
-    /* kept: the pointer store orders startDelayFrames ahead of recordBlock->phase (one alias set). */
-    *(void **)&attackSeq->startDelayFrames = 0;
+    attackSeq->startDelayFrames = 0;
     attackSeq->attackName = name;
     attackSeq->moveSelectBit3 = moveSelectBit3;
-    *(void **)&recordBlock->phase = 0;
+    recordBlock->phase = 0;
     attackSeq->startRequested = 0;
     attackSeq->attackActor = actor;
     attackSeq->requestTarget = target;
@@ -1546,16 +1539,9 @@ void x3_roboCommandSubmit(s32 attackKind, BattleActor *actor, BattleActor *targe
     x3_roboBattleClearMode();
     attackSeq->attackerCurrent = 0;
     attackSeq->attackerCount = 0;
-    attackerList = (BattleActor **)&attackSeq->idleFrames;
-    attackerCount = &attackSeq->attackerCount;
-    attackerSlot = *attackerCount;
-    attackerList[20 + attackerSlot] = attackSeq->attackActor;
-    /* kept: the store-back gives attackerList a second reference, which decides its register. */
-    {
-        BattleActor *firstAttacker = attackerList[20];
-        attackerList[20] = firstAttacker;
-    }
-    *attackerCount = attackerSlot + 1;
+    attackerSlot = attackSeq->attackerCount;
+    attackSeq->attackers[attackerSlot] = attackSeq->attackActor;
+    attackSeq->attackerCount = attackerSlot + 1;
     if (x3_roboCurrentIsPlayer(attackSeq->attackActor) != 0) {
         for (i = 0; i < ROBO_BATTLE_PLAYER_COUNT; i++) {
             slotActor = x3_roboBattleUnitGet(i, x3_gRoboSourceFile, 1949);
@@ -1563,9 +1549,8 @@ void x3_roboCommandSubmit(s32 attackKind, BattleActor *actor, BattleActor *targe
                 break;
             }
             if (attackSeq->attackActor != slotActor && x3_battleActorHasUnitHandle(slotActor) != 0) {
-                playerAttackerCount = &attackSeq->attackerCount;
-                attackerList[20 + *playerAttackerCount] = slotActor;
-                *playerAttackerCount += 1;
+                attackSeq->attackers[attackSeq->attackerCount] = slotActor;
+                attackSeq->attackerCount += 1;
             }
         }
     }
