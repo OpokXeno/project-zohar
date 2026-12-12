@@ -85,6 +85,8 @@ uint64_t zrt_clock_frame_count(void);
  * them asked for. It stands in for the wall clock in a deterministic run and does not move in
  * the other modes. */
 uint64_t zrt_clock_step_ns(void);
+/* Cumulative unscaled logic/game time in nanoseconds across all counted logic frames. */
+uint64_t zrt_clock_logic_ns(void);
 /* The work time of the logic frames that ended since the last call, oldest first, in
  * microseconds: for each frame the time from the end of the previous frame's wait to the start
  * of its own, which is what the frame cost without the pacing. At most max are written and their

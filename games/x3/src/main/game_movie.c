@@ -244,6 +244,11 @@ extern PadRecord x3_PadData[2];
 static GameSynopsisWaitState synopsisCrossfadeState;
 /* The texts of the synopsis table (synopsisLoad). */
 static char *synopsisStrings[SCREEN_TEXT_MAX];
+static int sGameMovieScreenRunning;
+
+int x3_gameMovieScreenIsRunning(void) {
+    return sGameMovieScreenRunning;
+}
 
 /* Parses one caption text line at cursor into outCursor: its time argument (captionParseTime) goes to
  * *captionFrames (-1 without one). The text is copied with each '[' ruby run expanded to the $rubyb;, $rubys;
@@ -694,14 +699,18 @@ void x3_captionStepText(int frame, unsigned char drawText) {
     if (cursor == 0) {
         return;
     }
-    cueFields = (unsigned char *)cursor;
-    while (*cueFields++ != 0) {
+    /* PORT: a draw run between two logic frames (x3_StepDrawRun) redraws the current cue without
+     * advancing the cursor. */
+    if (!x3_StepDrawRun) {
+        cueFields = (unsigned char *)cursor;
+        while (*cueFields++ != 0) {
+        }
+        startFrame = cueFields[0] + (cueFields[1] << 8);
+        if (startFrame >= 0 && frame >= startFrame) {
+            cursor = (char *)(cueFields + 2);
+        }
+        captionTextCursor.text = cursor;
     }
-    startFrame = cueFields[0] + (cueFields[1] << 8);
-    if (startFrame >= 0 && frame >= startFrame) {
-        cursor = (char *)(cueFields + 2);
-    }
-    captionTextCursor.text = cursor;
     if (drawText == 0) {
         return;
     }
@@ -1513,6 +1522,7 @@ void x3_intermissionScreenRun(void) {
     if (x3_xglCdReadFile((const char *)x3_gIntermissionPicturePath, movieDst, 0, CD_NOTIFY_DUMMY) < 0) {
         return;
     }
+    sGameMovieScreenRunning = 1;
     memset(&jpegRequest, 0, sizeof(jpegRequest));
     jpegRequest.jpegBytes = movieDst;
     jpegRequest.decodedBuffer = screenBuffer;
@@ -1594,6 +1604,7 @@ void x3_intermissionScreenRun(void) {
         screenPictureSource = 0;
         x3_poolBlockFree(screenBuffer);
     }
+    sGameMovieScreenRunning = 0;
     if (quit == 0 && x3_storyProgressGet() == 0xF0) {
         x3_discChangeScreenRun(2);
     }
@@ -1707,6 +1718,7 @@ s32 x3_discChangeScreenRun(s32 discMode) {
          * wrongDiscText is rematerialized at its use (li a0,2), like the -3 status constant. */
         readyText = 4;
         wrongDiscText = 2;
+        sGameMovieScreenRunning = 1;
         for (;;) {
             x3_DrawImage(workCursor);
             diskStatus = x3_xglCdDiskCheck();
@@ -1758,6 +1770,7 @@ s32 x3_discChangeScreenRun(s32 discMode) {
             }
             x3_xglSleep();
         }
+        sGameMovieScreenRunning = 0;
     } while (0);
     x3_xglRenderGlobalFadeValueSet(fade);
     x3_xglSleep();
@@ -2039,6 +2052,7 @@ int x3_GameSynopsisCrossfadeWait(void) {
     synopsisCrossfadeState.imageAddress = 0;
     x3_seVoiceStartDefault(4);
     shownFrom = alpha;
+    sGameMovieScreenRunning = 1;
     for (;;) {
         if (!x3_StepLoopFrameBegin()) {
             x3_StepLoopDrawRunBegin();
@@ -2055,6 +2069,7 @@ int x3_GameSynopsisCrossfadeWait(void) {
         }
         synopsisCrossfadeDraw(shownFrom, alpha);
         if ((x3_PadData[0].heldAndPressed & PAD_SOFT_RESET) == PAD_SOFT_RESET) {
+            sGameMovieScreenRunning = 0;
             x3_StepLoopLeave();
             x3_gameAbortRequest();
             return 1;
@@ -2065,6 +2080,7 @@ int x3_GameSynopsisCrossfadeWait(void) {
             break;
         }
     }
+    sGameMovieScreenRunning = 0;
     x3_StepLoopLeave();
     x3_seVoiceStartDefault(2);
     x3_frame_layer_begin(ZR_LAYER_INTERFACE);

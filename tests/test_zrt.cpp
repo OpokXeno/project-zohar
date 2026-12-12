@@ -175,6 +175,32 @@ int main() {
         zrt_clock_set_audio_source(nullptr, nullptr);
     }
 
+    /* In audio mode, a minor late frame keeps frame_start at the original deadline so the next
+     * frame catches right back up to the audio timeline instead of falling permanently behind. */
+    {
+        uint64_t fake_audio_ns = 0;
+        const uint64_t field_ns = zrt_clock_field_period_ns();
+        auto manual_audio = [](void *user) -> uint64_t { return *static_cast<uint64_t *>(user); };
+        zrt_clock_set_audio_source(manual_audio, &fake_audio_ns);
+        zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
+        /* Frame 0 starts the clock at 0. */
+        zrt_clock_wait_frame(2, &late);
+        ZTEST_CHECK_EQ(late, 0);
+        /* Frame 1 arrives 1.5 fields past its 2-field deadline (2 extra fields late). */
+        fake_audio_ns = field_ns * 7 / 2;
+        zrt_clock_wait_frame(2, &late);
+        ZTEST_CHECK_EQ(late, 2);
+        /* Frame 2 arrives right at 4 fields: because next_start stayed at 2*field_ns, its
+         * deadline is 4*field_ns and it completes immediately without falling behind. */
+        fake_audio_ns = field_ns * 4;
+        const uint64_t catchup_start = zp_time_ns();
+        zrt_clock_wait_frame(2, &late);
+        ZTEST_CHECK_EQ(late, 0);
+        ZTEST_CHECK(zp_time_ns() - catchup_start < 50000000ull);
+        zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+        zrt_clock_set_audio_source(nullptr, nullptr);
+    }
+
     zp_shutdown();
     ZTEST_END();
 }

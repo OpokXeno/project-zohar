@@ -3483,8 +3483,11 @@ void ZrContext::present_picture(bool pace) {
     desc.ui = use_overlay ? &overlay : nullptr;
     desc.styled = use_styled ? &styled : nullptr;
     if (pace) {
-        /* The frame limiter: at most one present per period of its schedule. */
-        if (options.limit_period_den != 0) {
+        /* The frame limiter: at most one present per period of its schedule. Skipped while
+         * fast-forward is active (present_min_interval != 0) so the limiter does not throttle the
+         * game thread behind audio; clearing limiter_num/den re-initializes the pacer cleanly on
+         * resume. */
+        if (options.limit_period_den != 0 && present_min_interval.load() == 0) {
             if (options.limit_period_num != limiter_num || options.limit_period_den != limiter_den) {
                 if (limiter_den == 0)
                     zp_pacer_init(&limiter, options.limit_period_num, options.limit_period_den);

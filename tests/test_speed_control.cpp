@@ -4,10 +4,14 @@
 
 #include "program_controls.h"
 
+#include "zohar/za.h"
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
 #include "zohar/zp.h"
 #include "zohar/zrt.h"
+
+#include <cmath>
+#include <cstdio>
 #include "zohar/zstr.h"
 #include "ztest.h"
 
@@ -164,13 +168,19 @@ void test_options_and_layer() {
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
 
-    /* A movie keeps its pace: the clock's audio mode has no speed, and no mark is shown. */
+    /* A movie (audio clock mode) scales with fast-forward and shows the indicator. */
     press_tab();
     zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
     speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 200);
+    ZTEST_CHECK(za_dev_speed_scale() == 2.0);
+    ZTEST_CHECK_STR(speed_indicator_text().c_str(), "Fast forward x2");
+    release_tab();
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
     ZTEST_CHECK(speed_indicator_text().empty());
     zrt_clock_set_mode(ZRT_CLOCK_TIMER);
-    release_tab();
     speed_control_turn();
 
     /* Toggle mode: a press turns it on, the next one off, the release does nothing. */
@@ -221,7 +231,7 @@ void test_options_and_layer() {
     speed_fast_forward_command(-1);
     ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
 
-    /* Audio speed matches fast-forward only during in-game cutscenes (never field, battle, or movies). */
+    /* Audio speed scales during in-game cutscenes and pre-rendered movies (never field or battle). */
     g_cutscene = false;
     g_battle = false;
     press_tab();
@@ -235,14 +245,21 @@ void test_options_and_layer() {
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 400);
     ZTEST_CHECK(za_dev_speed_scale() == 4.0);
-    /* Pre-rendered movie (audio clock mode) keeps normal audio speed even inside an event scene. */
+    /* Pre-rendered movie (audio clock mode) scales audio speed with fast-forward even outside in_cutscene. */
     zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
     speed_control_turn();
-    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
-    zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+    ZTEST_CHECK(za_dev_speed_scale() == 4.0);
+    g_cutscene = false;
     speed_control_turn();
     ZTEST_CHECK(za_dev_speed_scale() == 4.0);
+    ZTEST_CHECK_STR(speed_indicator_text().c_str(), "Fast forward x4");
+    zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
     /* Leaving the cutscene or releasing fast-forward immediately restores normal audio speed. */
+    g_cutscene = true;
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 4.0);
     g_cutscene = false;
     speed_control_turn();
     ZTEST_CHECK(za_dev_speed_scale() == 1.0);
@@ -253,7 +270,24 @@ void test_options_and_layer() {
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
     ZTEST_CHECK(za_dev_speed_scale() == 1.0);
-    /* speed_stop resets audio speed even if stopped mid-cutscene fast-forward. */
+    /* Slow-motion also scales audio during cutscenes and movies, and restores 1.0 when cleared. */
+    speed_set_debug(50);
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 50);
+    ZTEST_CHECK(za_dev_speed_scale() == 0.5);
+    g_cutscene = false;
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+    zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
+    speed_control_turn();
+    ZTEST_CHECK(za_dev_speed_scale() == 0.5);
+    speed_set_debug(0);
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+    zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+    /* speed_stop resets audio speed even if stopped mid-cutscene or mid-movie fast-forward. */
+    g_cutscene = true;
     press_tab();
     speed_control_turn();
     ZTEST_CHECK(za_dev_speed_scale() == 4.0);
@@ -278,11 +312,95 @@ void test_options_and_layer() {
     zcfg_registry_destroy(r);
 }
 
+void test_closed_loop_audio_sync() {
+    /* Exercise the real-time closed-loop audio governor with an actual SDL dummy audio stream. */
+    za_dev_set_silent(true);
+    ZaBank *bank = za_bank_create(65536, 4);
+    ZTEST_CHECK(bank != nullptr);
+    ZaDevice *dev = za_dev_open(bank);
+    ZTEST_CHECK(dev != nullptr);
+    if (!dev) {
+        za_bank_destroy(bank);
+        return;
+    }
+
+    /* Wait briefly until the SDL dummy audio thread starts pulling frames. */
+    const uint64_t wait_limit = zp_time_ns() + 500000000ull;
+    while (za_dev_rendered_ns() == 0 && zp_time_ns() < wait_limit)
+        zp_sleep_until_ns(zp_time_ns() + 2000000ull);
+    ZTEST_CHECK(za_dev_rendered_ns() > 0);
+
+    ZcfgRegistry *r = zcfg_registry_create();
+    SpeedOptions o = {};
+    speed_register_options(r, &o);
+    zcfg_set_from_text(o.factor, "4");
+    zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+    zrt_clock_set_field_period_ns(16683333ull);
+    zrt_clock_set_speed(ZRT_SPEED_NORMAL);
+    ZGameModule game = {};
+    game.in_battle = in_battle;
+    game.in_cutscene = in_cutscene;
+    SpeedStart start;
+    start.options = o;
+    start.game = &game;
+    start.player_layers = true;
+    speed_start(start);
+
+    /* Case 1: Request 4x during an in-game cutscene while the game thread is GPU-bound at ~2x
+     * (~16.68 ms per 30 fps logic frame). Without closed-loop control, audio would race ~1.2 s
+     * ahead over 0.6 s of wall time. With closed-loop control, audio throttles to ~2x and stays
+     * closely locked to logic time. */
+    g_cutscene = true;
+    g_battle = false;
+    speed_fast_forward_command(1);
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 400);
+    const uint64_t logic_start = zrt_clock_logic_ns();
+    const uint64_t audio_start = za_dev_rendered_ns();
+    for (int i = 0; i < 36; i++) {
+        const uint64_t t0 = zp_time_ns();
+        zrt_clock_wait_frame(2, nullptr);
+        speed_control_turn();
+        /* Simulate GPU/CPU stall forcing each logic frame to take ~16.68 ms (2x instead of 4x). */
+        zp_sleep_until_ns(t0 + 16683333ull);
+    }
+    const uint64_t logic_delta = zrt_clock_logic_ns() - logic_start;
+    const uint64_t audio_delta = za_dev_rendered_ns() - audio_start;
+    const double drift_ms =
+        (static_cast<double>(logic_delta) - static_cast<double>(audio_delta)) / 1e6;
+    const double throttled_scale = za_dev_speed_scale();
+    std::printf("closed-loop throttled 4x->2x: logic=%.1f ms, audio=%.1f ms, drift=%.1f ms, scale=%.2f\n",
+                static_cast<double>(logic_delta) / 1e6, static_cast<double>(audio_delta) / 1e6, drift_ms,
+                throttled_scale);
+    ZTEST_CHECK(throttled_scale > 1.4 && throttled_scale < 2.6);
+    ZTEST_CHECK(std::fabs(drift_ms) < 150.0);
+
+    /* Case 2: Releasing fast-forward mid-cutscene restores normal speed and converges cleanly. */
+    speed_fast_forward_command(0);
+    for (int i = 0; i < 15; i++) {
+        zrt_clock_wait_frame(2, nullptr);
+        speed_control_turn();
+    }
+    const double final_drift_ms = (static_cast<double>(zrt_clock_logic_ns() - logic_start) -
+                                   static_cast<double>(za_dev_rendered_ns() - audio_start)) /
+                                  1e6;
+    std::printf("after releasing fast-forward: drift=%.1f ms, scale=%.2f\n", final_drift_ms, za_dev_speed_scale());
+    ZTEST_CHECK(std::fabs(final_drift_ms) < 80.0);
+    ZTEST_CHECK(za_dev_speed_scale() == 1.0);
+
+    speed_stop();
+    g_cutscene = false;
+    zcfg_registry_destroy(r);
+    za_dev_close(dev);
+    za_bank_destroy(bank);
+}
+
 } // namespace
 
 int main() {
     zp_init("zohar-test");
     test_resolve();
     test_options_and_layer();
+    test_closed_loop_audio_sync();
     ZTEST_END();
 }

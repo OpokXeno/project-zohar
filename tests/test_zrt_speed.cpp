@@ -101,6 +101,23 @@ int main() {
     ZTEST_CHECK(zrt_clock_holding());
     zrt_clock_set_paused(false);
 
+    /* Unscaled logic time accumulates raw field_ns regardless of speed, and ignores non-tick waits. */
+    {
+        zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+        zrt_clock_set_speed(400);
+        const uint64_t logic_before = zrt_clock_logic_ns();
+        for (int i = 0; i < 5; i++)
+            zrt_clock_wait_frame(2, &late);
+        ZTEST_CHECK_EQ(zrt_clock_logic_ns() - logic_before, 5u * 2u * 4000000u);
+        zrt_clock_wait_field(&late);
+        ZTEST_CHECK_EQ(zrt_clock_logic_ns() - logic_before, 5u * 2u * 4000000u);
+        zrt_clock_mark_span(2, false);
+        ZTEST_CHECK_EQ(zrt_clock_logic_ns() - logic_before, 5u * 2u * 4000000u);
+        zrt_clock_mark_span(2, true);
+        ZTEST_CHECK_EQ(zrt_clock_logic_ns() - logic_before, 6u * 2u * 4000000u);
+        zrt_clock_set_speed(ZRT_SPEED_NORMAL);
+    }
+
     /* The step mode keeps its pace: the time of its frames does not follow the speed. */
     zrt_clock_set_mode(ZRT_CLOCK_STEP);
     zrt_clock_set_speed(400);

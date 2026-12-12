@@ -325,6 +325,11 @@ void za_dev_set_rate(double ratio) {
     }
 }
 
+double za_dev_rate(void) {
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    return g_rate.ratio;
+}
+
 void za_dev_set_speed_scale(double scale) {
     scale = std::clamp(scale, 0.25, 4.0);
     std::lock_guard<std::mutex> lock(g_rate.mutex);
@@ -341,6 +346,20 @@ void za_dev_set_speed_scale(double scale) {
 double za_dev_speed_scale(void) {
     std::lock_guard<std::mutex> lock(g_rate.mutex);
     return g_rate.speed_scale;
+}
+
+double za_dev_effective_rate(void) {
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    return effective_rate();
+}
+
+uint64_t za_dev_rendered_ns(void) {
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    if (g_rate.devices.empty())
+        return 0;
+    const uint64_t given = g_rate.devices.front()->frames_given.load();
+    return given / ZA_DEV_SAMPLE_RATE * 1000000000ull +
+           (given % ZA_DEV_SAMPLE_RATE) * 1000000000ull / ZA_DEV_SAMPLE_RATE;
 }
 
 void za_dev_close(ZaDevice *d) {

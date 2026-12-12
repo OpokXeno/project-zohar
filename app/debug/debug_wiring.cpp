@@ -191,8 +191,6 @@ void draw_speed(void *) {
     const bool changed = zrt_clock_paused() || zrt_clock_speed() != ZRT_SPEED_NORMAL;
     std::string sentence = speed_sentence(false);
     zdbg_text_state(changed ? ZDBG_STATE_WARNING : ZDBG_STATE_GOOD, "%s", sentence.c_str());
-    if (zrt_clock_mode() == ZRT_CLOCK_AUDIO)
-        zdbg_text_wrapped("%s", zstr_get("speed.movie"));
     /* Whoever set the speed, the panel shows it: here is who. */
     if (speed_source() != SPEED_SOURCE_NONE) {
         const char *who = speed_source() == SPEED_SOURCE_DEBUG          ? "speed.source.debug"
