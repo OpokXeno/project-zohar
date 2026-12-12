@@ -2504,6 +2504,107 @@ void material_keep_beyond(ZrTextureSet *set, const uint8_t set_key[16]) {
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* stage_ground_guard / ground_skip: a flat horizontal triangle with a vertex beyond the original's
+ * clip volume is kept when below the camera (ground) and dropped when wholly above the camera's
+ * world Y (overhead ceiling/prop), identically on the processor and the card. */
+void ground_guard_overhead(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    const float n = 0.5f, far_plane = 100.0f, t = 0.4f, aspect = 512.0f / 448.0f, guard = 8.0f, range = 16000000.0f;
+    ZrViewParams persp = pixel_view();
+    std::memset(persp.clip_matrix, 0, sizeof(persp.clip_matrix));
+    persp.clip_matrix[0] = 1.0f / (t * guard * aspect);
+    persp.clip_matrix[5] = 1.0f / (t * guard);
+    persp.clip_matrix[10] = -(far_plane + n) / (far_plane - n);
+    persp.clip_matrix[11] = -1.0f;
+    persp.clip_matrix[14] = -2.0f * far_plane * n / (far_plane - n);
+    persp.screen_scale[0] = 256.0f * guard;
+    persp.screen_scale[1] = -224.0f * guard;
+    persp.screen_scale[2] = -range / 2;
+    persp.screen_offset[0] = 2048.0f;
+    persp.screen_offset[1] = 2048.0f;
+    persp.screen_offset[2] = range / 2;
+    persp.camera.id = 92;
+    persp.camera.flags = ZR_VIEW_CAMERA_VALID;
+    identity(persp.camera.view);
+    persp.camera.position[0] = 0.0f;
+    persp.camera.position[1] = 0.0f;
+    persp.camera.position[2] = 0.0f;
+    persp.camera.position[3] = 1.0f;
+    persp.camera.tan_half_fov = t;
+    persp.camera.aspect = aspect;
+    persp.camera.guard = guard;
+    persp.camera.near_z = n;
+    persp.camera.far_z = far_plane;
+
+    std::vector<TestMaterial> materials(1);
+    std::vector<TestBlock> blocks(3);
+    blocks[0] = {"overhead_w_neg",
+                 false,
+                 false,
+                 ZR_FAMILY_PLAIN,
+                 ZR_VARIANT_VERTEX_COLOR,
+                 {{0, {vertex(0.0f, 0.1f, -2.0f, 180, 120, 60), vertex(-5.0f, 0.1f, 0.2f, 180, 120, 60),
+                       vertex(5.0f, 0.1f, 0.2f, 180, 120, 60)}}}};
+    blocks[1] = {"overhead_w_pos",
+                 false,
+                 false,
+                 ZR_FAMILY_PLAIN,
+                 ZR_VARIANT_VERTEX_COLOR,
+                 {{0, {vertex(0.0f, 0.1f, -2.0f, 120, 60, 180), vertex(-10.0f, 0.1f, -0.55f, 120, 60, 180),
+                       vertex(10.0f, 0.1f, -0.55f, 120, 60, 180)}}}};
+    blocks[2] = {"ground_w_neg",
+                 false,
+                 false,
+                 ZR_FAMILY_PLAIN,
+                 ZR_VARIANT_VERTEX_COLOR,
+                 {{0, {vertex(0.0f, -0.1f, -2.0f, 60, 180, 120), vertex(-5.0f, -0.1f, 0.2f, 60, 180, 120),
+                       vertex(5.0f, -0.1f, 0.2f, 60, 180, 120)}}}};
+    uint8_t key[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = static_cast<uint8_t>(0xD2 + i);
+    const std::vector<uint8_t> twin = build_model_twin(key, blocks, materials, set_key);
+    ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+    ZTEST_CHECK(model != nullptr);
+    if (!model)
+        return;
+    for (int stage :
+         {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST, ZR_VERTEX_STAGE_COMPARE}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        ZrVertexStageCompare before = {}, after = {};
+        if (stage == ZR_VERTEX_STAGE_COMPARE)
+            zr_scene_vertex_stage_compare(&before);
+        for (uint32_t b = 0; b < 3; b++) {
+            ZrDrawItem it;
+            zr_draw_item_default(&it, model, set, b);
+            it.key = 0x9900u + b;
+            ZrFrame *f = begin_frame();
+            zr_scene_begin_view(f, &persp);
+            zr_scene_draw(f, &it, 1);
+            zr_scene_end_view(f);
+            zr_frame_submit(f);
+            zr_scene_settle(ctx);
+            read();
+            if (b == 0) {
+                ZTEST_CHECK(background(256, 168));
+            } else if (b == 1) {
+                ZTEST_CHECK(near(256, 168, 120, 60, 180));
+            } else {
+                ZTEST_CHECK(near(256, 280, 60, 180, 120));
+            }
+        }
+        if (stage == ZR_VERTEX_STAGE_COMPARE) {
+            zr_scene_vertex_stage_compare(&after);
+            const ZrVertexStageDiff &d0 = before.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_VERTEX_COLOR];
+            const ZrVertexStageDiff &d1 = after.integer[ZR_FAMILY_PLAIN][ZR_VARIANT_VERTEX_COLOR];
+            ZTEST_CHECK_EQ(d1.differ - d0.differ, 0u);
+            ZTEST_CHECK_EQ(d1.triangles_differ - d0.triangles_differ, 0u);
+        }
+    }
+    zr_model_close(model);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
 /* Conservative per-item frustum culling inside zr_scene_draw: rigid blocks, 2-bone skinned blocks
  * (including ZR_ITEM_MIRROR_Y), straddling near/edge blocks, and never-cull guards (draw-all,
  * non-camera views, break-up, auxiliary role, and position shape-blending). */
@@ -4729,6 +4830,7 @@ int main(int argc, char **argv) {
     field_light(set, set_key);
     map_depth_offset(set, set_key);
     material_keep_beyond(set, set_key);
+    ground_guard_overhead(set, set_key);
     frustum_cull_items(set, set_key);
 
     /* ---- A caller outside the console's float mode is caught ---- */

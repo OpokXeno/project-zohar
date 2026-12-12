@@ -119,7 +119,8 @@ enum {
     kItemWorld = 32,
     /* The normals' matrix of the world matrix, the transpose of its inverse: 3 rows of 3. */
     kItemNormalMatrix = 44,
-    kItemKey = 53 /* ZrDrawItem.key, low word first */
+    kItemKey = 53, /* ZrDrawItem.key, low word first */
+    kItemCameraY = 55
 };
 /* Bits of an item's flags. The program is the ColorProgram of zr_scene.cpp, the blend 1 for
  * colors and 2 for positions and normals, the joint mode that of the block. */
@@ -151,7 +152,8 @@ enum {
     kFlagFacingDrop = 1u << 29,      /* vertices turned away are dropped (ZrDrawItem.facing_drop): kExtFacing */
     /* s and t from the place on the screen of a point near the vertex (ZrDrawItem.screen_sample): the
      * window in kExtProjectionWindow, the camera that of the item's light record */
-    kFlagScreenSample = 1u << 30
+    kFlagScreenSample = 1u << 30,
+    kFlagCameraValid = 1u << 31
 };
 /* Words of an item's extension. */
 enum {

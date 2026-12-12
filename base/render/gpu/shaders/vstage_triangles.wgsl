@@ -35,6 +35,8 @@ const I_CLIP: u32 = 0u;
 const I_FLAGS: u32 = 17u;
 const I_LIGHT: u32 = 28u;
 const I_WORLD: u32 = 32u; // rows 0 to 3 of the world matrix, 3 words each
+const I_CAMERA_Y: u32 = 55u;
+const FLAG_CAMERA_VALID: u32 = 0x80000000u;
 const LIGHT_WORDS: u32 = 92u;
 const L_CAMERA: u32 = 28u;
 const B_FACE_NORMALS: u32 = 5u;
@@ -81,10 +83,11 @@ fn face_skip(R: u32, item: u32, mode: u32, v: u32, i: u32) -> bool {
 }
 
 // stage_ground_guard for the triangle that ends at vertex v: true when a beyond triangle
-// should be dropped. Kept when (a) flat in the world, or (b) all 3 vertices lie strictly on one
-// side and either all 3 are only horizontally outside the clip volume or its camera-space
-// geometric normal faces sideways.
-fn ground_skip(item: u32, v: u32, all_flags: u32) -> bool {
+// should be dropped. Kept when (a) flat in the world (unless it has a vertex with w <= 0 and
+// lies wholly above the camera's world Y), or (b) all 3 vertices lie strictly on one side and
+// either all 3 are only horizontally outside the clip volume or its camera-space geometric
+// normal faces sideways.
+fn ground_skip(item: u32, v: u32, all_flags: u32, any_flags: u32) -> bool {
     if ((all_flags & 16u) != 0u && (all_flags & (32u | 64u)) != 0u) {
         return false;
     }
@@ -101,7 +104,16 @@ fn ground_skip(item: u32, v: u32, all_flags: u32) -> bool {
         world[c] = x_add(x_add(x_mul(n.x, P[WM + c]), x_mul(n.y, P[WM + 3u + c])), x_mul(n.z, P[WM + 6u + c]));
     }
     if (x_le(x_add(x_mul(world.x, world.x), x_mul(world.z, world.z)), x_mul(world.y, world.y))) {
-        return false;
+        if ((any_flags & 128u) == 0u || (P[item + I_FLAGS] & FLAG_CAMERA_VALID) == 0u) {
+            return false;
+        }
+        let cam_y = P[item + I_CAMERA_Y];
+        let wy0 = x_add(x_add(x_add(x_mul(p0.x, P[WM + 1u]), x_mul(p0.y, P[WM + 4u])), x_mul(p0.z, P[WM + 7u])), P[WM + 10u]);
+        let wy1 = x_add(x_add(x_add(x_mul(p1.x, P[WM + 1u]), x_mul(p1.y, P[WM + 4u])), x_mul(p1.z, P[WM + 7u])), P[WM + 10u]);
+        let wy2 = x_add(x_add(x_add(x_mul(p2.x, P[WM + 1u]), x_mul(p2.y, P[WM + 4u])), x_mul(p2.z, P[WM + 7u])), P[WM + 10u]);
+        if (!(x_gt(wy0, cam_y) && x_gt(wy1, cam_y) && x_gt(wy2, cam_y))) {
+            return false;
+        }
     }
     if ((all_flags & (32u | 64u)) != 0u) {
         let CM = item + I_CLIP;
@@ -149,7 +161,7 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
             decision = 2u;
         } else if (mode != 0u && face_skip(R, item, mode, v, v - P[R + R_FIRST])) {
             decision = 2u;
-        } else if ((P[R + R_MODES] & 16u) == 0u && ((f | f1 | f0) & 8u) != 0u && ground_skip(item, v, f & f1 & f0)) {
+        } else if ((P[R + R_MODES] & 16u) == 0u && ((f | f1 | f0) & 8u) != 0u && ground_skip(item, v, f & f1 & f0, f | f1 | f0)) {
             decision = 2u;
         }
     }
