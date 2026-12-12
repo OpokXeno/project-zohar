@@ -39,6 +39,7 @@ extern float x1_MMathCalcDist(const Vector4 *first, const Vector4 *second);
 extern float x1_MMathCalcRotNear(float first, float second);
 extern StudioCamera *x1_xglStudioGetCamera2(int camera_id);
 extern void x1_xglCameraInit(StudioCamera *camera);
+extern void x1_xglCameraSyncPictureWidth(StudioCamera *camera);
 extern const char x1_camMCamTakeControlText[];                /* "MCamTakeControl: ..." */
 extern const char x1_camMCamSetInvalidPointText[];            /* "MCamSet: Invalid point" */
 extern const char x1_camMCamMoveFrame1AdjustedTo1Text[];      /* "MCamMove: frame < 1, adjusted to 1" */
@@ -313,6 +314,7 @@ int x1_MCamReleaseControl(void) {
     }
 
     memcpy(sysCam, &sysCamBuff, sizeof(sysCamBuff));
+    x1_xglCameraSyncPictureWidth(sysCam);
     camFlags &= ~CAM_FLAG_ACTIVE;
     camOutputValid = 0;
     return 1;

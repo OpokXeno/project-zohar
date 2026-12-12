@@ -166,6 +166,7 @@ static signed char aaiVertexIndex[6][3] = {{0, 2, 4}, {1, 0, 5}, {0, 1, 2}, {3, 
 /* Declared here, not at the top: moving it up changes the original code. */
 #include "xgl_camera.h"
 #include "main/xgl_camera.h"
+#include "main/xgl_2.h"
 #include "x1_frame.h"
 
 static void xglCameraControlInit(StudioCamera *camera) {
@@ -714,22 +715,66 @@ void x1_xglCameraMoveOffset(StudioCamera *camera, Vector4 *offset) {
 /*
  * The picture's width changed from before to now. A camera laid out for the picture takes the
  * new width: a window over the whole picture covers the new one, and a smaller window keeps its
- * place about the picture's middle. The camera's next move computes its projection from them.
+ * place about the picture's middle. The projection and, for active cameras, the screen/travel/
+ * volume matrices are updated immediately so non-tick interpolated frames stay centered without
+ * waiting for the next logic move.
  */
 void x1_xglCameraPictureWidth(StudioCamera *studio, int before, int now) {
-    XglCameraScreen *screen = &((XglCamera *)studio)->screen;
+    XglCamera *camera = (XglCamera *)studio;
+    XglCameraScreen *screen = &camera->screen;
     const float shift = (float)(now - before) * 0.5f;
+    float magnify;
+    float aspect;
 
     if (screen->resolution.x != (float)before) {
         return;
     }
+    magnify = zgs_console_div(54.0f, (float)(((int)(x1_DispEnv.display >> 23) & 0xf) + 1));
+    aspect = zgs_console_div(12.272727f, magnify);
     screen->resolution.x = screen->resolution.z = (float)now;
+    screen->projection.x = screen->projection.z = (float)now * aspect;
+    if (screen->projection.y == 0.0f) {
+        screen->projection.y = screen->resolution.y;
+        screen->projection.w = screen->resolution.w;
+    }
     if (screen->window.x == 0.0f && screen->window.z == (float)before) {
         screen->window.z = (float)now;
     } else {
         screen->window.x += shift;
         screen->window.z += shift;
     }
+    if (camera->active != 0) {
+        XglMatrixStack saved;
+        Vector4 offset;
+
+        memset(&offset, 0, sizeof(offset));
+        memcpy(&saved, &x1_xglMatrixStack, sizeof(saved));
+        xglCameraViewScreen(studio, &offset);
+        xglCameraViewTravel(studio, &offset);
+        xglCameraViewVolume(studio, &offset);
+        memcpy(&x1_xglMatrixStack, &saved, sizeof(saved));
+    }
+}
+
+/*
+ * Syncs a camera to the current picture width in sRender. Restoring a saved StudioCamera copy
+ * after video.aspect changed (menus, options/load screens, battles) would otherwise revert that
+ * camera's screen resolution and window to the old aspect width and clip rendering on the right.
+ */
+void x1_xglCameraSyncPictureWidth(StudioCamera *studio) {
+    const int now = x1_sRender.width;
+    XglCameraScreen *screen;
+    int before;
+
+    if (studio == 0 || now <= 0) {
+        return;
+    }
+    screen = &((XglCamera *)studio)->screen;
+    before = (int)screen->resolution.x;
+    if (before <= 0 || before == now) {
+        return;
+    }
+    x1_xglCameraPictureWidth(studio, before, now);
 }
 
 /*

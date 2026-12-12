@@ -6,6 +6,7 @@
 #include "window_tex_load.h"
 #include "main/file.h"
 #include "main/party.h"
+#include "main/xgl_camera.h"
 #include "x1_autosave.h"
 #include "x1_boot.h"
 #include "x1_nml.h"
@@ -540,6 +541,7 @@ void x1_MenuBgTaskBreak(void) {
     live_camera = x1_xglStudioGetCamera2(x1_MenuBgCameraId);
     saved_camera = x1_MenuBgKeepCamera;
     *live_camera = *saved_camera;
+    x1_xglCameraSyncPictureWidth(live_camera);
 }
 
 /*

@@ -26,7 +26,6 @@ extern StudioLight *x1_xglStudioGetLight2(void);
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 extern void x1_xglCameraTravelProc(StudioCamera *camera);
 extern void x1_xglLightInit(StudioLight *light);
-extern void x1_xglCameraPictureWidth(StudioCamera *camera, int before, int now);
 static Studio asStudioSource[4];
 
 static Studio *pCurrentStudio;
@@ -169,7 +168,10 @@ void x1_xglStudioPictureWidth(int before, int now) {
 
     for (studio_index = 0; studio_index < 4; studio_index++) {
         for (camera_index = 0; camera_index < 8; camera_index++) {
-            x1_xglCameraPictureWidth(&asStudioSource[studio_index].cameras[camera_index], before, now);
+            StudioCamera *camera = &asStudioSource[studio_index].cameras[camera_index];
+
+            x1_xglCameraPictureWidth(camera, before, now);
+            x1_xglCameraSyncPictureWidth(camera);
         }
     }
 }

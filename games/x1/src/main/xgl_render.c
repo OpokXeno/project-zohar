@@ -704,6 +704,7 @@ static void xglRenderMove(void) {
         x1_xglRenderClearEnvMove();
         x1_freecam_frame_end();
         x1_frame_repeat();
+        xglRenderPictureWidth();
         x1_nmlModelSendPacketChangeSignal();
         return;
     }
@@ -744,6 +745,7 @@ static void xglRenderMove(void) {
     x1_xglRenderClearEnvMove();
     x1_freecam_frame_end();
     x1_frame_flip();
+    xglRenderPictureWidth();
     x1_nmlModelSendPacketChangeSignal();
 }
 

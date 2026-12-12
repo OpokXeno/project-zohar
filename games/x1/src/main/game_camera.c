@@ -11,6 +11,7 @@
 #include "main/Undulate.h"
 #include "main/xgl_2.h"
 #include "main/game_defocus.h"
+#include "main/xgl_camera.h"
 #include "main/xgl_thread.h"
 #include "quadword.h"
 #include "engine/zgs_vec.h"
@@ -390,6 +391,7 @@ void x1_GameCameraStateRestore(void) {
         }
     } while (active != 0);
     x1_xglStudioGetCamera2(0)->active = 1;
+    x1_xglCameraSyncPictureWidth(camera);
 }
 
 /*
