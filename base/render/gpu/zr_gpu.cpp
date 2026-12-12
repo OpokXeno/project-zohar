@@ -648,7 +648,7 @@ void grow_buffer(ZrGpuDevice *d, WGPUBuffer *buffer, uint64_t *capacity, uint64_
     while (size < needed)
         size *= 2;
     if (*buffer) {
-        wgpuBufferDestroy(*buffer);
+        /* Released, not destroyed: submitted work may still read the old buffer. */
         wgpuBufferRelease(*buffer);
     }
     *buffer = make_buffer(d, size, usage | WGPUBufferUsage_CopyDst);
@@ -1879,6 +1879,11 @@ void configure_surface(ZrGpuDevice *d) {
     config.height = static_cast<uint32_t>(d->surface_height);
     config.alphaMode = WGPUCompositeAlphaMode_Auto;
     config.presentMode = mode;
+    if (d->surface_configured) {
+        /* Wait for in-flight frames before reconfiguring the swapchain (required on Vulkan). */
+        wgpuDevicePoll(d->device, true, nullptr);
+        d->frames_in_flight.clear();
+    }
     wgpuSurfaceConfigure(d->surface, &config);
     d->surface_configured = true;
     d->hdr_active.store(format == WGPUTextureFormat_RGBA16Float, std::memory_order_relaxed);
@@ -3432,6 +3437,21 @@ void zr_gpu_last_failure(ZrGpuFailure *out) {
 
 static ZrGpuDevice *create_device(const ZpNativeHandle *native_window, int width, int height,
                                   int backend_preference, bool timers) {
+#ifdef _WIN32
+    /* On Windows, prefer Direct3D 12 by default when dxcompiler.dll is beside the program, falling
+     * back to Vulkan if DX12 is unavailable or fails to initialize. Vulkan remains selectable. */
+    if (backend_preference == ZR_GPU_BACKEND_DEFAULT) {
+        char probe_dxc[1024] = "";
+        if (zp_path(ZP_PATH_EXECUTABLE, probe_dxc, sizeof(probe_dxc)) == Z_OK)
+            std::strncat(probe_dxc, "dxcompiler.dll", sizeof(probe_dxc) - std::strlen(probe_dxc) - 1);
+        if (probe_dxc[0] && SDL_GetPathInfo(probe_dxc, nullptr)) {
+            if (ZrGpuDevice *dx12 = create_device(native_window, width, height, ZR_GPU_BACKEND_DX12, timers))
+                return dx12;
+            zlog_write(log_channel(), ZLOG_WARN, "Direct3D 12 could not be started: trying Vulkan");
+            backend_preference = ZR_GPU_BACKEND_VULKAN;
+        }
+    }
+#endif
     g_failure = {};
     ZrGpuDevice *d = new ZrGpuDevice();
     wgpuSetLogCallback(on_log, nullptr);
@@ -4149,7 +4169,8 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
         wgpuTextureViewRelease(t->depth_view);
     if (t->srgb_view)
         wgpuTextureViewRelease(t->srgb_view);
-    wgpuTextureDestroy(t->texture);
+    /* Released, not destroyed: submitted work or pending queue writes may still reference the
+     * texture, and the library frees it once that work completes. */
     wgpuTextureRelease(t->texture);
     d->live_textures--;
     d->live_texture_bytes -= texture_bytes(t);
@@ -6206,12 +6227,18 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
     /* Encode and submit the offscreen scene and post-processing passes before acquiring the
      * window's texture: taking a window picture can wait for the compositor/WSI, and submitting
      * first lets the device run the frame in parallel with that wait instead of sitting idle. */
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
-    {
-        PhaseTimer timer(ZR_GPU_PHASE_ENCODE);
-        encode_commands(d, encoder);
+    if (!d->commands.empty() || d->pending_writes) {
+        WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+        {
+            PhaseTimer timer(ZR_GPU_PHASE_ENCODE);
+            encode_commands(d, encoder);
+        }
+        submit(d, encoder);
+    } else if (!d->timing_decided) {
+        const uint32_t every = g_pass_timing_every.load(std::memory_order_relaxed);
+        d->timing_this_frame = every > 0 && (d->timing_frame_counter++ % every) == 0;
+        d->timing_decided = true;
     }
-    submit(d, encoder);
     WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
     {
         PhaseTimer timer(ZR_GPU_PHASE_ACQUIRE);
@@ -6235,14 +6262,14 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
     record_present(d, present_encoder, view, game_target, desc);
     timing_frame_end(d, present_encoder);
     submit(d, present_encoder);
+    wgpuTextureViewRelease(view);
     publish_stats(d);
     {
         PhaseTimer timer(ZR_GPU_PHASE_PRESENT);
         wgpuSurfacePresent(d->surface);
     }
-    end_frame(d);
-    wgpuTextureViewRelease(view);
     wgpuTextureRelease(frame.texture);
+    end_frame(d);
     return Z_OK;
 }
 
@@ -7040,10 +7067,8 @@ void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map) {
         if (map->spread_array_views[k])
             wgpuTextureViewRelease(map->spread_array_views[k]);
         for (WGPUTexture texture : {map->tiles[k], map->spread[k]}) {
-            if (texture) {
-                wgpuTextureDestroy(texture);
+            if (texture)
                 wgpuTextureRelease(texture);
-            }
         }
     }
     if (map->tile_group)
@@ -7053,20 +7078,15 @@ void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map) {
     for (WGPUBindGroup group : map->touched_groups)
         if (group)
             wgpuBindGroupRelease(group);
-    if (map->touched) {
-        wgpuBufferDestroy(map->touched);
+    if (map->touched)
         wgpuBufferRelease(map->touched);
-    }
     if (map->array_view)
         wgpuTextureViewRelease(map->array_view);
     if (map->owner_array_view)
         wgpuTextureViewRelease(map->owner_array_view);
-    wgpuTextureDestroy(map->texture);
     wgpuTextureRelease(map->texture);
-    if (map->owners) {
-        wgpuTextureDestroy(map->owners);
+    if (map->owners)
         wgpuTextureRelease(map->owners);
-    }
     delete map;
 }
 

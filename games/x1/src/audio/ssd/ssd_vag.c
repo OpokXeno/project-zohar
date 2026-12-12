@@ -247,10 +247,10 @@ void x1_ssd_SsdStopVagStream(int ticks) {
     if (x1_SsdVagStrWork.status) {
         x1_SsdSetVagStreamMasterVolume(0, ticks);
         if (ticks == 0) {
-            x1_SsdVagStrWork.status = SSD_STREAM_STOPPED;
-            x1_SsdVagStreamClearMemory(x1_SsdVagStrWork.buffers[0], x1_SsdVagStrWork.buffer_bytes);
             x1_sound_hw_lock();
+            x1_SsdVagStrWork.status = SSD_STREAM_STOPPED;
             x1_SsdVagStreamBlockTrans(x1_SsdVagStrWork.dma_channel, 0, 0, 0);
+            x1_SsdVagStreamClearMemory(x1_SsdVagStrWork.buffers[0], x1_SsdVagStrWork.buffer_bytes);
             x1_sound_hw_unlock();
         }
     }
