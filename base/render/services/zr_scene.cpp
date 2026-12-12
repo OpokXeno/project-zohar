@@ -2386,7 +2386,10 @@ void stage_facing_drop(const StageInput &in, uint32_t count, uint8_t *skip) {
 
 /* Marks in skip the triangles with a vertex that stage_positions kept beyond the original's clip
  * volume (beyond bit 0) unless:
- *   (a) the triangle lies flat in the world (world normal within 45 degrees of vertical), OR
+ *   (a) the triangle lies flat in the world (world normal within 45 degrees of vertical), except
+ *       when it has a vertex behind the camera (w <= 0, beyond bit 4) and lies wholly above the
+ *       camera's world Y (so overhead prop/ceiling faces crossing w = 0 are dropped while ground
+ *       below the camera and positive-w overhead panels stay kept), OR
  *   (b) all 3 vertices lie strictly on one side (all clip.x < 0 or all clip.x > 0, beyond bits 2/3)
  *       and either all 3 vertices are only horizontally outside the clip volume (beyond bit 1) or
  *       its camera-space geometric normal faces sideways (n_cam.x^2 > n_cam.z^2). */
@@ -2412,8 +2415,16 @@ void stage_ground_guard(const StageInput &in, uint32_t count, const uint16_t *be
         float world[3];
         for (int c = 0; c < 3; c++)
             world[c] = (n[0] * w[c] + n[1] * w[3 + c]) + n[2] * w[6 + c];
-        if (world[0] * world[0] + world[2] * world[2] <= world[1] * world[1])
-            continue;
+        if (world[0] * world[0] + world[2] * world[2] <= world[1] * world[1]) {
+            if (!((b0 | b1 | b2) & 0x10u) || !(in.view->camera.flags & ZR_VIEW_CAMERA_VALID))
+                continue;
+            const float wy0 = ((p0[0] * w[1] + p0[1] * w[4]) + p0[2] * w[7]) + w[10];
+            const float wy1 = ((p1[0] * w[1] + p1[1] * w[4]) + p1[2] * w[7]) + w[10];
+            const float wy2 = ((p2[0] * w[1] + p2[1] * w[4]) + p2[2] * w[7]) + w[10];
+            const float cam_y = in.view->camera.position[1];
+            if (!(wy0 > cam_y && wy1 > cam_y && wy2 > cam_y))
+                continue;
+        }
         if (all & (4u | 8u)) {
             const float nx = (n[0] * m[0] + n[1] * m[4]) + n[2] * m[8];
             const float nz = (n[0] * m[3] + n[1] * m[7]) + n[2] * m[11];
@@ -2883,6 +2894,8 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     cf.items.resize(at + kItemWords, 0);
     cf.previous.push_back(kNone);
     const bool front_programs = in.family == ZR_FAMILY_ADD && in.sides == ZR_SIDES_FRONT;
+    const bool camera_valid = in.view && (in.view->camera.flags & ZR_VIEW_CAMERA_VALID) != 0;
+    const float cam_y = camera_valid ? in.view->camera.position[1] : 0.0f;
     uint32_t *w = &cf.items[at];
     card_put(w + kItemClip, in.clip_matrix, 16);
     w[kItemView] = view;
@@ -2899,11 +2912,12 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
                     (in.hard_step ? kFlagHardStep : 0u) | (in.projector ? kFlagProjector : 0u) |
                     (in.pixel_light ? kFlagPixelLight : 0u) | (in.alpha_fade ? kFlagAlphaFade : 0u) |
                     (in.plane_drop ? kFlagPlaneDrop : 0u) | (in.facing_drop ? kFlagFacingDrop : 0u) |
-                    (in.screen_sample ? kFlagScreenSample : 0u);
+                    (in.screen_sample ? kFlagScreenSample : 0u) | (camera_valid ? kFlagCameraValid : 0u);
     card_put(w + kItemWorld, in.world, 12);
     card_put(w + kItemNormalMatrix, in.normal_matrix, 9);
     w[kItemKey] = static_cast<uint32_t>(in.key);
     w[kItemKey + 1] = static_cast<uint32_t>(in.key >> 32);
+    card_put(w + kItemCameraY, &cam_y, 1);
     card_put(w + kItemFog, in.fog_params, 4);
     card_put(w + kItemMultiply, in.multiply_color, 4);
     const uint32_t light = card_add_light(cf, in.lights);
