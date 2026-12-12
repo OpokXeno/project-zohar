@@ -2,6 +2,7 @@
  * the screen once, every row has its words, and the steps, the reset and the greyed rows. */
 #include "audio_options.h"
 #include "autosave.h"
+#include "data_folder.h"
 #include "debug_wiring.h"
 #include "display.h"
 #include "field_options.h"
@@ -65,6 +66,7 @@ int main(int argc, char **argv) {
     SpeedOptions speed;
     speed_register_options(r, &speed);
     mods_register_options(r, {"x1", "x2", "x3"});
+    data_folder_register_options(r, {"x1", "x2", "x3"});
     texture_dump_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);
@@ -105,9 +107,11 @@ int main(int argc, char **argv) {
     }
     for (int i = 0; i < zcfg_count(r); i++) {
         const std::string key = zcfg_key(zcfg_at(r, i));
-        /* The controls have rows of their own, and the lists of mods are the Mods page's. */
+        /* The controls have rows of their own, the lists of mods are the Mods page's,
+         * and the data folders are chosen in each game's setup dialog. */
         const bool elsewhere =
-            (starts(key, "input.") && key != "input.button_symbols") || starts(key, "files.mods.");
+            (starts(key, "input.") && key != "input.button_symbols") || starts(key, "files.mods.") ||
+            starts(key, "files.data.");
         if (elsewhere || !zsettings_listed(zcfg_at(r, i)))
             continue;
         if (seen[key] != 1) {

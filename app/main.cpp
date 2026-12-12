@@ -3,6 +3,7 @@
 #include "autosave.h"
 #include "debug_wiring.h"
 #include "audio_options.h"
+#include "data_folder.h"
 #include "display.h"
 #include "field_options.h"
 #include "input_options.h"
@@ -45,11 +46,8 @@ const ZGameModule *app_find_game(const std::string &id) {
     return nullptr;
 }
 
-std::string app_pack_path(const ZGameModule *game) {
-    char folder[1024];
-    if (zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder)) != Z_OK)
-        return game->main_pack;
-    return std::string(folder) + game->id + "/" + game->main_pack;
+std::string app_pack_path(const ZGameModule *game, const ZcfgRegistry *settings) {
+    return data_folder_pack_path(game, settings);
 }
 
 namespace {
@@ -74,6 +72,7 @@ void register_all_strings() {
     for (const ZGameModule *game : app_games())
         game_ids.push_back(game->id);
     mods_register_options(r, game_ids);
+    data_folder_register_options(r, game_ids);
     texture_dump_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);

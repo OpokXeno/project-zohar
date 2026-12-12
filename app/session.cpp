@@ -3,6 +3,7 @@
 #include "audio_options.h"
 #include "autosave.h"
 #include "camera_shots.h"
+#include "data_folder.h"
 #include "debug_wiring.h"
 #include "disc_packs.h"
 #include "detector_wiring.h"
@@ -1301,6 +1302,7 @@ int app_run_session(const AppArgs &args) {
             zcfg_owned_elsewhere(settings, (std::string("game.") + known->id + ".").c_str());
     }
     mods_register_options(settings, game_ids);
+    data_folder_register_options(settings, game_ids);
     ZcfgOption *texture_dump_setting = texture_dump_register_option(settings);
     if (!settings_path.empty())
         zcfg_load(settings, settings_path.c_str());
@@ -1319,7 +1321,7 @@ int app_run_session(const AppArgs &args) {
     const uint64_t resident_before_packs = perf_resident_kib();
     ZfsSystem *files = zfs_create(2);
     zfs_set_reads_complete_at_poll(files, args.step);
-    std::string pack = args.pack.empty() ? app_pack_path(game) : args.pack;
+    std::string pack = args.pack.empty() ? app_pack_path(game, settings) : args.pack;
     int mounted = zfs_mount_pack(files, pack.c_str(), 0, nullptr);
     if (mounted != Z_OK) {
         zlog_write(s.log, ZLOG_ERROR, "the game data is missing or damaged: %s (%d)", pack.c_str(), mounted);

@@ -8,6 +8,7 @@
 #include "game_files.h"
 #include "problem_report.h"
 #include "audio_options.h"
+#include "data_folder.h"
 #include "display.h"
 #include "field_options.h"
 #include "input_options.h"
@@ -168,11 +169,13 @@ struct ModsScreen {
     bool test_yes = false;
 };
 
-/* A disc chosen in the system's dialog, whose callback may run on another thread. */
+/* A disc or save folder chosen in the system's dialog, whose callback may run on another thread. */
+enum SetupPickKind { SETUP_PICK_DISC = 0, SETUP_PICK_DEST };
 struct SetupPick {
     std::mutex mutex;
     bool open = false;  /* the dialog is on the screen */
     bool ready = false; /* it ended: path is its choice, empty when cancelled */
+    SetupPickKind kind = SETUP_PICK_DISC;
     std::string path;
     size_t game = 0; /* the game it was opened for */
 };
@@ -277,10 +280,12 @@ struct Launcher {
 };
 
 /* The game's data folder, where its packs are. */
-std::string game_folder(const ZGameModule *game) {
-    std::string path = app_pack_path(game);
-    size_t slash = path.find_last_of("/\\");
-    return slash == std::string::npos ? std::string(".") : path.substr(0, slash);
+std::string game_folder(const Launcher *l, const ZGameModule *game) {
+    return data_folder_resolve(game, l ? l->settings.registry : nullptr);
+}
+
+std::string game_pack_path(const Launcher *l, const ZGameModule *game) {
+    return app_pack_path(game, l ? l->settings.registry : nullptr);
 }
 
 std::vector<const ZGameConverter *> game_converters() {
@@ -317,7 +322,7 @@ bool read_data_state(Launcher *l, bool now) {
     l->art.shown.clear();
     l->art.all.clear();
     for (const ZGameModule *game : app_games()) {
-        const std::string folder = game_folder(game);
+        const std::string folder = game_folder(l, game);
         l->data.push_back(game_data_state(game, folder));
         /* The picture is shown only once it is whole: art_draw writes its note last. */
         const int shown = art_shown(game, folder);
@@ -382,7 +387,8 @@ void art_poll(Launcher *l) {
                 continue;
             a.tried[i][k] = true;
             const ZGameModule *game = games[i];
-            const std::string folder = game_folder(game);
+            const std::string folder = game_folder(l, game);
+            const std::string pack = game_pack_path(l, game);
             if (art_current(game, folder, index))
                 continue;
             std::vector<int> batch = {index};
@@ -400,10 +406,10 @@ void art_poll(Launcher *l) {
                        game->id);
             a.stop.store(false);
             a.running.store(true);
-            a.thread = std::thread([l, game, folder, batch]() {
+            a.thread = std::thread([l, game, folder, pack, batch]() {
                 zp_thread_set_name("artwork");
                 std::string error;
-                art_draw_batch(game, folder, app_pack_path(game), batch, true, [l]() { return l->art.stop.load(); },
+                art_draw_batch(game, folder, pack, batch, true, [l]() { return l->art.stop.load(); },
                                nullptr, l->log, &error);
                 l->art.running.store(false);
             });
@@ -415,10 +421,11 @@ void art_poll(Launcher *l) {
         a.compressed = true;
         std::vector<std::string> missing;
         for (size_t i = 0; i < games.size(); i++)
-            for (int k = 0; k < art_count(games[i]); k++)
-                if (art_current(games[i], game_folder(games[i]), k) &&
-                    !ui_art_compressed(art_picture_path(game_folder(games[i]), k)))
-                    missing.push_back(art_picture_path(game_folder(games[i]), k));
+            for (int k = 0; k < art_count(games[i]); k++) {
+                const std::string folder = game_folder(l, games[i]);
+                if (art_current(games[i], folder, k) && !ui_art_compressed(art_picture_path(folder, k)))
+                    missing.push_back(art_picture_path(folder, k));
+            }
         if (missing.empty())
             return;
         a.stop.store(false);
@@ -455,7 +462,23 @@ std::string size_text(uint64_t bytes) {
  * packs, a check of each pack written, the render pack when the one there is not current. A
  * stopped conversion continues where it stopped, a stopped build of the render pack starts again
  * from the beginning. */
-void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path) {
+void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path,
+                    std::vector<std::string> folders_snapshot) {
+    auto folder_of = [&](const ZGameModule *target) -> std::string {
+        const std::vector<const ZGameModule *> &games = app_games();
+        for (size_t i = 0; i < games.size() && i < folders_snapshot.size(); i++) {
+            if (games[i] == target)
+                return folders_snapshot[i];
+        }
+        return data_folder_default(target ? target->id : "");
+    };
+    auto pack_of = [&](const ZGameModule *target) -> std::string {
+        const std::string folder = folder_of(target);
+        if (folder.empty())
+            return target->main_pack;
+        const char last = folder.back();
+        return (last == '/' || last == '\\') ? folder + target->main_pack : folder + "/" + target->main_pack;
+    };
     Conversion &c = l->conversion;
     ConvertControl control;
     control.test_free_bytes = l->setup.test_free;
@@ -509,7 +532,7 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
         if (!game) {
             outcome = "launcher.convert.no_game";
         } else {
-            std::string folder = game_folder(game);
+            std::string folder = folder_of(game);
             finish(build_game_render_pack(game->converter, folder, control), -1, nullptr);
         }
     } else {
@@ -535,17 +558,24 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
                 std::lock_guard<std::mutex> lock(c.mutex);
                 c.disc = match.identity.disc;
             }
-            std::string folder = game_folder(game);
+            std::string folder = folder_of(game);
+            const std::filesystem::path folder_path(std::u8string(folder.begin(), folder.end()));
             std::error_code ec;
-            std::filesystem::create_directories(folder, ec);
-            finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc, &match.identity);
+            std::filesystem::create_directories(folder_path, ec);
+            if (ec || !std::filesystem::is_directory(folder_path, ec)) {
+                outcome = "launcher.convert.failed";
+                detail = ec ? ec.message() : "cannot create destination folder";
+            } else {
+                finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc, &match.identity);
+            }
         }
     }
     /* Draw the main screen pictures whose disc is converted, while the player waits anyway. They are
      * not needed to play: when one cannot be drawn the screen keeps the others or its plain
      * background. What a stop leaves (or another disc later provides) is drawn in the background. */
     if (ok && game && art_recipe(game) && !c.cancel.load()) {
-        const std::string folder = game_folder(game);
+        const std::string folder = folder_of(game);
+        const std::string pack = pack_of(game);
         const GameDataState state = game_data_state(game, folder);
         std::vector<int> missing;
         for (int k = 0; k < art_count(game); k++)
@@ -579,7 +609,7 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
                 const int size = static_cast<int>(batch.size());
                 c.art_picture.store(done + 1);
                 std::string error;
-                art_draw_batch(game, folder, app_pack_path(game), batch, false, [&c]() { return c.cancel.load(); },
+                art_draw_batch(game, folder, pack, batch, false, [&c]() { return c.cancel.load(); },
                                [&c, done, size, count](float part) {
                                    c.art_picture.store(std::min(done + size, done + 1 + static_cast<int>(part * size)));
                                    c.bytes_done.store(static_cast<uint64_t>((static_cast<float>(done) + part * size) *
@@ -716,7 +746,7 @@ void saves_poll(Launcher *l) {
     if (path.empty() || !saves_program(l, s.game, &program))
         return;
     if (s.exporting) {
-        s.result = save_files_export(s.game->save_transfer, program, s.slot, path, filter == 1, app_pack_path(s.game));
+        s.result = save_files_export(s.game->save_transfer, program, s.slot, path, filter == 1, game_pack_path(l, s.game));
         s.stage = SAVES_RESULT;
     } else {
         s.source = path;
@@ -794,6 +824,7 @@ void settings_open(SettingsScreen &screen, int log) {
     for (const ZGameModule *game : app_games())
         game_ids.push_back(game->id);
     mods_register_options(screen.registry, game_ids);
+    data_folder_register_options(screen.registry, game_ids);
     texture_dump_register_option(screen.registry);
     DebugOptions debug;
     debug_register_options(screen.registry, &debug);
@@ -886,9 +917,19 @@ void apply_open_words(Launcher *l) {
                 l->setup.game = l->setup.pick->game = i;
             }
         }
+        if (l->setup.open && !folder_bytes_free(game_folder(l, app_games()[l->setup.game]), l->setup.bytes_free))
+            l->setup.bytes_free = 0;
         if (open_word(l->args.launcher_open, "data", nullptr))
             l->setup.view = SETUP_VIEW_DATA;
-        l->setup.pick->ready = l->setup.pick->open = open_word(l->args.launcher_open, "disc", &l->setup.pick->path);
+        std::string dest;
+        if (open_word(l->args.launcher_open, "dest", &dest)) {
+            l->setup.pick->kind = SETUP_PICK_DEST;
+            l->setup.pick->path = dest;
+            l->setup.pick->ready = l->setup.pick->open = true;
+        } else {
+            l->setup.pick->kind = SETUP_PICK_DISC;
+            l->setup.pick->ready = l->setup.pick->open = open_word(l->args.launcher_open, "disc", &l->setup.pick->path);
+        }
     }
 }
 
@@ -910,11 +951,14 @@ void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
         c.message_args.clear();
         c.detail.clear();
     }
+    std::vector<std::string> folders_snapshot;
+    for (const ZGameModule *known : app_games())
+        folders_snapshot.push_back(game_folder(l, known));
     c.running.store(true);
     l->data_stale = true;
-    c.thread = std::thread([l, game, disc = std::move(disc)]() mutable {
+    c.thread = std::thread([l, game, disc = std::move(disc), folders_snapshot = std::move(folders_snapshot)]() mutable {
         zp_thread_set_name("convert");
-        convert_thread(l, game, std::move(disc));
+        convert_thread(l, game, std::move(disc), std::move(folders_snapshot));
     });
 }
 
@@ -937,8 +981,9 @@ void start_data_check(Launcher *l, const ZGameModule *game) {
         c.message_args.clear();
         c.detail.clear();
     }
+    const std::string folder = game_folder(l, game);
     c.running.store(true);
-    c.thread = std::thread([l, game]() {
+    c.thread = std::thread([l, game, folder]() {
         zp_thread_set_name("data check");
         Conversion &c = l->conversion;
         /* One bar for all the packs, each as long as its file. */
@@ -946,8 +991,9 @@ void start_data_check(Launcher *l, const ZGameModule *game) {
         uint64_t total = 0, before = 0;
         for (const std::string &name : game_pack_names(game)) {
             std::error_code ec;
-            const std::string path = game_folder(game) + "/" + name;
-            const uintmax_t size = std::filesystem::file_size(path, ec);
+            const std::string path = folder + "/" + name;
+            const std::filesystem::path file_path(std::u8string(path.begin(), path.end()));
+            const uintmax_t size = std::filesystem::file_size(file_path, ec);
             if (!ec) {
                 packs.emplace_back(path, static_cast<uint64_t>(size));
                 total += static_cast<uint64_t>(size);
@@ -984,7 +1030,7 @@ void start_data_check(Launcher *l, const ZGameModule *game) {
 void start_mod_layer(Launcher *l, const ZGameModule *game) {
     const ZcfgOption *option = l->settings.registry ? mods_active_option(l->settings.registry, game->id) : nullptr;
     const std::string active = option ? zcfg_get_string(option) : "";
-    const std::string pack = l->args.pack.empty() ? app_pack_path(game) : l->args.pack;
+    const std::string pack = l->args.pack.empty() ? game_pack_path(l, game) : l->args.pack;
     const std::vector<std::string> extra = l->args.mods;
     Conversion &c = l->conversion;
     if (c.thread.joinable())
@@ -1233,7 +1279,7 @@ void mods_look(Launcher *l, size_t index, const std::vector<std::string> &ids, b
     }
     const std::string enabled = mods_join_ids(ids);
     if (conflicts && (g.conflicts_stale || g.conflicts_for != enabled)) {
-        const std::string pack = l->args.pack.empty() ? app_pack_path(game) : l->args.pack;
+        const std::string pack = l->args.pack.empty() ? game_pack_path(l, game) : l->args.pack;
         g.conflicts = mods_conflict_rows(game, pack, g.found, ids);
         g.conflicts_for = enabled;
         g.conflicts_stale = false;
@@ -1424,6 +1470,8 @@ void watch_memory(Launcher *l) {
 /* Starts the game's session in a new process. With wait, returns when it has ended, with its exit
  * status; without, returns at once with Z_EXIT_QUIT, and the loop sees the session end. */
 int start_session(Launcher *l, const ZGameModule *game, bool wait) {
+    if (l->settings.autosave)
+        settings_autosave_flush(l->settings.autosave);
     std::vector<std::string> strings = {"--game", game->id, "--from-launcher"};
     if (l->args.frame_limit > 0) {
         strings.push_back("--frames");
@@ -1496,6 +1544,7 @@ enum SetupStep {
 enum SetupButton {
     SETUP_BUTTON_FILE = 1,
     SETUP_BUTTON_FOLDER,
+    SETUP_BUTTON_DEST,
     SETUP_BUTTON_CONVERT,
     SETUP_BUTTON_GRAPHICS,
     SETUP_BUTTON_PLAY,
@@ -1615,15 +1664,15 @@ void setup_look(Launcher *l) {
                 s.looks[i][disc].ask(s.chosen[i][disc]);
     s.bytes.clear();
     for (const ZGameModule *game : app_games())
-        s.bytes.push_back(game_files_bytes(game, game_folder(game)));
-    if (!folder_bytes_free(game_folder(app_games()[s.game]), s.bytes_free))
+        s.bytes.push_back(game_files_bytes(game, game_folder(l, game)));
+    if (!folder_bytes_free(game_folder(l, app_games()[s.game]), s.bytes_free))
         s.bytes_free = 0;
 }
 
 void setup_start(Launcher *l) {
     SetupScreen &s = l->setup;
     for (const ZGameModule *game : app_games()) {
-        s.chosen.push_back(disc_choices_read(game_folder(game), game->disc_count));
+        s.chosen.push_back(disc_choices_read(data_folder_default(game->id), game->disc_count));
         s.looks.emplace_back(static_cast<size_t>(game->disc_count));
     }
     read_data_state(l, true);
@@ -1646,6 +1695,8 @@ void setup_open(Launcher *l, size_t index) {
     s.view = SETUP_VIEW_STEP;
     s.open = true;
     s.game = index;
+    if (!folder_bytes_free(game_folder(l, app_games()[s.game]), s.bytes_free))
+        s.bytes_free = 0;
 }
 
 /* The game plays from its data now. */
@@ -1669,8 +1720,9 @@ void setup_delete(Launcher *l) {
         return;
     std::string failed;
     art_stop(l);
-    art_remove(game_folder(game));
-    const bool removed = game_files_remove(game, game_folder(game), failed);
+    const std::string folder = game_folder(l, game);
+    art_remove(folder);
+    const bool removed = game_files_remove(game, folder, failed);
     read_data_state(l, true);
     setup_look(l);
     if (removed) {
@@ -1699,6 +1751,7 @@ void setup_choose(Launcher *l, bool folder) {
             return;
         pick.open = true;
         pick.ready = false;
+        pick.kind = SETUP_PICK_DISC;
         pick.game = l->setup.game;
     }
     if (folder)
@@ -1706,6 +1759,50 @@ void setup_choose(Launcher *l, bool folder) {
     else
         zp_open_file_dialog_filtered(l->window, ui_text("launcher.disc_dialog"), ui_text("launcher.setup.filter"),
                                      "iso;chd;cso;zso", setup_chosen, &pick);
+}
+
+void setup_choose_dest(Launcher *l) {
+    SetupPick &pick = *l->setup.pick;
+    {
+        std::lock_guard<std::mutex> lock(pick.mutex);
+        if (pick.open)
+            return;
+        pick.open = true;
+        pick.ready = false;
+        pick.kind = SETUP_PICK_DEST;
+        pick.game = l->setup.game;
+    }
+    zp_open_folder_dialog(l->window, ui_text("launcher.setup.dest_dialog"), setup_chosen, &pick);
+}
+
+void setup_take_dest(Launcher *l, size_t index, const std::string &path) {
+    SetupScreen &s = l->setup;
+    const std::vector<const ZGameModule *> &games = app_games();
+    if (index >= games.size())
+        return;
+    const ZGameModule *game = games[index];
+    std::vector<std::string> others;
+    for (size_t i = 0; i < games.size(); i++) {
+        if (i != index)
+            others.push_back(game_folder(l, games[i]));
+    }
+    const std::string chosen = data_folder_choose_path(game, path, others);
+    if (ZcfgOption *opt = data_folder_option(l->settings.registry, game->id)) {
+        art_stop(l);
+        zcfg_set_string(opt, chosen.c_str());
+        if (l->settings.autosave)
+            settings_autosave_flush(l->settings.autosave);
+        if (index < l->art.tried.size())
+            std::fill(l->art.tried[index].begin(), l->art.tried[index].end(), false);
+        read_data_state(l, true);
+        setup_look(l);
+        s.message.clear();
+        s.good.clear();
+        if (l->data[index].can_start())
+            s.message = s.good = ui_text("launcher.setup.dest_found");
+        zlog_write(l->log, ZLOG_INFO, "setup: data folder of %s set to '%s'", game->id,
+                   game_folder(l, game).c_str());
+    }
 }
 
 /* Reads on a thread of its own which disc the path is: a drive or a network folder can be slow. */
@@ -1771,7 +1868,7 @@ void setup_take_disc(Launcher *l) {
         s.looks[check.game][disc].found(check.path);
         setup_look(l);
         s.message = identity.variant[0] == '\0' ? ui_text("launcher.convert.untested") : "";
-        if (!disc_choices_write(game_folder(game), s.chosen[check.game]))
+        if (!disc_choices_write(data_folder_default(game->id), s.chosen[check.game]))
             zlog_write(l->log, ZLOG_WARN, "setup: the chosen disc of %s could not be remembered", game->id);
         if (setup_disc_converted(l, check.game, identity.disc))
             s.message = ui_format("launcher.setup.already", {disc_name(identity.disc)});
@@ -1795,16 +1892,22 @@ void setup_poll(Launcher *l) {
     SetupScreen &s = l->setup;
     std::string path;
     size_t game = 0;
+    SetupPickKind kind = SETUP_PICK_DISC;
     {
         std::lock_guard<std::mutex> lock(s.pick->mutex);
         if (s.pick->ready && !s.check.started) {
             s.pick->ready = s.pick->open = false;
             path.swap(s.pick->path);
             game = s.pick->game;
+            kind = s.pick->kind;
         }
     }
-    if (!path.empty())
-        setup_check(l, game, path);
+    if (!path.empty()) {
+        if (kind == SETUP_PICK_DEST)
+            setup_take_dest(l, game, path);
+        else
+            setup_check(l, game, path);
+    }
     if (s.check.started && !s.check.running.load()) {
         s.check.thread.join();
         s.check.started = false;
@@ -1918,6 +2021,7 @@ HomeDialog setup_dialog(Launcher *l) {
             d.rows.push_back(
                 {disc_name(disc), ui_text(there ? "launcher.disc_converted" : "launcher.disc_missing"), there});
         }
+        d.rows.push_back({ui_text("launcher.setup.save_to"), data_folder_display(game_folder(l, game)), false});
         d.rows.push_back({ui_text("launcher.setup.data_size"), size_text(s.bytes[s.game]), false});
         if (s.bytes_free)
             d.rows.push_back({ui_text("launcher.setup.data_free"), size_text(s.bytes_free), false});
@@ -1928,6 +2032,8 @@ HomeDialog setup_dialog(Launcher *l) {
         if (!busy && state.main)
             button(SETUP_BUTTON_CHECK, "launcher.setup.data_check");
         button(SETUP_BUTTON_OPEN_FOLDER, "launcher.setup.data_folder");
+        if (!busy && !playing)
+            button(SETUP_BUTTON_DEST, "launcher.setup.dest_change");
         if (!busy && !playing && s.bytes[s.game])
             button(SETUP_BUTTON_DELETE, "launcher.setup.data_delete");
         button(SETUP_BUTTON_CLOSE, "launcher.setup.close");
@@ -2007,6 +2113,11 @@ HomeDialog setup_dialog(Launcher *l) {
         break;
     }
     }
+    if (step != SETUP_READY || !missing.empty()) {
+        d.rows.push_back({ui_text("launcher.setup.save_to"), data_folder_display(game_folder(l, game)), false});
+        if (s.bytes_free)
+            d.rows.push_back({ui_text("launcher.setup.data_free"), size_text(s.bytes_free), false});
+    }
     if (!waiting.empty() && !other_running)
         button(SETUP_BUTTON_CONVERT, waiting.size() > 1 ? "launcher.setup.convert_all" : "launcher.convert");
     if (other_running && d.message.empty())
@@ -2016,6 +2127,8 @@ HomeDialog setup_dialog(Launcher *l) {
         button(SETUP_BUTTON_FILE, waiting.empty() ? "launcher.setup.choose_file" : "launcher.setup.choose_another");
         button(SETUP_BUTTON_FOLDER, "launcher.setup.choose_folder");
     }
+    if (!other_running && !playing && (step != SETUP_READY || !missing.empty()))
+        button(SETUP_BUTTON_DEST, "launcher.setup.dest_change");
     button(SETUP_BUTTON_CLOSE, "launcher.setup.close");
     return d;
 }
@@ -2048,6 +2161,10 @@ void setup_button(Launcher *l, int id) {
     switch (id) {
     case SETUP_BUTTON_FILE: setup_choose(l, false); break;
     case SETUP_BUTTON_FOLDER: setup_choose(l, true); break;
+    case SETUP_BUTTON_DEST:
+        if (!l->conversion.running.load() && !l->play_requested && !setup_playing(l, s.game))
+            setup_choose_dest(l);
+        break;
     case SETUP_BUTTON_CONVERT:
         s.waiting_before = static_cast<int>(setup_waiting_discs(l, s.game).size());
         setup_convert(l, s.game);
@@ -2076,7 +2193,7 @@ void setup_button(Launcher *l, int id) {
         break;
     case SETUP_BUTTON_OPEN_FOLDER:
         s.message =
-            zp_open_folder(game_folder(app_games()[s.game]).c_str()) ? "" : ui_text("launcher.setup.data_no_folder");
+            zp_open_folder(game_folder(l, app_games()[s.game]).c_str()) ? "" : ui_text("launcher.setup.data_no_folder");
         break;
     case SETUP_BUTTON_DELETE:
         s.message.clear();
@@ -2540,10 +2657,21 @@ int app_run_launcher(const AppArgs &args) {
     l.automatic = open_word(args.launcher_open, "convert", nullptr) || open_word(args.launcher_open, "render", nullptr);
     /* An automated run has no one to press Play: it starts the first game that has data. */
     if (!l.automatic && args.launcher_frames == 0 && (args.frame_limit > 0 || args.hidden)) {
+        ZcfgRegistry *probe = zcfg_registry_create();
+        std::vector<std::string> game_ids;
+        for (const ZGameModule *game : app_games())
+            game_ids.push_back(game->id);
+        data_folder_register_options(probe, game_ids);
+        char cfg_folder[1024];
+        if (zp_path(ZP_PATH_CONFIG, cfg_folder, sizeof(cfg_folder)) == Z_OK)
+            zcfg_load(probe, (std::string(cfg_folder) + "settings.toml").c_str());
         for (const ZGameModule *game : app_games()) {
-            if (!args.pack.empty() || game_data_state(game, game_folder(game)).main)
+            if (!args.pack.empty() || game_data_state(game, data_folder_resolve(game, probe)).main) {
+                zcfg_registry_destroy(probe);
                 return start_session(&l, game, true) == Z_EXIT_ERROR ? Z_EXIT_ERROR : Z_EXIT_QUIT;
+            }
         }
+        zcfg_registry_destroy(probe);
         zlog_write(l.log, ZLOG_ERROR, "no game data was found");
         return Z_EXIT_ERROR;
     }
@@ -2555,11 +2683,13 @@ int app_run_launcher(const AppArgs &args) {
     /* The main screen's picture is read while the window and the graphics card start, so that it
      * shows with the first frame. */
     if (!l.automatic)
-        for (const ZGameModule *game : app_games())
-            if (const int shown = art_shown(game, game_folder(game)); shown >= 0) {
-                ui_art_preload(art_picture_path(game_folder(game), shown));
+        for (const ZGameModule *game : app_games()) {
+            const std::string folder = game_folder(&l, game);
+            if (const int shown = art_shown(game, folder); shown >= 0) {
+                ui_art_preload(art_picture_path(folder, shown));
                 break;
             }
+        }
     l.controls = program_controls_create(l.settings.input.program);
     program_controls_on(l.controls, "window_mode", switch_fullscreen, &l);
     ZpWindowDesc desc = {};

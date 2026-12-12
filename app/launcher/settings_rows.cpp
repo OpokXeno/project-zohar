@@ -229,7 +229,7 @@ void add_others(SettingsRows *s, std::vector<SettingsRow> *rows, int category) {
         ZcfgOption *o = zcfg_at(s->registry, i);
         const char *key = zcfg_key(o);
         if (!zsettings_listed(o) || laid_out(key) || starts_with(key, "game.") || starts_with(key, "input.") ||
-            starts_with(key, "files.mods."))
+            starts_with(key, "files.mods.") || starts_with(key, "files.data."))
             continue;
         char section[64] = "";
         const std::string group = zsettings_group(o, section, sizeof(section));

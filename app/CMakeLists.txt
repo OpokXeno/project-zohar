@@ -67,6 +67,7 @@ add_executable(zohar
     mods/mods_rows.cpp
     settings/audio_options.cpp
     settings/autosave.cpp
+    settings/data_folder.cpp
     settings/display.cpp
     settings/field_options.cpp
     settings/input_options.cpp

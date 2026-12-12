@@ -4,6 +4,7 @@
 
 #include "input_options.h"
 
+#include "zohar/zcfg.h"
 #include "zohar/zgame.h"
 
 #include <string>
@@ -58,8 +59,9 @@ const std::vector<const ZGameModule *> &app_games();
 const ZGameModule *app_find_game(const std::string &id);
 /* The game modules as the input options know them: each may choose its control profile. */
 std::vector<InputGame> app_input_games();
-/* Where a game's main pack is expected: <user data>/<id>/<pack name>. */
-std::string app_pack_path(const ZGameModule *game);
+/* Where a game's main pack is expected: custom files.data.<id> when set in settings,
+ * otherwise <user data>/<id>/<pack name>. */
+std::string app_pack_path(const ZGameModule *game, const ZcfgRegistry *settings = nullptr);
 
 int app_run_session(const AppArgs &args);
 int app_run_launcher(const AppArgs &args);

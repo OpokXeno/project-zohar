@@ -79,8 +79,8 @@ add_executable(test_settings_rows test_settings_rows.cpp ${PROJECT_SOURCE_DIR}/a
                ${PROJECT_SOURCE_DIR}/app/mods/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/debug/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/settings/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/debug/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/debug/problem_report.cpp
-               ${PROJECT_SOURCE_DIR}/app/settings/autosave.cpp ${PROJECT_SOURCE_DIR}/app/settings/field_options.cpp)
-target_link_libraries(test_settings_rows PRIVATE zohar_app_headers zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
+               ${PROJECT_SOURCE_DIR}/app/settings/autosave.cpp ${PROJECT_SOURCE_DIR}/app/settings/data_folder.cpp ${PROJECT_SOURCE_DIR}/app/settings/field_options.cpp)
+target_link_libraries(test_settings_rows PRIVATE zohar_app_headers zohar_app_convert zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings_rows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(test_settings_rows PRIVATE ZOHAR_VERSION="test")
 add_test(NAME test_settings_rows COMMAND test_settings_rows ${CMAKE_CURRENT_BINARY_DIR})
@@ -474,8 +474,8 @@ endif()
 # The player's chosen discs, remembered in discs.txt, and the files of a game's converted data: their
 # size, the room a disc needs, and deleting them without the saves. In folders whose names have letters
 # of several languages.
-zohar_test(test_game_files test_game_files.cpp)
-target_link_libraries(test_game_files PRIVATE zohar_app_convert zohar_utf8)
+zohar_test(test_game_files test_game_files.cpp ${PROJECT_SOURCE_DIR}/app/settings/data_folder.cpp)
+target_link_libraries(test_game_files PRIVATE zohar_app_headers zohar_app_convert zohar_utf8)
 
 # Game code. Each test links the game's unit libraries it needs, with stand-ins for what it does not link.
 if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
