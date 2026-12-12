@@ -216,6 +216,7 @@ int x1_SsdSetEEPcmStreamData(const void *source, int size) {
         STREAM_GUARD("SsdSetEEPcmStreamData: no PCM stream");
         return 0;
     }
+    x1_sound_hw_lock();
     while (left > 0) {
         if (!InRingBuffer(x1_ssd_RssdStrWork.pcm.ring, data, chunk_size))
             break;
@@ -227,6 +228,7 @@ int x1_SsdSetEEPcmStreamData(const void *source, int size) {
         x1_ssd_RssdStrWork.pcm.active = 1;
         x1_ssd_RssdStrWork.pcm.drain_count = RSSD_STREAM_DRAIN_COUNT;
     }
+    x1_sound_hw_unlock();
     return count;
 }
 
@@ -238,9 +240,16 @@ int x1_SsdGetEEPcmStreamStatus(void) {
         STREAM_GUARD("SsdGetEEPcmStreamStatus: no PCM stream");
         return -1;
     }
-    return x1_ssd_SsdGetPcmStreamStatus() |
-           ((x1_ssd_RssdStrWork.pcm.ring->capacity - x1_ssd_RssdStrWork.pcm.ring->count)
-            << SSD_EE_STREAM_STATUS_FREE_SHIFT);
+    {
+        int status;
+
+        x1_sound_hw_lock();
+        status = x1_ssd_SsdGetPcmStreamStatus() |
+                 ((x1_ssd_RssdStrWork.pcm.ring->capacity - x1_ssd_RssdStrWork.pcm.ring->count)
+                  << SSD_EE_STREAM_STATUS_FREE_SHIFT);
+        x1_sound_hw_unlock();
+        return status;
+    }
 }
 
 /*
@@ -348,13 +357,15 @@ void x1_SsdPlayEEVagStream(int volume, int ticks, int pitch) {
         STREAM_GUARD("SsdPlayEEVagStream: no VAG stream");
         return;
     }
-    x1_ssd_SsdPlayVagStream(volume, ticks, pitch);
+    x1_sound_hw_lock();
     channel = work->vag;
     for (i = 0; i < work->channel_count; i++) {
         channel->active = 0;
         channel->drain_count = 0;
         channel++;
     }
+    x1_sound_hw_unlock();
+    x1_ssd_SsdPlayVagStream(volume, ticks, pitch);
 }
 
 /* Stops the VAG stream over ticks. A stop at once also clears every ring buffer. */
@@ -391,6 +402,7 @@ int x1_SsdSetEEVagStreamDataStereo(int channel_index, const void *source, int si
         STREAM_GUARD("SsdSetEEVagStreamDataStereo: no VAG stream or no data");
         return 0;
     }
+    x1_sound_hw_lock();
     if (work->mode == RSSD_STREAM_MODE_VAG_STEREO) {
         StreamChannel *channel = work->vag;
 
@@ -409,6 +421,7 @@ int x1_SsdSetEEVagStreamDataStereo(int channel_index, const void *source, int si
         }
     } else {
         if (channel_index < 0 || channel_index + 2 > work->channel_count) {
+            x1_sound_hw_unlock();
             STREAM_GUARD("SsdSetEEVagStreamDataStereo: a channel pair the stream does not have");
             return 0;
         }
@@ -442,6 +455,7 @@ int x1_SsdSetEEVagStreamDataStereo(int channel_index, const void *source, int si
             }
         }
     }
+    x1_sound_hw_unlock();
     return 0;
 }
 
@@ -458,12 +472,14 @@ int x1_SsdGetEEVagStreamStatusStereo(void) {
         STREAM_GUARD("SsdGetEEVagStreamStatusStereo: no VAG stream");
         return -1;
     }
+    x1_sound_hw_lock();
     channel = work->vag;
     status = x1_SsdGetVagStreamStatus();
     ring = channel->ring;
     status |= (ring->capacity - ring->count) << SSD_EE_STREAM_STATUS_FREE_SHIFT;
     if (channel->active)
         status |= SSD_EE_STREAM_STATUS_ACTIVE;
+    x1_sound_hw_unlock();
     return status;
 }
 
@@ -502,6 +518,7 @@ int x1_SsdSetEEVagStreamDataMono(int channel_index, const void *source, int size
         STREAM_GUARD("SsdSetEEVagStreamDataMono: no VAG stream, no data or a channel the stream does not have");
         return 0;
     }
+    x1_sound_hw_lock();
     channel = &work->vag[channel_index];
     while (left > 0) {
         int length = work->chunk_size;
@@ -518,6 +535,7 @@ int x1_SsdSetEEVagStreamDataMono(int channel_index, const void *source, int size
         channel->active = 1;
         channel->drain_count = RSSD_STREAM_DRAIN_COUNT;
     }
+    x1_sound_hw_unlock();
     return 0;
 }
 
@@ -533,11 +551,14 @@ int x1_SsdGetEEVagStreamStatusMono(int channel, int *pitch, int *volume, int *pa
         STREAM_GUARD("SsdGetEEVagStreamStatusMono: no VAG stream or a channel the stream does not have");
         return -1;
     }
+    x1_sound_hw_lock();
     status = x1_ssd_SsdGetVagStreamParam(channel, pitch, volume, pan);
     if (work->vag[channel].active)
         status |= SSD_EE_STREAM_STATUS_ACTIVE;
     ring = work->vag[channel].ring;
-    return status | ((ring->capacity - ring->count) << SSD_EE_STREAM_STATUS_FREE_SHIFT);
+    status |= (ring->capacity - ring->count) << SSD_EE_STREAM_STATUS_FREE_SHIFT;
+    x1_sound_hw_unlock();
+    return status;
 }
 
 /* Stores the status of every channel, up to capacity of them, and returns 0, or -1 when not initialized. */
@@ -551,6 +572,7 @@ int x1_SsdGetEEVagStreamStatusAll(int *status_out, int capacity) {
         STREAM_GUARD("SsdGetEEVagStreamStatusAll: no VAG stream");
         return -1;
     }
+    x1_sound_hw_lock();
     for (i = 0; i < work->channel_count && i < capacity; i++) {
         RingBuffer *ring = work->vag[i].ring;
         int status = x1_SsdGetVagStreamStatus();
@@ -560,6 +582,7 @@ int x1_SsdGetEEVagStreamStatusAll(int *status_out, int capacity) {
         status |= (ring->capacity - ring->count) << SSD_EE_STREAM_STATUS_FREE_SHIFT;
         status_out[i] = status;
     }
+    x1_sound_hw_unlock();
     return 0;
 }
 
@@ -582,11 +605,13 @@ void x1_SsdEEClearRingBuffer(int index) {
         channel = work->vag;
         channels = work->channel_count;
     }
+    x1_sound_hw_lock();
     for (index = 0; index < channels; index++, channel++) {
         ClearRingBuffer(channel->ring);
         channel->active = 0;
         channel->drain_count = 0;
     }
+    x1_sound_hw_unlock();
 }
 
 /* Feeds the next block to each mono channel and notes the channels that finished as a bit mask. Runs inside the mix. */
@@ -619,8 +644,11 @@ void x1_SsdEEVagStreamCallbackMono(void *argument) {
  * Here the game asks for it once per frame, so that nothing of the game runs inside the mix.
  */
 int x1_SsdEETakeStreamFinished(void) {
-    int finished = x1_ssd_RssdStrWork.finished;
+    int finished;
 
+    x1_sound_hw_lock();
+    finished = x1_ssd_RssdStrWork.finished;
     x1_ssd_RssdStrWork.finished = 0;
+    x1_sound_hw_unlock();
     return finished;
 }

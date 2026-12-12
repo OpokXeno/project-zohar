@@ -441,10 +441,8 @@ void ZrGpuStyled::free_target(Target &t) {
         wgpuBindGroupRelease(t.group);
     if (t.view)
         wgpuTextureViewRelease(t.view);
-    if (t.texture) {
-        wgpuTextureDestroy(t.texture);
+    if (t.texture)
         wgpuTextureRelease(t.texture);
-    }
     t = Target{};
 }
 
