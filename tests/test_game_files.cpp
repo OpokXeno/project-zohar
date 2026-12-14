@@ -18,6 +18,14 @@
 
 namespace stdfs = std::filesystem;
 
+/* Paths compare with forward slashes only: Windows joins them with backslashes. */
+static std::string slashes(std::string text) {
+    for (char &c : text)
+        if (c == '\\')
+            c = '/';
+    return text;
+}
+
 static std::string utf8(const stdfs::path &path) {
     const std::u8string text = path.u8string();
     return std::string(text.begin(), text.end());
@@ -139,7 +147,7 @@ int main(int argc, char **argv) {
         data_folder_register_options(r, {"x1", "x3"});
         const std::string def_x3 = data_folder_default("x3");
         ZTEST_CHECK_STR(data_folder_resolve(&x3, r).c_str(), def_x3.c_str());
-        ZTEST_CHECK_STR(data_folder_pack_path(&x3, r).c_str(), (def_x3 + "/main.zpk").c_str());
+        ZTEST_CHECK_STR(slashes(data_folder_pack_path(&x3, r)).c_str(), slashes(def_x3 + "/main.zpk").c_str());
 
         /* Picking the default folder (or its parent with auto-append) stores empty (default). */
         ZTEST_CHECK_STR(data_folder_choose_path(&x3, def_x3, {}).c_str(), "");
@@ -168,14 +176,14 @@ int main(int argc, char **argv) {
             ZTEST_CHECK_EQ(zpk_writer_finish(writer), Z_OK);
         }
         ZTEST_CHECK_STR(data_folder_choose_path(&x3, moved, {}).c_str(), moved.c_str());
-        ZTEST_CHECK_STR(data_folder_choose_path(&x3, moved, {moved}).c_str(), (moved + "/x3").c_str());
+        ZTEST_CHECK_STR(slashes(data_folder_choose_path(&x3, moved, {moved})).c_str(), slashes(moved + "/x3").c_str());
 
         /* Custom setting resolves cleanly for x3 without affecting x1. */
         ZcfgOption *opt_x3 = data_folder_option(r, "x3");
         ZTEST_CHECK(opt_x3 != nullptr);
         zcfg_set_string(opt_x3, moved.c_str());
         ZTEST_CHECK_STR(data_folder_resolve(&x3, r).c_str(), moved.c_str());
-        ZTEST_CHECK_STR(data_folder_pack_path(&x3, r).c_str(), (moved + "/main.zpk").c_str());
+        ZTEST_CHECK_STR(slashes(data_folder_pack_path(&x3, r)).c_str(), slashes(moved + "/main.zpk").c_str());
         ZTEST_CHECK_STR(data_folder_resolve(&x1, r).c_str(), data_folder_default("x1").c_str());
 
         /* Display helper preserves short paths and ellipsizes long paths keeping root and tail. */
