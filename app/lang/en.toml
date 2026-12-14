@@ -589,6 +589,8 @@
 "settings.files.data.x3.label" = "Data folder of Episode III"
 "settings.files.data.x3" = "Custom folder where the converted packs of Episode III are stored. Leave empty for the default data folder."
 "settings.files.dump_textures.label" = "Texture dump folder"
+"settings.files.decode_textures_ahead.label" = "Decode textures ahead"
+"settings.files.decode_textures_ahead" = "Prepares a texture mod's pictures on spare processor threads before the game draws them, so entering a place does not pause. Off: each picture is prepared when first drawn."
 "settings.files.dump_textures" = "Folder where the game saves every texture it draws, ready to edit for mods. Clear the path to turn off."
 
 # The automatic save (app/autosave.cpp) and the autosave entry of the games' save screens.

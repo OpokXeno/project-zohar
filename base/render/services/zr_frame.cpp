@@ -6020,6 +6020,12 @@ bool zr_context_images_named(ZrContext *c) {
     return c && zr_replace::active(c->replace);
 }
 
+void zr_context_set_image_ahead(ZrContext *c, int threads) {
+    if (!c->replace)
+        c->replace = zr_replace::create();
+    zr_replace::set_ahead(c->replace, threads);
+}
+
 void zr_context_set_image_dump(ZrContext *c, const char *folder) {
     if (!c->replace)
         c->replace = zr_replace::create();

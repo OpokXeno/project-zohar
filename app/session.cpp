@@ -1475,6 +1475,7 @@ int app_run_session(const AppArgs &args) {
     mods_register_options(settings, game_ids);
     data_folder_register_options(settings, game_ids);
     ZcfgOption *texture_dump_setting = texture_dump_register_option(settings);
+    ZcfgOption *texture_ahead_setting = texture_ahead_register_option(settings);
     if (!settings_path.empty())
         zcfg_load(settings, settings_path.c_str());
     /* Settings from the command line hold for this run and do not reach the file.
@@ -1613,6 +1614,7 @@ int app_run_session(const AppArgs &args) {
      * dumped (docs/base/texture-replacement.md). */
     zr_context_set_image_files(s.render, files);
     zr_context_set_image_dump(s.render, zcfg_get_string(texture_dump_setting));
+    zr_context_set_image_ahead(s.render, texture_ahead_threads(texture_ahead_setting));
     if (args.hidden && args.skip_render_until > 0)
         zr_context_set_skip_draw_until(s.render, static_cast<uint64_t>(args.skip_render_until));
     /* Captures of the extra outputs read them: they are drawn for this run. */

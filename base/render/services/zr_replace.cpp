@@ -5,15 +5,20 @@
 
 #include "zohar/zlog.h"
 #include "zohar/zmod.h"
+#include "zohar/zp.h"
 #include "zohar/zr.h"
 
+#include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
+#include <deque>
 #include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -73,6 +78,27 @@ struct State {
     std::unordered_set<std::string> none;
     std::unordered_set<std::string> base_none;
     bool unnamed_told = false; /* the log said once that an image without a path is left alone */
+    /* Ours (xenosaga, Z5b): decode ahead (set_ahead). The paths already queued are guarded by mutex;
+     * the queue, the decoded pictures and the workers' view of the files by ahead_mutex. */
+    struct Decoded {
+        bool started = false, done = false;
+        std::vector<uint8_t> bytes; /* the file, for the checks a lookup makes with the image's size */
+        std::vector<uint8_t> rgba;  /* the decoded pixels, empty when the file does not decode */
+        int width = 0, height = 0;
+    };
+    std::unordered_set<std::string> ahead_paths;
+    std::mutex ahead_mutex;
+    std::condition_variable ahead_work, ahead_done;
+    std::deque<std::string> ahead_queue;   /* names, and "?<path>" for a path whose names are still to probe */
+    std::unordered_map<std::string, std::shared_ptr<Decoded>> ahead;
+    std::deque<std::string> ahead_order;   /* the decoded names, oldest first, for the memory budget */
+    size_t ahead_bytes = 0;
+    ZfsSystem *ahead_files = nullptr;
+    uint64_t ahead_generation = 0;
+    bool ahead_stop = false;
+    std::vector<std::thread> workers;
+    std::atomic<int> ahead_threads{0};
+    long ahead_taken = 0, ahead_waited = 0, ahead_inline = 0;
 };
 
 State *create() {
@@ -80,6 +106,13 @@ State *create() {
 }
 
 void destroy(State *s) {
+    if (s) {
+        set_ahead(s, 0);
+        if (s->ahead_taken || s->ahead_waited || s->ahead_inline)
+            zlog_write(log_channel(), ZLOG_INFO,
+                       "decode ahead: %ld pictures taken decoded, %ld waited for, %ld decoded on the drawing thread",
+                       s->ahead_taken, s->ahead_waited, s->ahead_inline);
+    }
     delete s;
 }
 
@@ -103,6 +136,16 @@ void set_files(State *s, ZfsSystem *files) {
     s->found.clear();
     s->none.clear();
     s->base_none.clear();
+    s->ahead_paths.clear();
+    {
+        std::lock_guard<std::mutex> ahead_lock(s->ahead_mutex);
+        s->ahead_generation++;
+        s->ahead_queue.clear();
+        s->ahead.clear();
+        s->ahead_order.clear();
+        s->ahead_bytes = 0;
+        s->ahead_files = lookups ? files : nullptr;
+    }
     zlog_write(log_channel(), ZLOG_INFO,
                lookups ? "image replacements: looked up by path" : "image replacements: none mounted");
 }
@@ -194,6 +237,161 @@ std::shared_ptr<Picture> load_data_png(ZfsSystem *files, const std::string &name
     picture->scale = w / width;
     picture->rgba.assign(pixels, pixels + static_cast<size_t>(w) * h * 4);
     stbi_image_free(pixels);
+    return picture;
+}
+
+/* Ours (xenosaga, Z5b): decode ahead (set_ahead). */
+const size_t kAheadBudget = size_t(512) << 20; /* decoded pictures kept until their lookup */
+const int kAheadProbeMisses = 64;              /* names probed past the last one a mount holds */
+const int kAheadProbeMost = 8192;
+
+std::vector<uint8_t> read_whole(ZfsSystem *files, const std::string &name) {
+    std::vector<uint8_t> bytes;
+    ZfsFile *file = files ? zfs_open(files, name.c_str()) : nullptr;
+    if (!file)
+        return bytes;
+    const int64_t size = zfs_size(file);
+    if (size > 0 && size < (int64_t(1) << 31)) {
+        bytes.resize(static_cast<size_t>(size));
+        if (zfs_read(file, 0, bytes.data(), size) != Z_OK)
+            bytes.clear();
+    }
+    zfs_close(file);
+    return bytes;
+}
+
+/* Drops the oldest decoded pictures no lookup took while over the budget. Under ahead_mutex. */
+void ahead_trim(State *s) {
+    while (s->ahead_bytes > kAheadBudget && !s->ahead_order.empty()) {
+        auto at = s->ahead.find(s->ahead_order.front());
+        s->ahead_order.pop_front();
+        if (at != s->ahead.end() && at->second->done) {
+            s->ahead_bytes -= at->second->rgba.size() + at->second->bytes.size();
+            s->ahead.erase(at);
+        }
+    }
+}
+
+void ahead_worker(State *s) {
+    zp_thread_set_name("zr decode ahead");
+    std::unique_lock<std::mutex> lock(s->ahead_mutex);
+    for (;;) {
+        s->ahead_work.wait(lock, [s] { return s->ahead_stop || !s->ahead_queue.empty(); });
+        if (s->ahead_stop)
+            return;
+        std::string name = std::move(s->ahead_queue.front());
+        s->ahead_queue.pop_front();
+        ZfsSystem *files = s->ahead_files;
+        const uint64_t generation = s->ahead_generation;
+        if (name[0] == '?') {
+            /* A path: the names its mounts hold, in the order of the images. */
+            const std::string path = name.substr(1);
+            lock.unlock();
+            std::vector<std::string> names;
+            for (int index = 0, misses = 0; index < kAheadProbeMost && misses < kAheadProbeMisses; index++) {
+                char image[ZR_TWIN_IMAGE_NAME_CHARS];
+                zr_twin_image_name(index, image);
+                std::string key = path + ZMOD_FORMS_SUFFIX "\\" + image;
+                ZfsFile *file = files ? zfs_open(files, key.c_str()) : nullptr;
+                if (file) {
+                    zfs_close(file);
+                    names.push_back(std::move(key));
+                    misses = 0;
+                } else {
+                    misses++;
+                }
+            }
+            lock.lock();
+            if (generation != s->ahead_generation)
+                continue;
+            for (std::string &key : names)
+                if (s->ahead.emplace(key, std::make_shared<State::Decoded>()).second)
+                    s->ahead_queue.push_back(std::move(key));
+            s->ahead_work.notify_all();
+            continue;
+        }
+        auto at = s->ahead.find(name);
+        if (at == s->ahead.end() || at->second->started)
+            continue;
+        std::shared_ptr<State::Decoded> d = at->second;
+        d->started = true;
+        lock.unlock();
+        std::vector<uint8_t> bytes = read_whole(files, name);
+        int w = 0, h = 0, channels = 0;
+        uint8_t *pixels = bytes.empty()
+                              ? nullptr
+                              : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &channels, 4);
+        std::vector<uint8_t> rgba;
+        if (pixels) {
+            rgba.assign(pixels, pixels + static_cast<size_t>(w) * h * 4);
+            stbi_image_free(pixels);
+        }
+        lock.lock();
+        d->bytes = std::move(bytes);
+        d->rgba = std::move(rgba);
+        d->width = w;
+        d->height = h;
+        d->done = true;
+        auto now = s->ahead.find(name);
+        if (generation == s->ahead_generation && now != s->ahead.end() && now->second == d) {
+            s->ahead_bytes += d->rgba.size() + d->bytes.size();
+            s->ahead_order.push_back(name);
+            ahead_trim(s);
+        }
+        s->ahead_done.notify_all();
+    }
+}
+
+/* The replacement named name from the decode ahead: decoded (taken), being decoded (waited for), or
+ * else read and decoded here as load does. */
+std::shared_ptr<Picture> take(State *s, const std::string &name, int width, int height, bool keeps) {
+    std::shared_ptr<State::Decoded> d;
+    {
+        std::unique_lock<std::mutex> lock(s->ahead_mutex);
+        auto at = s->ahead.find(name);
+        if (at != s->ahead.end() && at->second->started) {
+            d = at->second;
+            if (!d->done) {
+                s->ahead_waited++;
+                s->ahead_done.wait(lock, [&] { return d->done || s->ahead_stop; });
+            } else {
+                s->ahead_taken++;
+            }
+            if (!d->done) {
+                d = nullptr;
+            } else {
+                auto now = s->ahead.find(name);
+                if (now != s->ahead.end() && now->second == d) {
+                    s->ahead_bytes -= d->rgba.size() + d->bytes.size();
+                    s->ahead.erase(now);
+                }
+            }
+        } else {
+            if (at != s->ahead.end())
+                s->ahead.erase(at); /* not started: this thread decodes it, the queue's entry is skipped */
+            s->ahead_inline++;
+        }
+    }
+    if (!d)
+        return load(s->files, name, width, height, keeps);
+    char text[160] = "it is not a PNG picture";
+    const char *why = nullptr;
+    if (d->bytes.empty() ||
+        zr_image_check_replacement(d->bytes.data(), d->bytes.size(), width, height, nullptr, text, sizeof(text)) != Z_OK)
+        why = text;
+    else if (d->rgba.empty())
+        why = "it cannot be decoded";
+    if (why) {
+        zlog_write(log_channel(), ZLOG_WARN, "the image replacement %s is refused: %s", name.c_str(), why);
+        return nullptr;
+    }
+    auto picture = std::make_shared<Picture>();
+    picture->width = d->width;
+    picture->height = d->height;
+    picture->scale = d->width / width;
+    picture->rgba = std::move(d->rgba);
+    for (size_t i = 3; i < picture->rgba.size(); i += 4)
+        picture->rgba[i] = zr_image_alpha_from_png(picture->rgba[i], keeps);
     return picture;
 }
 
@@ -307,6 +505,39 @@ std::shared_ptr<Picture> pack_pbr_rmh(const Picture *roughness, const Picture *m
     return out;
 }
 
+void set_ahead(State *s, int threads) {
+    if (!s)
+        return;
+    std::vector<std::thread> old;
+    {
+        std::lock_guard<std::mutex> lock(s->ahead_mutex);
+        s->ahead_stop = true;
+        old.swap(s->workers);
+    }
+    s->ahead_work.notify_all();
+    s->ahead_done.notify_all();
+    for (std::thread &worker : old)
+        worker.join();
+    threads = std::clamp(threads, 0, 16);
+    {
+        std::lock_guard<std::mutex> lock(s->mutex);
+        s->ahead_paths.clear();
+    }
+    std::lock_guard<std::mutex> lock(s->ahead_mutex);
+    s->ahead_stop = false;
+    s->ahead_generation++;
+    s->ahead_queue.clear();
+    s->ahead.clear();
+    s->ahead_order.clear();
+    s->ahead_bytes = 0;
+    s->ahead_files = s->lookups ? s->files : nullptr;
+    for (int i = 0; i < threads; i++)
+        s->workers.emplace_back(ahead_worker, s);
+    s->ahead_threads.store(threads, std::memory_order_release);
+    if (threads)
+        zlog_write(log_channel(), ZLOG_INFO, "image replacements: decoded ahead by %d threads", threads);
+}
+
 std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8_t *rgba, const ZrTwinImage *twin) {
     if (!active(s) || width <= 0 || height <= 0 || !rgba)
         return nullptr;
@@ -330,10 +561,17 @@ std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8
     if (at != s->found.end())
         if (std::shared_ptr<const Picture> kept = at->second.lock())
             return kept;
+    const bool ahead = s->ahead_threads.load(std::memory_order_acquire) > 0;
+    if (ahead && s->ahead_paths.insert(twin->path).second) {
+        std::lock_guard<std::mutex> ahead_lock(s->ahead_mutex);
+        s->ahead_queue.push_back(std::string("?") + twin->path);
+        s->ahead_work.notify_one();
+    }
+    const bool keeps = !s->base_none.count(name) && zr_image_png_keeps_alpha(rgba, width, height);
     std::shared_ptr<Picture> picture =
-        s->base_none.count(name)
-            ? nullptr
-            : load(s->files, name, width, height, zr_image_png_keeps_alpha(rgba, width, height));
+        s->base_none.count(name) ? nullptr
+        : ahead                  ? take(s, name, width, height, keeps)
+                                 : load(s->files, name, width, height, keeps);
     if (has_pbr_maps(s)) {
         auto load_companion = [&](bool enabled, const char *suffix) -> std::shared_ptr<Picture> {
             if (!enabled)

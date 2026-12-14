@@ -804,6 +804,10 @@ void zr_context_set_image_files(ZrContext *c, ZfsSystem *files);
  * exists already is not written again, so several runs into one folder gather their pictures. Null
  * or empty stops the dump. */
 void zr_context_set_image_dump(ZrContext *c, const char *folder);
+/* Ours (xenosaga, Z5b): the replacements of a twin's file decoded ahead by threads worker threads, from the
+ * first lookup of that file on; 0 (the default) decodes each one when it is looked up. Call after
+ * zr_context_set_image_files. */
+void zr_context_set_image_ahead(ZrContext *c, int threads);
 /* Whether the context's twins' images are looked up or dumped, so that the game path of a twin is
  * of use: code that must work to find the path of a twin (zr_texture_set_set_path) does it only then. */
 bool zr_context_images_named(ZrContext *c);

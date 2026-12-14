@@ -587,6 +587,8 @@
 "settings.files.data.x2" = "Carpeta personalizada donde se guardan los paquetes convertidos de Episode II. Déjalo vacío para usar la carpeta de datos por defecto."
 "settings.files.data.x3.label" = "Carpeta de datos de Episode III"
 "settings.files.data.x3" = "Carpeta personalizada donde se guardan los paquetes convertidos de Episode III. Déjalo vacío para usar la carpeta de datos por defecto."
+"settings.files.decode_textures_ahead.label" = "Decodificar texturas por adelantado"
+"settings.files.decode_textures_ahead" = "Prepara las imágenes de un mod de texturas en hilos libres del procesador antes de que el juego las dibuje, para que entrar en un lugar no provoque una pausa. Desactivado: cada imagen se prepara al dibujarse por primera vez."
 "settings.files.dump_textures.label" = "Carpeta de volcado de texturas"
 "settings.files.dump_textures" = "Carpeta donde el juego guarda cada textura que dibuja, lista para editarla como mod. Borra la ruta para desactivarlo."
 

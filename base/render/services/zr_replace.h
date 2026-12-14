@@ -59,6 +59,11 @@ void set_files(State *s, ZfsSystem *files);
 void set_dump(State *s, const char *folder);
 /* Whether find has anything to do: replacements to look up or a dump to write. Safe from any thread. */
 bool active(const State *s);
+/* Ours (xenosaga, Z5b): decode ahead. With threads > 0, the first lookup of a twin's file queues every
+ * replacement of that file to that many worker threads, so the pictures a place loads decode side by side
+ * instead of one by one on the thread that draws; a lookup takes its decoded picture, waits for one
+ * being decoded, or decodes itself one not yet started. 0 (the default) looks up as before. */
+void set_ahead(State *s, int threads);
 /* Whether any mount above the game's packs holds a PBR companion PNG (_n, _r, _m, _orm, _h). Safe from any thread. */
 bool has_pbr_maps(const State *s);
 /* Packs optional linear RGBA8 companion maps into one linear RGBA8 texture:
