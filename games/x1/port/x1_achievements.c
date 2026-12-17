@@ -1,5 +1,6 @@
 #include "x1_overlay.h"
 #include "x1_achievements.h"
+#include "x1_cheats.h"
 
 #include "main/enemy_1.h"
 #include "main/exm_2.h"
@@ -311,4 +312,5 @@ const ZGameAchievements x1_achievements = {
     NULL, /* screen_frames: its 60 Hz screens count logic frames */
     new_frame,
     at_title,
+    x1_cheat_any,
 };

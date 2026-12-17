@@ -16,27 +16,41 @@ The head of the register and of `games/x1/include/x1_options.h` state them:
 - Fixes of crashes and memory corruption are not options. They are always on and listed in the register.
 - The game's code reads an option at the site of the defect or limit, through `x1_option`, so a change in the settings is seen by the next read.
 
-The two options for the developer tools are not fixes of defects. They follow the same rule in their own way: the released game had no way into those tools, so off is the original's behaviour.
+The cheats and the two options for the developer tools are not fixes of defects. They follow the same rule in their own way: the released game had no way into those tools, so off is the original's behaviour.
 
 ## The options
 
-The module registers five settings, all booleans, in `games/x1/port/x1_options.c`:
+The module registers thirteen settings in `games/x1/port/x1_options.c`:
 
 | Key | Default | Applies | Effect when on |
 | --- | --- | --- | --- |
 | `game.x1.limit.battle_file_areas` | false | at restart | Every model area of a battle has room for the largest model on the disc, and every motion area for the largest motion pack, so no file overwrites another. Battles that stop on the console because of an overlap go on (entry D1) |
 | `game.x1.fix.card_attack_palette` | false | when the card game starts | The second file of the card game's direct attack effect no longer overwrites the end of the first, so the last picture of the effect's first part keeps its own colours (entry C1) |
 | `game.x1.fix.utic_card_question` | false | the next time the question opens | On a return visit to the U-TIC battleship, the question whether to use the U-TIC Card closes and asks Yes or No, as on the first visit. Without it the question never closes and the game cannot go on (entry C2). A question that already stands on the screen stays |
+| `game.x1.cheat.no_damage` | false | at once | The party and its A.G.W.S. lose no HP in battle |
+| `game.x1.cheat.infinite_ep` | false | at once | The party uses no EP in battle |
+| `game.x1.cheat.free_boosts` | false | at once | A boost does not lower the boost count; one is still needed |
+| `game.x1.cheat.always_critical` | false | at once | Every hit of the party that can be critical is |
+| `game.x1.cheat.one_hit` | false | at once | Every hit of the party takes all HP of an enemy |
+| `game.x1.cheat.experience` | 1 | at once | Multiplies the experience, tech, ether and skill points of a won battle: `1`, `2`, `3`, `5` or `10` |
+| `game.x1.cheat.money` | 1 | at once | Multiplies the money of a won battle: `1`, `2`, `3`, `5` or `10` |
+| `game.x1.cheat.no_encounters` | false | at once | Enemies of the field do not notice the player and a touch starts no battle; the battles that scripts start still do |
 | `game.x1.debug.menus` | false | when a session starts | Opens the game's own developer tools: the font's debug text, the field debug menu on Select and the script debug menu on R3. The game argument `debug=1` does the same for one run, and `debug=0` turns them off for one run |
 | `game.x1.debug.english` | false | at once | Shows the labels of the developer tools in English instead of Japanese. Changes nothing else |
 
 The battle's file areas are laid out once per run, on their first use, and kept for the run. That is why the first option applies at restart. The card game reads its files each time a match starts. The developer tools are switched when a session starts, before the game arguments, which override them. The two debug options are described in [Debug tools of Episode I](debug-tools.md).
 
-Each option carries a description in English that says what the original does and what the option changes, and a description key `settings.<key>` under which a language file translates it (`app/lang/es.toml` holds all five).
+Each option carries a description in English that says what the original does and what the option changes, and a description key `settings.<key>` under which a language file translates it (`app/lang/es.toml` holds all of them).
+
+### The cheats
+
+`games/x1/port/x1_cheats.c` holds what each cheat does, and the original's functions call it at one place each: `calcHp`, `calcEp`, `calcBc`, `calcCrit`, `calcHitDmg` and `calcResult` in `src/ov01/calc.c`, `Check_Discovery` and `Check_Encount` in `src/main/set_motion.c`. The party is every unit without `ACTOR_FLAG_ENEMY`, so the A.G.W.S. count too. With an option off its function gives back what it was given.
+
+While any cheat is on, `x1_cheat_any` pauses the achievements (`ZGameAchievements.paused`): the set sees no frame, so nothing is unlocked, and the player is told once. It goes on when the last cheat is off.
 
 ### The interface in code
 
-The enumeration `X1Option` names the options in the order of the table above, ending with `X1_OPTION_COUNT`. `x1_options_register(registry)` is the game module's `register_options` hook: it registers each option as a boolean of the settings registry with its description, and called with null it drops the registry. `x1_option(option)` returns the value, 0 or 1. Without a registry it returns the option's default, and for a number outside the enumeration it returns 0. `x1_option_key(option)` gives the settings key. The registry must outlive every later call of `x1_option`. Settings themselves are described in [Settings (zcfg)](../base/settings.md).
+The enumeration `X1Option` names the options in the order of the table above, ending with `X1_OPTION_COUNT`. `x1_options_register(registry)` is the game module's `register_options` hook: it registers each option in the settings registry with its description, as a boolean, or as an enum for the two cheats that multiply, and called with null it drops the registry. `x1_option(option)` returns the value: 0 or 1, or the place of an enum's value. Without a registry it returns the option's default, and for a number outside the enumeration it returns 0. `x1_option_factor(option)` gives the number an option that multiplies stands at. `x1_option_key(option)` gives the settings key. The registry must outlive every later call of `x1_option`. Settings themselves are described in [Settings (zcfg)](../base/settings.md).
 
 ### How a value reaches an option
 

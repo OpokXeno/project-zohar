@@ -282,6 +282,14 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `game.x1.limit.battle_file_areas` | `false` | Raises a limit of Episode I's battle file areas. Read at start |
 | `game.x1.fix.card_attack_palette` | `false` | Fixes a palette defect of Episode I's card game. Applies at the next card game |
 | `game.x1.fix.utic_card_question` | `false` | Lets the question of the U-TIC Card close on a return visit to the U-TIC battleship, where it stops the game. Applies the next time the question opens: one that already stands on the screen stays |
+| `game.x1.cheat.no_damage` | `false` | Cheat of Episode I. The party and its A.G.W.S. lose no HP in battle. Achievements wait while it is on |
+| `game.x1.cheat.infinite_ep` | `false` | Cheat of Episode I. The party uses no EP in battle. Achievements wait while it is on |
+| `game.x1.cheat.free_boosts` | `false` | Cheat of Episode I. A boost does not lower the boost count; one is still needed. Achievements wait while it is on |
+| `game.x1.cheat.always_critical` | `false` | Cheat of Episode I. Every hit of the party that can be critical is. Achievements wait while it is on |
+| `game.x1.cheat.one_hit` | `false` | Cheat of Episode I. Every hit of the party takes all HP of an enemy. Achievements wait while it is on |
+| `game.x1.cheat.experience` | `1` | Cheat of Episode I. Multiplies the experience, tech, ether and skill points of a won battle: `1`, `2`, `3`, `5` or `10`. Achievements wait while it is on |
+| `game.x1.cheat.money` | `1` | Cheat of Episode I. Multiplies the money of a won battle: `1`, `2`, `3`, `5` or `10`. Achievements wait while it is on |
+| `game.x1.cheat.no_encounters` | `false` | Cheat of Episode I. Enemies of the field do not notice the player and a touch starts no battle; the battles that scripts start still do. Achievements wait while it is on |
 | `game.x1.debug.menus` | `false` | Starts Episode I with the game's own debug menus reachable. Read at start |
 | `game.x1.debug.english` | `false` | Shows the labels of Episode I's debug tools in English |
 

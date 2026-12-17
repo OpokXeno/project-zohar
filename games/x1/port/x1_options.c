@@ -1,4 +1,4 @@
-/* The game's settings: optional fixes, raised limits and the debug tools (x1_options.h). */
+/* The game's settings: optional fixes, raised limits, cheats and the debug tools (x1_options.h). */
 #include "x1_options.h"
 
 #include <stddef.h>
@@ -7,17 +7,34 @@ typedef struct X1OptionSpec {
     const char *key;
     const char *description_key;
     int default_value;
-    int apply; /* ZcfgApply */
+    int apply;                /* ZcfgApply */
+    const char *const *names; /* the values of an enum, null for a bool */
+    int name_count;
 } X1OptionSpec;
+
+/* The values of the options that multiply, and their names. */
+static const int factors[] = {1, 2, 3, 5, 10};
+static const char *const factor_names[] = {"1", "2", "3", "5", "10"};
+_Static_assert(sizeof(factors) / sizeof(factors[0]) == sizeof(factor_names) / sizeof(factor_names[0]),
+               "a name for each factor");
+#define FACTORS factor_names, (int)(sizeof(factor_names) / sizeof(factor_names[0]))
 
 /* In the order of X1Option. The description of each is the interface string of its key: it
  * says what the original does and what the option changes. */
 static const X1OptionSpec specs[X1_OPTION_COUNT] = {
-    {"game.x1.limit.battle_file_areas", "settings.game.x1.limit.battle_file_areas", 0, ZCFG_APPLY_RESTART},
-    {"game.x1.fix.card_attack_palette", "settings.game.x1.fix.card_attack_palette", 0, ZCFG_APPLY_NEXT_SCENE},
-    {"game.x1.fix.utic_card_question", "settings.game.x1.fix.utic_card_question", 0, ZCFG_APPLY_NOW},
-    {"game.x1.debug.menus", "settings.game.x1.debug.menus", 0, ZCFG_APPLY_RESTART},
-    {"game.x1.debug.english", "settings.game.x1.debug.english", 0, ZCFG_APPLY_NOW},
+    {"game.x1.limit.battle_file_areas", "settings.game.x1.limit.battle_file_areas", 0, ZCFG_APPLY_RESTART, NULL, 0},
+    {"game.x1.fix.card_attack_palette", "settings.game.x1.fix.card_attack_palette", 0, ZCFG_APPLY_NEXT_SCENE, NULL, 0},
+    {"game.x1.fix.utic_card_question", "settings.game.x1.fix.utic_card_question", 0, ZCFG_APPLY_NOW, NULL, 0},
+    {"game.x1.cheat.no_damage", "settings.game.x1.cheat.no_damage", 0, ZCFG_APPLY_NOW, NULL, 0},
+    {"game.x1.cheat.infinite_ep", "settings.game.x1.cheat.infinite_ep", 0, ZCFG_APPLY_NOW, NULL, 0},
+    {"game.x1.cheat.free_boosts", "settings.game.x1.cheat.free_boosts", 0, ZCFG_APPLY_NOW, NULL, 0},
+    {"game.x1.cheat.always_critical", "settings.game.x1.cheat.always_critical", 0, ZCFG_APPLY_NOW, NULL, 0},
+    {"game.x1.cheat.one_hit", "settings.game.x1.cheat.one_hit", 0, ZCFG_APPLY_NOW, NULL, 0},
+    {"game.x1.cheat.experience", "settings.game.x1.cheat.experience", 0, ZCFG_APPLY_NOW, FACTORS},
+    {"game.x1.cheat.money", "settings.game.x1.cheat.money", 0, ZCFG_APPLY_NOW, FACTORS},
+    {"game.x1.cheat.no_encounters", "settings.game.x1.cheat.no_encounters", 0, ZCFG_APPLY_NOW, NULL, 0},
+    {"game.x1.debug.menus", "settings.game.x1.debug.menus", 0, ZCFG_APPLY_RESTART, NULL, 0},
+    {"game.x1.debug.english", "settings.game.x1.debug.english", 0, ZCFG_APPLY_NOW, NULL, 0},
 };
 
 static ZcfgOption *options[X1_OPTION_COUNT];
@@ -104,7 +121,9 @@ void x1_options_register(ZcfgRegistry *registry) {
             options[i] = NULL;
             continue;
         }
-        options[i] = zcfg_register_bool(registry, spec->key, spec->default_value != 0, &meta);
+        options[i] = spec->names != NULL ? zcfg_register_enum(registry, spec->key, spec->default_value, spec->names,
+                                                              spec->name_count, &meta)
+                                         : zcfg_register_bool(registry, spec->key, spec->default_value != 0, &meta);
     }
 }
 
@@ -113,7 +132,17 @@ int x1_option(X1Option option) {
         return 0;
     if (options[option] == NULL)
         return specs[option].default_value;
+    if (specs[option].names != NULL)
+        return zcfg_get_int(options[option]);
     return zcfg_get_bool(options[option]) ? 1 : 0;
+}
+
+int x1_option_factor(X1Option option) {
+    const int value = x1_option(option);
+
+    if ((unsigned int)option >= X1_OPTION_COUNT || specs[option].names != factor_names)
+        return 1;
+    return factors[value];
 }
 
 const char *x1_option_key(X1Option option) {

@@ -10,6 +10,7 @@
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "x1_run_report.h"
+#include "x1_cheats.h"
 
 /* calcCfEncount's own callees: calcPartyStat is defined below in this TU. */
 extern void x1_calcPartyStat(int, int);
@@ -1283,6 +1284,7 @@ int x1_calcHp(BattleUnit *unit, int delta) {
         printf(x1_calcENMUTEKIText);
         return 1;
     }
+    delta = x1_cheat_hp(unit, delta); /* PORT: game.x1.cheat.no_damage */
     hp = x1_calcUPGet(unit)->currentHp;
     hp += delta;
     if (hp < 0) {
@@ -1297,6 +1299,7 @@ int x1_calcHp(BattleUnit *unit, int delta) {
 int x1_calcEp(BattleUnit *unit, int delta) {
     int ep;
 
+    delta = x1_cheat_ep(unit, delta); /* PORT: game.x1.cheat.infinite_ep */
     ep = x1_calcUPGet(unit)->currentEp;
     ep += delta;
     if (ep < 0) {
@@ -1372,6 +1375,7 @@ int x1_calcBp2Tid(BattleUnit *unit, int tecId) {
 int x1_calcBc(BattleUnit *unit, int delta) {
     int bc;
 
+    delta = x1_cheat_boosts(unit, delta); /* PORT: game.x1.cheat.free_boosts */
     bc = x1_calcUPGet(unit)->bcValue;
     bc += delta;
     if (bc < 0) {
@@ -1635,7 +1639,8 @@ int x1_calcHitDmg(BattleUnit *user, TgtCmd *cmd, CalcHitInfo *hit) {
         }
     }
     mode = hit->result;
-    if (!(user->work->flags & ACTOR_FLAG_ENEMY) && x1_plIchigekiGet() != 0) {
+    /* PORT: game.x1.cheat.one_hit does what the developers' PL ICHIGEKI does. */
+    if (!(user->work->flags & ACTOR_FLAG_ENEMY) && (x1_plIchigekiGet() != 0 || x1_cheat_one_hit(user, cmd->target))) {
         if (mode < 2) {
             CalcUnitParam *up;
 
@@ -2567,6 +2572,7 @@ int x1_calcCrit(BattleUnit *self, TgtCmd *arg, int *out, int *dmg) {
         x1_calcStatReset(arg->target, 4, 0x10, 0);
     }
     rate += x1_calcSkill(self, 0x4000, 0x8000);
+    rate = x1_cheat_critical(self, rate); /* PORT: game.x1.cheat.always_critical */
     if (rate > 100) {
         rate = 100;
     }
@@ -4033,6 +4039,7 @@ int x1_calcResult(int *results) {
     short hpBefore;
     short epBefore;
     monsGain = x1_monsGainPtrGet();
+    x1_cheat_rewards(monsGain); /* PORT: game.x1.cheat.experience and .money */
     unitCount = x1_unitTblGet(0, &units);
     aliveCount = 0;
     for (unitIdx = 0; unitIdx < unitCount; unitIdx++) {

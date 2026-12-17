@@ -506,6 +506,9 @@ typedef struct ZGameAchievements {
     /* Whether the title screen is up, or NULL. Each time it comes up the sets are reset, as with a
      * reset of the console: what an ended play left in memory earns nothing. */
     int (*at_title)(void);
+    /* Whether the sets wait, or NULL: the player has a cheat on. They see no frame meanwhile, so nothing is
+     * unlocked. */
+    int (*paused)(void);
 } ZGameAchievements;
 
 typedef struct ZGameModule {

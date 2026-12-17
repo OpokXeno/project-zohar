@@ -1,6 +1,6 @@
 /* The game's settings: the optional fixes of the original's defects (game.x1.fix.*), the
- * original's limits that can be raised (game.x1.limit.*) and the way into the original's debug
- * tools (game.x1.debug.*).
+ * original's limits that can be raised (game.x1.limit.*), the cheats (game.x1.cheat.*) and the way
+ * into the original's debug tools (game.x1.debug.*).
  *
  * Every option defaults to the original's behaviour. The game's code reads an option at the
  * site of the defect or limit through x1_option. games/x1/ORIGINAL_DEFECTS.txt lists every
@@ -23,6 +23,18 @@ typedef enum X1Option {
     X1_OPTION_FIX_CARD_ATTACK_PALETTE,
     /* The question of the U-TIC Card closes on a return visit too (bool, x1_utic_question.h). */
     X1_OPTION_FIX_UTIC_CARD_QUESTION,
+    /* The cheats (x1_cheats.h), all bools but the two that multiply. */
+    X1_OPTION_CHEAT_NO_DAMAGE,
+    X1_OPTION_CHEAT_INFINITE_EP,
+    X1_OPTION_CHEAT_FREE_BOOSTS,
+    X1_OPTION_CHEAT_ALWAYS_CRITICAL,
+    X1_OPTION_CHEAT_ONE_HIT,
+    /* These two multiply (enum, x1_option_factor). */
+    X1_OPTION_CHEAT_EXPERIENCE,
+    X1_OPTION_CHEAT_MONEY,
+    X1_OPTION_CHEAT_NO_ENCOUNTERS,
+    X1_OPTION_CHEAT_FIRST = X1_OPTION_CHEAT_NO_DAMAGE,
+    X1_OPTION_CHEAT_LAST = X1_OPTION_CHEAT_NO_ENCOUNTERS,
     /* The original's debug tools, as the game argument debug=1 opens them (bool,
      * x1_debug_tools.h). */
     X1_OPTION_DEBUG_MENUS,
@@ -38,6 +50,8 @@ void x1_options_register(ZcfgRegistry *registry);
 /* The option's value: 0 or 1 for a bool, the number of an int or enum. The default, which is
  * the original's behaviour, when no registry was given. */
 int x1_option(X1Option option);
+/* The number an option that multiplies stands at: 1, the original's, to 10. 1 for any other option. */
+int x1_option_factor(X1Option option);
 /* The option's settings key, null for an option that does not exist. */
 const char *x1_option_key(X1Option option);
 

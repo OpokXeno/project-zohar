@@ -16,6 +16,7 @@
 #include "ov01/data_unit_org_get.h"
 #include "x1_boot.h"
 #include "x1_card_files.h"
+#include "x1_cheats.h"
 #include "x1_debug_tools.h"
 #include "x1_options.h"
 #include "zohar/zcfg.h"
@@ -66,16 +67,20 @@ static void check_registry(void) {
         if (o == 0)
             continue;
         CHECK(!strncmp(key, "game.x1.fix.", 12) || !strncmp(key, "game.x1.limit.", 14) ||
-              !strncmp(key, "game.x1.debug.", 14));
+              !strncmp(key, "game.x1.debug.", 14) || !strncmp(key, "game.x1.cheat.", 14));
         CHECK(zcfg_description(o) != 0 && strlen(zcfg_description(o)) > 40);
         CHECK(zcfg_description_key(o) != 0 && !strncmp(zcfg_description_key(o), "settings.", 9) &&
               !strcmp(zcfg_description_key(o) + 9, key));
         CHECK(zcfg_is_default(o));
         CHECK(x1_option((X1Option)i) == 0);
-        CHECK(zcfg_set_from_text(o, "true") == Z_OK);
+        /* The second value: on, or the factor 2 of an option that multiplies. */
+        CHECK(zcfg_set_from_text(o, zcfg_type(o) == ZCFG_ENUM ? "2" : "true") == Z_OK);
         CHECK(x1_option((X1Option)i) == 1);
+        CHECK(x1_option_factor((X1Option)i) == (zcfg_type(o) == ZCFG_ENUM ? 2 : 1));
+        CHECK(x1_cheat_any() == !strncmp(key, "game.x1.cheat.", 14));
         zcfg_reset(o);
         CHECK(x1_option((X1Option)i) == 0);
+        CHECK(x1_cheat_any() == 0);
     }
     x1_options_register(0);
     zcfg_registry_destroy(registry);

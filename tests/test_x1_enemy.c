@@ -44,7 +44,9 @@
 #include "main/string_utf_get_hash.h"
 #include "res_get_path.h"
 #include "x1_files.h"
+#include "x1_options.h"
 #include "x1_script_mem.h"
+#include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
@@ -426,6 +428,22 @@ static void discovery_test(void) {
     CHECK(work->action != ENEMY_ACT_FOUND && work->action != ENEMY_ACT_CHASE);
     CHECK((enemy->flags & ACTOR_FLAG_FACE_PLAYER) == 0);
     CHECK(is_finite_vector(&enemy->position));
+
+    /* Near with game.x1.cheat.no_encounters on: the player is not found. */
+    {
+        ZcfgRegistry *registry = zcfg_registry_create();
+        ZcfgOption *cheat;
+
+        x1_options_register(registry);
+        cheat = zcfg_find(registry, x1_option_key(X1_OPTION_CHEAT_NO_ENCOUNTERS));
+        CHECK(cheat != 0 && zcfg_set_bool(cheat, true) == Z_OK);
+        prepare_sight(enemy);
+        place_player(enemy, 1.5f);
+        CHECK_INT(update_until(enemy, ENEMY_ACT_FOUND, 3), -1);
+        CHECK((enemy->flags & ACTOR_FLAG_FACE_PLAYER) == 0);
+        x1_options_register(0);
+        zcfg_registry_destroy(registry);
+    }
 
     /* Near: 1.5 units ahead, inside the cone. Found at once, chase after the found action. */
     prepare_sight(enemy);

@@ -3,6 +3,7 @@
 #include "main/game_loop_state.h"
 #include "main/enemy_1.h"
 #include "main/enemy_3.h"
+#include "x1_cheats.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/get.h"
@@ -508,6 +509,9 @@ void x1_Check_Discovery(struct Actor *enemy) {
     struct Actor *player;
     signed char detection_state;
 
+    if (x1_cheat_no_encounters()) { /* PORT: game.x1.cheat.no_encounters */
+        return;
+    }
     if (enemy->inUseId == 0) {
         return;
     }
@@ -589,6 +593,10 @@ void x1_Check_Encount(Actor *enemy, signed char enable, signed char command) {
     int options;
 
     if (!enable) {
+        /* PORT: game.x1.cheat.no_encounters; the scripts start their battles with enable set. */
+        if (x1_cheat_no_encounters()) {
+            return;
+        }
         if (!(state->state_flags & ENEMY_STATE_FLAG_ENCOUNTER)) {
             return;
         }

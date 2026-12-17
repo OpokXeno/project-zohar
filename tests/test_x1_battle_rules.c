@@ -13,6 +13,8 @@
  * rnd(max) = xglSRand() % (max + 1); the test follows the same generator (the linear
  * congruential step of games/x1/port/x1_random.c) to know each draw.
  *
+ * Part 1b runs the rules with each cheat (x1_cheats.h) off and on, for the party and for the enemy.
+ *
  * Part 2 creates the two units with unitCreate and drives a normal attack and a guard through
  * unitCmdSet and the units' frame function, with recording stand-ins for the motions, effects,
  * sounds and the battle scenario. The motions of the stand-in actor library end after
@@ -24,7 +26,10 @@
 #include "ov01/calc.h"
 #include "ov01/data_unit_org_get.h"
 #include "ov01/unit_cmd.h"
+#include "x1_cheats.h"
 #include "x1_files.h"
+#include "x1_options.h"
+#include "zohar/zcfg.h"
 #include "zohar/zfs.h"
 #include "zohar/zmem.h"
 #include "zohar/zrt.h"
@@ -917,6 +922,110 @@ static void part1_rules(void) {
     }
 }
 
+/* ---- Part 1b: the cheats ---- */
+static void set_cheat(ZcfgRegistry *registry, X1Option option, const char *value) {
+    ZcfgOption *o = zcfg_find(registry, x1_option_key(option));
+
+    CHECK(o != 0 && zcfg_set_from_text(o, value) == Z_OK);
+}
+
+static void part1b_cheats(void) {
+    ZcfgRegistry *registry = zcfg_registry_create();
+    CalcHitInfo hit = {0};
+    TgtCmd cmd = {0};
+
+    x1_options_register(registry);
+    make_rule_units();
+    shion_param_r.maxHp = enemy_param_r.maxHp = 100;
+    shion_param_r.maxEp = enemy_param_r.maxEp = 100;
+    shion_param_r.bcLimit = enemy_param_r.bcLimit = 100;
+
+    /* A loss of 10 for each side, with the cheat off and on: only the party keeps what it has. */
+#define CHECK_LOSS(option, change, field)                                                                              \
+    do {                                                                                                               \
+        for (int on = 0; on < 2; on++) {                                                                               \
+            set_cheat(registry, option, on ? "true" : "false");                                                        \
+            shion_param_r.field = enemy_param_r.field = 20;                                                            \
+            change(&shion_unit_r, -10);                                                                                \
+            change(&enemy_unit_r, -10);                                                                                \
+            CHECK_INT(shion_param_r.field, on ? 20 : 10);                                                              \
+            CHECK_INT(enemy_param_r.field, 10);                                                                        \
+            change(&shion_unit_r, 5); /* a gain always counts */                                                       \
+            CHECK_INT(shion_param_r.field, on ? 25 : 15);                                                              \
+        }                                                                                                              \
+        set_cheat(registry, option, "false");                                                                          \
+    } while (0)
+    CHECK_LOSS(X1_OPTION_CHEAT_NO_DAMAGE, x1_calcHp, currentHp);
+    CHECK_LOSS(X1_OPTION_CHEAT_INFINITE_EP, x1_calcEp, currentEp);
+    CHECK_LOSS(X1_OPTION_CHEAT_FREE_BOOSTS, x1_calcBc, bcValue);
+#undef CHECK_LOSS
+
+    /* Forty attacks each way: every hit of the party is critical or deadly, those of the enemy stay as they were. */
+    for (int on = 0; on < 2; on++) {
+        int hits = 0, criticals = 0, enemy_hits = 0, enemy_criticals = 0;
+
+        set_cheat(registry, X1_OPTION_CHEAT_ALWAYS_CRITICAL, on ? "true" : "false");
+        x1_xglRandSeedInit();
+        for (int i = 0; i < 40; i++) {
+            shion_work_r.flags &= ~0x2000;
+            enemy_work_r.flags &= ~0x2000;
+            memset(&hit, 0, sizeof(hit));
+            set_cmd(&cmd, 13, &enemy_unit_r, 0, TGT_CMD_MODE_ATTACK);
+            x1_calcHitDmg(&shion_unit_r, &cmd, &hit);
+            if ((hit.result & 0xFF) == 1) {
+                hits++;
+                criticals += (hit.result & 0x100) != 0;
+            }
+            memset(&hit, 0, sizeof(hit));
+            set_cmd(&cmd, 266, &shion_unit_r, -1, TGT_CMD_MODE_ATTACK);
+            x1_calcHitDmg(&enemy_unit_r, &cmd, &hit);
+            if ((hit.result & 0xFF) == 1) {
+                enemy_hits++;
+                enemy_criticals += (hit.result & 0x100) != 0;
+            }
+        }
+        CHECK(hits > 0 && enemy_hits > 0);
+        CHECK(on ? criticals == hits : criticals < hits);
+        CHECK(enemy_criticals < enemy_hits);
+    }
+    set_cheat(registry, X1_OPTION_CHEAT_ALWAYS_CRITICAL, "false");
+    shion_work_r.flags &= ~0x2000;
+    enemy_work_r.flags &= ~0x2000;
+
+    enemy_param_r.maxHp = 7777;
+    shion_param_r.maxHp = 7777;
+    set_cheat(registry, X1_OPTION_CHEAT_ONE_HIT, "true");
+    set_cmd(&cmd, 13, &enemy_unit_r, 0, TGT_CMD_MODE_ATTACK);
+    x1_calcHitDmg(&shion_unit_r, &cmd, &hit);
+    CHECK_INT(hit.damage, 7777);
+    set_cmd(&cmd, 266, &shion_unit_r, -1, TGT_CMD_MODE_ATTACK);
+    x1_calcHitDmg(&enemy_unit_r, &cmd, &hit);
+    CHECK(hit.damage != 7777);
+    CHECK(!x1_cheat_one_hit(&shion_unit_r, &shion_unit_r)); /* a heal or an item for the party */
+    set_cheat(registry, X1_OPTION_CHEAT_ONE_HIT, "false");
+    CHECK(!x1_cheat_one_hit(&shion_unit_r, &enemy_unit_r));
+
+    {
+        MonsGain gain = {.exp = 100, .tp = 4, .ep = 5, .sp = 6, .money = 70};
+
+        x1_cheat_rewards(&gain);
+        CHECK(gain.exp == 100 && gain.tp == 4 && gain.ep == 5 && gain.sp == 6 && gain.money == 70);
+        set_cheat(registry, X1_OPTION_CHEAT_EXPERIENCE, "3");
+        x1_cheat_rewards(&gain);
+        CHECK(gain.exp == 300 && gain.tp == 12 && gain.ep == 15 && gain.sp == 18 && gain.money == 70);
+        set_cheat(registry, X1_OPTION_CHEAT_EXPERIENCE, "1");
+        set_cheat(registry, X1_OPTION_CHEAT_MONEY, "10");
+        x1_cheat_rewards(&gain);
+        CHECK(gain.exp == 300 && gain.money == 700);
+        gain.money = 2000000000;
+        x1_cheat_rewards(&gain);
+        CHECK_INT(gain.money, 9999999);
+    }
+
+    x1_options_register(0);
+    zcfg_registry_destroy(registry);
+}
+
 /* ---- Part 2: the unit commands ---- */
 static void run_frame(void) {
     BattleUnit *units[2] = {party_unit, enemy_unit};
@@ -1276,6 +1385,7 @@ int main(void) {
     x1_dataPlUnitInit();
 
     part1_rules();
+    part1b_cheats();
     part2_commands();
 
     printf("%d checks, %d failures\n", checks, failures);

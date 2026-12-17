@@ -33,6 +33,7 @@ struct AchievementsRun {
     AchievementIndicators progress;                           /* only its progress fields */
     bool offline = false;                                     /* the server cannot be reached right now */
     bool at_title = false;
+    bool paused = false; /* a cheat of the game is on */
     /* Unlock popups held until the server has answered: none is shown for one it did not take. */
     struct Held {
         uint32_t id = 0;
@@ -317,7 +318,12 @@ void achievements_turn(AchievementsRun *a, uint64_t logic_frames) {
         logic_frames += a->game->screen_frames();
     /* The set counts logic frames as the original counted its frames: one check for each turn that
      * ran some, whatever the picture rate. */
-    if (logic_frames != a->frames && a->loaded) {
+    const bool paused = a->game->paused && a->game->paused();
+    if (paused && !a->paused && a->loaded)
+        tell(ui_text("achievements.paused"));
+    if (a->loaded)
+        a->paused = paused;
+    if (logic_frames != a->frames && a->loaded && !paused) {
         const bool at_title = a->game->at_title && a->game->at_title();
         if (at_title && !a->at_title)
             a->m->rc_client_reset(a->client);
