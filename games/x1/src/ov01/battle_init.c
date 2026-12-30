@@ -6101,8 +6101,15 @@ void x1_objDispCurSubEn(GrPacket *packet, CursorObject *x1_cursor, int outOfLine
         spr.vertex[1].z = 16777212.0f;
         spr.u[0] = u;
         spr.v[0] = v;
-        spr.u[1] = u + w + 1;
-        spr.v[1] = v + h + 1;
+        /* PORT: trim the one-texel over-read when promoted to linear filtering for an HD sheet. */
+        if (packet->state.texture.kind == ZR_TEXTURE_IMAGE && packet->state.texture.image != 0 &&
+            zr_image_scale(packet->state.texture.image) > 1) {
+            spr.u[1] = u + w;
+            spr.v[1] = v + h;
+        } else {
+            spr.u[1] = u + w + 1;
+            spr.v[1] = v + h + 1;
+        }
         memcpy(spr.col, cols.c[outOfLine], 4);
         x1_grOpenSpr(packet);
         x1_grPutSpr(packet, &spr, 0);
@@ -6224,11 +6231,12 @@ void x1_curEnvMake(GrPacket *packet, int isAlly) {
     state.depth_write = 1;
     state.texture_function = ZR_TFX_MODULATE;
     state.texture_alpha = 1;
-    state.filter_linear = 0;
     state.clamp_u = state.clamp_v = 0;
     image = x1_battle_ui_texture_at(x1_dataXtxFileAdrGet(CURSOR_XTX_SLOT), base - X1_BATTLE_UI_SET_AREA,
                                     CURSOR_TEXTURE_BUFFER_WIDTH, X1_TEXTURE_FORMAT_INDEX_8,
                                     palette - X1_BATTLE_UI_SET_AREA, &left, &top, 0, 0);
+    /* PORT: filter high-resolution replacement pictures (scale > 1) linearly. */
+    state.filter_linear = image != 0 && zr_image_scale(image) > 1;
     if (image != 0) {
         state.texture.kind = ZR_TEXTURE_IMAGE;
         state.texture.image = image;

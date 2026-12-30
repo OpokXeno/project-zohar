@@ -117,10 +117,13 @@ void x1_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32
     frame = x1_frame_current();
     if (!frame)
         return;
-    if (state)
+    if (state) {
         drawn = *state;
-    else
+    } else {
         x1_picture_transfer_state(&drawn);
+        /* PORT: filter high-resolution replacement pictures (scale > 1) linearly. */
+        drawn.filter_linear = zr_image_scale(image) > 1;
+    }
     drawn.texture.kind = ZR_TEXTURE_IMAGE;
     drawn.texture.slot = 0;
     drawn.texture.image = image;

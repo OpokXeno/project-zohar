@@ -141,7 +141,8 @@ static void menuDrawState(ZrState *state, ZrImage *image) {
     state->depth_write = 1;
     state->texture_function = ZR_TFX_MODULATE;
     state->texture_alpha = 1;
-    state->filter_linear = menuDraw.linear != 0;
+    /* PORT: filter high-resolution replacement pictures (scale > 1) linearly. */
+    state->filter_linear = menuDraw.linear != 0 || (image != 0 && zr_image_scale(image) > 1);
     if (image != 0) {
         state->texture.kind = ZR_TEXTURE_IMAGE;
         state->texture.image = image;
@@ -193,19 +194,30 @@ static void menuVertex(Zr2dVertex *vertex, int x, int y, uint32_t rgba, const Me
 static void menuSprite(int x0, int y0, int x1, int y1, int u0, int v0, int u1, int v1, const MenuRGBA *color) {
     MenuTexture texture;
     ZrFrame *frame = menuDrawBegin(&texture);
+    ZrImage *image;
     ZrState state;
     Zr2dVertex corners[2];
     uint32_t rgba = menuRgba(color);
+    int half = 0;
 
     if (frame == 0 || texture.image == 0) {
         return;
     }
     /* PORT: a button of the status sheet is drawn from the picture with the buttons of the set
      * the player chose (x1_battle_ui_buttons). */
-    menuDrawState(&state, x1_battle_ui_buttons(texture.image, u0, v0, u1, v1));
+    image = x1_battle_ui_buttons(texture.image, u0, v0, u1, v1);
+    menuDrawState(&state, image);
     zr_2d_set_state(frame, &state);
-    menuVertex(&corners[0], x0 * 16, y0 * 16, rgba, &texture, (float)u0, (float)v0);
-    menuVertex(&corners[1], x1 * 16, y1 * 16, rgba, &texture, (float)u1, (float)v1);
+    /* PORT: when a nearest-sampled sprite is promoted to linear filtering for an HD replacement,
+     * trim the one-texel over-read (x1_menuStatSprite) and align corners to pixel-area boundaries
+     * (-0.5 pixel) so texel centres stay aligned without shifting or bleeding atlas neighbours. */
+    if (!menuDraw.linear && image != 0 && zr_image_scale(image) > 1) {
+        u1 -= u1 - u0 == x1 - x0 + 1;
+        v1 -= v1 - v0 == y1 - y0 + 1;
+        half = 8;
+    }
+    menuVertex(&corners[0], x0 * 16 - half, y0 * 16 - half, rgba, &texture, (float)u0, (float)v0);
+    menuVertex(&corners[1], x1 * 16 - half, y1 * 16 - half, rgba, &texture, (float)u1, (float)v1);
     zr_2d_sprite(frame, corners);
 }
 

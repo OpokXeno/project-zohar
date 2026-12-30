@@ -512,8 +512,14 @@ void x1_grPutSpr(GrPacket *packet, GrSpr *prim, int flag) {
         const Vector4 *v = &prim->vertex[i];
 
         if (flag == 0) {
-            grVertex(&corners[i], (int)v->x * 16 + GR_WINDOW_OFFSET_X, (int)v->y * 16 + GR_WINDOW_OFFSET_Y, (int)v->z,
-                     grColor(prim->col));
+            /* PORT: align integer-pixel sprites promoted to linear HD filtering to pixel-area
+             * boundaries (-0.5 pixel) so texel centres stay aligned without shifting or bleed. */
+            const int half = packet->state.filter_linear && packet->state.texture.kind == ZR_TEXTURE_IMAGE &&
+                                     packet->state.texture.image != 0 && zr_image_scale(packet->state.texture.image) > 1
+                                 ? 8
+                                 : 0;
+            grVertex(&corners[i], (int)v->x * 16 + GR_WINDOW_OFFSET_X - half,
+                     (int)v->y * 16 + GR_WINDOW_OFFSET_Y - half, (int)v->z, grColor(prim->col));
         } else {
             grVertex(&corners[i], (int)v->x, (int)v->y, (int)v->z, grColor(prim->col));
         }
