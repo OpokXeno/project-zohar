@@ -211,6 +211,8 @@ static void ew_state(ZrState *state, unsigned int blend_code, unsigned int fix, 
     if (textured) {
         state->texture.kind = ZR_TEXTURE_IMAGE;
         state->texture.image = ewTexture.image;
+        /* PORT: filter high-resolution replacement pictures (scale > 1) linearly. */
+        state->filter_linear = ewTexture.image != 0 && zr_image_scale(ewTexture.image) > 1;
     }
     if (ewClip.enabled) {
         state->scissor_enable = 1;
@@ -245,9 +247,12 @@ static void ew_vertex(Zr2dVertex *vertex, int x, int y, int z, int u, int v, uns
 static void ew_sprite(ZrFrame *frame, int x0, int y0, int u0, int v0, int x1, int y1, int u1, int v1, int z,
                       unsigned int rgba) {
     Zr2dVertex corners[2];
+    /* PORT: when promoted to linear filtering for an HD replacement, align corners to pixel-area
+     * boundaries (-0.5 pixel) so texel centres stay aligned without shifting or bleeding. */
+    const int half = ewTexture.image != 0 && zr_image_scale(ewTexture.image) > 1 ? 8 : 0;
 
-    ew_vertex(&corners[0], x0, y0, z, u0, v0, rgba);
-    ew_vertex(&corners[1], x1, y1, z, u1, v1, rgba);
+    ew_vertex(&corners[0], x0 - half, y0 - half, z, u0, v0, rgba);
+    ew_vertex(&corners[1], x1 - half, y1 - half, z, u1, v1, rgba);
     zr_2d_sprite(frame, corners);
 }
 

@@ -1570,6 +1570,179 @@ static void check_padded_sheet() {
     use_mod("");
 }
 
+/* Linearly filtered 4x HD atlas sprites (ZR_BLEND_NORMAL via area_edges + hd_linear_held, and
+ * ZR_BLEND_NONE via unit_texels + hd_linear_held) across 4x (2048x1792), 1080p (non-integer),
+ * and original 512x448 targets: zero atlas neighbour bleed, full preservation of outer HD texels
+ * on 3px/1px borders, mirrored sprites, and stretched sprites magnified past 4x. */
+static void check_hd_linear_sprites() {
+    const int scale = 4;
+    const int hd_w = kWidth * scale, hd_h = kHeight * scale;
+    const std::vector<uint8_t> orig = atlas_pixels(1);
+    /* Fill the entire 4x atlas with bright red (240, 10, 10) so any neighbour bleed is immediately
+     * visible as R > 0 on the test sprites. */
+    std::vector<uint8_t> hd(static_cast<size_t>(hd_w) * static_cast<size_t>(hd_h) * 4u, 0);
+    auto set_hd = [&](int hx, int hy, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+        uint8_t *p = &hd[(static_cast<size_t>(hy) * static_cast<size_t>(hd_w) + static_cast<size_t>(hx)) * 4u];
+        p[0] = r;
+        p[1] = g;
+        p[2] = b;
+        p[3] = a;
+    };
+    for (int hy = 0; hy < hd_h; hy++)
+        for (int hx = 0; hx < hd_w; hx++)
+            set_hd(hx, hy, 240, 10, 10, 128);
+
+    /* Sprite A: console [4, 7) x [2, 5) -> HD [16, 28) x [8, 20), 3x3 window corner with bright
+     * 1-HD-texel outer bevel (G=220) and dark interior (G=40). */
+    for (int hy = 8; hy < 20; hy++)
+        for (int hx = 16; hx < 28; hx++) {
+            const bool edge = hx == 16 || hx == 27 || hy == 8 || hy == 19;
+            set_hd(hx, hy, 0, edge ? 220 : 40, 200, 128);
+        }
+
+    /* Sprite B: console [10, 11) x [2, 5) -> HD [40, 44) x [8, 20), 1-console-pixel thin border
+     * with 4 distinct HD columns (G = 20, 90, 160, 230). */
+    const uint8_t col_g[4] = {20, 90, 160, 230};
+    for (int hy = 8; hy < 20; hy++)
+        for (int hx = 40; hx < 44; hx++)
+            set_hd(hx, hy, 0, col_g[hx - 40], 200, 128);
+
+    /* Sprite C: console [16, 20) x [2, 5) -> HD [64, 80) x [8, 20), 4x3 icon with distinct left
+     * HD edge (G=240), interior (G=60), and right HD edge (G=180). */
+    for (int hy = 8; hy < 20; hy++)
+        for (int hx = 64; hx < 80; hx++) {
+            const uint8_t g = hx == 64 ? 240 : (hx == 79 ? 180 : 60);
+            set_hd(hx, hy, 0, g, 200, 128);
+        }
+
+    use_mod(mod_with("hd_linear_4x", hd_w, hd_h, hd));
+    ZrImage *image = zr_image_create(ctx, kWidth, kHeight);
+    const ZrTwinImage twin = {kAtlasPath, 0, "hd linear atlas"};
+    zr_image_update_twin(image, orig.data(), &twin);
+    ZTEST_CHECK_EQ(zr_image_scale(image), 4);
+
+    auto draw_scene = [&](int target_w, int target_h) {
+        zr_context_set_resolution(ctx, target_w, target_h);
+        ZrFrame *f = zr_frame_begin(ctx);
+        zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+
+        ZrState st;
+        zr_state_default(&st);
+        st.texture.kind = ZR_TEXTURE_IMAGE;
+        st.texture.image = image;
+        st.texture_function = ZR_TFX_MODULATE;
+        st.texture_alpha = 1;
+        st.filter_linear = 1;
+        st.clamp_u = 0;
+        st.clamp_v = 0;
+
+        /* Alpha-blended (ZR_BLEND_NORMAL -> area_edges + hd_linear_held), pixel-area corners (-8). */
+        st.blend = ZR_BLEND_NORMAL;
+        zr_2d_set_state(f, &st);
+        /* A: 3x3 corner at [10, 13) x [10, 13) */
+        sprite(f, 10 * 16 - 8, 10 * 16 - 8, 13 * 16 - 8, 13 * 16 - 8, 4 / 32.0f, 2 / 8.0f, 7 / 32.0f, 5 / 8.0f);
+        /* B: 1x3 thin border at [20, 21) x [10, 13) */
+        sprite(f, 20 * 16 - 8, 10 * 16 - 8, 21 * 16 - 8, 13 * 16 - 8, 10 / 32.0f, 2 / 8.0f, 11 / 32.0f, 5 / 8.0f);
+        /* C stretched 3x (12x9) at [30, 42) x [10, 19) -> magnified past 4x! */
+        sprite(f, 30 * 16 - 8, 10 * 16 - 8, 42 * 16 - 8, 19 * 16 - 8, 16 / 32.0f, 2 / 8.0f, 20 / 32.0f, 5 / 8.0f);
+
+        /* Opaque (ZR_BLEND_NONE -> unit_texels + hd_linear_held), pixel-area corners (-8). */
+        st.blend = ZR_BLEND_NONE;
+        zr_2d_set_state(f, &st);
+        /* C 1:1 normal at [10, 14) x [30, 33) */
+        sprite(f, 10 * 16 - 8, 30 * 16 - 8, 14 * 16 - 8, 33 * 16 - 8, 16 / 32.0f, 2 / 8.0f, 20 / 32.0f, 5 / 8.0f);
+        /* C 1:1 mirrored horizontally at [20, 24) x [30, 33) */
+        sprite(f, 20 * 16 - 8, 30 * 16 - 8, 24 * 16 - 8, 33 * 16 - 8, 20 / 32.0f, 2 / 8.0f, 16 / 32.0f, 5 / 8.0f);
+        /* C stretched 3x (12x9) at [30, 42) x [30, 39) */
+        sprite(f, 30 * 16 - 8, 30 * 16 - 8, 42 * 16 - 8, 39 * 16 - 8, 16 / 32.0f, 2 / 8.0f, 20 / 32.0f, 5 / 8.0f);
+
+        zr_frame_submit(f);
+        return read_frame();
+    };
+
+    /* 1. Exact 4x target (2048 x 1792): 1:1 HD texel perfection, zero red neighbour bleed anywhere. */
+    {
+        const Picture p = draw_scene(ZR_GAME_WIDTH * 4, ZR_GAME_HEIGHT * 4);
+        ZTEST_CHECK_EQ(p.width, ZR_GAME_WIDTH * 4);
+        ZTEST_CHECK_EQ(p.height, ZR_GAME_HEIGHT * 4);
+
+        /* Zero red bleed anywhere across the entire frame! */
+        int red_bleed = 0;
+        for (int y = 0; y < p.height; y++)
+            for (int x = 0; x < p.width; x++)
+                if (p.at(x, y)[0] > 1)
+                    red_bleed++;
+        ZTEST_CHECK_EQ(red_bleed, 0);
+
+        /* Sprite A (ZR_BLEND_NORMAL, 3x3 -> target [40, 52) x [40, 52)): outer 1-HD-texel bevel G=220
+         * preserved on all 4 sides, interior G=40 preserved. */
+        ZTEST_CHECK_EQ(p.at(40, 40)[1], 220);
+        ZTEST_CHECK_EQ(p.at(51, 40)[1], 220);
+        ZTEST_CHECK_EQ(p.at(40, 51)[1], 220);
+        ZTEST_CHECK_EQ(p.at(51, 51)[1], 220);
+        ZTEST_CHECK_EQ(p.at(41, 41)[1], 40);
+        ZTEST_CHECK_EQ(p.at(50, 50)[1], 40);
+
+        /* Sprite B (ZR_BLEND_NORMAL, 1x3 -> target [80, 84) x [40, 52)): all 4 HD columns distinct. */
+        for (int c = 0; c < 4; c++)
+            ZTEST_CHECK_EQ(p.at(80 + c, 45)[1], col_g[c]);
+
+        /* Sprite C stretched 3x under ZR_BLEND_NORMAL -> target [120, 168) x [40, 76): outer edges
+         * clamped to first/last HD texels (G=240 left, G=180 right), zero red bleed. */
+        ZTEST_CHECK_EQ(p.at(120, 56)[1], 240);
+        ZTEST_CHECK_EQ(p.at(167, 56)[1], 180);
+
+        /* Sprite C 1:1 normal under ZR_BLEND_NONE -> target [40, 56) x [120, 132): exact HD edges. */
+        ZTEST_CHECK_EQ(p.at(40, 125)[1], 240);
+        ZTEST_CHECK_EQ(p.at(41, 125)[1], 60);
+        ZTEST_CHECK_EQ(p.at(54, 125)[1], 60);
+        ZTEST_CHECK_EQ(p.at(55, 125)[1], 180);
+
+        /* Sprite C 1:1 mirrored under ZR_BLEND_NONE -> target [80, 96) x [120, 132): swapped edges. */
+        ZTEST_CHECK_EQ(p.at(80, 125)[1], 180);
+        ZTEST_CHECK_EQ(p.at(81, 125)[1], 60);
+        ZTEST_CHECK_EQ(p.at(94, 125)[1], 60);
+        ZTEST_CHECK_EQ(p.at(95, 125)[1], 240);
+
+        /* Sprite C stretched 3x under ZR_BLEND_NONE: outer HD edges preserved, zero red bleed. */
+        ZTEST_CHECK_EQ(p.at(118, 136)[1], 240);
+        ZTEST_CHECK_EQ(p.at(165, 136)[1], 180);
+    }
+
+    /* 2. Non-integer 1080p target (1440 x 1080): zero red bleed + smooth bilinear blending. */
+    {
+        int w1080 = 0, h1080 = 0;
+        zr_resolution_for_lines(1080, &w1080, &h1080);
+        const Picture p = draw_scene(w1080, h1080);
+        int red_bleed = 0, blended = 0;
+        for (int y = 0; y < p.height; y++)
+            for (int x = 0; x < p.width; x++) {
+                const uint8_t *px = p.at(x, y);
+                if (px[0] > 1)
+                    red_bleed++;
+                /* Intermediate blended green between 60 and 240 confirms linear filtering is active. */
+                if (px[2] >= 190 && px[1] > 70 && px[1] < 210 && px[1] != 90 && px[1] != 160 && px[1] != 180)
+                    blended++;
+            }
+        ZTEST_CHECK_EQ(red_bleed, 0);
+        ZTEST_CHECK(blended > 0);
+    }
+
+    /* 3. Original 512 x 448 target: pixel-area corners (-8) sample cleanly with zero red bleed. */
+    {
+        const Picture p = draw_scene(0, 0);
+        int red_bleed = 0;
+        for (int y = 0; y < p.height; y++)
+            for (int x = 0; x < p.width; x++)
+                if (p.at(x, y)[0] > 1)
+                    red_bleed++;
+        ZTEST_CHECK_EQ(red_bleed, 0);
+    }
+
+    zr_image_destroy(image);
+    use_mod("");
+}
+
 static bool run_backend(const std::string &backend) {
     ZrContextDesc desc = {};
     desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
@@ -1580,6 +1753,7 @@ static bool run_backend(const std::string &backend) {
         return false;
     for (int lines : {0, 1080})
         check_size(lines);
+    check_hd_linear_sprites();
     check_dds_gpu();
     check_padded_sheet();
     export_twin();

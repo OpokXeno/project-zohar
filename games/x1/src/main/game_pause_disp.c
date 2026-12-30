@@ -140,7 +140,8 @@ static void DrawCredit(FontDrawCursor *x1_cursor, void *argument) {
     state.texture.image = image;
     state.texture_function = ZR_TFX_MODULATE;
     state.texture_alpha = 1;
-    state.filter_linear = 0;
+    /* PORT: filter high-resolution replacement pictures (scale > 1) linearly. */
+    state.filter_linear = zr_image_scale(image) > 1;
     zr_2d_set_state(x1_cursor->frame, &state);
     x1_screen_vertex(&corners[0], PAUSE_CREDIT_X0, PAUSE_CREDIT_Y0, PAUSE_CREDIT_DEPTH, rgba,
                      (float)PAUSE_CREDIT_U0 / (float)width, (float)PAUSE_CREDIT_V0 / (float)height);

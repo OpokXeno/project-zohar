@@ -185,7 +185,8 @@ static void RadarDrawOriginal(ZrFrame *frame, const RadarDrawRecord *record) {
         state.texture.image = image;
         state.texture_function = ZR_TFX_MODULATE;
         state.texture_alpha = 1;
-        state.filter_linear = 0;
+        /* PORT: filter high-resolution replacement pictures (scale > 1) linearly. */
+        state.filter_linear = zr_image_scale(image) > 1;
         state.clamp_u = 0;
         state.clamp_v = 0;
         zr_2d_set_state(frame, &state);

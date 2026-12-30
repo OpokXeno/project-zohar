@@ -817,6 +817,23 @@ float border_position(int64_t b, int target, int space) {
     return static_cast<float>((static_cast<double>(b) - 0.5) * space / target);
 }
 
+/* Hold positions along [q[0], q[1]] for a linearly filtered high-resolution replacement image
+ * (scale > 1): stop half a stored texel inside [c[0], c[1]] so linear filtering stays within
+ * the sprite's own HD texels without bleeding into atlas neighbours or smearing half a console
+ * pixel (scale / 2 HD texels) on each edge. */
+void hd_linear_held(const float q[2], const float c[2], int stored_size, float held[2]) {
+    held[0] = held[1] = NAN;
+    if (stored_size <= 0 || q[0] == q[1])
+        return;
+    const double span = std::abs(static_cast<double>(c[1]) - c[0]) * static_cast<double>(stored_size);
+    if (span <= 0.0)
+        return;
+    const double inset = std::min(0.5, 0.5 / span);
+    const double dq = static_cast<double>(q[1]) - q[0];
+    held[0] = static_cast<float>(q[0] + dq * inset);
+    held[1] = static_cast<float>(q[1] - dq * inset);
+}
+
 /* One direction of a sprite on a target of another size than its drawing space. p0 and p1 are
  * its edges in sixteenths, c0 and c1 its texture coordinates there (0 to 1 over size texels).
  * When the original's rasteriser gives its pixels one texel each, in order or in reverse (which
@@ -829,9 +846,11 @@ float border_position(int64_t b, int target, int space) {
  * nothing else, so no texel is squeezed out, none repeats and no neighbour of an atlas shows, not
  * even in the part of a picture pixel that an edge between two pixels would leave. bias is the
  * device's point sampling bias for the target (zr_gpu_tie_bias), which a reversed sprite takes
- * back. A linear filter keeps the coordinate of the first pixel's sample instead of its texel. */
-void unit_texels(int32_t p0, int32_t p1, float c0, float c1, int size, bool linear, float bias, int target, int space,
-                 float q[2], float c[2], float held[2]) {
+ * back. A linear filter keeps the coordinate of the first pixel's sample instead of its texel,
+ * or for a scaled replacement (scale > 1) spans its exact texel bounds held half a stored texel
+ * inside each edge. */
+void unit_texels(int32_t p0, int32_t p1, float c0, float c1, int size, int scale, bool linear, float bias, int target,
+                 int space, float q[2], float c[2], float held[2]) {
     if (p0 == p1 || size <= 0)
         return;
     const int32_t lo = std::min(p0, p1), hi = std::max(p0, p1);
@@ -854,18 +873,26 @@ void unit_texels(int32_t p0, int32_t p1, float c0, float c1, int size, bool line
     const double n = last - first;
     double sign;
     if (n == 0)
-        sign = c1 >= c0 ? 1.0 : -1.0;
+        sign = (c1 >= c0) == (p1 >= p0) ? 1.0 : -1.0;
     else if (t_last - t_first == n)
         sign = 1.0;
     else if (t_first - t_last == n)
         sign = -1.0;
     else
         return;
-    const double anchor = linear ? u_first : sign > 0 ? t_first : t_first + 1.0 - 2.0 * bias;
     const float low = border_position(pixel_border(first * 16, target, space), target, space);
     const float high = border_position(pixel_border((last + 1) * 16, target, space), target, space);
     q[0] = p0 < p1 ? low : high;
     q[1] = p0 < p1 ? high : low;
+    if (linear && scale > 1) {
+        const double c_lo = sign > 0 ? t_first : t_first + 1.0;
+        const double c_hi = sign > 0 ? t_last + 1.0 : t_last;
+        c[0] = static_cast<float>((p0 < p1 ? c_lo : c_hi) / size);
+        c[1] = static_cast<float>((p0 < p1 ? c_hi : c_lo) / size);
+        hd_linear_held(q, c, size * scale, held);
+        return;
+    }
+    const double anchor = linear ? u_first : sign > 0 ? t_first : t_first + 1.0 - 2.0 * bias;
     for (int i = 0; i < 2; i++)
         c[i] = static_cast<float>((anchor + sign * (static_cast<double>(q[i]) - first)) / size);
     /* A linear filter samples between the texel of a picture pixel and its neighbour everywhere
@@ -5043,8 +5070,14 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
          * by the repeat. The coordinate holds there, as unit_texels has it. */
         if (added) {
             float held_x[2], held_y[2];
-            area_middles(a.x, d.x, tw, sw, x, held_x);
-            area_middles(a.y, d.y, th, sh, y, held_y);
+            const ZrImage *const image = f->state.texture.image;
+            if (f->state.filter_linear && image && image->scale > 1) {
+                hd_linear_held(x, s, image->width * image->scale, held_x);
+                hd_linear_held(y, t, image->height * image->scale, held_y);
+            } else {
+                area_middles(a.x, d.x, tw, sw, x, held_x);
+                area_middles(a.y, d.y, th, sh, y, held_y);
+            }
             float xs[4], us[4], ys[4], vs[4];
             const int nx = held_runs(x, s, held_x, xs, us), ny = held_runs(y, t, held_y, ys, vs);
             const ZrGpuVertex base = f->vertices[first];
@@ -5102,10 +5135,16 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
         float held_x[2] = {NAN, NAN}, held_y[2] = {NAN, NAN};
         if (const ZrImage *image = f->state.texture.kind == ZR_TEXTURE_IMAGE ? f->state.texture.image : nullptr) {
             const bool linear = f->state.filter_linear != 0;
-            unit_texels(given_a.x, given_d.x, given_a.s, given_d.s, image->width, linear, zr_gpu_tie_bias(tw, sw), tw, sw,
-                        x, s, held_x);
-            unit_texels(given_a.y, given_d.y, given_a.t, given_d.t, image->height, linear, zr_gpu_tie_bias(th, sh), th,
-                        sh, y, t, held_y);
+            unit_texels(given_a.x, given_d.x, given_a.s, given_d.s, image->width, image->scale, linear,
+                        zr_gpu_tie_bias(tw, sw), tw, sw, x, s, held_x);
+            unit_texels(given_a.y, given_d.y, given_a.t, given_d.t, image->height, image->scale, linear,
+                        zr_gpu_tie_bias(th, sh), th, sh, y, t, held_y);
+            if (linear && image->scale > 1) {
+                if (std::isnan(held_x[0]))
+                    hd_linear_held(x, s, image->width * image->scale, held_x);
+                if (std::isnan(held_y[0]))
+                    hd_linear_held(y, t, image->height * image->scale, held_y);
+            }
         }
         if (!std::isnan(held_x[0]) || !std::isnan(held_y[0])) {
             /* The sprite in up to three columns and three rows: the part between the middles of its
@@ -5149,8 +5188,8 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
         float x[2] = {a.x / 16.0f, d.x / 16.0f}, y[2] = {a.y / 16.0f, d.y / 16.0f};
         float s[2] = {a.s, d.s}, t[2] = {a.t, d.t};
         float held[2] = {NAN, NAN};
-        unit_texels(a.x, d.x, a.s, d.s, image->width, false, zr_gpu_tie_bias(tw, sw), tw, sw, x, s, held);
-        unit_texels(a.y, d.y, a.t, d.t, image->height, false, zr_gpu_tie_bias(th, sh), th, sh, y, t, held);
+        unit_texels(a.x, d.x, a.s, d.s, image->width, 1, false, zr_gpu_tie_bias(tw, sw), tw, sw, x, s, held);
+        unit_texels(a.y, d.y, a.t, d.t, image->height, 1, false, zr_gpu_tie_bias(th, sh), th, sh, y, t, held);
         ZrGpuVertex *v = f->vertices.data() + first;
         const int xi[6] = {0, 1, 0, 0, 1, 1}, yi[6] = {0, 0, 1, 1, 0, 1};
         for (int i = 0; i < 6; i++) {

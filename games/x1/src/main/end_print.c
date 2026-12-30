@@ -538,6 +538,8 @@ static void print_state_image(ZrFrame *frame, PrintTest test, ZrImage *image) {
     if (image != 0) {
         state.texture.kind = ZR_TEXTURE_IMAGE;
         state.texture.image = image;
+        /* PORT: filter high-resolution replacement pictures (scale > 1) linearly. */
+        state.filter_linear = zr_image_scale(image) > 1;
     }
     zr_2d_set_state(frame, &state);
 }
