@@ -359,7 +359,13 @@ float x2_srsAtan2(float x, float y) {
         }
 
         if (x <= y) {
-            angle = x2_atanTbl_0[(int)zgs_console_div(x * 1024.0f, y)];
+            int idx = (int)zgs_console_div(x * 1024.0f, y);
+            if (idx < 0) {
+                idx = 0;
+            } else if (idx >= SEF_ATAN_COUNT) {
+                idx = SEF_ATAN_COUNT - 1;
+            }
+            angle = x2_atanTbl_0[idx];
             if (y_is_positive) {
                 if (!x_is_positive) {
                     angle = -angle;
@@ -370,7 +376,13 @@ float x2_srsAtan2(float x, float y) {
                 angle += 3.1415927f;
             }
         } else {
-            angle = x2_atanTbl_0[(int)zgs_console_div(y * 1024.0f, x)];
+            int idx = (int)zgs_console_div(y * 1024.0f, x);
+            if (idx < 0) {
+                idx = 0;
+            } else if (idx >= SEF_ATAN_COUNT) {
+                idx = SEF_ATAN_COUNT - 1;
+            }
+            angle = x2_atanTbl_0[idx];
             if (y_is_positive) {
                 if (x_is_positive) {
                     angle = 1.5707964f - angle;

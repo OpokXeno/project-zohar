@@ -344,7 +344,7 @@ void x2_calcCopyParaMake(StatBlock *entry, StatBlock *out) {
             }
             for (markIndex = 0; markIndex < 4; markIndex++) {
                 statusKey = slotOwner.stats->effectCode[markIndex];
-                if (x2_skillRecordGet(statusKey)->slotFlags & 0x8000) {
+                if (statusKey > 0 && statusKey < 0x69 && (x2_skillRecordGet(statusKey)->slotFlags & 0x8000)) {
                     out->effectCode[markIndex] = statusKey;
                 }
             }
@@ -2233,7 +2233,9 @@ void x2_calcStatTurn(BattleUnit *owner) {
 
 /*
  * calcStatDefTurnGet: default turn count of status statBit in row, from calcStatDefTurnTable (row 1 to 4 only).
- * The table is 64 bytes, so row 4 (bytes 64 to 79 at row * 16) reads past its end into calcTables.inflictPenalty.
+ * PORT: row 4 (bytes 64 to 79) originally read past the 64-byte table into calcTables.inflictPenalty[0..15];
+ * those 16 bytes are now included directly in x2_calcStatDefTurnTable[80] so Mach-O -Wl,-dead_strip /
+ * -fdata-sections reordering cannot read out of bounds.
  */
 signed char x2_calcStatDefTurnGet(int row, int statBit) {
     int bitIdx;
@@ -2242,6 +2244,9 @@ signed char x2_calcStatDefTurnGet(int row, int statBit) {
         return 0;
     }
     bitIdx = x2_calcStatBit2Idx(statBit);
+    if (bitIdx >= 16) {
+        return 0;
+    }
     return (signed char)x2_calcStatDefTurnTable[(row * 16) + bitIdx];
 }
 
@@ -2270,17 +2275,26 @@ int x2_calcStatIdx2Bit(int statIdx) {
 
 /*
  * calcStatInflictPenaltyGet: signed byte of calcTables.inflictPenalty for rows 1 and 2 and the status bit's index.
- * The table is 44 bytes, so row 2 bits 12 to 15 read past its end into calcTables.entryMasks.
- * calcStatInflictRate subtracts it from the chance when calcStatResist returns 0.
+ * The original 44-byte table read row 2 bits 12 to 15 from the following word calcTables.entryMasks[0] (0x00140014,
+ * little-endian bytes 0x14, 0x00, 0x14, 0x00). calcStatInflictRate subtracts it from the chance when calcStatResist
+ * returns 0.
  */
 signed char x2_calcStatInflictPenaltyGet(int row, int statBit) {
     int bitIdx;
+    int offset;
 
     if (row == 0 || row >= 3) {
         return 0;
     }
     bitIdx = x2_calcStatBit2Idx(statBit);
-    return (signed char)x2_calcTables.inflictPenalty[(row * 16) + bitIdx];
+    if (bitIdx >= 16) {
+        return 0;
+    }
+    offset = (row * 16) + bitIdx;
+    if (offset >= 44) {
+        return (signed char)((x2_calcTables.entryMasks[0] >> ((offset - 44) * 8)) & 0xFF);
+    }
+    return (signed char)x2_calcTables.inflictPenalty[offset];
 }
 
 int x2_calcStatInflictRate(struct AttackCommand *command, BattleUnit **targetSlot, int row, int statBit) {
@@ -4458,11 +4472,14 @@ const char x2_jinScabbardHiltPartName[] = "jin_saya_tuka";
 /* Initialized overlay data of this file (the mask and turn tables and the entry masks), in address order. */
 int x2_battleMaskWordTable[12] = {1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 0, 0};
 
-unsigned char x2_calcStatDefTurnTable[64] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+unsigned char x2_calcStatDefTurnTable[80] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                           0x00, 0x00, 0x00, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05,
                                           0x05, 0x00, 0x00, 0x00, 0x05, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
                                           0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x03, 0x00, 0xFF, 0x00, 0x05, 0x05, 0x05, 0x05,
-                                          0x05, 0x05, 0x05, 0x05, 0x05, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
+                                          0x05, 0x05, 0x05, 0x05, 0x05, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,
+                                          /* Row 4 (originally read from adjacent x2_calcTables.inflictPenalty[0..15]). */
+                                          0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05,
+                                          0x05, 0x00, 0x00};
 
 struct CalcTables x2_calcTables = {{0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05,
                                  0x05, 0x05, 0x05, 0x00, 0x00, 0x0F, 0x0A, 0x05, 0x05, 0x05, 0x0A,

@@ -517,7 +517,7 @@ struct ZrContext {
 
     bool threaded = false;
     std::atomic<uint64_t> skip_draw_until{0};
-    std::thread thread;
+    ZpThread *thread = nullptr;
     std::mutex queue_mutex;
     std::condition_variable queue_changed;
     std::deque<ZrFrame *> queue;
@@ -3797,10 +3797,12 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
     c->has_bc = zr_gpu_has_bc7(gpu);
     c->threaded = desc->threaded;
     if (c->threaded)
-        c->thread = std::thread([c] {
-            zp_thread_set_name("render");
-            c->run();
-        });
+        c->thread = zp_thread_create(
+            [](void *raw) {
+                zp_thread_set_name("render");
+                static_cast<ZrContext *>(raw)->run();
+            },
+            c, 0);
     /* The stage a context starts with, for tests and tools that do not choose one:
      * ZOHAR_VERTEX_STAGE=precise, fast, very_fast or compare. A program's own choice replaces it. */
     if (const char *stage = std::getenv("ZOHAR_VERTEX_STAGE")) {
@@ -3822,7 +3824,8 @@ void zr_context_destroy(ZrContext *c) {
             c->stopping = true;
         }
         c->queue_changed.notify_all();
-        c->thread.join();
+        zp_thread_join(c->thread);
+        c->thread = nullptr;
     }
     for (ImageOp &op : c->pending_ops) {
         if (op.kind == ImageOp::Destroy) {
@@ -6226,24 +6229,40 @@ int warm_context_programs(ZrContext *c, bool reflections, bool glow, bool (*betw
             zr_gpu_image_parallel_begin(c->gpu);
             const unsigned n_threads = std::min<unsigned>(warm_threads, static_cast<unsigned>(post_tasks.size()));
             std::atomic<size_t> next_task{0};
-            std::vector<std::thread> workers;
-            workers.reserve(n_threads);
-            for (unsigned t = 0; t < n_threads; t++) {
-                workers.emplace_back([&]() {
-                    std::fesetenv(&worker_fenv);
+            struct PostWorker {
+                std::vector<std::function<void()>> *tasks;
+                std::atomic<size_t> *next_task;
+                std::fenv_t worker_fenv;
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
-                    _mm_setcsr(worker_mxcsr);
+                unsigned int worker_mxcsr;
 #endif
-                    for (;;) {
-                        const size_t idx = next_task.fetch_add(1, std::memory_order_relaxed);
-                        if (idx >= post_tasks.size())
-                            break;
-                        post_tasks[idx]();
-                    }
-                });
-            }
-            for (std::thread &w : workers)
-                w.join();
+            };
+            PostWorker shared{};
+            shared.tasks = &post_tasks;
+            shared.next_task = &next_task;
+            shared.worker_fenv = worker_fenv;
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+            shared.worker_mxcsr = worker_mxcsr;
+#endif
+            const auto run_post_worker = [](void *raw) {
+                PostWorker *w = static_cast<PostWorker *>(raw);
+                std::fesetenv(&w->worker_fenv);
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+                _mm_setcsr(w->worker_mxcsr);
+#endif
+                for (;;) {
+                    const size_t idx = w->next_task->fetch_add(1, std::memory_order_relaxed);
+                    if (idx >= w->tasks->size())
+                        break;
+                    (*w->tasks)[idx]();
+                }
+            };
+            std::vector<ZpThread *> workers;
+            workers.reserve(n_threads);
+            for (unsigned t = 0; t < n_threads; t++)
+                workers.push_back(zp_thread_create(run_post_worker, &shared, 0));
+            for (ZpThread *w : workers)
+                zp_thread_join(w);
             if (zr_gpu_image_parallel_end(c->gpu)) {
                 run_sequential = false;
                 pump_if_built(image_before);

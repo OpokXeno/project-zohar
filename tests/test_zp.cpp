@@ -1,9 +1,24 @@
 #include "zohar/zp.h"
 #include "ztest.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
+
+static void stack_probe_entry(void *user) {
+    /* Touch > 700 KiB of stack: exceeds macOS's 512 KiB default pthread stack so this verifies
+     * zp_thread_create applies its 8 MiB stack floor. */
+    volatile unsigned char buf[768 * 1024];
+    for (size_t i = 0; i < sizeof(buf); i += 4096)
+        buf[i] = static_cast<unsigned char>((i >> 12) & 0xFF);
+    auto *sum = static_cast<std::atomic<unsigned> *>(user);
+    unsigned acc = 0;
+    for (size_t i = 0; i < sizeof(buf); i += 4096)
+        acc += buf[i];
+    sum->store(acc, std::memory_order_release);
+}
 
 int main(int argc, char **argv) {
     /* A child started by the spawn test below. */
@@ -40,6 +55,12 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(!zp_open_url("https://"));
     ZTEST_CHECK(!zp_open_url("file:///etc/passwd"));
     ZTEST_CHECK(!zp_open_url("https://example.com/has space"));
+
+    std::atomic<unsigned> stack_sum{0};
+    ZpThread *t = zp_thread_create(stack_probe_entry, &stack_sum, 0);
+    ZTEST_CHECK(t != nullptr);
+    zp_thread_join(t);
+    ZTEST_CHECK(stack_sum.load(std::memory_order_acquire) == 192u * 191u / 2u);
 
     zp_shutdown();
     ZTEST_END();

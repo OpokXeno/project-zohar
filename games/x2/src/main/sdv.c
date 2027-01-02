@@ -3007,7 +3007,7 @@ static inline int sdvFollowIsFlat(int follow) {
  */
 void x2_sdvDrawAlter(SdvAlter *alter) {
     Vector4 tangents[2];
-    float edges[2][10][4];
+    _Alignas(16) float edges[2][10][4];
     AlignedVector4 positions[32];
     SdvAlterQuad color;
     SdvAlterQuad giftag;
@@ -4726,7 +4726,7 @@ void x2_sefRandomRotateMatrix(SefRotationRow *rows) {
  * sefCullResourceSlots: a copy, the origin, a scale of x, y and z, and a difference and sum of x, y and z (w keeps the
  * first operand's).
  */
-static inline void sefCopyVector(AlignedVector4 *destination, AlignedVector4 *source) {
+static inline void sefCopyVector(Vector4 *destination, const Vector4 *source) {
     memcpy(destination, source, sizeof(*destination));
 }
 
@@ -4734,8 +4734,8 @@ static inline void sefSetOrigin(AlignedVector4 *vector) {
     Vu0SetOrigin(vector);
 }
 
-static inline void sefScaleVector(AlignedVector4 *destination, AlignedVector4 *vector, f32 scale) {
-    AlignedVector4 result = *vector;
+static inline void sefScaleVector(Vector4 *destination, const Vector4 *vector, f32 scale) {
+    Vector4 result = *vector;
 
     result.x = vector->x * scale;
     result.y = vector->y * scale;
@@ -4743,8 +4743,8 @@ static inline void sefScaleVector(AlignedVector4 *destination, AlignedVector4 *v
     *destination = result;
 }
 
-static inline void sefSubVector(AlignedVector4 *destination, AlignedVector4 *minuend, AlignedVector4 *subtrahend) {
-    AlignedVector4 result = *minuend;
+static inline void sefSubVector(Vector4 *destination, const Vector4 *minuend, const Vector4 *subtrahend) {
+    Vector4 result = *minuend;
 
     result.x = minuend->x - subtrahend->x;
     result.y = minuend->y - subtrahend->y;
@@ -4752,8 +4752,8 @@ static inline void sefSubVector(AlignedVector4 *destination, AlignedVector4 *min
     *destination = result;
 }
 
-static inline void sefAddVector(AlignedVector4 *destination, AlignedVector4 *first, AlignedVector4 *second) {
-    AlignedVector4 result = *first;
+static inline void sefAddVector(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+    Vector4 result = *first;
 
     result.x = first->x + second->x;
     result.y = first->y + second->y;
@@ -6644,7 +6644,7 @@ void x2_sefSetSlotTransform(ResourceSlot *slot, Vector4 *position, Vector4 *rota
             x2_MMathScaleMatrix(&slot->body.matrix, &slot->body.matrix, scale);
         }
         if (position != 0) {
-            sefCopyVector((AlignedVector4 *)slot->body.matrix[3], position);
+            sefCopyVector((Vector4 *)slot->body.matrix[3], position);
         }
     }
 }
@@ -6683,7 +6683,7 @@ void x2_sefCullResourceSlots(void) {
     for (index = 0; index < SEF_RESOURCE_SLOT_COUNT; index++, slot++) {
         if (slot->body.activePairs != 0 && slot->body.liveCount > 0) {
             radius = 6.0f;
-            sefAddVector(&scratch->clip.worldPoint, (AlignedVector4 *)slot->body.matrix[3], &slot->position);
+            sefAddVector(&scratch->clip.worldPoint, (Vector4 *)slot->body.matrix[3], &slot->position);
             scratch->clip.worldPoint.w = 1.0f;
             x2_sefTransformClipPoint(&scratch->clip.clipPoint, &scratch->clip.worldPoint);
             if (1.0f < slot->scale.x) {

@@ -2139,8 +2139,10 @@ WGPUPresentMode library_present_mode(int mode) {
 }
 
 void configure_surface(ZrGpuDevice *d) {
-    if (!d->surface || d->surface_width <= 0 || d->surface_height <= 0)
+    if (!d->surface || d->surface_width <= 0 || d->surface_height <= 0) {
+        d->surface_configured = false;
         return;
+    }
     WGPUSurfaceCapabilities caps = WGPU_SURFACE_CAPABILITIES_INIT;
     wgpuSurfaceGetCapabilities(d->surface, d->adapter, &caps);
     /* The game target holds display-ready values, so a format without a transfer curve is wanted.
@@ -6031,25 +6033,43 @@ int zr_gpu_warm_draw_programs(ZrGpuDevice *d, const ZrGpuWarmDesc *desc, bool (*
             const unsigned int caller_mxcsr = _mm_getcsr();
 #endif
             std::atomic<size_t> next_job{0};
-            const unsigned worker_count = static_cast<unsigned>(std::min<size_t>(warm_threads, jobs.size()));
-            std::vector<std::thread> workers;
-            workers.reserve(worker_count);
-            for (unsigned t = 0; t < worker_count; t++) {
-                workers.emplace_back([&] {
-                    std::fesetenv(&caller_fenv);
+            struct WarmWorker {
+                ZrGpuDevice *device;
+                std::vector<ParallelJob> *jobs;
+                std::atomic<size_t> *next_job;
+                std::fenv_t caller_fenv;
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
-                    _mm_setcsr(caller_mxcsr);
+                unsigned int caller_mxcsr;
 #endif
-                    for (;;) {
-                        const size_t idx = next_job.fetch_add(1, std::memory_order_relaxed);
-                        if (idx >= jobs.size())
-                            break;
-                        jobs[idx].handle = build_render_pipeline_handle(d->device, jobs[idx].prep);
-                    }
-                });
-            }
-            for (std::thread &w : workers)
-                w.join();
+            };
+            WarmWorker shared{};
+            shared.device = d;
+            shared.jobs = &jobs;
+            shared.next_job = &next_job;
+            shared.caller_fenv = caller_fenv;
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+            shared.caller_mxcsr = caller_mxcsr;
+#endif
+            const auto run_worker = [](void *raw) {
+                WarmWorker *w = static_cast<WarmWorker *>(raw);
+                std::fesetenv(&w->caller_fenv);
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+                _mm_setcsr(w->caller_mxcsr);
+#endif
+                for (;;) {
+                    const size_t idx = w->next_job->fetch_add(1, std::memory_order_relaxed);
+                    if (idx >= w->jobs->size())
+                        break;
+                    (*w->jobs)[idx].handle = build_render_pipeline_handle(w->device->device, (*w->jobs)[idx].prep);
+                }
+            };
+            const unsigned worker_count = static_cast<unsigned>(std::min<size_t>(warm_threads, jobs.size()));
+            std::vector<ZpThread *> workers;
+            workers.reserve(worker_count);
+            for (unsigned t = 0; t < worker_count; t++)
+                workers.push_back(zp_thread_create(run_worker, &shared, 0));
+            for (ZpThread *w : workers)
+                zp_thread_join(w);
 
             const bool valid = scope_passed(d);
             const bool memory = scope_passed(d);
@@ -7968,15 +7988,18 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
     WGPUCommandEncoder present_encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
     if (frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
         frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
-        /* The surface changed under the device. The frame's work already ran, the picture is
-         * skipped and the surface is set up again. */
+        /* The surface changed or is temporarily unavailable. The frame's work already ran and the
+         * picture is skipped; reconfigure only when the surface itself was invalidated (not on
+         * transient occlusion/timeout, which on macOS would mutate CAMetalLayer off the main thread). */
         if (frame.texture)
             wgpuTextureRelease(frame.texture);
         timing_frame_end(d, present_encoder);
         submit(d, present_encoder);
         publish_stats(d);
         end_frame(d);
-        configure_surface(d);
+        if (frame.status != WGPUSurfaceGetCurrentTextureStatus_Timeout &&
+            static_cast<uint32_t>(frame.status) != static_cast<uint32_t>(WGPUSurfaceGetCurrentTextureStatus_Occluded))
+            configure_surface(d);
         return Z_ERROR_BUSY;
     }
     WGPUTextureView view = wgpuTextureCreateView(frame.texture, nullptr);

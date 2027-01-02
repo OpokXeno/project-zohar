@@ -33,10 +33,10 @@ void zrt_float_mode_enter(void) {
     _mm_setcsr(csr);
 #elif defined(__aarch64__)
     uint64_t fpcr;
-    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr));
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr) : : "memory");
     fpcr |= (3ull << 22); /* rounding mode: toward zero */
     fpcr |= (1ull << 24); /* flush to zero */
-    __asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr));
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr) : "memory");
 #else
     std::fesetround(FE_TOWARDZERO);
 #endif
@@ -50,9 +50,9 @@ uint32_t zrt_float_mode_suspend(void) {
     return csr;
 #elif defined(__aarch64__)
     uint64_t fpcr;
-    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr));
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr) : : "memory");
     uint64_t plain = fpcr & ~((3ull << 22) | (1ull << 24));
-    __asm__ __volatile__("msr fpcr, %0" : : "r"(plain));
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(plain) : "memory");
     return static_cast<uint32_t>(fpcr);
 #else
     int mode = std::fegetround();
@@ -66,7 +66,7 @@ void zrt_float_mode_resume(uint32_t token) {
     _mm_setcsr(token);
 #elif defined(__aarch64__)
     uint64_t fpcr = token;
-    __asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr));
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr) : "memory");
 #else
     std::fesetround(static_cast<int>(token));
 #endif
@@ -77,7 +77,7 @@ bool zrt_float_mode_active(void) {
     return (_mm_getcsr() & (0x6000u | 0x8000u | 0x0040u)) == (0x6000u | 0x8000u | 0x0040u);
 #elif defined(__aarch64__)
     uint64_t fpcr;
-    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr));
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr) : : "memory");
     return (fpcr & ((3ull << 22) | (1ull << 24))) == ((3ull << 22) | (1ull << 24));
 #else
     return std::fegetround() == FE_TOWARDZERO;
@@ -108,7 +108,7 @@ struct ZrtCoop {
     bool exit_requested = false;
     int exit_reason = 0;
     std::atomic<uint64_t> rotations{0};
-    std::vector<std::thread> threads;
+    std::vector<ZpThread *> threads;
     std::vector<void (*)(void)> entries;
     void (*main_turn)(void *) = nullptr;
     void *main_user = nullptr;
@@ -168,19 +168,30 @@ void thread_main(ZrtCoop *c, int index) {
     park_forever(lock, c);
 }
 
+struct CoopThreadArg {
+    ZrtCoop *coop;
+    int index;
+};
+
+void coop_thread_entry(void *raw) {
+    CoopThreadArg arg = *static_cast<CoopThreadArg *>(raw);
+    delete static_cast<CoopThreadArg *>(raw);
+    thread_main(arg.coop, arg.index);
+}
+
 } // namespace
 
 ZrtCoop *zrt_coop_create(int count, void (*const entries[])(void), const size_t stack_sizes[]) {
-    /* The system's default stack is larger than any the original asked for. */
-    (void)stack_sizes;
     ZrtCoop *c = new ZrtCoop();
     c->count = count;
     c->turn.reset(new std::condition_variable[static_cast<size_t>(count)]);
     for (int i = 0; i < count; i++)
         c->entries.push_back(entries[i]);
     g_coop = c;
-    for (int i = 0; i < count; i++)
-        c->threads.emplace_back(thread_main, c, i);
+    for (int i = 0; i < count; i++) {
+        const size_t asked = stack_sizes ? stack_sizes[i] : 0;
+        c->threads.push_back(zp_thread_create(coop_thread_entry, new CoopThreadArg{c, i}, asked));
+    }
     return c;
 }
 
@@ -228,8 +239,9 @@ int zrt_coop_run(ZrtCoop *c) {
     int reason = c->exit_reason;
     lock.unlock();
     /* The game threads never unwind: a session ends with its process. */
-    for (std::thread &t : c->threads)
-        t.detach();
+    for (ZpThread *t : c->threads)
+        zp_thread_detach(t);
+    c->threads.clear();
     return reason;
 }
 

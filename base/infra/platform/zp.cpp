@@ -21,9 +21,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <thread>
 #include <windows.h>
 #include <tlhelp32.h>
 #else
+#include <climits>
+#include <pthread.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #endif
@@ -32,7 +35,6 @@
 #endif
 #if defined(__linux__)
 #include <cstdlib>
-#include <pthread.h>
 #endif
 
 struct ZpWindow {
@@ -989,9 +991,98 @@ void zp_thread_set_name(const char *name) {
     char kept[16];
     std::snprintf(kept, sizeof(kept), "%s", name);
     pthread_setname_np(pthread_self(), kept);
+#elif defined(__APPLE__)
+    char kept[64];
+    std::snprintf(kept, sizeof(kept), "%s", name);
+    pthread_setname_np(kept);
 #else
     (void)name;
 #endif
+}
+
+struct ZpThread {
+#ifdef _WIN32
+    std::thread handle;
+#else
+    pthread_t handle{};
+#endif
+};
+
+#ifndef _WIN32
+namespace {
+struct ThreadStart {
+    void (*entry)(void *);
+    void *user;
+};
+
+void *posix_thread_entry(void *raw) {
+    ThreadStart start = *static_cast<ThreadStart *>(raw);
+    delete static_cast<ThreadStart *>(raw);
+    start.entry(start.user);
+    return nullptr;
+}
+} // namespace
+#endif
+
+ZpThread *zp_thread_create(void (*entry)(void *user), void *user, size_t min_stack_bytes) {
+    if (!entry)
+        return nullptr;
+#ifdef _WIN32
+    (void)min_stack_bytes;
+    ZpThread *t = new ZpThread();
+    t->handle = std::thread(entry, user);
+    return t;
+#else
+    constexpr size_t kDefaultMinStack = 8u << 20;
+    size_t stack_size = std::max(min_stack_bytes, kDefaultMinStack);
+    const long page_raw = sysconf(_SC_PAGESIZE);
+    const size_t page = page_raw > 0 ? static_cast<size_t>(page_raw) : 4096u;
+#ifdef PTHREAD_STACK_MIN
+    if (stack_size < static_cast<size_t>(PTHREAD_STACK_MIN))
+        stack_size = static_cast<size_t>(PTHREAD_STACK_MIN);
+#endif
+    stack_size = (stack_size + page - 1u) & ~(page - 1u);
+
+    pthread_attr_t attr;
+    if (pthread_attr_init(&attr) != 0)
+        return nullptr;
+    (void)pthread_attr_setstacksize(&attr, stack_size);
+
+    ThreadStart *start = new ThreadStart{entry, user};
+    ZpThread *t = new ZpThread();
+    const int err = pthread_create(&t->handle, &attr, posix_thread_entry, start);
+    pthread_attr_destroy(&attr);
+    if (err != 0) {
+        delete start;
+        delete t;
+        return nullptr;
+    }
+    return t;
+#endif
+}
+
+void zp_thread_join(ZpThread *thread) {
+    if (!thread)
+        return;
+#ifdef _WIN32
+    if (thread->handle.joinable())
+        thread->handle.join();
+#else
+    pthread_join(thread->handle, nullptr);
+#endif
+    delete thread;
+}
+
+void zp_thread_detach(ZpThread *thread) {
+    if (!thread)
+        return;
+#ifdef _WIN32
+    if (thread->handle.joinable())
+        thread->handle.detach();
+#else
+    pthread_detach(thread->handle);
+#endif
+    delete thread;
 }
 
 void zp_sleep_until_ns(uint64_t t) {

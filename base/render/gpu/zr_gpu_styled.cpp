@@ -630,6 +630,9 @@ IRect op_scissor(const ZrGpuStyledOp &op, int width, int height) {
 
 void ZrGpuStyled::draw_triangles(const ZrGpuStyledOp &op, const ZrGpuStyledList &list, Prog prog, WGPUBindGroup texture,
                                  Stencil stencil_mode, Blend blend, uint32_t ref, Uniforms &u) {
+    const IRect clip = op_scissor(op, width, height);
+    if (clip.x1 <= clip.x0 || clip.y1 <= clip.y0)
+        return;
     layer_pass();
     if (op.transform > 0 && op.transform <= list.transform_count)
         multiply(projection, list.transforms + static_cast<size_t>(op.transform - 1) * 16, u.transform);
@@ -642,7 +645,7 @@ void ZrGpuStyled::draw_triangles(const ZrGpuStyledOp &op, const ZrGpuStyledList 
     wgpuRenderPassEncoderSetBindGroup(pass, 1, texture ? texture : white.group, 0, nullptr);
     wgpuRenderPassEncoderSetBindGroup(pass, 2, white.group, 0, nullptr);
     wgpuRenderPassEncoderSetStencilReference(pass, ref);
-    scissor(op_scissor(op, width, height));
+    scissor(clip);
     wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertices, 0, WGPU_WHOLE_SIZE);
     wgpuRenderPassEncoderSetIndexBuffer(pass, indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
     wgpuRenderPassEncoderDrawIndexed(pass, op.index_count, 1, op.first_index, op.base_vertex, 0);
@@ -651,6 +654,11 @@ void ZrGpuStyled::draw_triangles(const ZrGpuStyledOp &op, const ZrGpuStyledList 
 /* A rectangle (dst, in pixels of the target) that shows the part uv of a texture. */
 void ZrGpuStyled::draw_quad(Prog prog, Blend blend, Stencil stencil_mode, uint32_t ref, WGPUBindGroup texture,
                             WGPUBindGroup mask, Rect dst, Rect uv, IRect clip, Uniforms &u) {
+    const IRect clamped = {std::clamp(clip.x0, 0, width), std::clamp(clip.y0, 0, height),
+                           std::clamp(clip.x1, std::clamp(clip.x0, 0, width), width),
+                           std::clamp(clip.y1, std::clamp(clip.y0, 0, height), height)};
+    if (clamped.x1 <= clamped.x0 || clamped.y1 <= clamped.y0)
+        return;
     const float w = static_cast<float>(width), h = static_cast<float>(height);
     set4(u.dst, dst.x0 / w * 2.0f - 1.0f, 1.0f - dst.y0 / h * 2.0f, dst.x1 / w * 2.0f - 1.0f, 1.0f - dst.y1 / h * 2.0f);
     set4(u.uvr, uv.x0, uv.y0, uv.x1, uv.y1);
@@ -661,7 +669,7 @@ void ZrGpuStyled::draw_quad(Prog prog, Blend blend, Stencil stencil_mode, uint32
     wgpuRenderPassEncoderSetBindGroup(pass, 2, mask ? mask : white.group, 0, nullptr);
     if (pass_kind == Kind::Layer)
         wgpuRenderPassEncoderSetStencilReference(pass, ref);
-    scissor(clip);
+    scissor(clamped);
     wgpuRenderPassEncoderDraw(pass, 6, 1, 0, 0);
 }
 

@@ -196,7 +196,7 @@ fn cs_sectors(a: f32, b: f32) -> u32 {
         return 0u;
     }
     let count = last - first;
-    let bits = select((1u << count) - 1u, 0xFFFFFFFFu, count >= 32u);
+    let bits = select((1u << (count & 31u)) - 1u, 0xFFFFFFFFu, count >= 32u);
     return bits << first;
 }
 
@@ -776,7 +776,7 @@ fn sectors(a: f32, b: f32) -> u32 {
         return 0u;
     }
     let count = last - first;
-    let bits = select((1u << count) - 1u, 0xFFFFFFFFu, count >= 32u);
+    let bits = select((1u << (count & 31u)) - 1u, 0xFFFFFFFFu, count >= 32u);
     return bits << first;
 }
 

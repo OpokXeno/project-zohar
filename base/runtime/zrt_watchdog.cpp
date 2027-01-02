@@ -261,9 +261,11 @@ void gather(Watchdog &w, double seconds, ZrtWatchdogInfo *info) {
         std::lock_guard<std::mutex> lock(w.mutex);
         std::snprintf(info->state, sizeof(info->state), "%s", w.state.c_str());
     }
-    const char *busy = w.busy_why.load(std::memory_order_relaxed);
-    if (w.busy.load(std::memory_order_relaxed) > 0 && busy)
-        std::snprintf(info->busy, sizeof(info->busy), "%s", busy);
+    if (w.busy.load(std::memory_order_acquire) > 0) {
+        const char *busy = w.busy_why.load(std::memory_order_acquire);
+        if (busy)
+            std::snprintf(info->busy, sizeof(info->busy), "%s", busy);
+    }
 #if defined(ZRT_WATCHDOG_STACKS)
     long tid = info->holder >= 0 ? game_thread_tid(info->holder) : info->holder == ZRT_COOP_MAIN_TURN ? w.main_tid : 0;
     capture_stack(tid, info->stack, sizeof(info->stack));
@@ -324,7 +326,7 @@ void watch(Watchdog &w) {
                 hang_since = 0;
             }
         }
-        if (w.busy.load(std::memory_order_relaxed) > 0)
+        if (w.busy.load(std::memory_order_acquire) > 0)
             last_change = now; /* declared work: the time it takes is no hang */
         w.last_turn_ns.store(last_change, std::memory_order_relaxed);
         const uint64_t gap = now - last_change;
@@ -345,8 +347,8 @@ void watch(Watchdog &w) {
             }
         }
         /* A request to end, by a signal or by the window, while no turn comes to carry it out. */
-        const int sig = w.end_signal.load(std::memory_order_relaxed);
-        const char *why = w.end_why.load(std::memory_order_relaxed);
+        const int sig = w.end_signal.load(std::memory_order_acquire);
+        const char *why = w.end_why.load(std::memory_order_acquire);
         if ((sig || why) && !end_seen) {
             end_seen = now;
             zlog_write(log_channel(), ZLOG_INFO, "asked to end (%s)",
@@ -424,7 +426,7 @@ void zrt_watchdog_stop(void) {
 
 void zrt_watchdog_beat(void) {
     Watchdog &w = dog();
-    w.beats.store(w.beats.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    w.beats.fetch_add(1, std::memory_order_relaxed);
 }
 
 void zrt_watchdog_set_state(const char *text) {
@@ -435,8 +437,8 @@ void zrt_watchdog_set_state(const char *text) {
 
 void zrt_watchdog_busy_begin(const char *why) {
     Watchdog &w = dog();
-    w.busy_why.store(why, std::memory_order_relaxed);
-    w.busy.fetch_add(1, std::memory_order_relaxed);
+    w.busy_why.store(why, std::memory_order_release);
+    w.busy.fetch_add(1, std::memory_order_release);
 }
 
 void zrt_watchdog_busy_end(void) {
@@ -462,7 +464,7 @@ void zrt_watchdog_set_reporting(bool on) {
 }
 
 void zrt_watchdog_request_end(const char *why) {
-    dog().end_why.store(why ? why : "a request", std::memory_order_relaxed);
+    dog().end_why.store(why ? why : "a request", std::memory_order_release);
 }
 
 void zrt_watchdog_stats(ZrtWatchdogStats *out) {

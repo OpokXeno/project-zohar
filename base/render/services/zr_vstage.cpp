@@ -3,6 +3,7 @@
 #include "zr_vstage.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
 
 #include <algorithm>
 #include <cfenv>
@@ -204,23 +205,43 @@ bool build(Context *c, int variant) {
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
         const unsigned int caller_mxcsr = _mm_getcsr();
 #endif
-        ZrGpuCompute *tri_built = nullptr;
-        std::thread tri_thread([&] {
-            std::fesetenv(&caller_fenv);
+        struct TriJob {
+            ZrGpuDevice *gpu;
+            const char *source;
+            ZrGpuCompute *built;
+            long long ms;
+            std::fenv_t caller_fenv;
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
-            _mm_setcsr(caller_mxcsr);
+            unsigned int caller_mxcsr;
 #endif
-            const auto ts = std::chrono::steady_clock::now();
-            tri_built = zr_gpu_compute_create(c->gpu, triangles.c_str(), "triangle_pass");
-            triangle_ms =
-                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - ts).count();
-        });
+        };
+        TriJob tri_job{};
+        tri_job.gpu = c->gpu;
+        tri_job.source = triangles.c_str();
+        tri_job.caller_fenv = caller_fenv;
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+        tri_job.caller_mxcsr = caller_mxcsr;
+#endif
+        ZpThread *tri_thread = zp_thread_create(
+            [](void *raw) {
+                TriJob *j = static_cast<TriJob *>(raw);
+                std::fesetenv(&j->caller_fenv);
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+                _mm_setcsr(j->caller_mxcsr);
+#endif
+                const auto ts = std::chrono::steady_clock::now();
+                j->built = zr_gpu_compute_create(j->gpu, j->source, "triangle_pass");
+                j->ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - ts)
+                            .count();
+            },
+            &tri_job, 0);
         const auto vs = std::chrono::steady_clock::now();
         c->vertex_pass[variant] = zr_gpu_compute_create(c->gpu, vertices.c_str(), "vertex_pass");
         vertex_ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - vs).count();
-        tri_thread.join();
-        c->triangle_pass[variant] = tri_built;
+        zp_thread_join(tri_thread);
+        c->triangle_pass[variant] = tri_job.built;
+        triangle_ms = tri_job.ms;
     } else {
         const auto t0 = std::chrono::steady_clock::now();
         c->vertex_pass[variant] = zr_gpu_compute_create(c->gpu, vertices.c_str(), "vertex_pass");

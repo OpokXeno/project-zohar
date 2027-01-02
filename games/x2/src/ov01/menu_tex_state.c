@@ -81,6 +81,9 @@ extern TexStateRecord x2_menuTexStateTable[];
 /* Emits the record of table menuTexStateTable chosen by key. */
 void x2_menuTexStateByKey(GrPacket *packet, s32 key) {
     s32 cellIndex = x2_menuTexCellIndex(key);
+    if (cellIndex < 0 || cellIndex >= 10) {
+        cellIndex = 0;
+    }
     x2_grPacketTexState(packet, x2_menuTexStateTable + cellIndex);
 }
 
@@ -89,6 +92,9 @@ extern TexStateRecord x2_menuTexStateAltTable[];
 /* The same record chosen by key from the sibling table menuTexStateAltTable (0xA0 further on). */
 void x2_menuTexStateAltByKey(GrPacket *packet, s32 key) {
     s32 cellIndex = x2_menuTexCellIndex(key);
+    if (cellIndex < 0 || cellIndex >= 10) {
+        cellIndex = 0;
+    }
     x2_grPacketTexState(packet, x2_menuTexStateAltTable + cellIndex);
 }
 

@@ -1379,7 +1379,9 @@ char *x2_dataBattleCodePathGet(BattleUnit *object, int code) {
         }
         strcpy(dataPathBuf, x2_dataBattleDirPath);
         sp_index = object->stats->linkedSlots[1] - 1;
-        if (sp_index >= 0) {
+        if (sp_index >= 0 && sp_index < 7) {
+            const char *special_name;
+
             flags = x2_xglFlagsGet(401, 8);
             if (flags < 10 && code == 64) {
                 strcat(dataPathBuf, x2_pcr05Sp01Name);
@@ -1389,7 +1391,11 @@ char *x2_dataBattleCodePathGet(BattleUnit *object, int code) {
                 strcat(dataPathBuf, x2_pcr05Sp04Name);
                 return dataPathBuf;
             }
-            strcat(dataPathBuf, x2_battleSpecialPathNames[kind * 7 + sp_index]);
+            special_name = x2_battleSpecialPathNames[kind * 7 + sp_index];
+            if (special_name == 0) {
+                return 0;
+            }
+            strcat(dataPathBuf, special_name);
             return dataPathBuf;
         }
         return 0;
@@ -1405,6 +1411,9 @@ char *x2_dataBattleCodePathGet(BattleUnit *object, int code) {
     } else {
         return 0;
     }
+    if ((unsigned int)kind >= 198u || x2_battleCodePathNames[kind] == 0) {
+        return 0;
+    }
     strcpy(dataPathBuf, x2_dataBattleDirPath);
     strcat(dataPathBuf, x2_battleCodePathNames[kind]);
     return dataPathBuf;
@@ -1417,10 +1426,10 @@ char *x2_dataBattleActionPathGet(int kind, int mode) {
     const char *action_name;
     int mode_in_range;
 
-    if ((unsigned int)(kind - 1) >= 10) {
+    if ((unsigned int)(kind - 1) >= 7) {
         return 0;
     }
-    mode_in_range = mode < 8;
+    mode_in_range = (unsigned int)mode < 8;
     if (!mode_in_range) {
         return 0;
     }
@@ -1428,6 +1437,9 @@ char *x2_dataBattleActionPathGet(int kind, int mode) {
         action_name = x2_dataBattleRandomPathGet(kind, mode);
     } else {
         action_name = x2_dataBattleActionNameTbl[kind * 8 + mode];
+    }
+    if (action_name == 0) {
+        return 0;
     }
     strcpy(dataPathBuf, x2_dataBattleDirPath);
     strcat(dataPathBuf, action_name);
@@ -2017,7 +2029,10 @@ const char *x2_battleCodePathNames[198] = {
     x2_eth103Name, x2_eth104Name, x2_eth105Name, x2_eth106Name,  x2_eth107Name,  x2_eth108Name,  x2_eth109Name,  x2_eth110Name, 0,
 };
 
-const char *x2_battleSpecialPathNames[140] = {
+/* PORT: 21 * 7 entries (rows 0..20); row 20 (E.S. Asher special #7, code 70) originally bled into
+ * the unused row 0 of x2_dataBattleActionNameTbl in the PS2 .data image, which is not guaranteed
+ * adjacent under -fdata-sections / Mach-O -Wl,-dead_strip. */
+const char *x2_battleSpecialPathNames[147] = {
     x2_pcr02Sp013Name,
     0,
     x2_pcr02Sp011Name,
@@ -2158,10 +2173,17 @@ const char *x2_battleSpecialPathNames[140] = {
     0,
     0,
     0,
+    0,
+    0,
+    0,
+    x2_pcr05Sp072Name,
+    0,
+    0,
+    0,
 };
 
 const char *x2_dataBattleActionNameTbl[64] = {
-    0,           0,           0,           x2_pcr05Sp072Name, 0,           0,          0, 0,
+    0,           0,           0,           0,                0,           0,          0, 0,
     x2_choEth1Name, x2_choItm1Name, x2_choItm2Name, x2_choChgName,     x2_choDeadName, x2_choRecName, 0, 0,
     x2_kosEth1Name, x2_kosItm1Name, x2_kosItm2Name, x2_kosChgName,     x2_kosDeadName, x2_kosRecName, 0, 0,
     x2_sioEth1Name, x2_sioItm1Name, x2_sioItm2Name, x2_sioChgName,     x2_sioDeadName, x2_sioRecName, 0, 0,

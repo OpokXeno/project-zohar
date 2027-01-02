@@ -220,6 +220,13 @@ uint64_t zp_time_ns(void); /* monotonic */
 /* Names the calling thread for the system's tools (process monitors, profilers, debuggers). At
  * most 15 characters are kept. */
 void zp_thread_set_name(const char *name);
+/* Starts a thread with at least min_stack_bytes of stack (0 uses an 8 MiB floor on POSIX so
+ * macOS worker/game/render threads are not limited to the 512 KiB pthread default). Every handle
+ * returned by zp_thread_create must be ended with zp_thread_join or zp_thread_detach. */
+typedef struct ZpThread ZpThread;
+ZpThread *zp_thread_create(void (*entry)(void *user), void *user, size_t min_stack_bytes);
+void zp_thread_join(ZpThread *thread);
+void zp_thread_detach(ZpThread *thread);
 /* Sleeps until the monotonic time t without spinning for more than the last fraction of a millisecond. */
 void zp_sleep_until_ns(uint64_t t);
 void zp_wall_clock(ZpDateTime *out);

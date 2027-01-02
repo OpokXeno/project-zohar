@@ -16,7 +16,9 @@
 #include "main/m_se_obj.h"
 #include "main/sdv.h"
 #include "main/sef.h"
+#include "ov01/calc.h"
 #include "ov01/choice_menu.h"
+#include "ov01/data_file_load.h"
 #include "ov01/handle_state.h"
 #include "ov01/handle_table.h"
 #include "ov01/obj_slot.h"
@@ -26,6 +28,8 @@
 #include "ztest.h"
 
 #include <limits.h>
+#include <math.h>
+#include <stdint.h>
 #include <string.h>
 
 extern int x2_plPosInit(SbThread *call);
@@ -319,6 +323,70 @@ static void test_data_lookup_append_capacity(void) {
     ZTEST_CHECK_EQ(lookup.lastIndex, DATA_LOOKUP_CAPACITY - 1);
 }
 
+extern float x2_srsAtan2(float x, float y);
+extern char *x2_dataBattleCodePathGet(BattleUnit *object, int code);
+extern char *x2_dataBattleActionPathGet(int kind, int mode);
+extern signed char x2_calcStatDefTurnGet(int row, int statBit);
+extern signed char x2_calcStatInflictPenaltyGet(int row, int statBit);
+
+static void test_es_tables_alignment_and_atan2_guards(void) {
+    BattleUnit unit;
+    StatBlock stats;
+    char *path;
+    MSeObj *first;
+    MSeObj *second;
+    float angle;
+
+    /* 1. E.S. Asher special #7 (code 70, sp_index 3 -> row 20) stays inside x2_battleSpecialPathNames. */
+    memset(&unit, 0, sizeof(unit));
+    memset(&stats, 0, sizeof(stats));
+    unit.stats = &stats;
+    stats.linkedSlots[1] = 4; /* sp_index = 3 -> pcr05_sp072 */
+    path = x2_dataBattleCodePathGet(&unit, 70);
+    ZTEST_CHECK(path != NULL);
+    ZTEST_CHECK(strstr(path, "pcr05_sp072") != NULL);
+
+    /* Unpopulated special slot and out-of-range sp_index return NULL instead of crashing strcat. */
+    stats.linkedSlots[1] = 1; /* sp_index = 0 -> NULL entry */
+    ZTEST_CHECK(x2_dataBattleCodePathGet(&unit, 70) == NULL);
+    stats.linkedSlots[1] = 9; /* sp_index = 8 -> out of range */
+    ZTEST_CHECK(x2_dataBattleCodePathGet(&unit, 70) == NULL);
+
+    /* x2_dataBattleActionPathGet rejects kind > 7 (table has 7 character rows). */
+    ZTEST_CHECK(x2_dataBattleActionPathGet(8, 0) == NULL);
+    ZTEST_CHECK(x2_dataBattleActionPathGet(1, 7) == NULL || x2_dataBattleActionPathGet(1, 0) != NULL);
+
+    /* 2. x2_calcStatDefTurnGet row 4 and x2_calcStatInflictPenaltyGet row 2 bits 12..15 stay in bounds. */
+    ZTEST_CHECK_EQ(x2_calcStatDefTurnGet(4, 1 << 0), 5);
+    ZTEST_CHECK_EQ(x2_calcStatDefTurnGet(4, 1 << 13), 5);
+    ZTEST_CHECK_EQ(x2_calcStatDefTurnGet(4, 1 << 14), 0);
+    ZTEST_CHECK_EQ(x2_calcStatDefTurnGet(4, 0), 0);
+    ZTEST_CHECK_EQ(x2_calcStatInflictPenaltyGet(2, 1 << 12), 0x14);
+    ZTEST_CHECK_EQ(x2_calcStatInflictPenaltyGet(2, 1 << 13), 0x00);
+    ZTEST_CHECK_EQ(x2_calcStatInflictPenaltyGet(2, 1 << 14), 0x14);
+    ZTEST_CHECK_EQ(x2_calcStatInflictPenaltyGet(2, 1 << 15), 0x00);
+    ZTEST_CHECK_EQ(x2_calcStatInflictPenaltyGet(2, 0), 0);
+
+    /* 3. MSeObj pool slots (both even and odd) are 16-byte aligned for AlignedVector4 overlays. */
+    ZTEST_CHECK_EQ(sizeof(MSeObj) % 16, 0);
+    x2_MSeObjInit();
+    first = x2_MSeObjAlloc();
+    second = x2_MSeObjAlloc();
+    ZTEST_CHECK(first != NULL);
+    ZTEST_CHECK(second != NULL);
+    ZTEST_CHECK_EQ((uintptr_t)first % 16, 0);
+    ZTEST_CHECK_EQ((uintptr_t)second % 16, 0);
+    x2_MSeObjShutdown();
+
+    /* 4. x2_srsAtan2 clamps index on NaN / huge ratios without OOB reads into x2_atanTbl_0. */
+    angle = x2_srsAtan2(1.0f, 1.0f);
+    ZTEST_CHECK(angle > 0.7f && angle < 0.85f);
+    (void)x2_srsAtan2(NAN, 1.0f);
+    (void)x2_srsAtan2(1.0f, NAN);
+    (void)x2_srsAtan2(1e38f, 1e-38f);
+    (void)x2_srsAtan2(1e-38f, 1e38f);
+}
+
 int main(void) {
     test_party_init_bounds();
     test_unit_ptr_and_boost_null_guards();
@@ -326,5 +394,6 @@ int main(void) {
     test_sef_release_and_null_guards();
     test_effect_slot_in_use_queries();
     test_data_lookup_append_capacity();
+    test_es_tables_alignment_and_atan2_guards();
     ZTEST_END();
 }

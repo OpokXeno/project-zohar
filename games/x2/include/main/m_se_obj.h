@@ -43,7 +43,9 @@ typedef struct MSeObj MSeObj;
 typedef void (*MSeObjCallback)(MSeObj *object);
 
 struct MSeObj {
-    unsigned short flags; /* +0x0: MSE_OBJ_BUSY, MSE_OBJ_FREE_REQUESTED (MSeObjRequestFree) */
+    /* PORT: align every MSeObj slot to 16 bytes so odd slots in MSeObjPoolStorage / mseKept satisfy
+     * the 16-byte alignment of AlignedVector4 fields in the ov01 m_ef* overlay structs. */
+    _Alignas(16) unsigned short flags; /* +0x0: MSE_OBJ_BUSY, MSE_OBJ_FREE_REQUESTED (MSeObjRequestFree) */
     unsigned char unmodeled_02[2];
     unsigned int imageMapper; /* +0x4: mapper forced before the mode 2 callback; 0 keeps the current one (MSeFire stores
                                  the entry's param here) */
